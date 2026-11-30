@@ -457,3 +457,21 @@ User chốt: Super Admin toàn quyền (cờ trên tài khoản, không phải v
 | 14:34 | Khởi tạo vai trò mặc định (user bấm bằng Super Admin) | hộp xác nhận: manager bỏ 5, admin bỏ 21, staff chỉ đổi mô tả, cập nhật mô tả 43 quyền — khớp bản thử local. Audit `seed`/`roles` 07:34:59Z: "staff +0/-0; manager +0/-5; admin +0/-21; 43 mô tả quyền cập nhật" |
 | 14:35 | Đối chiếu sau khởi tạo (chỉ đọc) | 3 vai trò khớp `rbac-seed.ts`: staff 5/5, manager 29/29, admin 42/42; nhân viên theo vai trò không đổi (admin 1, manager 3) |
 | 14:36 | `check` hai script | dòng đơn: 210/210 đơn khớp, tài khoản ngân hàng 4 chi nhánh đúng (CN1+CN2 OCB `VRVPTH65408`, CN3 VCB `1071994439`, CN4 VCB `1071994917`); chi nhánh: 0 đơn / 0 dòng VR / 0 bản ghi chưa gắn |
+
+### 12.13 Lên LIVE: sổ tiền `payments`, luật chuyển đúng tiền (30/11/2026)
+Đợt 1 của `docs/thiet-ke-database-dat-ve.md` (commit `d8710a0`): migration 0007 (bảng `payments`, cột `bookings.closed_at`), đơn chỉ tự thanh toán khi **một** lần chuyển **đúng bằng** giá đơn trong 10 phút; thiếu / dư (`overpaid`, "Chuyển dư tiền") / trễ để nhân viên xử lý; đổi đơn sang paid và dòng tiền ghi cùng một batch; báo cáo SePay gửi lại không còn sinh "Chuyển trùng" giả; audit không có bản ghi ghi `entity_id` NULL.
+
+Preview trước (cùng ngày): migration → deploy backend `3cce842f` → admin `12953d25` → `backfill-payments.sql` (54 dòng: 53 `legacy`, 1 `duplicate`) → giả lập SePay bằng worker chạy trên máy nối DB preview, email tắt (đúng tiền → paid; gửi lại → "Already recorded"; thiếu 1đ / dư 1đ → giữ pending; trễ → expired + `closed_at`; trùng; không mã → `unmatched`); cron hết hạn trên preview đóng 2 đơn thử và ghi `closed_at`; user xem admin preview; dọn 4 đơn thử (17 dòng); 3 `check` OK (211 đơn).
+
+| Giờ | Bước | Kết quả |
+|---|---|---|
+| 16:40 | Sao lưu live (chỉ đọc) | `db_backup/live-20261130-1640-before-payments.sql` (2,9 MB); nạp vào DB local trống riêng: 40/40 bảng khớp số dòng; tiền theo trạng thái khớp (paid 53 / 26.464.500; expired 89 / 44.700.000; failed 67 / 26.700.000; cancelled 1 / 200.000). Migration chưa áp: chỉ `0007` |
+| 16:46 | Time Travel | bookmark `0000a9a7-00000000-00005133-c5255feddc7dac3446f357afc4124803` (`db_backup/live-20261130-1640-bookmark.txt`) |
+| ~16:47 | Migration 0007 | `payments` 17 cột, 0 dòng; `bookings.closed_at` có; 210 đơn không đổi |
+| ~16:49 | Backend | `npm run deploy:prod`, bản `c60b8cfe-ed4f-481d-af55-849a5fd4c3c7`; API 200; webhook không khóa → 401 |
+| ~16:50 | Admin | `npm run pages:deploy:prod` → `1372a9e9`; `admin.cinesphere.com.vn` trả bản có nhãn "Chuyển dư tiền" |
+| ~16:51 | Push | `main` → `d8710a0` (`0354599..d8710a0`, fast-forward, không force; không đổi code web khách) |
+| ~16:52 | Chép lịch sử tiền | `backfill-payments.sql`: 54 dòng `payments` (53 `legacy` của 53 đơn paid, số tiền trống; 1 `duplicate` 550.000 đã xử lý); không cột nào của đơn bị sửa |
+| ~16:53 | `check` ba script | `check-payments`: 0 lỗi, không việc nào chờ nhân viên, 157 đơn đóng trước 0007 để trống `closed_at`; dòng đơn: 210/210 khớp; chi nhánh: 0 / 0 / 0 |
+
+Không tạo dữ liệu thử trên live. Còn theo dõi: giao dịch SePay thật đầu tiên phải có dòng `payments` `matched` cùng đơn paid (`node scripts/check-payments.cjs --remote`). `check-payments` thêm vào kiểm tra hằng tuần. Khôi phục nếu cần (chỉ khi user đồng ý): lỗi code → deploy lại bản `94cc857c` (backend) / `b791f349` (admin), bảng và cột mới để nguyên không ảnh hưởng code cũ; lỗi dữ liệu → Time Travel về bookmark trên.
