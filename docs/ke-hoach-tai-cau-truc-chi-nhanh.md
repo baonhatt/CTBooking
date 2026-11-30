@@ -346,7 +346,8 @@ chặn đúng; `--force` sinh đúng cùng SQL (ngoài các lệnh DELETE), ch�
 | Top gói dashboard | tên gói theo lần mua gần nhất; dòng không còn mã gói được gom theo tên lúc mua |
 | Commit, deploy preview | `16b0425`; backend (bản b3df2060), admin, web khách |
 | Quét vé trên preview (đơn thử #241, `scan-test@example.com`, chỉ đánh dấu paid trên DB preview) | lần 1 vào cổng thành công (nhật ký `check_in`); lần 2 bị chặn "Vé này đã được sử dụng trước đó"; sau đó đơn thử được đặt `cancelled`, tên "DON THU QUET VE - DA HUY" |
-| Nhân viên khác chi nhánh | không đăng nhập được tài khoản nhân viên (không gõ mật khẩu); đã thêm test trên DB thật: nhân viên chi nhánh khác và nhân viên chưa có chi nhánh không tìm thấy, không quét được vé (404), vé giữ nguyên chưa dùng |
+| Nhân viên khác chi nhánh | test trên DB thật: nhân viên chi nhánh khác / chưa có chi nhánh không tìm thấy, không quét được vé (404). Thử thật trên preview (theo yêu cầu của user): tạo nhân viên thử `branch-staff-test@example.com` vai trò staff, chi nhánh Hà Nội → tra `ZZTEST01` và mã chuyển khoản của đơn #241 (Vạn Hạnh): 404; quét: 404; tra một vé của Hà Nội: tìm thấy (chỉ tra, không quét). Xong xóa nhân viên thử |
 | Test tự động | 1184/1184, typecheck sạch |
-| Chưa thử | SePay thật (theo dõi sau khi lên live, ghi trong file bàn giao); trang tài khoản khách đăng nhập (user tự xem) |
+| Trang tài khoản khách (tài khoản của user) | đơn #186: dòng "Vé 1 người" có nhãn được giảm, 250.000 → 2.500 ₫, phim "Hành Trình Giữa Các Vì Sao", tổng khớp |
+| Chưa thử | SePay thật (theo dõi sau khi lên live, ghi trong file bàn giao) |
 
