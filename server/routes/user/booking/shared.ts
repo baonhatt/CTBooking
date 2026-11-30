@@ -1,4 +1,4 @@
-import { PaymentRequest } from '@shared/api';
+import type { OrderLineInput } from '../../../lib/order-lines';
 
 export class HttpError extends Error {
   status: number;
@@ -49,4 +49,6 @@ export type BookingValidationResult = {
   originalTotalPrice: number;
   totalPrice: number;
   movieItemsDetails?: Array<{ package_id: number; quantity: number; price: number; name: string }>;
+  /** The order lines (movie packages, then VR packages), as stored in booking_items */
+  lines: OrderLineInput[];
 };

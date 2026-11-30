@@ -730,8 +730,6 @@ userRouter.get('/api/user/transactions', requireAuth, async (c) => {
 
         bookings: schema.bookings,
 
-        booking_vr_items: schema.booking_vr_items,
-
         vouchers: schema.vouchers
       },
 

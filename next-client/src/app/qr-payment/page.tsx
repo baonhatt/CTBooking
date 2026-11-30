@@ -42,16 +42,8 @@ import {
     AlertDialogTitle
 } from '@/components/ui/alert-dialog';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import {
-    parseMoviePackages,
-    parseApplicableIds,
-    isLineDiscounted,
-    moviePackagesTotalQty,
-    moviePackageLineTotal,
-    vrLineTotal,
-    vrPackageId,
-    buildPriceBreakdown
-} from '@shared/booking-invoice';
+import { orderItemsOf } from '@/lib/order-items';
+import { OrderLinesList, OrderTotals } from '@/components/user/OrderLines';
 
 /** The bank account a payment goes to, taken from the branch's own configuration. */
 interface BankInfo {
@@ -140,9 +132,8 @@ async function resolveBankInfo(data: any): Promise<BankInfo | null> {
 export default function QRPaymentPage() {
     const router = useRouter();
     const [paymentData, setPaymentData] = useState<any>(null);
-    // The page no longer downloads the order from the server. What it shows was saved in this browser when the order
-    // was placed. The server only hands out the payment status, to whoever holds the order token.
-    const bookingDetails: any = null;
+    // The page does not download the order from the server. What it shows (the order's lines from the create answer)
+    // was saved in this browser when the order was placed. The server only hands out the payment status.
     const [qrCodeUrl, setQrCodeUrl] = useState<string>('');
     const [copiedText, setCopiedText] = useState<string | null>(null);
     const [timeLeft, setTimeLeft] = useState<number>(0);
@@ -660,221 +651,15 @@ export default function QRPaymentPage() {
                                                 </div>
                                             ) : (
                                                 <div className="space-y-5">
-                                                    {(() => {
-                                                        const discountAmount = bookingDetails ? (bookingDetails.voucher_discount_amount || 0) : (paymentData?.voucher_discount_amount || 0);
-                                                        const voucherScope = bookingDetails?.voucherDetails?.scope || bookingDetails?.voucher_details?.scope || paymentData?.voucherScope || paymentData?.voucher_details?.scope || 'all';
-                                                        const applicableIds = parseApplicableIds(
-                                                            bookingDetails?.voucherDetails?.applicable_ids || bookingDetails?.voucher_details?.applicable_ids || paymentData?.voucherDetails?.applicable_ids || paymentData?.voucher_details?.applicable_ids
-                                                        );
-
-                                                        const bType = bookingDetails?.booking_type || paymentData?.bookingType || paymentData?.booking_type || '';
-                                                        const titleRaw = bookingDetails?.movie_title || paymentData?.movieTitle || '';
-                                                        const isVROnly = bType === 'vr' || titleRaw === 'Gói Trải Nghiệm VR' || String(paymentData?.ticketType || '').startsWith('VR Booking');
-
-                                                        const raw = bookingDetails?.ticket_package_name || paymentData?.ticketType || 'Vé xem phim';
-                                                        const moviePkgs = parseMoviePackages(raw, {
-                                                            quantity: bookingDetails?.ticket_count || paymentData?.ticketCount || 1,
-                                                            price: Math.round((paymentData?.totalAmount || 0) / (bookingDetails?.ticket_count || paymentData?.ticketCount || 1))
-                                                        });
-                                                        const totalQty = moviePackagesTotalQty(moviePkgs);
-                                                        const vrItems = bookingDetails?.vr_items || paymentData?.vr_items || [];
-
-                                                        return (
-                                                            <>
-                                                                {/* Danh sách Gói Vé (Phim) - Chỉ hiện nếu KHÔNG PHẢI chỉ đặt VR */}
-                                                                {!isVROnly && moviePkgs.length > 0 && (
-                                                                    <div className="space-y-4 rounded-2xl bg-white/[0.03] border border-white/5 p-4">
-                                                                        <div className="flex justify-between items-center pb-2 border-b border-white/5">
-                                                                            <div className="text-xs text-gray-400 font-black uppercase tracking-widest">
-                                                                                Chi tiết gói vé
-                                                                            </div>
-                                                                            <div className="text-xs text-white font-bold bg-white/10 px-2 py-0.5 rounded-full">
-                                                                                {totalQty} VÉ
-                                                                            </div>
-                                                                        </div>
-                                                                        <div className="space-y-3">
-                                                                            {moviePkgs.map((pkg, idx) => {
-                                                                                const isDiscounted = isLineDiscounted({
-                                                                                    discountAmount,
-                                                                                    scope: voucherScope,
-                                                                                    applicableIds,
-                                                                                    kind: 'movie',
-                                                                                    packageId: pkg.package_id
-                                                                                });
-                                                                                return (
-                                                                                    <div key={idx} className="flex justify-between items-center">
-                                                                                        <div className="flex items-start gap-2 max-w-[65%]">
-                                                                                            <span className="text-blue-400 mt-[3px] text-xs">●</span>
-                                                                                            <span className="text-sm font-bold text-gray-200 leading-tight">
-                                                                                                {pkg.name}
-                                                                                                {isDiscounted ? <span className="inline-block ml-2 px-1.5 py-[2px] align-middle text-xs font-black text-rose-400 bg-rose-400/10 border border-rose-400/20 rounded shadow-sm">ĐƯỢC GIẢM</span> : null}
-                                                                                            </span>
-                                                                                        </div>
-                                                                                        <div className="flex items-center gap-4 text-right">
-                                                                                            <span className="text-xs font-semibold text-gray-500">
-                                                                                                x{pkg.quantity}
-                                                                                            </span>
-                                                                                            <span className="text-sm font-black text-white whitespace-nowrap tabular-nums">
-                                                                                                {moviePackageLineTotal(pkg).toLocaleString('vi-VN')} ₫
-                                                                                            </span>
-                                                                                        </div>
-                                                                                    </div>
-                                                                                );
-                                                                            })}
-                                                                        </div>
-                                                                    </div>
-                                                                )}
-
-                                                                {/* Danh sách gói VR nếu có */}
-                                                                {vrItems.length > 0 && (
-                                                                    <div className="space-y-2 p-3.5 rounded-2xl bg-purple-500/10 border border-purple-500/20 shadow-inner">
-                                                                        <div className="text-xs text-purple-300 font-black uppercase tracking-widest flex items-center justify-between">
-                                                                            <span>Gói trải nghiệm VR</span>
-                                                                            <span className="text-xs bg-purple-500/20 px-1.5 py-0.5 rounded">
-                                                                                {vrItems.length} gói
-                                                                            </span>
-                                                                        </div>
-                                                                        <div className="space-y-2 pt-1">
-                                                                            {vrItems.map((it: any, idx: number) => {
-                                                                                const lineTotal = vrLineTotal(it);
-                                                                                const isDiscounted = isLineDiscounted({
-                                                                                    discountAmount,
-                                                                                    scope: voucherScope,
-                                                                                    applicableIds,
-                                                                                    kind: 'vr',
-                                                                                    packageId: vrPackageId(it)
-                                                                                });
-                                                                                
-                                                                                return (
-                                                                                    <div key={idx} className="flex justify-between items-center text-[13px]">
-                                                                                        <div className="flex items-center flex-wrap gap-2 max-w-[65%]">
-                                                                                            <span className="text-purple-400 font-bold">•</span>
-                                                                                            <span className="text-white font-medium">
-                                                                                                {it.name || it.package_name || 'Gói VR'}
-                                                                                            </span>
-                                                                                            {it.duration_min && (
-                                                                                                <span className="text-xs text-gray-400">({it.duration_min}')</span>
-                                                                                            )}
-                                                                                            {isDiscounted ? <span className="inline-block px-1.5 py-[2px] align-middle text-xs font-black text-rose-400 bg-rose-400/10 border border-rose-400/20 rounded shadow-sm">ĐƯỢC GIẢM</span> : null}
-                                                                                        </div>
-                                                                                        <div className="flex items-center gap-2 text-right shrink-0">
-                                                                                            <span className="text-gray-400 text-xs">x{it.quantity}</span>
-                                                                                            {lineTotal > 0 && (
-                                                                                                <span className="text-purple-300 font-bold">
-                                                                                                    {lineTotal.toLocaleString('vi-VN')} ₫
-                                                                                                </span>
-                                                                                            )}
-                                                                                        </div>
-                                                                                    </div>
-                                                                                );
-                                                                            })}
-                                                                        </div>
-                                                                    </div>
-                                                                )}
-                                                            </>
-                                                        );
-                                                    })()}
-
-                                                    {/* Tổng thanh toán Breakdown */}
-                                                    {(() => {
-                                                        const vrList = bookingDetails?.vr_items || paymentData?.vr_items || [];
-                                                        const baseAmount = bookingDetails ? (bookingDetails.original_total_price || 0) : (paymentData?.totalAmount + (paymentData?.voucher_discount_amount || 0) || 0);
-                                                        const discountAmount = bookingDetails ? (bookingDetails.voucher_discount_amount || 0) : (paymentData?.voucher_discount_amount || 0);
-                                                        const finalTotal = bookingDetails ? (bookingDetails.total_price || 0) : (paymentData?.totalAmount || 0);
-                                                        const voucherScope = bookingDetails?.voucherDetails?.scope || bookingDetails?.voucher_details?.scope || paymentData?.voucherScope || paymentData?.voucher_details?.scope || 'all';
-                                                        const breakdown = buildPriceBreakdown({
-                                                            originalTotal: baseAmount,
-                                                            vrItems: vrList,
-                                                            discountAmount,
-                                                            scope: voucherScope
-                                                        });
-                                                        const { movieSubtotal: calculatedMovieTotal, vrSubtotal: calculatedVrTotal, voucherLabel: voucherText } = breakdown;
-                                                        const voucherDesc = bookingDetails?.voucherDetails?.description || bookingDetails?.voucher_details?.description || paymentData?.voucherDetails?.description || paymentData?.voucher_details?.description || '';
-
-                                                        return (
-                                                            <div className="px-3 pt-6 pb-2 border-t border-white/10 space-y-4">
-                                                                <div className="space-y-4">
-                                                                    {calculatedMovieTotal > 0 && (
-                                                                        <div>
-                                                                            <div className="flex justify-between items-center text-[13px]">
-                                                                                <span className="text-gray-400 font-medium">Tiền gói vé phim:</span>
-                                                                                <span className="text-gray-200 font-bold tabular-nums">
-                                                                                    {calculatedMovieTotal.toLocaleString('vi-VN')} ₫
-                                                                                </span>
-                                                                            </div>
-                                                                            {discountAmount > 0 && voucherScope === 'movie' && (
-                                                                                <div className="flex justify-between items-start text-[13px] mt-1.5 pl-3 border-l-[3px] border-blue-500/30">
-                                                                                    <div className="flex flex-col">
-                                                                                        <span className="text-gray-400 font-medium flex items-center gap-1.5">
-                                                                                            Mã giảm giá
-                                                                                            <span className="text-xs font-bold bg-blue-500/20 text-blue-300 px-1.5 rounded uppercase uppercase">Phim</span>
-                                                                                        </span>
-                                                                                        {voucherDesc && (
-                                                                                            <span className="text-xs text-emerald-400/90 whitespace-pre-line leading-relaxed max-w-[200px] mt-1">{voucherDesc}</span>
-                                                                                        )}
-                                                                                    </div>
-                                                                                    <span className="text-rose-400 font-bold tabular-nums whitespace-nowrap mt-0.5">
-                                                                                        - {discountAmount.toLocaleString('vi-VN')} ₫
-                                                                                    </span>
-                                                                                </div>
-                                                                            )}
-                                                                        </div>
-                                                                    )}
-
-                                                                    {calculatedVrTotal > 0 && (
-                                                                        <div>
-                                                                            <div className="flex justify-between items-center text-[13px]">
-                                                                                <span className="text-gray-400 font-medium">Tiền gói VR:</span>
-                                                                                <span className="text-gray-200 font-bold tabular-nums">
-                                                                                    {calculatedVrTotal.toLocaleString('vi-VN')} ₫
-                                                                                </span>
-                                                                            </div>
-                                                                            {discountAmount > 0 && voucherScope === 'vr' && (
-                                                                                <div className="flex justify-between items-start text-[13px] mt-1.5 pl-3 border-l-[3px] border-purple-500/30">
-                                                                                    <div className="flex flex-col">
-                                                                                        <span className="text-gray-400 font-medium flex items-center gap-1.5">
-                                                                                            Mã giảm giá
-                                                                                            <span className="text-xs font-bold bg-purple-500/20 text-purple-300 px-1.5 rounded uppercase">VR</span>
-                                                                                        </span>
-                                                                                        {voucherDesc && (
-                                                                                            <span className="text-xs text-emerald-400/90 whitespace-pre-line leading-relaxed max-w-[200px] mt-1">{voucherDesc}</span>
-                                                                                        )}
-                                                                                    </div>
-                                                                                    <span className="text-rose-400 font-bold tabular-nums whitespace-nowrap mt-0.5">
-                                                                                        - {discountAmount.toLocaleString('vi-VN')} ₫
-                                                                                    </span>
-                                                                                </div>
-                                                                            )}
-                                                                        </div>
-                                                                    )}
-
-                                                                    {discountAmount > 0 && voucherScope === 'all' && (
-                                                                        <div className="flex justify-between items-start text-[13px] pt-1">
-                                                                            <div className="flex flex-col">
-                                                                                <span className="text-gray-400 font-medium flex items-center gap-1.5">
-                                                                                    Mã giảm giá
-                                                                                    <span className="text-xs font-bold bg-emerald-500/20 text-emerald-300 px-1.5 rounded uppercase">{voucherText.replace('Giảm giá ', '').replace('(', '').replace(')', '')}</span>
-                                                                                </span>
-                                                                                {voucherDesc && (
-                                                                                    <span className="text-xs text-emerald-400/90 whitespace-pre-line leading-relaxed max-w-[200px] mt-1">{voucherDesc}</span>
-                                                                                )}
-                                                                            </div>
-                                                                            <span className="text-rose-400 font-bold tabular-nums whitespace-nowrap mt-0.5">
-                                                                                - {discountAmount.toLocaleString('vi-VN')} ₫
-                                                                            </span>
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-
-                                                                <div className="flex justify-between items-center pt-3 border-t border-white/5 border-dashed">
-                                                                    <span className="text-gray-300 font-black uppercase tracking-widest text-sm">Tổng cộng:</span>
-                                                                    <span className="text-emerald-400 font-black text-2xl tracking-tighter tabular-nums drop-shadow-sm">
-                                                                        {finalTotal.toLocaleString('vi-VN')} <span className="text-lg">₫</span>
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                        );
-                                                    })()}
+                                                    {/* The order's lines and totals, as saved by the booking page from the server's answer */}
+                                                    <OrderLinesList items={orderItemsOf(paymentData)} />
+                                                    <OrderTotals
+                                                        items={orderItemsOf(paymentData)}
+                                                        discountAmount={Number(paymentData?.voucher_discount_amount || 0)}
+                                                        total={Number(paymentData?.totalAmount || paymentData?.amount || 0)}
+                                                        voucherCode={paymentData?.voucher_code}
+                                                        voucherDescription={paymentData?.voucher_details?.description}
+                                                    />
 
                                                 </div>
                                             )}

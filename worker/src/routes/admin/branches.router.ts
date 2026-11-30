@@ -129,7 +129,7 @@ branchesRouter.post('/api/admin/branches', requireStaffAuth, requirePermission('
 
     return c.json({ status: 'success', branch: r.item });
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, err?.statusCode === 400 ? 400 : 500);
   }
 });
 
@@ -160,7 +160,7 @@ branchesRouter.put('/api/admin/branches/:id', requireStaffAuth, requirePermissio
 
     return c.json({ status: 'success', branch: r });
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, err?.statusCode === 400 ? 400 : 500);
   }
 });
 
@@ -227,7 +227,7 @@ branchesRouter.post(
 
       return c.json(r, 200);
     } catch (err: any) {
-      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, err?.statusCode === 400 ? 400 : 500);
     }
   }
 );

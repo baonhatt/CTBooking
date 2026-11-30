@@ -30,6 +30,7 @@ export function topTicketsRange(period: string, selectedYear: number, now: Date 
   return { start: start < yearRange.start ? yearRange.start : start, end: yearRange.end };
 }
 import { sqlInStaffBranches } from '../../lib/catalog-scope';
+import * as schema from '../../../shared/schema';
 
 // ---- SQL aggregation helpers ----
 // Dates are stored as ISO text in UTC. Vietnam is UTC+7 all year (no daylight saving), so "+7 hours" gives the
@@ -70,7 +71,7 @@ function buildBranchMovieCondition(moviesTable: any, restrictToBranchIds: number
 
 export async function getDashboardMetricsImpl(
   anyDb: any,
-  tables: { movies: any; toys?: any; users: any; bookings: any; ticket_packages: any; branches?: any; booking_vr_items?: any; voucher_redemption_logs?: any },
+  tables: { movies: any; toys?: any; users: any; bookings: any; ticket_packages: any; branches?: any; voucher_redemption_logs?: any },
   topPeriod: string = 'week',
   year?: number,
   restrictToBranchIds: number[] | null = null,
@@ -225,117 +226,35 @@ export async function getDashboardMetricsImpl(
   // Top Tickets window, inside the selected year, from 00:00 Vietnam time
   const topRange = topTicketsRange(topPeriod, selectedYear);
 
-  const topBookings = await anyDb
+  // Every line of the paid orders counts at what it charged (line_total: after its share of the voucher), movie and
+  // VR alike, grouped by package. The name is the one the package had on the lines.
+  const items = schema.booking_items;
+  const topRows = await anyDb
     .select({
-      id: tables.bookings.id,
-      ticket_package_id: tables.bookings.ticket_package_id,
-      ticket_package_name: tables.bookings.ticket_package_name,
-      ticket_count: tables.bookings.ticket_count,
-      ticket_unit_price: tables.bookings.ticket_unit_price,
-      booking_type: tables.bookings.booking_type,
+      package_id: items.package_id,
+      title: sql<string>`max(${items.package_name})`,
+      revenue: sql<number>`coalesce(sum(${items.line_total}), 0)`,
+      count: sql<number>`coalesce(sum(${items.quantity}), 0)`
     })
-    .from(tables.bookings)
+    .from(items)
+    .innerJoin(tables.bookings, eq(tables.bookings.id, items.booking_id))
     .where(
       and(
         inArray(tables.bookings.payment_status, ['paid']),
         branchConditionBookings,
-        sqlRevenueTimeInRange(tables.bookings, topRange)
+        sqlRevenueTimeInRange(tables.bookings, topRange),
+        isNotNull(items.package_id)
       )
-    );
+    )
+    .groupBy(items.package_id);
 
   const map = new Map<number, { title: string; revenue: number; count: number }>();
-  
-  // Every package line counts at its listed price × quantity (movie and VR alike), so the ranking compares like with
-  // like. Voucher discounts are not taken off here.
-  // 1. Movie packages: movie orders and the movie part of movie + VR orders (combo_vr); VR lines come in step 2
-  for (const b of topBookings) {
-    if (b.booking_type === 'vr') continue; // VR only: no movie part
-    
-    let items: any[] = [];
-    const nameStr = typeof b.ticket_package_name === 'string' ? b.ticket_package_name.trim() : '';
-
-    if (nameStr.startsWith('[') || nameStr.startsWith('{')) {
-      try {
-        const parsed = JSON.parse(nameStr);
-        items = Array.isArray(parsed) ? parsed : [parsed];
-      } catch {
-        // Fallback to simple logic if JSON parsing fails
-      }
-    }
-    
-    if (items.length > 0) {
-      // It's a multiplex booking
-      for (const it of items) {
-        const pkgId = Number(it.package_id);
-        const title = it.name || 'Gói không tên';
-        const price = Number(it.price || 0);
-        const tCount = Number(it.quantity || 1);
-        
-        if (pkgId && !isNaN(pkgId)) {
-          const prev = map.get(pkgId) || { title, revenue: 0, count: 0 };
-          prev.revenue += price * tCount;
-          prev.count += tCount;
-          prev.title = title || prev.title;
-          map.set(pkgId, prev);
-        }
-      }
-    } else {
-      // Simple booking. A movie + VR order always stores its movie lines as JSON (handled above); its ticket_count also
-      // counts the VR entries, so it is never used for the movie part here.
-      if (b.booking_type === 'combo_vr') continue;
-      const pkgId = b.ticket_package_id;
-      const title = nameStr || 'Gói không tên';
-      const price = Number(b.ticket_unit_price || 0); // Using unit price instead of total_price
-      const tCount = Number(b.ticket_count || 0);
-      
-      if (pkgId) {
-        const prev = map.get(pkgId) || { title, revenue: 0, count: 0 };
-        prev.revenue += price * tCount;
-        prev.count += tCount;
-        prev.title = title || prev.title;
-        map.set(pkgId, prev);
-      }
-    }
-  }
-
-  // 2. Fetch and merge VR items
-  if (tables.booking_vr_items && topBookings.length > 0) {
-    const vrBookings = topBookings.filter((b) => b.booking_type === 'vr' || b.booking_type === 'combo_vr');
-    const vrBookingIds = vrBookings.map((b) => b.id);
-    
-    if (vrBookingIds.length > 0) {
-      // Split into chunks of 100 to avoid 'too many variables' error in SQL
-      const chunkSize = 100;
-      for (let i = 0; i < vrBookingIds.length; i += chunkSize) {
-        const chunk = vrBookingIds.slice(i, i + chunkSize);
-        const vrItems = await anyDb
-          .select({
-            vr_ticket_package_id: tables.booking_vr_items.vr_ticket_package_id,
-            package_name: tables.booking_vr_items.package_name,
-            quantity: tables.booking_vr_items.quantity,
-            unit_price: tables.booking_vr_items.unit_price,
-            line_total: tables.booking_vr_items.line_total,
-          })
-          .from(tables.booking_vr_items)
-          .where(inArray(tables.booking_vr_items.booking_id, chunk));
-
-        for (const it of vrItems) {
-          const pkgId = it.vr_ticket_package_id;
-          const title = it.package_name || 'Gói VR';
-          const price = Number(it.unit_price || 0);
-          const tCount = Number(it.quantity || 1);
-          const lineRev = price * tCount;
-          
-          if (pkgId) {
-            const prev = map.get(pkgId) || { title, revenue: 0, count: 0 };
-            prev.revenue += lineRev;
-            prev.count += tCount;
-            prev.title = title || prev.title;
-            map.set(pkgId, prev);
-          }
-        }
-      }
-    }
+  for (const row of topRows) {
+    map.set(Number(row.package_id), {
+      title: row.title || 'Gói không tên',
+      revenue: Number(row.revenue || 0),
+      count: Number(row.count || 0)
+    });
   }
 
   const topTicketsWeek = Array.from(map.entries())
@@ -456,18 +375,13 @@ export async function getDashboardMetricsImpl(
     })(),
     revenueBreakdown: await (async () => {
       // Movie / VR split of the paid revenue, summed by the database.
-      // VR part of an order = what its VR lines charged (line_total after the voucher, else unit price x quantity);
-      // a VR order with no saved lines is all VR; the part is kept between 0 and the order total.
-      const lines = tables.booking_vr_items;
+      // VR part of an order = what its VR lines charged (line_total, after their share of the voucher; the lines of
+      // an order add up to its total). The part is kept between 0 and the order total.
+      const lines = schema.booking_items;
       const total = sql`coalesce(${tables.bookings.total_price}, 0)`;
-      const isVrOrder = sql`${tables.bookings.booking_type} in ('vr', 'combo_vr')`;
-      const lineSum = lines
-        ? sql`(select sum(case when ${lines.line_total} is not null then ${lines.line_total} else coalesce(${lines.unit_price}, 0) * coalesce(nullif(${lines.quantity}, 0), 1) end) from ${lines} where ${lines.booking_id} = ${tables.bookings.id})`
-        : sql`null`;
-      const vrPart = sql`min(max(case
-          when ${isVrOrder} and ${lineSum} is not null then ${lineSum}
-          when ${tables.bookings.booking_type} = 'vr' then ${total}
-          else 0 end, 0), ${total})`;
+      const lineSum = sql`(select sum(${lines.line_total}) from ${lines}
+        where ${lines.booking_id} = ${tables.bookings.id} and ${lines.package_type} = 'vr')`;
+      const vrPart = sql`min(max(coalesce(${lineSum}, 0), 0), ${total})`;
       const [row] = await anyDb
         .select({ total: sql<number>`coalesce(sum(${total}), 0)`, vr: sql<number>`coalesce(sum(${vrPart}), 0)` })
         .from(tables.bookings)

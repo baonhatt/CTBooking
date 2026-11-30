@@ -34,3 +34,12 @@ export function preferredMovieIn(packageMovies: Array<{ id?: number | string }> 
   if (!rememberedId) return undefined;
   return (packageMovies || []).some((movie) => Number(movie?.id) === rememberedId) ? rememberedId : undefined;
 }
+
+/**
+ * The features of a package as a list of short texts. The public package APIs send a list; anything else (an empty
+ * field, or a text left in a cached cart from before) gives no features rather than showing raw JSON.
+ */
+export function packageFeatures(rawFeatures: unknown): string[] {
+  if (!Array.isArray(rawFeatures)) return [];
+  return rawFeatures.map((feature) => String(feature ?? '').trim()).filter(Boolean);
+}

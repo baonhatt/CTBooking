@@ -1,5 +1,6 @@
 import { request, buildUrl } from '@/lib/api/http';
 import { VRPackageItem } from './vr-packages';
+import type { OrderItem } from '@/lib/order-items';
 
 /** Header that proves "this is my order" to the status and cancel routes. */
 const ORDER_TOKEN_HEADER = 'X-Order-Token';
@@ -16,6 +17,11 @@ export interface CreatedBooking {
   server_now: string;
   payment_status: string;
   booking_code: string | null;
+  original_total_price?: number;
+  voucher_discount_amount?: number;
+  total_price?: number;
+  /** The lines of the new order as stored (packages, their movies, each line's share of the voucher) */
+  items?: OrderItem[];
 }
 
 export async function createBookingApi(body: {
@@ -162,17 +168,13 @@ export async function getBookingByCodeApi(code: string) {
     checked_in_at: string | null;
     payment_method: string | null;
     userName: string;
-    ticket_package_name?: string;
-    ticket_unit_price?: number;
-    movie_title?: string;
-    movie_duration?: string;
-    movie_poster?: string;
     is_used: boolean;
     valid: boolean;
     can_use: boolean;
     validity_days: number | null;
     expired: boolean;
-    vr_items?: any[];
+    /** The lines of the order (packages, their movies, each line's share of the voucher) */
+    items?: OrderItem[];
   }>(`/api/admin/bookings-code/${code}`);
 }
 

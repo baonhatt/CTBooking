@@ -4,7 +4,8 @@ import { validateBookingInput } from './validate';
 import { formatDateForDb } from '../../../lib/date-utils';
 import { generatePayTxtCode, isPayCodeCollision } from '../../../lib/pay-code';
 import { releaseVoucherForCancelledBooking } from '../../scheduled/booking-expiry';
-import { allocateVoucherDiscountToVrItems, parseApplicableIds } from '@shared/booking-invoice';
+import { runBatch } from '../../../lib/catalog-scope';
+import { orderLinesStatements, priceOrderLines, withOrderLines } from '../../../lib/order-lines';
 
 /** How many fresh random pay_txt_code values are tried if one happens to collide with an existing order. */
 const PAY_CODE_MAX_ATTEMPTS = 5;
@@ -19,7 +20,6 @@ export async function createPaymentImpl(
     movies: any;
     ticket_packages: any;
     branches: any;
-    booking_vr_items?: any;
     vouchers?: any;
     voucher_redemption_logs?: any;
   }
@@ -46,38 +46,18 @@ export async function createPaymentImpl(
 
   try {
     const validation = await validateBookingInput(anyDb, payload, tables);
-    const { user, movies, totalPrice, vrItemsDetails, originalTotalPrice, voucherDiscountAmount, voucherDetails } =
-      validation;
+    const { user, totalPrice, originalTotalPrice, voucherDiscountAmount, voucherDetails } = validation;
     // The payment reference is generated here. Any pay_txt_code sent by the browser is ignored.
-    const { emailBook, phone, name, ticketCount, paymentMethod, combo, voucher_code } = payload;
+    const { emailBook, phone, name, paymentMethod, voucher_code } = payload;
     const userId = user?.id ? Number(user.id) : null;
-
     const bookingsTable = tables.bookings;
-
-    // Format movie details as JSON strings
-    const movieTitles =
-      movies.length > 0
-        ? JSON.stringify(movies.map((m) => m.title))
-        : JSON.stringify([validation.ticketPackage?.name || 'Vé Phim 8K']);
-    const movieDurations = movies.length > 0 ? JSON.stringify(movies.map((m) => m.duration_min)) : JSON.stringify([0]);
-    const moviePosters = movies.length > 0 ? JSON.stringify(movies.map((m) => m.cover_image)) : JSON.stringify(['']);
-
-    // Use explicit UTC ISO timestamps for created_at/updated_at để đồng bộ giữa Postgres & D1
     const nowIso = new Date();
+    const now = formatDateForDb(nowIso);
 
-    const hasVR = vrItemsDetails && vrItemsDetails.length > 0;
-    let trueTicketCount = 0;
-    if (validation.movieItemsDetails && validation.movieItemsDetails.length > 0) {
-      trueTicketCount += validation.movieItemsDetails.reduce((sum, it) => sum + Number(it.quantity || 1), 0);
-    } else {
-      trueTicketCount += Number(ticketCount || 1);
-    }
-
-    if (hasVR) {
-      trueTicketCount += vrItemsDetails!.reduce((sum, it) => sum + Number(it.quantity || 1), 0);
-    }
-
-    const bookingType = hasVR ? 'combo_vr' : 'movie';
+    // The lines of the order with their share of the voucher discount (they add up to the order's total)
+    const lines = priceOrderLines(validation.lines, voucherDetails, Number(voucherDiscountAmount || 0));
+    const ticketCount = lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
+    const bookingType = lines.some((line) => line.package_type === 'vr') ? 'combo_vr' : 'movie';
     // Every order belongs to a branch: the one asked for, or the default branch (never empty)
     const branchIdToSave = validation.branchId;
 
@@ -91,7 +71,7 @@ export async function createPaymentImpl(
     if (voucherDetails?.id && tables.vouchers) {
       const lockResult = await anyDb
         .update(tables.vouchers)
-        .set({ used_count: sql`used_count + 1`, updated_at: formatDateForDb(nowIso) })
+        .set({ used_count: sql`used_count + 1`, updated_at: now })
         .where(
           and(
             eq(tables.vouchers.id, voucherDetails.id),
@@ -107,43 +87,37 @@ export async function createPaymentImpl(
       lockedVoucherId = Number(voucherDetails.id);
     }
 
-    // Insert the booking. The random pay_txt_code is the only value that can collide, so only that is retried.
+    // The order and its lines in one batch: either both are stored or neither. The random pay_txt_code is the only
+    // value that can collide, so only that is retried.
     let bookingRow: any = null;
     for (let attempt = 1; attempt <= PAY_CODE_MAX_ATTEMPTS && !bookingRow; attempt++) {
+      const payTxtCode = generatePayTxtCode();
       try {
-        const insertedBooking = await anyDb
-          .insert(bookingsTable)
-          .values({
-            user_id: userId,
-            movie_id: null, // No single movie ID for combo
-            ticket_package_id: validation.ticketPackage?.id ? Number(validation.ticketPackage.id) : null,
-            ticket_count: trueTicketCount,
-            total_price: Number(totalPrice),
-            original_total_price: Number(originalTotalPrice || totalPrice),
-            voucher_id: voucherDetails?.id || null,
-            voucher_code_snapshot: voucher_code || null,
-            voucher_discount_amount: Number(voucherDiscountAmount || 0),
-            booking_type: bookingType,
-            payment_method: (paymentMethod || 'cash').toLowerCase(),
-            phone,
-            name,
-            email: emailBook,
-            combo: JSON.stringify(combo || []),
-            movie_title: movieTitles,
-            movie_duration: movieDurations,
-            movie_poster: moviePosters,
-            ticket_package_name:
-              validation.movieItemsDetails && validation.movieItemsDetails.length > 0
-                ? JSON.stringify(validation.movieItemsDetails)
-                : validation.ticketPackage?.name || null,
-            ticket_unit_price: validation.ticketPackage?.price ? Number(validation.ticketPackage.price) : null,
-            branch_id: branchIdToSave,
-            pay_txt_code: generatePayTxtCode(),
-            payment_expires_at: paymentExpiresAt,
-            created_at: formatDateForDb(nowIso),
-            updated_at: formatDateForDb(nowIso)
-          })
-          .returning();
+        const [insertedBooking] = await runBatch(anyDb, [
+          anyDb
+            .insert(bookingsTable)
+            .values({
+              user_id: userId,
+              ticket_count: ticketCount,
+              total_price: Number(totalPrice),
+              original_total_price: Number(originalTotalPrice || totalPrice),
+              voucher_id: voucherDetails?.id || null,
+              voucher_code_snapshot: voucher_code || null,
+              voucher_discount_amount: Number(voucherDiscountAmount || 0),
+              booking_type: bookingType,
+              payment_method: (paymentMethod || 'cash').toLowerCase(),
+              phone,
+              name,
+              email: emailBook,
+              branch_id: branchIdToSave,
+              pay_txt_code: payTxtCode,
+              payment_expires_at: paymentExpiresAt,
+              created_at: now,
+              updated_at: now
+            })
+            .returning(),
+          ...(await orderLinesStatements(anyDb, payTxtCode, lines, branchIdToSave, now))
+        ]);
         bookingRow = Array.isArray(insertedBooking) ? insertedBooking[0] : insertedBooking;
       } catch (insertError) {
         if (!isPayCodeCollision(insertError) || attempt === PAY_CODE_MAX_ATTEMPTS) {
@@ -157,54 +131,7 @@ export async function createPaymentImpl(
       await giveBackVoucherSlot();
       return { status: 500, message: 'Không thể tạo đặt vé' };
     }
-
-    // Insert line items into booking_vr_items with pro-rata discount allocation
-    const insertedItemsArr: any[] = [];
-    if (tables.booking_vr_items && hasVR && vrItemsDetails && vrItemsDetails.length > 0) {
-      const applicableIds = parseApplicableIds(voucherDetails?.applicable_ids);
-      const allocatedVrItems = allocateVoucherDiscountToVrItems({
-        vrItems: vrItemsDetails,
-        movieItems: validation.movieItemsDetails || [],
-        voucherScope: voucherDetails?.scope,
-        applicablePackageIds: applicableIds,
-        voucherDiscountAmount: Number(voucherDiscountAmount || 0)
-      });
-
-      try {
-        for (const item of allocatedVrItems) {
-          const r = await anyDb
-            .insert(tables.booking_vr_items)
-            .values({
-              booking_id: bookingRow.id,
-              vr_ticket_package_id: item.vr_ticket_package_id,
-              quantity: item.quantity,
-              unit_price: item.unit_price,
-              package_name: item.package_name,
-              voucher_id: voucherDetails?.id || null,
-              discounted_unit_price: item.discounted_unit_price,
-              line_total: item.line_total,
-              voucher_discount_amount: item.voucher_discount_amount,
-              branch_id: item.branch_id || branchIdToSave,
-              created_at: formatDateForDb(nowIso)
-            })
-            .returning();
-          if (r) insertedItemsArr.push(Array.isArray(r) ? r[0] : r);
-        }
-      } catch (itemError) {
-        // An order that pays for VR packages but has no VR lines is wrong. Cancel it instead of returning "created".
-        console.error('Error inserting VR item to booking_vr_items:', itemError);
-        try {
-          await anyDb
-            .update(bookingsTable)
-            .set({ payment_status: 'failed', updated_at: formatDateForDb(new Date()) })
-            .where(eq(bookingsTable.id, bookingRow.id));
-        } catch (cancelError) {
-          console.error('[createPayment] Could not cancel the half-created booking:', cancelError);
-        }
-        await giveBackVoucherSlot();
-        return { status: 500, message: 'Không thể lưu chi tiết đặt vé. Vui lòng thử lại.' };
-      }
-    }
+    const [withLines] = await withOrderLines(anyDb, [bookingRow]);
 
     return {
       status: 201,
@@ -212,8 +139,6 @@ export async function createPaymentImpl(
       booking: {
         id: bookingRow.id,
         user_id: bookingRow.user_id,
-        movie_id: bookingRow.movie_id,
-        ticket_package_id: bookingRow.ticket_package_id,
         ticket_count: bookingRow.ticket_count,
         total_price: bookingRow.total_price,
         original_total_price: bookingRow.original_total_price,
@@ -228,7 +153,7 @@ export async function createPaymentImpl(
         // The reference the customer types into the bank transfer, and the payment deadline (both set by the server)
         pay_txt_code: bookingRow.pay_txt_code,
         payment_expires_at: bookingRow.payment_expires_at,
-        vr_items: insertedItemsArr.length > 0 ? insertedItemsArr : vrItemsDetails || []
+        items: withLines.items
       }
     };
   } catch (err: any) {

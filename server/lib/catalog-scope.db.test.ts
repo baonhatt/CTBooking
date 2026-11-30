@@ -24,7 +24,8 @@ import {
   voucherServesBranch,
   packageMoviesStatements,
   runBatch,
-  voucherPackagesStatements
+  voucherPackagesStatements,
+  withHiddenAtBranches
 } from './catalog-scope';
 
 // The branch rules run on a real in-memory SQLite database, so the SQL of each rule is really exercised.
@@ -44,6 +45,8 @@ const TABLES = [
   'site_media',
   'site_media_branches',
   'bookings',
+  'booking_items',
+  'package_features',
   'staffs'
 ];
 
@@ -190,6 +193,65 @@ describe('customer catalog', () => {
   it('a request without a branch is answered for the default branch', async () => {
     expect(await customerBranchId(db, undefined)).toBe(2);
     expect(await customerBranchId(db, '3')).toBe(3);
+  });
+});
+
+describe('packages hidden at a branch for want of movies (withHiddenAtBranches)', () => {
+  // Movies shown: HN (1) = 10, 11; Vạn Hạnh (2) = 10, 11, 12; BD (3) = 10
+  const hiddenIds = async (row: Record<string, unknown>) => {
+    const [result] = await withHiddenAtBranches(db, [row as any]);
+    return result.hidden_at_branches.map((branch: any) => branch.id);
+  };
+
+  it('a package of selected movies is hidden at each branch that shows none of them', async () => {
+    const row = { type: 'movie', all_branches: 1, branch_ids: [], movie_scope: 'selected', movie_ids: [12] };
+
+    const [result] = await withHiddenAtBranches(db, [row]);
+
+    expect(result.hidden_at_branches).toEqual([
+      { id: 1, name: 'HN' },
+      { id: 3, name: 'BD' }
+    ]);
+    // One selected movie shown at the branch is enough
+    expect(await hiddenIds({ ...row, movie_ids: [11, 12] })).toEqual([3]);
+    // Only the branches the package is offered at count
+    expect(await hiddenIds({ ...row, all_branches: 0, branch_ids: [2, 3] })).toEqual([3]);
+    // Hidden or deleted movies are not shown anywhere
+    expect(await hiddenIds({ ...row, movie_ids: [13, 14] })).toEqual([1, 2, 3]);
+  });
+
+  it('a package of every movie of the branch is hidden only at a branch with no movie', async () => {
+    const row = { type: 'movie', all_branches: 1, branch_ids: [], movie_scope: 'all_at_branch', movie_ids: [] };
+    expect(await hiddenIds(row)).toEqual([]);
+
+    // Movie 10 is no longer shown everywhere: BD shows nothing
+    raw.exec('UPDATE movies SET all_branches = 0 WHERE id = 10');
+
+    expect(await hiddenIds(row)).toEqual([3]);
+  });
+
+  it('inactive and deleted branches are never listed', async () => {
+    insertRows(raw, 'branches', [
+      { id: 4, name: 'Tắt', code: 'OFF', is_active: 0, is_open: 1, created_at: NOW, updated_at: NOW },
+      { id: 5, name: 'Xóa', code: 'DEL', is_active: 1, is_open: 1, deleted_at: NOW, created_at: NOW, updated_at: NOW }
+    ]);
+
+    expect(await hiddenIds({ type: 'movie', all_branches: 1, branch_ids: [], movie_scope: 'selected', movie_ids: [12] })).toEqual([1, 3]);
+  });
+
+  it('VR packages get an empty list, and the rows keep their other fields', async () => {
+    const rows = await withHiddenAtBranches(db, [
+      { id: 22, type: 'vr', all_branches: 1, branch_ids: [], movie_scope: 'selected', movie_ids: [] },
+      { id: 21, type: 'movie', all_branches: 0, branch_ids: [1, 3], movie_scope: 'selected', movie_ids: [11, 12] }
+    ] as any[]);
+
+    expect(rows.map((row: any) => [row.id, row.hidden_at_branches.map((branch: any) => branch.id)])).toEqual([
+      [22, []],
+      [21, [3]]
+    ]);
+    // Only VR rows: no branch is read at all
+    const noDb: any = {};
+    expect(await withHiddenAtBranches(noDb, [{ type: 'vr' }])).toEqual([{ type: 'vr', hidden_at_branches: [] }]);
   });
 });
 

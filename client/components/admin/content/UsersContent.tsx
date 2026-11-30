@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { getUserById, setUserActive } from '@/lib/api';
-import type { AdminUserDetail } from '@/lib/api/users';
+import type { AdminUserDetail, AdminUserRecentBooking } from '@/lib/api/users';
+import { isOrderItemDiscounted, orderItemLabel, orderItemMovieTitles, orderItemsOf } from '@/lib/order-items';
 import { Search, RefreshCw, User, Copy, Lock, LockOpen } from 'lucide-react';
 import { formatVnDateTime, formatVnDate, formatVnd, paymentMethodLabel } from '@/lib/format';
 import { useHasStaffPermission } from '@/hooks/useStaffPermission';
@@ -64,6 +65,35 @@ function InfoRow({ label, children }: { label: string; children: React.ReactNode
 }
 
 // A boxed number of the booking statistics
+/**
+ * The packages of a recent order, one per line ("Gói A (x2)"), with the movies of each movie line underneath.
+ * Read from the order's lines.
+ */
+function RecentBookingPackages({ booking }: { booking: AdminUserRecentBooking }) {
+  const lines = orderItemsOf(booking);
+  if (lines.length === 0) {
+    return <>Không có chi tiết gói vé</>;
+  }
+  return (
+    <div className="space-y-1">
+      {lines.map((line, position) => {
+        const movieTitles = orderItemMovieTitles(line);
+        return (
+          <div key={line.id ?? position} className="leading-tight">
+            <span>{orderItemLabel(line)}</span>
+            {isOrderItemDiscounted(line) ? (
+              <span className="ml-1.5 text-[11px] font-bold text-rose-600">Được giảm</span>
+            ) : null}
+            {movieTitles.length > 0 ? (
+              <p className="text-xs font-normal text-slate-500">{movieTitles.join(', ')}</p>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function StatTile({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className={`${ADMIN_CARD} p-4`}>
@@ -399,7 +429,7 @@ export default function UsersContent({
                   <TableRow key={booking.booking_code || row_no} className="border-b border-slate-100">
                     <TableCell className="font-mono text-xs text-slate-700">{booking.booking_code || '-'}</TableCell>
                     <TableCell className="text-sm font-medium text-slate-900">
-                      {booking.movie_title || booking.ticket_package_name || 'Không xác định'}
+                      <RecentBookingPackages booking={booking} />
                     </TableCell>
                     <TableCell className="text-center text-sm text-slate-700">{booking.ticket_count}</TableCell>
                     <TableCell className="text-sm text-slate-600">{paymentMethodLabel(booking.payment_method)}</TableCell>

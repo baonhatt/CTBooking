@@ -38,19 +38,31 @@ export type PostsResponse = {
   total: number;
 };
 
-/** Lấy danh sách bài viết public - luôn lấy dữ liệu mới */
+/**
+ * One page of public posts - always fresh.
+ *   branch_id - only the posts shown at that branch (an unknown or hidden branch gives an empty page); without it,
+ *               every post shown at some branch (the server-rendered news page, the sitemap)
+ *   featured  - featured posts first, then the newest by publish date (the news page's order)
+ *   q         - searches the title and the text on the server
+ */
 export async function getPublicPosts(options?: {
   page?: number;
   pageSize?: number;
   q?: string;
+  branchId?: number | null;
+  featured?: boolean;
+  signal?: AbortSignal;
 }): Promise<PostsResponse> {
   const params = new URLSearchParams();
   if (options?.page) params.set('page', String(options.page));
   if (options?.pageSize) params.set('pageSize', String(options.pageSize));
   if (options?.q) params.set('q', options.q);
+  if (options?.branchId) params.set('branch_id', String(options.branchId));
+  if (options?.featured) params.set('featured', '1');
 
   const res = await fetch(`${API}/api/posts?${params.toString()}`, {
     cache: 'no-store',
+    signal: options?.signal,
     headers: {
       // Thêm headers để giúp SEO bot nhận diện request server-side
       ...(typeof window === 'undefined' && {

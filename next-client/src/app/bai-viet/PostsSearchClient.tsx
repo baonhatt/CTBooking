@@ -1,26 +1,64 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
-import { type PostItem } from '@/lib/api/posts';
+import { getPublicPosts, type PostItem } from '@/lib/api/posts';
 import Link from 'next/link';
 import { useBranch } from '@/hooks/useBranch';
-import { isPostForBranch } from '@/lib/post-branch';
 
-export default function PostsSearchClient({ initialPosts }: { initialPosts: PostItem[] }) {
-  const [q, setQ] = useState('');
+// Wait this long after the last key before asking the server, so typing a word sends one request
+const SEARCH_DELAY_MS = 300;
+// Results shown in the dropdown
+const SEARCH_RESULT_COUNT = 8;
+
+/**
+ * The posts matching the search text, searched on the server (title and text) among the posts of the visitor's
+ * branch, the same rule as the list. An empty text gives no results and no request.
+ */
+function usePostSearch(searchText: string) {
   const { selectedBranch } = useBranch();
+  const branchId = selectedBranch?.id ? Number(selectedBranch.id) : null;
+  const [results, setResults] = useState<PostItem[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
 
-  const filtered = useMemo(() => {
-    if (!q.trim()) return [];
-    const key = q.toLowerCase();
-    // Search results follow the same branch rule as the list (posts of other branches are not suggested)
-    return initialPosts.filter(
-      (p) =>
-        isPostForBranch(p, selectedBranch?.id) &&
-        ((p.title ?? '').toLowerCase().includes(key) || (p.excerpt ?? '').toLowerCase().includes(key))
-    );
-  }, [initialPosts, q, selectedBranch?.id]);
+  useEffect(() => {
+    const trimmedText = searchText.trim();
+    if (!trimmedText) {
+      setResults([]);
+      setIsSearching(false);
+      return;
+    }
+    const controller = new AbortController();
+    setIsSearching(true);
+    const timer = setTimeout(() => {
+      getPublicPosts({
+        page: 1,
+        pageSize: SEARCH_RESULT_COUNT,
+        q: trimmedText,
+        branchId,
+        featured: true,
+        signal: controller.signal
+      })
+        .then((response) => setResults(response.items ?? []))
+        .catch((error) => {
+          if (error?.name !== 'AbortError') setResults([]);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setIsSearching(false);
+        });
+    }, SEARCH_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchText, branchId]);
+
+  return { results, isSearching };
+}
+
+export default function PostsSearchClient() {
+  const [q, setQ] = useState('');
+  const { results: filtered, isSearching } = usePostSearch(q);
 
   return (
     <div className="mt-6 lg:mt-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-4 lg:gap-8 relative z-20">
@@ -36,7 +74,9 @@ export default function PostsSearchClient({ initialPosts }: { initialPosts: Post
         {/* Search Results Dropdown */}
         {q.trim() && (
           <div className="absolute top-12 left-0 right-0 bg-[#06101f] border border-white/10 rounded-lg shadow-xl shadow-cyan-500/10 overflow-hidden">
-            {filtered.length === 0 ? (
+            {isSearching && filtered.length === 0 ? (
+              <div className="p-4 text-sm text-slate-400">Đang tìm...</div>
+            ) : filtered.length === 0 ? (
               <div className="p-4 text-sm text-slate-400">Không có kết quả.</div>
             ) : (
               <div className="max-h-80 overflow-y-auto custom-scrollbar">

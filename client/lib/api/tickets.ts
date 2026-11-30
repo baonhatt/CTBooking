@@ -29,6 +29,27 @@ export async function getTickets(options?: {
   }>(path, { signal: options?.signal });
 }
 
+/** An active branch where a movie package is offered but none of its movies is shown, so customers don't see it there. */
+export type HiddenAtBranch = { id: number; name: string };
+
+/** The package form's draft, as the hidden-branches preview reads it. */
+export type HiddenBranchesDraft = {
+  type: 'movie' | 'vr';
+  all_branches: boolean;
+  branch_ids: number[];
+  movie_scope: 'selected' | 'all_at_branch';
+  movie_ids: number[];
+};
+
+/** Branches where the package being edited would be hidden (no movie of it shown there). 400 when no branch is stated. */
+export async function previewHiddenBranches(draft: HiddenBranchesDraft, signal?: AbortSignal) {
+  return request<{ hidden_at_branches: HiddenAtBranch[] }>(`/api/admin/tickets/hidden-branches-preview`, {
+    method: 'POST',
+    body: JSON.stringify(draft),
+    signal
+  });
+}
+
 export async function getTicketById(id: number) {
   return request<{ item: any }>(`/api/admin/tickets/${id}`);
 }

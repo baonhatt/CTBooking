@@ -1,5 +1,6 @@
 import { eq, desc, and, isNull } from 'drizzle-orm';
 import { customerBranchId, sqlServesBranch } from '../../lib/catalog-scope';
+import { withMovieGenres } from '../../lib/catalog-lists';
 
 /** A movie of the "showing now" list, with only what the customer screens read (carousel, hero poster, booking). */
 export type PublicActiveMovie = {
@@ -26,27 +27,16 @@ export async function getAllActiveMoviesToday(
       id: true,
       title: true,
       cover_image: true,
-      genres: true,
       release_date: true
     },
     orderBy: [desc(tables.movies.release_date)]
   });
 
-  const activeMovies: PublicActiveMovie[] = active_movies.map((m: any) => ({
+  const activeMovies: PublicActiveMovie[] = (await withMovieGenres(anyDb, active_movies)).map((m: any) => ({
     id: m.id,
     title: m.title,
     cover_image: m.cover_image ?? '',
-    genres: m.genres
-      ? Array.isArray(m.genres)
-        ? m.genres
-        : (() => {
-            try {
-              return JSON.parse(m.genres);
-            } catch {
-              return [];
-            }
-          })()
-      : [],
+    genres: m.genres,
     release_date: m.release_date ?? new Date().toISOString()
   }));
   return { activeMovies };

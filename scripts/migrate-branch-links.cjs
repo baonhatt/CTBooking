@@ -9,12 +9,12 @@
 //   --remote --env preview      the preview database
 //
 // Commands, in the order of a run:
-//   snapshot <place> --out before.json    counts and money totals of the orders
+//   snapshot <place> --out before.json    every order with its money and state, the last id of each table
 //   generate <place> --out branch-links.sql
 //   (read branch-links.sql, run it)
 //   verify <place>                        old columns = new tables, every order and VR line has a branch
 //   snapshot <place> --out after.json
-//   compare before.json after.json        every count and total must be equal
+//   compare before.json after.json        what existed is unchanged; new activity is listed apart
 //   reverse <place> --out old-columns.sql ONLY to go back to the old code: old columns from the link tables
 //
 // What the generated SQL does (and nothing else):
@@ -41,6 +41,7 @@ const place = {
 const outPath = args.includes('--out') ? args[args.indexOf('--out') + 1] : null;
 const force = args.includes('--force');
 const databaseName = place.env === 'preview' ? 'cinema-db-preview' : 'cinema-db';
+const RUN_AT = new Date().toISOString();
 
 function placeArgs() {
   const list = [place.remote ? '--remote' : '--local'];
@@ -207,6 +208,18 @@ function unassignedRecords(expected) {
 
 // ==================== GENERATE ====================
 
+/**
+ * SELECT giving (record id, other id, created_at, updated_at) with the times of the record a link row comes from:
+ * its created_at, and its updated_at (else created_at). A record without times (old posts) gets the time of the run.
+ */
+function recordTimes(table, recordId, otherId) {
+  const now = `'${RUN_AT}'`;
+  return (
+    `SELECT ${recordId}, ${otherId}, COALESCE(created_at, ${now}), COALESCE(updated_at, created_at, ${now}) ` +
+    `FROM ${table} WHERE id = ${recordId}`
+  );
+}
+
 function generate() {
   const linkRows = Object.values(LINKS)
     .map((config) => config.link)
@@ -242,7 +255,8 @@ function generate() {
     for (const record of records) {
       say(`UPDATE ${config.table} SET all_branches = ${record.all_branches ? 1 : 0} WHERE id = ${record.id};`);
       for (const branchId of record.branch_ids) {
-        say(`INSERT INTO ${config.link} (${config.key}, branch_id) VALUES (${record.id}, ${branchId});`);
+        // The link row takes the times of its record (QĐ 23)
+        say(`INSERT INTO ${config.link} (${config.key}, branch_id, created_at, updated_at) ${recordTimes(config.table, record.id, branchId)};`);
       }
     }
     say('');
@@ -252,7 +266,7 @@ function generate() {
   for (const pkg of expected.packages) {
     say(`UPDATE ticket_packages SET movie_scope = '${pkg.movie_scope}' WHERE id = ${pkg.id};`);
     for (const movieId of pkg.movie_ids) {
-      say(`INSERT INTO package_movies (package_id, movie_id) VALUES (${pkg.id}, ${movieId});`);
+      say(`INSERT INTO package_movies (package_id, movie_id, created_at, updated_at) ${recordTimes('ticket_packages', pkg.id, movieId)};`);
     }
   }
   say('');
@@ -261,7 +275,7 @@ function generate() {
   for (const voucher of expected.vouchers) {
     say(`UPDATE vouchers SET all_packages = ${voucher.all_packages ? 1 : 0} WHERE id = ${voucher.id};`);
     for (const packageId of voucher.package_ids) {
-      say(`INSERT INTO voucher_packages (voucher_id, package_id) VALUES (${voucher.id}, ${packageId});`);
+      say(`INSERT INTO voucher_packages (voucher_id, package_id, created_at, updated_at) ${recordTimes('vouchers', voucher.id, packageId)};`);
     }
   }
   say('');
@@ -458,48 +472,107 @@ function reverse() {
 }
 
 // ==================== SNAPSHOT AND COMPARE ====================
+// The site stays open during a run: customers order, the cron closes unpaid orders, staff check tickets in. So the
+// compare looks only at what existed at the FIRST snapshot, and lists what happened since apart from the result:
+//   - an order's money (total, original total, discount) never changes: any change fails;
+//   - an order's status / used / check-in / ticket code may change only by activity after the first snapshot (its
+//     updated_at moved): listed as activity; a change that left updated_at as it was fails;
+//   - an order, VR line or voucher log that existed may not disappear, nor its amount change: fails;
+//   - new orders, lines and logs since the first snapshot are listed apart;
+//   - other tables: the rows that existed may not disappear (new rows are listed).
 
-/** Counts and money totals that must not move: orders by status, amounts, used tickets, VR lines, voucher logs. */
+/** Tables whose rows may only grow during a run: their rows up to the first snapshot's last id must all stay. */
+const STABLE_TABLES = ['users', 'movies', 'ticket_packages', 'vouchers', 'posts', 'site_media', 'showtimes', 'branches', 'staffs', 'audit_logs', 'unmatched_transfers'];
+
+/** Orders (one row each) with the fields that must not move, the time of the snapshot and the last id of each table. */
 function snapshot() {
   const result = {
-    orders_by_status: select(
-      `SELECT COALESCE(payment_status, '') AS status, COUNT(*) AS orders,
-         ROUND(COALESCE(SUM(total_price), 0), 2) AS total_price,
-         ROUND(COALESCE(SUM(original_total_price), 0), 2) AS original_total_price,
-         ROUND(COALESCE(SUM(voucher_discount_amount), 0), 2) AS voucher_discount_amount,
-         SUM(CASE WHEN is_used = 1 THEN 1 ELSE 0 END) AS used,
-         COUNT(checked_in_at) AS with_check_in,
-         COUNT(booking_code) AS with_code
-       FROM bookings GROUP BY COALESCE(payment_status, '') ORDER BY 1`
+    taken_at: select("SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now') AS now")[0].now,
+    orders: select(
+      `SELECT id, COALESCE(payment_status, '') AS status, ROUND(COALESCE(total_price, 0), 2) AS total_price,
+         ROUND(COALESCE(original_total_price, 0), 2) AS original_total_price,
+         ROUND(COALESCE(voucher_discount_amount, 0), 2) AS voucher_discount_amount,
+         CASE WHEN is_used = 1 THEN 1 ELSE 0 END AS used, CASE WHEN checked_in_at IS NULL THEN 0 ELSE 1 END AS checked_in,
+         CASE WHEN booking_code IS NULL THEN 0 ELSE 1 END AS with_code, updated_at
+       FROM bookings ORDER BY id`
     ),
-    vr_lines: select('SELECT COUNT(*) AS lines, ROUND(COALESCE(SUM(line_total), 0), 2) AS line_total FROM booking_vr_items'),
-    voucher_logs: select('SELECT COUNT(*) AS n, ROUND(COALESCE(SUM(discount_amount_applied), 0), 2) AS discount FROM voucher_redemption_logs'),
-    unmatched_transfers: select('SELECT COUNT(*) AS n FROM unmatched_transfers'),
-    rows: select(
-      `SELECT (SELECT COUNT(*) FROM bookings) AS bookings, (SELECT COUNT(*) FROM users) AS users,
-         (SELECT COUNT(*) FROM movies) AS movies, (SELECT COUNT(*) FROM ticket_packages) AS packages,
-         (SELECT COUNT(*) FROM vouchers) AS vouchers, (SELECT COUNT(*) FROM posts) AS posts,
-         (SELECT COUNT(*) FROM site_media) AS media, (SELECT COUNT(*) FROM showtimes) AS showtimes,
-         (SELECT COUNT(*) FROM branches) AS branches, (SELECT COUNT(*) FROM staffs) AS staffs,
-         (SELECT COUNT(*) FROM audit_logs) AS audit_logs`
+    vr_lines: select('SELECT id, booking_id, ROUND(COALESCE(line_total, 0), 2) AS line_total FROM booking_vr_items ORDER BY id'),
+    voucher_logs: select('SELECT id, booking_id, ROUND(COALESCE(discount_amount_applied, 0), 2) AS discount FROM voucher_redemption_logs ORDER BY id'),
+    tables: Object.fromEntries(
+      STABLE_TABLES.map((table) => [table, select(`SELECT COALESCE(MAX(id), 0) AS last_id, COUNT(*) AS rows FROM ${table}`)[0]])
     )
   };
   if (!outPath) throw new Error('--out <file.json> is needed');
   fs.writeFileSync(outPath, JSON.stringify(result, null, 2));
-  console.log('Written ' + outPath);
-  console.log(JSON.stringify(result, null, 2));
+  console.log('Written ' + outPath + ': ' + result.orders.length + ' orders, taken at ' + result.taken_at);
 }
 
+/** Rows by id. */
+function byId(rows) {
+  return new Map(rows.map((row) => [Number(row.id), row]));
+}
+
+/** Compares two snapshots (see the rules above). Fails (exit 1) on a real difference; activity is only listed. */
 function compare() {
   const [beforePath, afterPath] = args.slice(1, 3);
-  const before = fs.readFileSync(beforePath, 'utf8');
-  const after = fs.readFileSync(afterPath, 'utf8');
-  if (before !== after) {
-    console.log('COMPARE FAILED: the counts or totals moved.');
-    console.log('--- before\n' + before + '\n--- after\n' + after);
+  const before = JSON.parse(fs.readFileSync(beforePath, 'utf8'));
+  const after = JSON.parse(fs.readFileSync(afterPath, 'utf8'));
+  const failures = [];
+  const activity = [];
+  const lastOrderId = Math.max(0, ...before.orders.map((row) => Number(row.id)));
+
+  // Orders that existed at the first snapshot
+  const afterOrders = byId(after.orders);
+  for (const old of before.orders) {
+    const now = afterOrders.get(Number(old.id));
+    if (!now) {
+      failures.push(`order #${old.id} is gone`);
+      continue;
+    }
+    for (const field of ['total_price', 'original_total_price', 'voucher_discount_amount']) {
+      if (Number(old[field]) !== Number(now[field])) failures.push(`order #${old.id}: ${field} ${old[field]} -> ${now[field]}`);
+    }
+    const moved = ['status', 'used', 'checked_in', 'with_code'].filter((field) => String(old[field]) !== String(now[field]));
+    if (!moved.length) continue;
+    const text = `order #${old.id}: ` + moved.map((field) => `${field} ${old[field]} -> ${now[field]}`).join(', ');
+    // The order was touched after the first snapshot when its updated_at moved (the formats of old rows vary, so the
+    // two updated_at values are compared, not updated_at with the snapshot time)
+    const changedSince = String(now.updated_at || '') !== String(old.updated_at || '');
+    if (changedSince) activity.push(text + ` (updated ${now.updated_at})`);
+    else failures.push(text + ' without a later updated_at');
+  }
+  const newOrders = after.orders.filter((row) => Number(row.id) > lastOrderId);
+  for (const row of newOrders) activity.push(`new order #${row.id} (${row.status}, ${row.total_price})`);
+
+  // VR lines and voucher logs that existed: same rows, same amounts
+  for (const [name, amountField] of [['vr_lines', 'line_total'], ['voucher_logs', 'discount']]) {
+    const afterRows = byId(after[name]);
+    const lastId = Math.max(0, ...before[name].map((row) => Number(row.id)));
+    for (const old of before[name]) {
+      const now = afterRows.get(Number(old.id));
+      if (!now) failures.push(`${name} #${old.id} is gone`);
+      else if (Number(now[amountField]) !== Number(old[amountField])) failures.push(`${name} #${old.id}: ${amountField} ${old[amountField]} -> ${now[amountField]}`);
+    }
+    for (const row of after[name].filter((entry) => Number(entry.id) > lastId)) activity.push(`new ${name} #${row.id} (order #${row.booking_id})`);
+  }
+
+  // Other tables: nothing that existed may disappear
+  for (const table of STABLE_TABLES) {
+    const old = before.tables[table];
+    const now = after.tables[table];
+    const grown = Number(now.last_id) - Number(old.last_id);
+    const kept = Number(now.rows) - Math.max(0, grown);
+    if (kept < Number(old.rows) || Number(now.last_id) < Number(old.last_id)) failures.push(`${table}: rows ${old.rows} -> ${now.rows} (last id ${old.last_id} -> ${now.last_id})`);
+    else if (grown > 0) activity.push(`${table}: ${grown} new row(s)`);
+  }
+
+  console.log(`First snapshot ${before.taken_at}, second ${after.taken_at}. Orders compared: ${before.orders.length}.`);
+  if (activity.length) console.log('Activity since the first snapshot (not a failure):\n  ' + activity.join('\n  '));
+  if (failures.length) {
+    console.log('COMPARE FAILED:\n  ' + failures.join('\n  '));
     process.exit(1);
   }
-  console.log('Compare OK: every order count and money total is exactly the same.');
+  console.log('Compare OK: every order and amount that existed at the first snapshot is unchanged.');
 }
 
 // ==================== MAIN ====================

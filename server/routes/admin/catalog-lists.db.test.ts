@@ -25,7 +25,14 @@ const TABLES = [
   'package_branches',
   'package_movies',
   'bookings',
+  'booking_items',
+  'booking_item_movies',
   'branches',
+  'branch_banners',
+  'branch_payment_accounts',
+  'genres',
+  'movie_genres',
+  'package_features',
   'staffs',
   'vouchers',
   'voucher_branches',
@@ -52,12 +59,24 @@ function linkBranches(tableName: string, keyColumn: string, pairs: Array<[number
   );
 }
 
+/** Gives a movie these genres (in order), creating the genres that do not exist yet. */
+function giveGenres(movieId: number, names: string[]) {
+  names.forEach((name, position) => {
+    const slug = name.toLowerCase();
+    let genre = raw.prepare('SELECT id FROM genres WHERE slug = ?').get(slug) as any;
+    if (!genre) {
+      insertRows(raw, 'genres', [{ name, slug, created_at: NOW, updated_at: NOW }]);
+      genre = raw.prepare('SELECT id FROM genres WHERE slug = ?').get(slug);
+    }
+    insertRows(raw, 'movie_genres', [{ movie_id: movieId, genre_id: genre.id, position, created_at: NOW, updated_at: NOW }]);
+  });
+}
+
 function movie(id: number, overrides: Record<string, unknown> = {}) {
   return {
     id,
     title: `Movie ${id}`,
     description: 'desc',
-    genres: '["Action","Drama"]',
     rating: 8,
     duration_min: 100,
     cover_image: `https://img/${id}.jpg`,
@@ -75,7 +94,7 @@ function movie(id: number, overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   ({ db, raw } = makeSqliteDb(TABLES));
   insertRows(raw, 'branches', [
-    { id: 1, name: 'CN Hà Nội', code: 'HN', address: 'HN street', phone: '1', email: 'a@x', is_default: 1, is_active: 1, is_open: 1, settings: '{}', banner_images: '[]', created_at: NOW, updated_at: NOW },
+    { id: 1, name: 'CN Hà Nội', code: 'HN', address: 'HN street', phone: '1', email: 'a@x', is_default: 1, is_active: 1, is_open: 1, settings: '{}', created_at: NOW, updated_at: NOW },
     { id: 2, name: 'CN Sài Gòn', code: 'SG', address: 'SG street', phone: '2', email: 'b@x', is_default: 0, is_active: 1, is_open: 1, created_at: NOW, updated_at: NOW },
     { id: 3, name: 'CN Đà Nẵng', code: 'DN', address: 'DN street', is_default: 0, is_active: 0, is_open: 1, created_at: NOW, updated_at: NOW },
     { id: 4, name: 'CN Cũ', code: 'OLD', is_default: 0, is_active: 0, is_open: 0, created_at: NOW, updated_at: NOW, deleted_at: NOW },
@@ -94,6 +113,7 @@ describe('GET /api/admin/movies (listAdminMoviesImpl)', () => {
       movie(6, { deleted_at: NOW })
     ]);
     linkBranches('movie_branches', 'movie_id', [[2, 1], [3, 2]]);
+    giveGenres(2, ['Action', 'Drama']);
   });
 
   const list = (options: Record<string, unknown> = {}) =>
@@ -164,9 +184,10 @@ describe('GET /api/admin/movies (listAdminMoviesImpl)', () => {
 
 describe('movie detail and deleted movies', () => {
   beforeEach(() => {
-    insertRows(raw, 'movies', [movie(1), movie(7, { deleted_at: NOW, genres: '["Horror"]' })]);
+    insertRows(raw, 'movies', [movie(1), movie(7, { deleted_at: NOW })]);
+    giveGenres(7, ['Horror']);
     insertRows(raw, 'ticket_packages', [
-      { id: 10, name: 'VIP', code: 'VIP1', price: 90000, movie_scope: 'selected', is_active: 1, all_branches: 0, description: 'x', features: '[]', created_at: NOW, updated_at: NOW },
+      { id: 10, name: 'VIP', code: 'VIP1', price: 90000, movie_scope: 'selected', is_active: 1, all_branches: 0, description: 'x', created_at: NOW, updated_at: NOW },
       { id: 11, name: 'Thường', code: 'STD', price: 50000, movie_scope: 'selected', is_active: 1, all_branches: 1, created_at: NOW, updated_at: NOW },
       { id: 12, name: 'Khác', code: 'OTH', price: 1, movie_scope: 'selected', is_active: 1, all_branches: 1, created_at: NOW, updated_at: NOW },
       { id: 13, name: 'Mọi phim', code: 'ALLM', price: 2, movie_scope: 'all_at_branch', is_active: 1, all_branches: 0, created_at: NOW, updated_at: NOW }
@@ -178,7 +199,11 @@ describe('movie detail and deleted movies', () => {
       { package_id: 11, movie_id: 2 },
       { package_id: 12, movie_id: 2 }
     ]);
-    insertRows(raw, 'bookings', [{ id: 1, movie_id: 1, payment_status: 'paid', total_price: 100, ticket_count: 1, created_at: NOW, updated_at: NOW }]);
+    insertRows(raw, 'bookings', [{ id: 1, payment_status: 'paid', total_price: 100, ticket_count: 1, created_at: NOW, updated_at: NOW }]);
+    insertRows(raw, 'booking_items', [
+      { id: 1, booking_id: 1, position: 0, package_id: 10, package_type: 'movie', unit_price: 100, quantity: 1, line_total: 100, created_at: NOW, updated_at: NOW }
+    ]);
+    insertRows(raw, 'booking_item_movies', [{ item_id: 1, position: 0, movie_id: 1, title: 'Movie 1', created_at: NOW, updated_at: NOW }]);
   });
 
   it('detail has no stats and its packages carry id, name, code, price and branches only', async () => {
@@ -422,11 +447,21 @@ describe('branches', () => {
     expect((await listAdminBranchOptionsImpl(db, { branches: S.branches }, { restrictToBranchIds: [] })).items).toEqual([]);
   });
 
-  it('the public options keep the fields the customer site reads', async () => {
+  it('the public options keep the fields the customer site reads, banners and bank account from their tables', async () => {
+    insertRows(raw, 'branch_banners', [
+      { branch_id: 1, position: 1, image_url: 'second.jpg', created_at: NOW, updated_at: NOW },
+      { branch_id: 1, position: 0, image_url: 'first.jpg', created_at: NOW, updated_at: NOW }
+    ]);
+    insertRows(raw, 'branch_payment_accounts', [
+      { branch_id: 1, bank_code: 'VCB', bank_name: 'VCB', account_number: '123', account_name: 'CINE', qr_code_url: '', created_at: NOW, updated_at: NOW }
+    ]);
     const r = await listBranchOptionsImpl(db, { branches: S.branches }, { onlyOpen: true });
-    expect(r.items[0]).toHaveProperty('phone');
-    expect(r.items[0]).toHaveProperty('settings');
-    expect(r.items[0]).toHaveProperty('banner_images');
+    const hanoi = r.items.find((b: any) => b.id === 1);
+    expect(hanoi).toHaveProperty('phone');
+    expect(JSON.parse(hanoi.banner_images)).toEqual(['first.jpg', 'second.jpg']);
+    expect(JSON.parse(hanoi.settings).payment_config).toMatchObject({ bank_code: 'VCB', account_number: '123', account_name: 'CINE' });
+    const saigon = r.items.find((b: any) => b.id === 2);
+    expect(JSON.parse(saigon.banner_images)).toEqual([]);
   });
 
   it('deleted branches: scoped to the staff branches', async () => {

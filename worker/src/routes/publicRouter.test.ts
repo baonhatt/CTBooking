@@ -80,14 +80,19 @@ const CREATED_ROW = {
   vr_items: [{ id: 1, booking_id: 55, voucher_id: 3 }]
 };
 
+// The order's own amounts and lines are sent (the payment page shows them); never the name, phone, email or user id
 const CUSTOMER_BOOKING_KEYS = [
   'booking_code',
   'id',
+  'items',
   'order_token',
+  'original_total_price',
   'pay_txt_code',
   'payment_expires_at',
   'payment_status',
-  'server_now'
+  'server_now',
+  'total_price',
+  'voucher_discount_amount'
 ];
 
 describe('GET /api/bookings/:id (payment status)', () => {
@@ -264,7 +269,7 @@ describe('POST /api/create-booking', () => {
     expect(body.booking.server_now).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
   });
 
-  it('sends back only what the booking page reads (no name, phone, email, user id or prices)', async () => {
+  it('sends back only what the booking page reads (no name, phone, email or user id)', async () => {
     (createPaymentImpl as any).mockResolvedValue({ status: 201, message: 'ok', booking: { ...CREATED_ROW } });
 
     const body: any = await (await post('/api/create-booking', { name: 'A' })).json();

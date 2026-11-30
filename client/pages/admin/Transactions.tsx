@@ -109,7 +109,7 @@ export default function TransactionsPage() {
           email: t.email,
           userName: t.userName,
           phone: t.phone,
-          ticket_package_name: t.ticket_package_name,
+          items: Array.isArray(t.items) ? t.items : [],
           ticketCount: t.ticketCount,
           totalPrice: t.totalPrice,
           originalTotalPrice: t.originalTotalPrice,
@@ -125,8 +125,7 @@ export default function TransactionsPage() {
           paidAt: t.paidAt ? new Date(t.paidAt) : null,
           updatedAt: t.updatedAt ? new Date(t.updatedAt) : null,
           branch_id: t.branch_id,
-          booking_type: t.booking_type || 'movie',
-          vr_items: t.vr_items
+          booking_type: t.booking_type || 'movie'
         }))
       );
       setTotalTransactions(total);

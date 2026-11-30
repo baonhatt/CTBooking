@@ -1,9 +1,9 @@
 import { eq, and, or, inArray, isNull, sql } from 'drizzle-orm';
-import type { VRBookingRequest, VRBookingResponse, VRPackageLineItem } from '../../../shared/api';
+import type { VRBookingRequest, VRBookingResponse } from '../../../shared/api';
 import { formatDateForDb } from '../../lib/date-utils';
 import { validateVoucherForVRImpl } from './vouchers';
-import { customerBranchId, packageAtBranch, packagesAtBranch } from '../../lib/catalog-scope';
-import { allocateVoucherDiscountToVrItems, parseApplicableIds } from '../../../shared/booking-invoice';
+import { customerBranchId, packageAtBranch, packagesAtBranch, runBatch } from '../../lib/catalog-scope';
+import { orderLinesStatements, priceOrderLines, withOrderLines, type OrderLineInput } from '../../lib/order-lines';
 import { generatePayTxtCode, isPayCodeCollision } from '../../lib/pay-code';
 import { assertBranchTakesOrders, resolveOrderBranchId } from '../../lib/booking-branch';
 import * as schema from '../../../shared/schema';
@@ -113,11 +113,22 @@ export async function validateVRBookingInput(
   const final_total = Math.max(0, original_total - discount_amount);
   const total_items_quantity = vr_items.reduce((s, it) => s + it.quantity, 0);
 
+  const packageById = new Map<number, any>(pkgs.map((pkg) => [Number(pkg.id), pkg]));
   return {
     vr_items_resolved: vr_items.map((it) => {
       const info = packagePriceMap.get(it.vr_package_id)!;
       return { ...it, unit_price: info.price, package_name: info.name };
     }),
+    // The order lines, one per VR package, as stored in booking_items
+    lines: vr_items.map(
+      (it): OrderLineInput => ({
+        package_type: 'vr',
+        package: packageById.get(Number(it.vr_package_id)),
+        unit_price: packagePriceMap.get(it.vr_package_id)!.price,
+        quantity: it.quantity,
+        movies: []
+      })
+    ),
     original_total_price: original_total,
     voucher_discount_amount: discount_amount,
     total_price: final_total,
@@ -156,7 +167,6 @@ export async function createVRBookingImpl(
     users: any;
     accounts?: any;
     bookings: any;
-    booking_vr_items: any;
     branches: any;
   }
 ): Promise<VRBookingResponse & { status?: number }> {
@@ -230,40 +240,47 @@ export async function createVRBookingImpl(
       lockedVoucherId = Number(voucher_applied.voucher_details.id);
     }
 
-    // Insert the booking. The random pay_txt_code is the only value that can collide, so only that is retried.
+    // The lines of the order with their share of the voucher discount (they add up to the order's total)
+    const lines = priceOrderLines(
+      validated.lines,
+      voucher_applied?.voucher_details
+        ? { ...voucher_applied.voucher_details, scope: voucher_applied.voucher_details.scope || 'vr' }
+        : null,
+      Number(validated.voucher_discount_amount || 0)
+    );
+    const now = formatDateForDb(nowIso);
+
+    // The order and its lines in one batch: either both are stored or neither. The random pay_txt_code is the only
+    // value that can collide, so only that is retried.
     let bookingRow: any = null;
     for (let attempt = 1; attempt <= PAY_CODE_MAX_ATTEMPTS && !bookingRow; attempt++) {
+      const payTxtCode = generatePayTxtCode();
       try {
-        const inserted = await anyDb
-          .insert(tables.bookings)
-          .values({
-            user_id,
-            booking_type,
-            movie_id: null,
-            ticket_package_id: null, // multi VR items → bảng phụ
-            ticket_count: validated.total_quantity,
-            original_total_price: String(validated.original_total_price),
-            voucher_id: voucher_applied?.voucher_details?.id || null,
-            voucher_code_snapshot: voucher_applied?.voucher_details?.code || null,
-            voucher_discount_amount: String(validated.voucher_discount_amount),
-            total_price: String(validated.total_price),
-            payment_method: (paymentMethod || 'cash').toLowerCase(),
-            phone: phone.trim(),
-            name: name.trim(),
-            email: emailBook.trim(),
-            combo: null,
-            movie_title: null,
-            movie_duration: null,
-            movie_poster: null,
-            ticket_package_name: `VR Booking (${validated.total_quantity} gói)`,
-            ticket_unit_price: null,
-            branch_id,
-            pay_txt_code: generatePayTxtCode(),
-            payment_expires_at: paymentExpiresAt,
-            created_at: formatDateForDb(nowIso),
-            updated_at: formatDateForDb(nowIso)
-          })
-          .returning();
+        const [inserted] = await runBatch(anyDb, [
+          anyDb
+            .insert(tables.bookings)
+            .values({
+              user_id,
+              booking_type,
+              ticket_count: validated.total_quantity,
+              original_total_price: String(validated.original_total_price),
+              voucher_id: voucher_applied?.voucher_details?.id || null,
+              voucher_code_snapshot: voucher_applied?.voucher_details?.code || null,
+              voucher_discount_amount: String(validated.voucher_discount_amount),
+              total_price: String(validated.total_price),
+              payment_method: (paymentMethod || 'cash').toLowerCase(),
+              phone: phone.trim(),
+              name: name.trim(),
+              email: emailBook.trim(),
+              branch_id,
+              pay_txt_code: payTxtCode,
+              payment_expires_at: paymentExpiresAt,
+              created_at: now,
+              updated_at: now
+            })
+            .returning(),
+          ...(await orderLinesStatements(anyDb, payTxtCode, lines, branch_id, now))
+        ]);
         bookingRow = Array.isArray(inserted) ? inserted[0] : inserted;
       } catch (insertError) {
         if (!isPayCodeCollision(insertError) || attempt === PAY_CODE_MAX_ATTEMPTS) {
@@ -277,56 +294,8 @@ export async function createVRBookingImpl(
       await giveBackVoucherSlot();
       return { success: false, error: 'Không thể tạo đặt VR', status: 500 };
     }
+    const [withLines] = await withOrderLines(anyDb, [bookingRow]);
 
-    // Insert booking_vr_items using standard pro-rata discount allocation
-    const applicableIds = parseApplicableIds(voucher_applied?.voucher_details?.applicable_ids);
-    const allocatedItems = allocateVoucherDiscountToVrItems({
-      vrItems: validated.vr_items_resolved.map((it) => ({
-        vr_package_id: it.vr_package_id,
-        quantity: it.quantity,
-        unit_price: it.unit_price,
-        package_name: it.package_name,
-        branch_id
-      })),
-      voucherScope: voucher_applied?.voucher_details?.scope || 'vr',
-      applicablePackageIds: applicableIds,
-      voucherDiscountAmount: Number(validated.voucher_discount_amount || 0)
-    });
-
-    const itemsToSave: VRPackageLineItem[] = allocatedItems.map((it) => ({
-      booking_id: bookingRow.id,
-      vr_ticket_package_id: it.vr_ticket_package_id,
-      quantity: it.quantity,
-      unit_price: it.unit_price,
-      package_name: it.package_name || '',
-      voucher_id: voucher_applied?.voucher_details?.id || null,
-      discounted_unit_price: it.discounted_unit_price,
-      line_total: it.line_total,
-      voucher_discount_amount: it.voucher_discount_amount,
-      branch_id
-    }));
-    const insertedItemsArr: any[] = [];
-    try {
-      for (const row of itemsToSave) {
-        const r = await anyDb.insert(tables.booking_vr_items).values(row).returning();
-        if (r) insertedItemsArr.push(Array.isArray(r) ? r[0] : r);
-      }
-    } catch (itemError) {
-      // An order that pays for VR packages but has no VR lines is wrong. Cancel it instead of returning "created".
-      console.error('Insert vr item lỗi', itemError);
-      try {
-        await anyDb
-          .update(tables.bookings)
-          .set({ payment_status: 'failed', updated_at: formatDateForDb(new Date()) })
-          .where(eq(tables.bookings.id, bookingRow.id));
-      } catch (cancelError) {
-        console.error('[createVRBooking] Could not cancel the half-created booking:', cancelError);
-      }
-      await giveBackVoucherSlot();
-      return { success: false, error: 'Không thể lưu chi tiết đặt vé. Vui lòng thử lại.', status: 500 };
-    }
-
-    const finalItems = insertedItemsArr.length > 0 ? insertedItemsArr : itemsToSave;
     return {
       success: true,
       status: 201,
@@ -344,7 +313,7 @@ export async function createVRBookingImpl(
         // The reference the customer types into the bank transfer, and the payment deadline (both set by the server)
         pay_txt_code: bookingRow.pay_txt_code,
         payment_expires_at: bookingRow.payment_expires_at,
-        vr_items: finalItems as any
+        items: withLines.items
       } as any
     };
   } catch (err: any) {

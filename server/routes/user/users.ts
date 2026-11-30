@@ -4,6 +4,7 @@ import { voucherInvoicePackageIds } from './vouchers';
 import { formatDateForDb } from '../../lib/date-utils';
 import { vnRangeFromInputs, sqlListedInRange } from '../../lib/vn-time';
 import { isPaymentReceivedLate } from './booking/access';
+import { loadOrderItems, orderLineFields } from '../../lib/order-lines';
 
 export async function updateUserProfileImpl(
   anyDb: any,
@@ -123,7 +124,6 @@ export async function listUserTransactionsImpl(
   tables: {
     accounts: any;
     bookings: any;
-    booking_vr_items?: any;
     vouchers?: any;
     branches?: any;
   },
@@ -201,8 +201,7 @@ export async function listUserTransactionsImpl(
   const sortCol = sort === 'paid_at' ? tables.bookings.paid_at : tables.bookings.created_at;
   const sortDir = dir === 'asc' ? asc(sortCol) : desc(sortCol);
 
-  // Only the booking columns the account page reads (the movie title, poster and package name are copied onto the
-  // booking when it is made, so no join is needed)
+  // Only the booking columns the account page reads (the packages and movies are the order's lines, read below)
   const bookings = tables.bookings;
   const rows = await anyDb
     .select({
@@ -213,8 +212,6 @@ export async function listUserTransactionsImpl(
         payment_expires_at: bookings.payment_expires_at,
         branch_id: bookings.branch_id,
         booking_type: bookings.booking_type,
-        movie_title: bookings.movie_title,
-        ticket_package_name: bookings.ticket_package_name,
         ticket_count: bookings.ticket_count,
         total_price: bookings.total_price,
         original_total_price: bookings.original_total_price,
@@ -228,8 +225,7 @@ export async function listUserTransactionsImpl(
         updated_at: bookings.updated_at,
         paid_at: bookings.paid_at,
         expiry_date: bookings.expiry_date,
-        is_used: bookings.is_used,
-        combo: bookings.combo
+        is_used: bookings.is_used
       }
     })
     .from(bookings)
@@ -238,35 +234,9 @@ export async function listUserTransactionsImpl(
     .offset(skip)
     .limit(pageSize);
 
-  // 5b. Batch-load VR items for returned bookings
-  const bookingIds = rows.map((r: any) => r.booking.id).filter(Boolean);
-  const vrItemsMap: Record<number, any[]> = {};
-
-  if (bookingIds.length > 0 && tables.booking_vr_items) {
-    try {
-      // The columns the ticket dialog and the payment page read (name, quantity, prices, package id)
-      const vrRows = await anyDb
-        .select({
-          booking_id: tables.booking_vr_items.booking_id,
-          vr_ticket_package_id: tables.booking_vr_items.vr_ticket_package_id,
-          package_name: tables.booking_vr_items.package_name,
-          quantity: tables.booking_vr_items.quantity,
-          unit_price: tables.booking_vr_items.unit_price,
-          line_total: tables.booking_vr_items.line_total
-        })
-        .from(tables.booking_vr_items)
-        .where(inArray(tables.booking_vr_items.booking_id, bookingIds));
-
-      for (const item of vrRows) {
-        const bId = Number(item.booking_id);
-        if (!vrItemsMap[bId]) vrItemsMap[bId] = [];
-        const { booking_id: _bookingId, ...line } = item;
-        vrItemsMap[bId].push(line);
-      }
-    } catch (e) {
-      console.warn('[listUserTransactionsImpl] Could not batch load booking_vr_items:', e);
-    }
-  }
+  // 5b. The lines of the returned orders (packages as bought, with their movies)
+  const bookingIds = rows.map((r: any) => Number(r.booking.id)).filter(Boolean);
+  const linesByOrder = await loadOrderItems(anyDb, bookingIds);
 
   // 5b2. The branch of each order: a ticket is only good at the branch it was bought for, so the ticket shows it
   const branchMap: Record<number, { name: string; address: string }> = {};
@@ -341,6 +311,7 @@ export async function listUserTransactionsImpl(
     const b = row.booking;
     const voucherDetails =
       b.voucher_id && voucherMap[Number(b.voucher_id)] ? voucherMap[Number(b.voucher_id)] : null;
+    const lines = orderLineFields(linesByOrder.get(Number(b.id)) || []);
 
     return {
       booking_id: b.id,
@@ -352,8 +323,6 @@ export async function listUserTransactionsImpl(
       branch_name: branchMap[Number(b.branch_id)]?.name || null,
       branch_address: branchMap[Number(b.branch_id)]?.address || null,
       booking_type: b.booking_type || 'movie',
-      movie: b.movie_title || '',
-      ticket_package: b.ticket_package_name || '',
       quantity: Number(b.ticket_count || 0),
       amount: Number(b.total_price || 0),
       original_amount: Number(b.original_total_price || b.total_price || 0),
@@ -368,8 +337,7 @@ export async function listUserTransactionsImpl(
       paid_at: b.paid_at,
       expiry_date: b.expiry_date,
       is_used: !!b.is_used,
-      combo: b.combo || '',
-      vr_items: vrItemsMap[b.id] || []
+      items: lines.items
     };
   });
 

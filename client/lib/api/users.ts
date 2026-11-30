@@ -1,4 +1,5 @@
 import { request } from './http';
+import type { OrderItem } from '../order-items';
 
 export async function getUsers(options?: { page?: number; pageSize?: number; q?: string; status?: string; signal?: AbortSignal }) {
   const params = new URLSearchParams();
@@ -18,8 +19,8 @@ export async function getUsers(options?: { page?: number; pageSize?: number; q?:
 export interface AdminUserRecentBooking {
   id: number;
   booking_code: string;
-  movie_title: string;
-  ticket_package_name: string;
+  /** The lines of the order (packages as bought, with their movies) */
+  items?: OrderItem[];
   ticket_count: number;
   total_price: number;
   payment_method: string;

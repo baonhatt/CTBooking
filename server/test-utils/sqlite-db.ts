@@ -4,17 +4,38 @@ import { getTableConfig } from 'drizzle-orm/sqlite-core';
 import * as schema from '../../shared/schema';
 
 // A real in-memory SQLite database for tests, so a query's WHERE clause is actually run.
-// Tables are created from the drizzle schema (column names and types only: no keys or defaults are needed here).
+// Tables are created from the drizzle schema: column names and types, the primary key (an integer id is filled by the
+// database, as in D1) and the unique columns and keys (so "on conflict" writes behave as in D1). No defaults or
+// foreign keys.
 
-/** Makes a database with the given schema tables created and returns the drizzle handle and the raw database. */
-export function makeSqliteDb(tableNames: string[]) {
+/** The CREATE TABLE text of one schema table (withUnique = false leaves out the unique columns and keys). */
+function createTableSql(table: any, withUnique: boolean): string {
+  const config = getTableConfig(table);
+  const parts = config.columns.map((column: any) => {
+    let text = '"' + column.name + '" ' + column.getSQLType();
+    if (column.primary) text += ' PRIMARY KEY';
+    else if (column.isUnique && withUnique) text += ' UNIQUE';
+    return text;
+  });
+  for (const key of config.primaryKeys) {
+    parts.push('PRIMARY KEY (' + key.columns.map((column: any) => '"' + column.name + '"').join(', ') + ')');
+  }
+  for (const unique of withUnique ? config.uniqueConstraints : []) {
+    parts.push('UNIQUE (' + unique.columns.map((column: any) => '"' + column.name + '"').join(', ') + ')');
+  }
+  return 'CREATE TABLE "' + config.name + '" (' + parts.join(', ') + ')';
+}
+
+/**
+ * Makes a database with the given schema tables created and returns the drizzle handle and the raw database.
+ * withoutUnique names tables created without their unique rules, for a test that needs rows the real database would
+ * refuse (for example two roles of the same name).
+ */
+export function makeSqliteDb(tableNames: string[], options: { withoutUnique?: string[] } = {}) {
   const raw = new DatabaseSync(':memory:');
 
   for (const name of tableNames) {
-    const table = (schema as any)[name];
-    const config = getTableConfig(table);
-    const columns = config.columns.map((column: any) => '"' + column.name + '" ' + column.getSQLType()).join(', ');
-    raw.exec('CREATE TABLE "' + config.name + '" (' + columns + ')');
+    raw.exec(createTableSql((schema as any)[name], !(options.withoutUnique || []).includes(name)));
   }
 
   const runOne = (sqlText: string, params: any[], method: string) => {

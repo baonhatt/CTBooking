@@ -43,7 +43,6 @@ const getD1Tables = (schema: any) => ({
   ticket_packages: schema.ticket_packages,
   email_logs: schema.email_logs,
   branches: schema.branches,
-  booking_vr_items: schema.booking_vr_items,
   vouchers: schema.vouchers,
   voucher_redemption_logs: schema.voucher_redemption_logs,
   auditLogs: schema.auditLogs,

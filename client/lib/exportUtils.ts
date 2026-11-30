@@ -2,6 +2,8 @@
  * Tiện ích xuất dữ liệu Excel (.xls) có màu sắc định dạng & CSV (UTF-8 BOM)
  */
 
+import { orderItemsListing, orderItemsOf, orderItemsQuantity } from './order-items';
+
 export interface ExportColumn<T = any> {
   header: string;
   key?: keyof T | string;
@@ -248,84 +250,16 @@ export function exportToCSV<T = any>(filename: string, columns: ExportColumn<T>[
 }
 
 /**
- * Chuyển đổi dữ liệu tên gói vé / VR / Combo sang dạng danh sách (listing) dễ đọc cho Excel / CSV
+ * The packages of an order for Excel / CSV: one row per line, "• Gói A (x2)", movie lines first.
+ * Read from the order's lines (`items`); an order without lines shows its kind only.
  */
-export function formatTicketPackageListing(t: any): string {
-  if (!t) return '';
-
-  const items: string[] = [];
-
-  // 1. Phân tích gói phim từ ticket_package_name
-  const rawName = t.ticket_package_name || t.ticket_package?.name;
-  if (rawName) {
-    if (Array.isArray(rawName)) {
-      for (const item of rawName) {
-        const name = item?.name || item?.package_name || item?.ticket_name || (item?.package_id ? `Gói #${item.package_id}` : 'Gói vé');
-        const qty = Number(item?.quantity) || 1;
-        items.push(`• ${name} (x${qty})`);
-      }
-    } else if (typeof rawName === 'string') {
-      const trimmed = rawName.trim();
-      let parsed = false;
-      if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-        try {
-          const arr = JSON.parse(trimmed);
-          if (Array.isArray(arr) && arr.length > 0) {
-            for (const item of arr) {
-              const name = item?.name || item?.package_name || item?.ticket_name || (item?.package_id ? `Gói #${item.package_id}` : 'Gói vé');
-              const qty = Number(item?.quantity) || 1;
-              items.push(`• ${name} (x${qty})`);
-            }
-            parsed = true;
-          }
-        } catch {
-          // parse failed, fall back below
-        }
-      } else if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
-        try {
-          const obj = JSON.parse(trimmed);
-          if (obj && typeof obj === 'object') {
-            const name = obj.name || obj.package_name || obj.ticket_name || 'Gói vé';
-            const qty = Number(obj.quantity) || 1;
-            items.push(`• ${name} (x${qty})`);
-            parsed = true;
-          }
-        } catch {}
-      }
-
-      if (!parsed && trimmed) {
-        items.push(trimmed);
-      }
-    }
-  }
-
-  // 2. Phân tích các gói VR từ vr_items
-  if (t.vr_items && Array.isArray(t.vr_items) && t.vr_items.length > 0) {
-    // Nếu trước đó chỉ có chuỗi chung chung "VR Booking (X gói)", thay thế bằng chi tiết vr_items
-    if (items.length === 1 && /^VR Booking \(\d+ gói\)$/i.test(items[0])) {
-      items.length = 0;
-    }
-    for (const vr of t.vr_items) {
-      const vrName = vr?.package_name || vr?.name || 'Trải nghiệm VR';
-      const vrQty = Number(vr?.quantity) || 1;
-      items.push(`• ${vrName} (x${vrQty})`);
-    }
-  } else if (t.booking_type === 'combo_vr' && items.length > 0) {
-    const extraVrQty = Math.max((Number(t.ticketCount) || 1) - items.length, 1);
-    items.push(`• Kèm tùy chọn VR (x${extraVrQty})`);
-  }
-
-  if (items.length > 1) {
-    return items
-      .map((it) => (it.startsWith('•') || it.startsWith('-') ? it : `• ${it}`))
-      .join('\n');
-  }
-
-  if (items.length === 1) {
-    return items[0];
-  }
-
-  return t.ticket_package_name || (t.booking_type === 'vr' ? 'Trải nghiệm VR' : 'Vé xem phim');
+export function formatTicketPackageListing(transaction: any): string {
+  if (!transaction) return '';
+  const listing = orderItemsListing(orderItemsOf(transaction));
+  if (listing) return listing;
+  if (transaction.booking_type === 'vr') return 'Trải nghiệm VR';
+  if (transaction.booking_type === 'combo_vr') return 'Combo Phim + VR';
+  return 'Vé xem phim';
 }
 
 /**
@@ -390,7 +324,8 @@ export function exportTransactionsData(
     },
     {
       header: 'Số lượng vé/lượt',
-      formatter: (t) => t.ticketCount || 1,
+      // Tickets / plays of the lines; ticketCount only for an order without lines
+      formatter: (t) => orderItemsQuantity(orderItemsOf(t)) || t.ticketCount || 1,
       align: 'center'
     },
     {

@@ -2,7 +2,7 @@
 // id, never staff names from the audit log. The admin screens use server/routes/admin/posts.ts.
 
 import { and, desc, eq, like, or, sql } from 'drizzle-orm';
-import { sqlLinkedToSomeBranch, withBranchScope } from '../../lib/catalog-scope';
+import { customerBranchId, sqlLinkedToSomeBranch, sqlServesBranch, withBranchScope } from '../../lib/catalog-scope';
 import { postIdentifierCondition } from '../admin/posts';
 
 /**
@@ -37,18 +37,31 @@ export const PUBLIC_POST_DETAIL_COLUMNS = {
 } as const;
 
 
-/** One page of published posts, newest first. `q` searches the title and the text. */
+/**
+ * One page of published posts, newest first. `q` searches the title and the text.
+ * With branch_id: only the posts shown at that branch (an unknown, hidden or deleted branch gives an empty page), so
+ * the news page filters and pages on the server. Without it: every post shown at some branch (sitemap, SEO list).
+ * featured_first puts featured posts first, then the newest by publish date (the news page's order).
+ */
 export async function listPublicPosts(
   anyDb: any,
   tables: { posts: any },
-  options: { page: number; pageSize: number; q?: string }
+  options: { page: number; pageSize: number; q?: string; branch_id?: unknown; featured_first?: boolean }
 ) {
   const { page, pageSize, q } = options;
   const posts = tables.posts;
   // Published and shown at some branch (a post not linked to any branch is shown nowhere, so it is not counted either)
   const conditions: any[] = [eq(posts.status, 'published'), sqlLinkedToSomeBranch('post')];
+  if (options.branch_id !== undefined && options.branch_id !== null && options.branch_id !== '') {
+    const branchId = Number(options.branch_id) > 0 ? await customerBranchId(anyDb, options.branch_id) : null;
+    if (!branchId || branchId !== Number(options.branch_id)) return { items: [], page, pageSize, total: 0 };
+    conditions.push(sqlServesBranch('post', branchId));
+  }
   if (q) conditions.push(or(like(posts.title, `%${q}%`), like(posts.content, `%${q}%`)));
   const whereCondition = and(...conditions);
+  const orderBy = options.featured_first
+    ? [desc(posts.is_featured), desc(sql`coalesce(${posts.published_at}, ${posts.created_at})`), desc(posts.id)]
+    : [desc(posts.published_at), desc(posts.created_at)];
 
   const total = await anyDb
     .select({ count: sql<number>`count(*)` })
@@ -59,7 +72,7 @@ export async function listPublicPosts(
   const items = await anyDb.query.posts.findMany({
     where: whereCondition,
     columns: PUBLIC_POST_LIST_COLUMNS,
-    orderBy: [desc(posts.published_at), desc(posts.created_at)],
+    orderBy,
     limit: pageSize,
     offset: (page - 1) * pageSize
   });

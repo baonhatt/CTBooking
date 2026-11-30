@@ -1,4 +1,4 @@
-import { sqliteTable, integer, text, real } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, integer, text, real, primaryKey, unique } from 'drizzle-orm/sqlite-core';
 import { relations, sql } from 'drizzle-orm';
 
 export const users = sqliteTable('users', {
@@ -43,7 +43,6 @@ export const movies = sqliteTable('movies', {
   cover_image: text('cover_image'),
   // TẠM BỎ QUA NHIỀU ẢNH (20261110): hiện mỗi phim chỉ dùng 1 poster (cover_image). Ảnh chi tiết (detail_images) chưa dùng: website khách không hiển thị và form sửa chưa có chỗ thêm/xóa ảnh này. Khi cần thư viện ảnh phim: thêm upload nhiều ảnh vào form sửa (MovieEditModal), hiển thị ở website khách, rồi bỏ ghi chú này.
   detail_images: text('detail_images'), // JSON string in SQLite
-  genres: text('genres'), // JSON string in SQLite
   rating: real('rating'),
   duration_min: integer('duration_min'),
   // Shown at every branch, also the ones opened later. Otherwise the branches are the rows of movie_branches.
@@ -63,7 +62,6 @@ export const ticket_packages = sqliteTable('ticket_packages', {
   code: text('code').unique(),
   description: text('description'),
   price: real('price').notNull(),
-  features: text('features'), // JSON
   type: text('type'),
   min_group_size: integer('min_group_size'),
   max_group_size: integer('max_group_size'),
@@ -106,17 +104,10 @@ export const bookings = sqliteTable('bookings', {
   email: text('email').default('').notNull(),
   booking_code: text('booking_code').unique(),
   pay_txt_code: text('pay_txt_code').unique(),
-  combo: text('combo'),
-  movie_title: text('movie_title'),
-  movie_duration: text('movie_duration'),
-  movie_poster: text('movie_poster'),
-  ticket_package_name: text('ticket_package_name'),
-  ticket_unit_price: real('ticket_unit_price'),
+  // The packages, movies and line prices of an order are its booking_items rows (migration 0006). The old snapshot
+  // columns (combo, movie_title, movie_duration, movie_poster, ticket_package_name, ticket_unit_price, movie_id,
+  // ticket_package_id) stay in the database but are no longer read or written.
   is_used: integer('is_used', { mode: 'boolean' }).default(false),
-  movie_id: integer('movie_id').references(() => movies.id, {
-    onDelete: 'cascade'
-  }),
-  ticket_package_id: integer('ticket_package_id').references(() => ticket_packages.id),
   expiry_date: text('expiry_date'),
   checked_in_at: text('checked_in_at'),
   branch_id: integer('branch_id').references(() => branches.id, { onDelete: 'restrict' }),
@@ -125,7 +116,7 @@ export const bookings = sqliteTable('bookings', {
   voucher_id: integer('voucher_id').references(() => vouchers.id, { onDelete: 'set null' }),
   voucher_code_snapshot: text('voucher_code_snapshot'),
   voucher_discount_amount: real('voucher_discount_amount').default(0),
-  booking_type: text('booking_type').default('movie'), // 'movie' | 'vr'
+  booking_type: text('booking_type').default('movie'), // 'movie' | 'vr' | 'combo_vr'
   original_total_price: real('original_total_price'),
   // Booking auto-expiry: set to now+10min when booking is created, cleared when paid
   payment_expires_at: text('payment_expires_at')
@@ -193,7 +184,6 @@ export const branches = sqliteTable('branches', {
   is_default: integer('is_default', { mode: 'boolean' }).default(false),
   is_active: integer('is_active', { mode: 'boolean' }).default(true),
   is_open: integer('is_open', { mode: 'boolean' }).default(true),
-  banner_images: text('banner_images'),
   settings: text('settings'),
   created_at: text('created_at').notNull(),
   updated_at: text('updated_at').notNull(),
@@ -283,27 +273,10 @@ export const voucher_redemption_logs = sqliteTable('voucher_redemption_logs', {
   staff_id: integer('staff_id').references(() => staffs.id, { onDelete: 'set null' })
 });
 
-export const booking_vr_items = sqliteTable('booking_vr_items', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  booking_id: integer('booking_id')
-    .notNull()
-    .references(() => bookings.id, { onDelete: 'cascade' }),
-  vr_ticket_package_id: integer('vr_ticket_package_id')
-    .notNull()
-    .references(() => ticket_packages.id, { onDelete: 'restrict' }),
-  quantity: integer('quantity').notNull().default(1),
-  unit_price: real('unit_price').notNull(),
-  package_name: text('package_name').notNull(),
-  voucher_id: integer('voucher_id').references(() => vouchers.id, { onDelete: 'set null' }),
-  discounted_unit_price: real('discounted_unit_price'),
-  line_total: real('line_total').notNull(),
-  voucher_discount_amount: real('voucher_discount_amount').default(0),
-  branch_id: integer('branch_id').references(() => branches.id, { onDelete: 'restrict' }),
-  created_at: text('created_at')
-});
+// booking_vr_items (VR lines of the old code) stays in the database; its rows were copied to booking_items (0006).
 
 // ==================== BRANCH LINKS (migration 0005) ====================
-// One row per record and branch = offered at that branch (taking it off deletes the row).
+// One row per record and branch = offered at that branch (taking it off deletes the row). Every row has its times.
 // Read and written only through server/lib/catalog-scope.ts.
 
 export const movie_branches = sqliteTable('movie_branches', {
@@ -312,7 +285,9 @@ export const movie_branches = sqliteTable('movie_branches', {
     .references(() => movies.id, { onDelete: 'cascade' }),
   branch_id: integer('branch_id')
     .notNull()
-    .references(() => branches.id, { onDelete: 'restrict' })
+    .references(() => branches.id, { onDelete: 'restrict' }),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
 });
 
 export const package_branches = sqliteTable('package_branches', {
@@ -321,7 +296,9 @@ export const package_branches = sqliteTable('package_branches', {
     .references(() => ticket_packages.id, { onDelete: 'cascade' }),
   branch_id: integer('branch_id')
     .notNull()
-    .references(() => branches.id, { onDelete: 'restrict' })
+    .references(() => branches.id, { onDelete: 'restrict' }),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
 });
 
 export const package_movies = sqliteTable('package_movies', {
@@ -330,7 +307,9 @@ export const package_movies = sqliteTable('package_movies', {
     .references(() => ticket_packages.id, { onDelete: 'cascade' }),
   movie_id: integer('movie_id')
     .notNull()
-    .references(() => movies.id, { onDelete: 'cascade' })
+    .references(() => movies.id, { onDelete: 'cascade' }),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
 });
 
 export const voucher_branches = sqliteTable('voucher_branches', {
@@ -339,7 +318,9 @@ export const voucher_branches = sqliteTable('voucher_branches', {
     .references(() => vouchers.id, { onDelete: 'cascade' }),
   branch_id: integer('branch_id')
     .notNull()
-    .references(() => branches.id, { onDelete: 'restrict' })
+    .references(() => branches.id, { onDelete: 'restrict' }),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
 });
 
 export const voucher_packages = sqliteTable('voucher_packages', {
@@ -348,7 +329,9 @@ export const voucher_packages = sqliteTable('voucher_packages', {
     .references(() => vouchers.id, { onDelete: 'cascade' }),
   package_id: integer('package_id')
     .notNull()
-    .references(() => ticket_packages.id, { onDelete: 'cascade' })
+    .references(() => ticket_packages.id, { onDelete: 'cascade' }),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
 });
 
 export const post_branches = sqliteTable('post_branches', {
@@ -357,7 +340,9 @@ export const post_branches = sqliteTable('post_branches', {
     .references(() => posts.id, { onDelete: 'cascade' }),
   branch_id: integer('branch_id')
     .notNull()
-    .references(() => branches.id, { onDelete: 'restrict' })
+    .references(() => branches.id, { onDelete: 'restrict' }),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
 });
 
 export const site_media_branches = sqliteTable('site_media_branches', {
@@ -366,7 +351,119 @@ export const site_media_branches = sqliteTable('site_media_branches', {
     .references(() => site_media.id, { onDelete: 'cascade' }),
   branch_id: integer('branch_id')
     .notNull()
-    .references(() => branches.id, { onDelete: 'restrict' })
+    .references(() => branches.id, { onDelete: 'restrict' }),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
+});
+
+
+// ==================== ORDER LINES AND LISTS (migration 0006) ====================
+
+// One row per package of an order (movie or VR), with the package as it was when bought. The order's money is the sum
+// of line_total. Read and written only through server/lib/order-lines.ts.
+export const booking_items = sqliteTable('booking_items', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  booking_id: integer('booking_id')
+    .notNull()
+    .references(() => bookings.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  package_id: integer('package_id').references(() => ticket_packages.id, { onDelete: 'set null' }),
+  package_type: text('package_type').notNull(), // 'movie' | 'vr'
+  package_code: text('package_code'),
+  package_name: text('package_name'),
+  description: text('description'),
+  features: text('features'), // JSON list, as shown when bought
+  movie_scope: text('movie_scope'),
+  min_group_size: integer('min_group_size'),
+  max_group_size: integer('max_group_size'),
+  min_players: integer('min_players'),
+  max_players: integer('max_players'),
+  vr_genre: text('vr_genre'),
+  duration_min: integer('duration_min'),
+  cover_image: text('cover_image'),
+  unit_price: real('unit_price').notNull(),
+  quantity: integer('quantity').notNull(),
+  discounted_unit_price: real('discounted_unit_price'),
+  voucher_discount_amount: real('voucher_discount_amount').notNull().default(0),
+  line_total: real('line_total').notNull(),
+  branch_id: integer('branch_id').references(() => branches.id),
+  source: text('source').notNull().default('order'), // 'order' | 'migrated'
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
+}, (table) => [unique('booking_items_booking_position').on(table.booking_id, table.position)]);
+
+// The movies of a movie line, as they were when bought
+export const booking_item_movies = sqliteTable('booking_item_movies', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  item_id: integer('item_id')
+    .notNull()
+    .references(() => booking_items.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  movie_id: integer('movie_id').references(() => movies.id, { onDelete: 'set null' }),
+  title: text('title'),
+  cover_image: text('cover_image'),
+  duration_min: integer('duration_min'),
+  genres: text('genres'), // JSON list, as shown when bought
+  release_date: text('release_date'),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
+}, (table) => [unique('booking_item_movies_item_position').on(table.item_id, table.position)]);
+
+export const genres = sqliteTable('genres', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull().unique(),
+  slug: text('slug').notNull().unique(),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
+});
+
+export const movie_genres = sqliteTable('movie_genres', {
+  movie_id: integer('movie_id')
+    .notNull()
+    .references(() => movies.id, { onDelete: 'cascade' }),
+  genre_id: integer('genre_id')
+    .notNull()
+    .references(() => genres.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
+}, (table) => [primaryKey({ columns: [table.movie_id, table.genre_id] })]);
+
+export const package_features = sqliteTable('package_features', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  package_id: integer('package_id')
+    .notNull()
+    .references(() => ticket_packages.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  content: text('content').notNull(),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
+});
+
+export const branch_payment_accounts = sqliteTable('branch_payment_accounts', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  branch_id: integer('branch_id')
+    .notNull()
+    .unique()
+    .references(() => branches.id, { onDelete: 'cascade' }),
+  bank_code: text('bank_code'),
+  bank_name: text('bank_name'),
+  account_number: text('account_number'),
+  account_name: text('account_name'),
+  qr_code_url: text('qr_code_url'),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
+});
+
+export const branch_banners = sqliteTable('branch_banners', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  branch_id: integer('branch_id')
+    .notNull()
+    .references(() => branches.id, { onDelete: 'cascade' }),
+  position: integer('position').notNull(),
+  image_url: text('image_url').notNull(),
+  created_at: text('created_at').notNull(),
+  updated_at: text('updated_at').notNull()
 });
 
 // Relations
@@ -391,7 +488,6 @@ export const tokensRelations = relations(tokens, ({ one }) => ({
 }));
 
 export const moviesRelations = relations(movies, ({ many }) => ({
-  bookings: many(bookings),
   showtimes: many(showtimes)
 }));
 
@@ -411,15 +507,7 @@ export const bookingsRelations = relations(bookings, ({ one, many }) => ({
     fields: [bookings.user_id],
     references: [users.id]
   }),
-  movie: one(movies, {
-    fields: [bookings.movie_id],
-    references: [movies.id]
-  }),
-  ticket_package: one(ticket_packages, {
-    fields: [bookings.ticket_package_id],
-    references: [ticket_packages.id]
-  }),
-  booking_vr_items: many(booking_vr_items),
+  items: many(booking_items),
   voucher: one(vouchers, {
     fields: [bookings.voucher_id],
     references: [vouchers.id]
@@ -428,13 +516,30 @@ export const bookingsRelations = relations(bookings, ({ one, many }) => ({
 }));
 
 export const ticketPackagesRelations = relations(ticket_packages, ({ many }) => ({
-  bookings: many(bookings),
-  vr_booking_items: many(booking_vr_items)
+  booking_items: many(booking_items)
+}));
+
+export const bookingItemsRelations = relations(booking_items, ({ one, many }) => ({
+  booking: one(bookings, {
+    fields: [booking_items.booking_id],
+    references: [bookings.id]
+  }),
+  package: one(ticket_packages, {
+    fields: [booking_items.package_id],
+    references: [ticket_packages.id]
+  }),
+  movies: many(booking_item_movies)
+}));
+
+export const bookingItemMoviesRelations = relations(booking_item_movies, ({ one }) => ({
+  item: one(booking_items, {
+    fields: [booking_item_movies.item_id],
+    references: [booking_items.id]
+  })
 }));
 
 export const vouchersRelations = relations(vouchers, ({ one, many }) => ({
   bookings: many(bookings),
-  booking_vr_items: many(booking_vr_items),
   redemption_logs: many(voucher_redemption_logs),
   deleted_by_staff: one(staffs, {
     fields: [vouchers.deleted_by_staff_id],
@@ -458,25 +563,6 @@ export const voucherRedemptionLogsRelations = relations(voucher_redemption_logs,
   staff: one(staffs, {
     fields: [voucher_redemption_logs.staff_id],
     references: [staffs.id]
-  })
-}));
-
-export const bookingVRItemsRelations = relations(booking_vr_items, ({ one }) => ({
-  booking: one(bookings, {
-    fields: [booking_vr_items.booking_id],
-    references: [bookings.id]
-  }),
-  vr_package: one(ticket_packages, {
-    fields: [booking_vr_items.vr_ticket_package_id],
-    references: [ticket_packages.id]
-  }),
-  voucher: one(vouchers, {
-    fields: [booking_vr_items.voucher_id],
-    references: [vouchers.id]
-  }),
-  branch: one(branches, {
-    fields: [booking_vr_items.branch_id],
-    references: [branches.id]
   })
 }));
 

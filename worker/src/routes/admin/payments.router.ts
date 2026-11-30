@@ -15,7 +15,6 @@ const getD1Tables = (schema: any) => ({
   email_logs: schema.email_logs,
   branches: schema.branches,
   showtimes: schema.showtimes,
-  booking_vr_items: (schema as any).booking_vr_items,
   vouchers: (schema as any).vouchers,
   voucher_redemption_logs: (schema as any).voucher_redemption_logs,
   auditLogs: (schema as any).auditLogs,
@@ -83,7 +82,6 @@ const TRANSACTION_TABLES = {
   movies: schema.movies,
   ticket_packages: schema.ticket_packages,
   vouchers: (schema as any).vouchers,
-  booking_vr_items: (schema as any).booking_vr_items
 };
 
 paymentsRouter.get('/api/admin/transactions', requireStaffAuth, requirePermission('transactions', 'view'), async (c) => {
@@ -104,7 +102,6 @@ paymentsRouter.get('/api/admin/transactions', requireStaffAuth, requirePermissio
         movies: schema.movies,
         ticket_packages: schema.ticket_packages,
         vouchers: (schema as any).vouchers,
-        booking_vr_items: (schema as any).booking_vr_items
       },
       {
         page,
@@ -192,7 +189,6 @@ paymentsRouter.get(
 
           branches: schema.branches,
           auditLogs: schema.auditLogs,
-          booking_vr_items: (schema as any).booking_vr_items,
           vouchers: (schema as any).vouchers,
           staffs: schema.staffs
         },

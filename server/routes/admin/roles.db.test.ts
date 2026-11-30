@@ -18,7 +18,10 @@ let db: any;
 let raw: any;
 
 beforeEach(() => {
-  ({ db, raw } = makeSqliteDb(['roles', 'rolePermissions', 'permissions', 'staffRoles', 'staffs', 'auditLogs']));
+  // roles without its unique name rule: one test needs an active and a deleted role of the same name
+  ({ db, raw } = makeSqliteDb(['roles', 'rolePermissions', 'permissions', 'staffRoles', 'staffs', 'auditLogs'], {
+    withoutUnique: ['roles']
+  }));
   insertRows(raw, 'permissions', [
     { id: 1, module: 'movies', action: 'view' },
     { id: 2, module: 'movies', action: 'edit' },

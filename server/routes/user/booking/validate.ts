@@ -1,7 +1,8 @@
 import { PaymentRequest } from '@shared/api';
 import { eq, and, asc, isNull, inArray, sql } from 'drizzle-orm';
 import { validateVoucherForVRImpl } from '../vouchers';
-import { packageAtBranch, packagesAtBranch } from '../../../lib/catalog-scope';
+import { packageAtBranch } from '../../../lib/catalog-scope';
+import type { OrderLineInput } from '../../../lib/order-lines';
 import { HttpError, MAX_TICKET_PER_ORDER, BookingValidationResult, normalizeQuantity } from './shared';
 import { assertBranchTakesOrders, resolveOrderBranchId } from '../../../lib/booking-branch';
 import { isValidCustomerName, isValidCustomerEmail, NAME_MAX_LENGTH } from '../../../lib/customer-input';
@@ -108,6 +109,8 @@ export async function validateBookingInput(
   let unitPrice = 0;
   let movieTotalPrice = 0;
   const movieItemsDetails: Array<{ package_id: number; quantity: number; price: number; name: string }> = [];
+  // The package row of each movie line (same order as movieItemsDetails), for the order lines
+  const moviePackages: any[] = [];
   const movie_items = body.movie_items;
 
   if (movie_items && Array.isArray(movie_items) && movie_items.length > 0) {
@@ -119,6 +122,7 @@ export async function validateBookingInput(
       movieTotalPrice += price * qty;
       calculatedTicketCount += qty;
       movieItemsDetails.push({ package_id: pkg.id, quantity: qty, price, name: pkg.name });
+      moviePackages.push(pkg);
       if (!ticketPackage) ticketPackage = pkg;
     }
     ticketPackageId = ticketPackage.id;
@@ -132,13 +136,8 @@ export async function validateBookingInput(
   } else if (ticketPackageId) {
     ticketPackage = await packageAtOrderBranch(ticketPackageId, 'movie');
   } else {
-    // No package named: the first movie package sold at the branch
-    const [firstPackage] = await packagesAtBranch(anyDb, targetBranchId, 'movie');
-    if (!firstPackage) {
-      throw new HttpError(400, 'Không tìm thấy gói vé khả dụng.');
-    }
-    checkMemberOnly(firstPackage, body);
-    ticketPackage = firstPackage;
+    // An order always names its package (QĐ 20: no "first package" guess)
+    throw new HttpError(400, 'Vui lòng chọn gói vé.');
   }
 
   // The movies of the order: the movies of the package at this branch. The browser may only pick among them.
@@ -153,13 +152,6 @@ export async function validateBookingInput(
     movies = packageMovies.filter((movie: any) => chosenIds.includes(Number(movie.id)));
   }
 
-  let branchSettings: any = {};
-  try {
-    branchSettings = branch.settings ? JSON.parse(branch.settings) : {};
-  } catch (e) {
-    branchSettings = {};
-  }
-
   if (!movie_items || movie_items.length === 0) {
     unitPrice = Number(ticketPackage.price || 0);
     if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
@@ -172,6 +164,7 @@ export async function validateBookingInput(
       price: unitPrice,
       name: ticketPackage.name
     });
+    moviePackages.push(ticketPackage);
   }
 
   // Process VR Items (if any)
@@ -183,6 +176,7 @@ export async function validateBookingInput(
     line_total: number;
     branch_id?: number | null;
   }> = [];
+  const vrPackages: any[] = [];
   let vrTotalPrice = 0;
 
   if (vr_items && Array.isArray(vr_items) && vr_items.length > 0) {
@@ -200,6 +194,7 @@ export async function validateBookingInput(
         line_total: lineTotal,
         branch_id: targetBranchId
       });
+      vrPackages.push(pkg);
     }
   }
 
@@ -241,6 +236,25 @@ export async function validateBookingInput(
 
   const totalPrice = Math.max(0, originalTotalPrice - voucherDiscountAmount);
 
+  // The order lines: each movie package with its movies (the first one with the movies the customer picked), then
+  // each VR package
+  const lines: OrderLineInput[] = [
+    ...movieItemsDetails.map((detail, index) => ({
+      package_type: 'movie' as const,
+      package: moviePackages[index],
+      unit_price: detail.price,
+      quantity: detail.quantity,
+      movies: index === 0 ? movies : Array.isArray(moviePackages[index]?.movies) ? moviePackages[index].movies : []
+    })),
+    ...vrItemsDetails.map((detail, index) => ({
+      package_type: 'vr' as const,
+      package: vrPackages[index],
+      unit_price: detail.unit_price,
+      quantity: detail.quantity,
+      movies: []
+    }))
+  ];
+
   return {
     branchId: targetBranchId,
     user: {
@@ -259,7 +273,8 @@ export async function validateBookingInput(
     voucherDiscountAmount,
     originalTotalPrice,
     totalPrice,
-    movieItemsDetails
+    movieItemsDetails,
+    lines
   };
 }
 

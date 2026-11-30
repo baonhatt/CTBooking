@@ -67,9 +67,25 @@ describe('the old branch columns are gone from the schema', () => {
     expect(columns).toContain('all_branches');
   });
 
-  it('bookings keeps the order snapshot (combo) and the check-in columns', () => {
+  it('bookings keeps the check-in columns; the order snapshot moved to the order lines', () => {
     const columns = columnNames((schema as any).bookings);
-    expect(columns).toEqual(expect.arrayContaining(['combo', 'is_used', 'checked_in_at', 'branch_id']));
+    expect(columns).toEqual(expect.arrayContaining(['is_used', 'checked_in_at', 'branch_id', 'total_price', 'ticket_count']));
+    const removed = ['combo', 'movie_title', 'movie_duration', 'movie_poster', 'ticket_package_name', 'ticket_unit_price', 'movie_id', 'ticket_package_id'];
+    expect(columns.filter((name) => removed.includes(name))).toEqual([]);
+    expect((schema as any).booking_vr_items).toBeUndefined();
+    expect(columnNames((schema as any).booking_items)).toEqual(
+      expect.arrayContaining(['booking_id', 'position', 'package_id', 'package_type', 'unit_price', 'quantity', 'voucher_discount_amount', 'line_total'])
+    );
+    expect(columnNames((schema as any).booking_item_movies)).toEqual(expect.arrayContaining(['item_id', 'position', 'movie_id', 'title']));
+  });
+
+  it('the lists that were JSON text are tables now', () => {
+    expect(columnNames((schema as any).movies)).not.toContain('genres');
+    expect(columnNames((schema as any).ticket_packages)).not.toContain('features');
+    expect(columnNames((schema as any).branches)).not.toContain('banner_images');
+    for (const tableName of ['genres', 'movie_genres', 'package_features', 'branch_banners', 'branch_payment_accounts']) {
+      expect((schema as any)[tableName]).toBeDefined();
+    }
   });
 });
 

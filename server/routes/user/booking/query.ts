@@ -1,8 +1,9 @@
-import { eq, and, isNull, or, inArray, desc } from 'drizzle-orm';
+import { eq, and, isNull, or, inArray, desc, sql } from 'drizzle-orm';
 import { formatDateForDb } from '../../../lib/date-utils';
 import { logAuditAction } from '../../../lib/audit-logger';
 import { readVoucherScope } from '../../../lib/catalog-scope';
 import { voucherInvoicePackageIds } from '../vouchers';
+import { loadOrderItems, orderLineFields } from '../../../lib/order-lines';
 
 export async function getBookingImpl(anyDb: any, id: number, tables: { bookings: any }) {
   const bookingsTable = tables.bookings;
@@ -17,9 +18,7 @@ export async function getBookingImpl(anyDb: any, id: number, tables: { bookings:
       name: true,
       email: true,
       phone: true,
-      user_id: true,
-      movie_id: true,
-      ticket_package_id: true
+      user_id: true
     }
   });
   if (!booking) return { status: 404, message: 'Không tìm thấy' };
@@ -29,9 +28,7 @@ export async function getBookingImpl(anyDb: any, id: number, tables: { bookings:
     payment_status: booking.payment_status,
     total_price: booking.total_price,
     ticket_count: booking.ticket_count,
-    created_at: booking.created_at,
-    movie_id: booking.movie_id,
-    ticket_package_id: booking.ticket_package_id
+    created_at: booking.created_at
   };
 }
 
@@ -112,7 +109,6 @@ const TICKET_CHECK_COLUMNS: Record<string, true> = {
   voucher_discount_amount: true,
   voucher_code_snapshot: true,
   booking_type: true,
-  ticket_package_name: true,
   created_at: true,
   paid_at: true,
   expiry_date: true,
@@ -140,25 +136,8 @@ export async function getBookingByCodeImpl(
   const expired = Boolean(expiryAt && now.getTime() > expiryAt.getTime());
   const valid = Boolean(isPaid && paidAt && expiryAt && !expired && !booking.is_used);
   const can_use = Boolean(valid);
-  let vr_items: any[] = [];
-  if ((tables as any).booking_vr_items) {
-    try {
-      const vrItems = (tables as any).booking_vr_items;
-      // Only the columns the screen reads for a VR line
-      vr_items = await anyDb
-        .select({
-          id: vrItems.id,
-          vr_ticket_package_id: vrItems.vr_ticket_package_id,
-          package_name: vrItems.package_name,
-          quantity: vrItems.quantity,
-          unit_price: vrItems.unit_price,
-          discounted_unit_price: vrItems.discounted_unit_price,
-          line_total: vrItems.line_total
-        })
-        .from(vrItems)
-        .where(eq(vrItems.booking_id, booking.id));
-    } catch {}
-  }
+  // The lines of the order (packages as bought, with their movies)
+  const lines = orderLineFields((await loadOrderItems(anyDb, [Number(booking.id)])).get(Number(booking.id)) || []);
 
   let branch_name = null;
   if (booking.branch_id && (tables as any).branches) {
@@ -253,7 +232,6 @@ export async function getBookingByCodeImpl(
     expiry_date: booking.expiry_date,
     payment_method: booking.payment_method,
     is_used: Boolean(booking.is_used),
-    ticket_package_name: booking.ticket_package_name || '',
     valid,
     can_use,
     pay_txt_code: booking.pay_txt_code,
@@ -262,7 +240,7 @@ export async function getBookingByCodeImpl(
     expired,
     checked_in_at: booking.checked_in_at,
     checked_in_by_staff_name: checkedInByStaffName,
-    vr_items,
+    items: lines.items,
     voucher_details,
     email_status
   };
@@ -311,7 +289,8 @@ export async function confirmUseTicketImpl(
         updated_at: formatDateForDb(new Date()),
         checked_in_at: formatDateForDb(new Date())
       })
-      .where(and(eq(bookingsTable.id, booking.id), eq(bookingsTable.is_used, false)))
+      // A ticket whose is_used was never set (NULL) counts as not used yet, like false
+      .where(and(eq(bookingsTable.id, booking.id), sql`COALESCE(${bookingsTable.is_used}, 0) = 0`))
       .returning();
 
     const updated = Array.isArray(updatedRes) ? updatedRes[0] : updatedRes;

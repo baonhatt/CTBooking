@@ -12,7 +12,8 @@ import {
   listDeletedTicketPackagesImpl,
   toggleTicketStatusImpl,
   listTicketPackagesImpl,
-  getTicketPackageImpl
+  getTicketPackageImpl,
+  previewHiddenAtBranchesImpl
 } from '../../../../server/routes/admin/tickets';
 import { clampPage } from '../../../../server/lib/paging';
 
@@ -222,6 +223,23 @@ ticketsRouter.post(
 );
 
 // ============================================================
+
+// The branches where the package in the form would be hidden (none of its movies shown there): a warning only
+ticketsRouter.post(
+  '/api/admin/tickets/hidden-branches-preview',
+  requireStaffAuth,
+  requirePermission('tickets', 'view'),
+  async (c) => {
+    try {
+      const db = drizzle(c.env.cinema_db, { schema });
+      const body = await c.req.json().catch(() => ({}));
+      return c.json(await previewHiddenAtBranchesImpl(db, body), 200);
+    } catch (e: any) {
+      const status = e?.statusCode === 400 ? 400 : 500;
+      return c.json({ status: 'error', message: status === 400 ? e.message : 'Lỗi máy chủ nội bộ' }, status);
+    }
+  }
+);
 
 ticketsRouter.get('/api/admin/tickets', requireStaffAuth, requirePermission('tickets', 'view'), async (c) => {
   try {

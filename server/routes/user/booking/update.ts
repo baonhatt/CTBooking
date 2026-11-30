@@ -54,7 +54,6 @@ export async function updatePaymentImpl(
     email_logs?: any;
     vouchers?: any;
     voucher_redemption_logs?: any;
-    booking_vr_items?: any;
   },
   context?: { waitUntil: (promise: Promise<any>) => void }
 ) {
@@ -70,8 +69,7 @@ export async function updatePaymentImpl(
       ticket_packages: pkgsTable,
       branches: branchesTable,
       vouchers: vouchersTable,
-      voucher_redemption_logs: logsTable,
-      booking_vr_items: vrItemsTable
+      voucher_redemption_logs: logsTable
     } = tables || ({} as any);
     if (!bookingsTable || !moviesTable || !pkgsTable || !branchesTable)
       return { status: 500, message: 'Missing tables definition' };
@@ -85,10 +83,6 @@ export async function updatePaymentImpl(
     const rows = await anyDb
       .select({
         booking: bookingsTable,
-        duration_min: moviesTable.duration_min,
-        package_name: pkgsTable.name,
-        movie_title: bookingsTable.movie_title,
-        movie_duration: bookingsTable.movie_duration,
         // Branch fields for email
         branch_name: branchesTable.name,
         branch_address: branchesTable.address,
@@ -96,8 +90,6 @@ export async function updatePaymentImpl(
         branch_settings: branchesTable.settings
       })
       .from(bookingsTable)
-      .leftJoin(moviesTable, eq(bookingsTable.movie_id, moviesTable.id))
-      .leftJoin(pkgsTable, eq(bookingsTable.ticket_package_id, pkgsTable.id))
       .leftJoin(branchesTable, eq(bookingsTable.branch_id, branchesTable.id))
       .where(whereClause)
       .limit(1);

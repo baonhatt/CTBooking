@@ -181,8 +181,8 @@ describe('post branches', () => {
     );
     expect(postWrites(some.writes).find((entry) => entry.kind === 'insert')!.values.all_branches).toBe(false);
     expect(linkWrites(some.writes).find((entry) => entry.kind === 'insert')!.values).toEqual([
-      { post_id: 99, branch_id: 2 },
-      { post_id: 99, branch_id: 1 }
+      expect.objectContaining({ post_id: 99, branch_id: 2, created_at: expect.any(String), updated_at: expect.any(String) }),
+      expect.objectContaining({ post_id: 99, branch_id: 1, created_at: expect.any(String), updated_at: expect.any(String) })
     ]);
   });
 
@@ -215,7 +215,9 @@ describe('post branches', () => {
     const chosen = makeDb(postRow());
     await updatePostImpl(chosen.db, tables, 7, { all_branches: false, branch_ids: [3] } as any, undefined, undefined, undefined, staff);
     expect(postWrites(chosen.writes).some((entry) => entry.kind === 'update' && entry.values.all_branches === false)).toBe(true);
-    expect(linkWrites(chosen.writes).find((entry) => entry.kind === 'insert')!.values).toEqual([{ post_id: 7, branch_id: 3 }]);
+    expect(linkWrites(chosen.writes).find((entry) => entry.kind === 'insert')!.values).toEqual([
+      expect.objectContaining({ post_id: 7, branch_id: 3 })
+    ]);
   });
 
   const expectRefused = async (scope: Record<string, unknown>) => {

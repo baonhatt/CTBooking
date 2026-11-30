@@ -1,6 +1,7 @@
 import { eq, or, desc, count, sql, and, inArray } from 'drizzle-orm';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
+import { withOrderLines } from '../../lib/order-lines';
 
 export async function getUsersImpl(
   anyDb: any,
@@ -128,13 +129,9 @@ export async function getUserByIdImpl(
         payment_method: tables.bookings.payment_method,
         payment_status: tables.bookings.payment_status,
         created_at: tables.bookings.created_at
-      },
-      movie: { title: tables.movies.title },
-      ticket_package: { name: tables.ticket_packages.name }
+      }
     })
     .from(tables.bookings)
-    .leftJoin(tables.movies, eq(tables.bookings.movie_id, tables.movies.id))
-    .leftJoin(tables.ticket_packages, eq(tables.bookings.ticket_package_id, tables.ticket_packages.id))
     .where(eq(tables.bookings.user_id, id))
     .orderBy(desc(tables.bookings.created_at))
     .limit(10);
@@ -157,13 +154,11 @@ export async function getUserByIdImpl(
     .select({ lastAt: sql<string | null>`max(${tables.bookings.created_at})` })
     .from(tables.bookings)
     .where(eq(tables.bookings.user_id, id));
-  const bookings = bookingsdata.map((row: any) => {
-    return {
-      ...row.booking,
-      movie: row.movie,
-      ticket_package: row.ticket_package
-    };
-  });
+  // The movies and packages of each order are its lines (as bought)
+  const bookings = await withOrderLines(
+    anyDb,
+    bookingsdata.map((row: any) => row.booking)
+  );
   const mapped = {
     id: user.id,
     fullname: user.fullname || '',
@@ -180,8 +175,7 @@ export async function getUserByIdImpl(
     recent_bookings: bookings.map((b: any) => ({
       id: b.id,
       booking_code: b.booking_code || '',
-      movie_title: b.movie?.title || '',
-      ticket_package_name: b.ticket_package?.name || '',
+      items: b.items,
       ticket_count: b.ticket_count,
       total_price: Number(b.total_price),
       payment_method: b.payment_method,

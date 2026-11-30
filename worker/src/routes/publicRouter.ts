@@ -127,7 +127,6 @@ const getD1Tables = (schema: any) => ({
   ticket_packages: schema.ticket_packages,
   email_logs: schema.email_logs,
   branches: schema.branches,
-  booking_vr_items: schema.booking_vr_items,
   vouchers: schema.vouchers,
   voucher_redemption_logs: schema.voucher_redemption_logs
 });
@@ -152,11 +151,16 @@ async function payIfFree(c: any, db: any, createdBooking: any) {
 
 /**
  * The new order as the booking page reads it: the id, the payment reference and deadline, the order token and the
- * server clock, and (for a 0đ order paid at once) the payment state and ticket code. Nothing else of the row is sent.
+ * server clock, (for a 0đ order paid at once) the payment state and ticket code, and the amounts and lines of the
+ * order (packages as bought, with their movies) for the payment and result pages. Nothing else of the row is sent.
  */
 function toCustomerBooking(booking: any) {
   return {
     id: booking.id,
+    total_price: Number(booking.total_price ?? 0),
+    original_total_price: Number(booking.original_total_price ?? booking.total_price ?? 0),
+    voucher_discount_amount: Number(booking.voucher_discount_amount ?? 0),
+    items: Array.isArray(booking.items) ? booking.items : [],
     pay_txt_code: booking.pay_txt_code,
     order_token: booking.order_token,
     payment_expires_at: booking.payment_expires_at ?? null,
@@ -570,7 +574,14 @@ publicRouter.get('/api/posts', async (c) => {
     const db = drizzle(c.env.cinema_db, { schema });
 
     // Published posts only, without the article text, the SEO fields or the author
-    const r = await listPublicPosts(db, { posts: schema.posts }, { page, pageSize, q });
+    // branch_id: only the posts of that branch; featured=1: featured posts first (the news page)
+    const r = await listPublicPosts(db, { posts: schema.posts }, {
+      page,
+      pageSize,
+      q,
+      branch_id: c.req.query('branch_id'),
+      featured_first: c.req.query('featured') === '1'
+    });
 
     return c.json(r);
   } catch (err: any) {
@@ -714,7 +725,6 @@ publicRouter.post('/api/vr/create-booking', async (c) => {
       users: schema.users,
       accounts: schema.accounts,
       bookings: schema.bookings,
-      booking_vr_items: schema.booking_vr_items,
       branches: schema.branches
     });
 

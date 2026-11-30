@@ -12,7 +12,17 @@ const tables: any = {
 
 /** In-memory database holding one ticket package (offered at every branch); reads the saved row back. */
 function makeDb(row: Record<string, unknown>) {
-  const { db, raw } = makeSqliteDb(['ticket_packages', 'package_branches', 'package_movies', 'movies', 'branches', 'bookings', 'auditLogs']);
+  const { db, raw } = makeSqliteDb([
+    'ticket_packages',
+    'package_branches',
+    'package_movies',
+    'package_features',
+    'movies',
+    'branches',
+    'bookings',
+    'booking_items',
+    'auditLogs'
+  ]);
   insertRows(raw, 'ticket_packages', [
     { price: 100000, all_branches: 1, movie_scope: 'all_at_branch', is_active: 1, created_at: 'x', updated_at: 'x', ...row }
   ]);

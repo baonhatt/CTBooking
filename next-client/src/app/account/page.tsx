@@ -41,16 +41,7 @@ import {
     PaginationNext,
     PaginationPrevious
 } from '@/components/ui/pagination';
-import { parseMoviePackages, bookingTypeBadge } from '@shared/booking-invoice';
-
-/** A VR line of an order, as GET /api/user/transactions sends it. */
-export interface VRItem {
-    package_name: string;
-    quantity: number;
-    unit_price: number;
-    line_total?: number;
-    vr_ticket_package_id?: number;
-}
+import { type OrderItem, orderItemName, orderItemsOf, orderKindBadge } from '@/lib/order-items';
 
 export interface UserTransactionItem {
     booking_id: number;
@@ -60,8 +51,6 @@ export interface UserTransactionItem {
     order_token?: string | null;
     payment_expires_at?: string | null;
     branch_id?: number | null;
-    movie: string;
-    ticket_package: string;
     quantity: number;
     amount: number;
     original_amount: number;
@@ -74,7 +63,8 @@ export interface UserTransactionItem {
     method: string;
     payment_status: string;
     booking_type?: 'movie' | 'vr' | 'combo_vr';
-    vr_items?: VRItem[];
+    /** The lines of the order (packages as bought, their movies, each line's share of the voucher) */
+    items?: OrderItem[];
     created_at: string;
     paid_at?: string;
     expiry_date?: string;
@@ -177,11 +167,13 @@ export default function Account() {
                 amount: t.amount,
                 totalAmount: t.amount,
                 quantity: t.quantity,
-                movieTitle: t.movie,
-                ticketType: t.ticket_package,
+                // The payment page lists the order's lines (packages, movies, discounts) from these
+                items: orderItemsOf(t),
+                original_total_price: t.original_amount,
+                voucher_code: t.voucher_code,
+                voucher_discount_amount: t.discount_amount,
                 branch_id: t.branch_id,
                 branch_name: t.branch_name || '',
-                vr_items: t.vr_items || [],
                 booking_type: t.booking_type || 'movie'
             }));
 
@@ -716,7 +708,7 @@ export default function Account() {
                                                                                             {t.booking_type === 'vr' ? 'Trải nghiệm VR' : t.booking_type === 'combo_vr' ? 'Combo Phim + VR' : 'Gói vé phim'}
                                                                                         </h3>
                                                                                         {(() => {
-                                                                                            const badge = bookingTypeBadge(t.booking_type, t.vr_items);
+                                                                                            const badge = orderKindBadge(orderItemsOf(t), t.booking_type);
                                                                                             if (badge === 'Phim') return null;
                                                                                             return (
                                                                                                 <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-purple-500/10 text-purple-300 border border-purple-500/20 uppercase tracking-wider">
@@ -743,26 +735,12 @@ export default function Account() {
                                                                                             </span>
                                                                                         )}
                                                                                         {(() => {
-                                                                                            const moviePkgs = parseMoviePackages(t.ticket_package, {
-                                                                                                quantity: t.quantity
-                                                                                            });
-                                                                                            const items: { name: string; qty: number; isVr?: boolean }[] = [];
-
-                                                                                            if (moviePkgs.length > 0) {
-                                                                                                moviePkgs.forEach((pkg: any) => {
-                                                                                                    items.push({ name: pkg.name, qty: pkg.quantity });
-                                                                                                });
-                                                                                            } else if (t.ticket_package) {
-                                                                                                items.push({ name: t.ticket_package, qty: t.quantity });
-                                                                                            }
-
-                                                                                            if (Array.isArray(t.vr_items) && t.vr_items.length > 0) {
-                                                                                                t.vr_items.forEach((it: any) => {
-                                                                                                    items.push({ name: it.package_name, qty: it.quantity, isVr: true });
-                                                                                                });
-                                                                                            } else if (t.booking_type === 'vr' && items.length === 0) {
-                                                                                                items.push({ name: 'Trải nghiệm VR', qty: t.quantity, isVr: true });
-                                                                                            }
+                                                                                            // One chip per line of the order (package and quantity), VR lines in purple
+                                                                                            const items = orderItemsOf(t).map((line) => ({
+                                                                                                name: orderItemName(line),
+                                                                                                qty: line.quantity,
+                                                                                                isVr: line.package_type === 'vr'
+                                                                                            }));
 
                                                                                             if (items.length === 0) return null;
 

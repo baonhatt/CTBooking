@@ -1,79 +1,114 @@
 import { describe, it, expect } from 'vitest';
 import * as schema from '../../../shared/schema';
+import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
+import { insertOrderLines } from '../../test-utils/order-rows';
 import { listUserTransactionsImpl } from './users';
 
-/**
- * A fake drizzle db: every select() chain, when awaited, gives the next queued result. The columns asked for by each
- * select() are recorded.
- */
-function fakeDb(results: any[][]) {
-  const selected: Array<Record<string, any> | undefined> = [];
-  const db: any = {
-    query: {
-      accounts: { findFirst: async () => ({ id: 1, user_id: 3, email: 'me@example.com' }) }
-    },
-    select: (columns?: Record<string, any>) => {
-      selected.push(columns);
-      const chain: any = {};
-      for (const method of ['from', 'where', 'orderBy', 'offset', 'limit', 'leftJoin', 'innerJoin']) {
-        chain[method] = () => chain;
-      }
-      chain.then = (resolve: any, reject: any) => Promise.resolve(results.shift() ?? []).then(resolve, reject);
-      return chain;
-    }
-  };
-  return { db, selected };
-}
+// The customer's order history on a real in-memory SQLite database: the packages and movies of each order are its
+// lines (booking_items, booking_item_movies).
+
+const NOW = '2026-11-20T10:00:00.000Z';
 
 const BOOKING = {
   id: 55,
+  user_id: 3,
+  name: 'Khách',
+  phone: '0900',
+  email: 'me@example.com',
   booking_code: 'TK123456',
   pay_txt_code: 'CS482913057741',
   payment_expires_at: null,
   branch_id: 2,
   booking_type: 'combo_vr',
-  movie_title: '["Phim A"]',
-  ticket_package_name: 'Vé 1 người',
-  ticket_count: 2,
-  total_price: 90000,
-  original_total_price: 100000,
+  ticket_count: 3,
+  total_price: 140000,
+  original_total_price: 150000,
   voucher_discount_amount: 10000,
   voucher_code_snapshot: 'SALE10',
   voucher_id: 7,
   payment_method: 'vietqr',
   payment_status: 'paid',
   transaction_id: 'TX1',
-  created_at: '2026-11-20T10:00:00.000Z',
+  created_at: NOW,
   updated_at: '2026-11-20T10:05:00.000Z',
   paid_at: '2026-11-20T10:02:00.000Z',
   expiry_date: '2026-12-20T10:02:00.000Z',
-  is_used: false,
-  combo: '[1,2]'
+  is_used: 0
 };
 
 const tables = {
   accounts: schema.accounts,
   bookings: schema.bookings,
-  booking_vr_items: schema.booking_vr_items,
   vouchers: schema.vouchers,
   branches: schema.branches
 };
 
 const args = { accountId: 1, status: 'all', page: 1, pageSize: 10, sort: 'created_at', dir: 'desc' as const, payment_method: '' };
 
+function historyDb() {
+  const { db, raw } = makeSqliteDb([
+    'accounts',
+    'bookings',
+    'booking_items',
+    'booking_item_movies',
+    'vouchers',
+    'voucher_branches',
+    'voucher_packages',
+    'branches'
+  ]);
+  insertRows(raw, 'accounts', [{ id: 1, user_id: 3, email: 'me@example.com', login_type: 'email', created_at: NOW, updated_at: NOW }]);
+  insertRows(raw, 'branches', [{ id: 2, name: 'Chi nhánh B', code: 'B', address: '1 Đường A', created_at: NOW, updated_at: NOW }]);
+  insertRows(raw, 'vouchers', [
+    {
+      id: 7,
+      code: 'SALE10',
+      name: 'Giảm',
+      description: '{"sales_person_email":"s@x.vn"}',
+      scope: 'all',
+      discount_type: 'fixed',
+      discount_value: 10000,
+      all_branches: 1,
+      all_packages: 0,
+      created_at: NOW,
+      updated_at: NOW
+    }
+  ]);
+  insertRows(raw, 'voucher_packages', [{ voucher_id: 7, package_id: 9, created_at: NOW, updated_at: NOW }]);
+  insertRows(raw, 'bookings', [BOOKING]);
+  insertOrderLines(raw, [
+    {
+      booking_id: 55,
+      package_id: 4,
+      package_type: 'movie',
+      package_name: 'Vé 1 người',
+      unit_price: 50000,
+      quantity: 2,
+      branch_id: 2,
+      movies: [
+        { movie_id: 11, title: 'Phim A', cover_image: 'a.jpg', duration_min: 90 },
+        { movie_id: 12, title: 'Phim B', cover_image: 'b.jpg', duration_min: 100 }
+      ]
+    },
+    {
+      booking_id: 55,
+      package_id: 9,
+      package_type: 'vr',
+      package_name: 'VR',
+      unit_price: 50000,
+      quantity: 1,
+      voucher_discount_amount: 10000,
+      branch_id: 2
+    }
+  ]);
+  return { db, raw };
+}
+
 describe('listUserTransactionsImpl', () => {
   it('returns the fields the account page reads, without contact details, user id or the voucher description', async () => {
-    const { db, selected } = fakeDb([
-      [{ count: 1 }],
-      [{ booking: BOOKING }],
-      [{ booking_id: 55, vr_ticket_package_id: 9, package_name: 'VR', quantity: 1, unit_price: 50000, line_total: 45000 }],
-      [{ id: 2, name: 'Chi nhánh B', address: '1 Đường A' }],
-      [{ id: 7, scope: 'all', all_packages: 0 }],
-      // The voucher's packages (voucher_packages)
-      [{ voucher_id: 7, package_id: 9 }]
-    ]);
+    const { db } = historyDb();
 
     const result: any = await listUserTransactionsImpl(db, tables, args);
+    expect(result.total).toBe(1);
     const item = result.items[0];
 
     expect(Object.keys(item).sort()).toEqual(
@@ -85,13 +120,12 @@ describe('listUserTransactionsImpl', () => {
         'branch_address',
         'branch_id',
         'branch_name',
-        'combo',
         'created_at',
         'discount_amount',
         'expiry_date',
         'is_used',
+        'items',
         'method',
-        'movie',
         'order_token',
         'original_amount',
         'paid_at',
@@ -100,30 +134,46 @@ describe('listUserTransactionsImpl', () => {
         'payment_received_late',
         'payment_status',
         'quantity',
-        'ticket_package',
         'updated_at',
         'voucher_code',
-        'voucher_details',
-        'vr_items'
+        'voucher_details'
       ].sort()
     );
+    expect(JSON.stringify(item)).not.toContain('me@example.com');
+    expect(JSON.stringify(item)).not.toContain('sales_person');
     expect(item.voucher_details).toEqual({ scope: 'all', applicable_ids: [9] });
-    expect(item.vr_items).toEqual([
-      { vr_ticket_package_id: 9, package_name: 'VR', quantity: 1, unit_price: 50000, line_total: 45000 }
-    ]);
     expect(item.branch_name).toBe('Chi nhánh B');
+    expect(item.branch_address).toBe('1 Đường A');
+    expect(item).toMatchObject({ amount: 140000, original_amount: 150000, discount_amount: 10000, quantity: 3 });
+  });
 
-    // The booking query names its columns (no join of movies or packages), and the voucher query skips the description
-    const bookingColumns = Object.keys(selected[1]?.booking || {});
-    expect(bookingColumns).not.toContain('name');
-    expect(bookingColumns).not.toContain('email');
-    expect(bookingColumns).not.toContain('phone');
-    expect(Object.keys(selected[1] || {})).toEqual(['booking']);
-    expect(Object.keys(selected[4] || {}).sort()).toEqual(['all_packages', 'id', 'scope']);
+  it('the packages, movies and VR lines come from the order lines', async () => {
+    const { db } = historyDb();
+
+    const item: any = (await listUserTransactionsImpl(db, tables, args)).items[0];
+
+    expect(item.items.map((line: any) => [line.position, line.package_type, line.package_name, line.line_total])).toEqual([
+      [0, 'movie', 'Vé 1 người', 100000],
+      [1, 'vr', 'VR', 40000]
+    ]);
+    expect(item.items[0].movies.map((movie: any) => movie.title)).toEqual(['Phim A', 'Phim B']);
+    expect(item.items[1]).toMatchObject({ package_id: 9, package_name: 'VR', quantity: 1, unit_price: 50000, line_total: 40000 });
+    for (const field of ['movie', 'ticket_package', 'vr_items']) expect(item).not.toHaveProperty(field);
+    // The lines add up to the order total
+    expect(item.items.reduce((sum: number, line: any) => sum + line.line_total, 0)).toBe(item.amount);
+  });
+
+  it('an order without lines has empty package fields', async () => {
+    const { db, raw } = historyDb();
+    raw.exec('DELETE FROM booking_items');
+
+    const item: any = (await listUserTransactionsImpl(db, tables, args)).items[0];
+
+    expect(item.items).toEqual([]);
   });
 
   it('gives an empty list without an account', async () => {
-    const { db } = fakeDb([]);
+    const { db } = historyDb();
     expect((await listUserTransactionsImpl(db, tables, { ...args, accountId: undefined })).items).toEqual([]);
   });
 });

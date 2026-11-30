@@ -61,6 +61,10 @@ import {
 import { Label } from '@/components/ui/label';
 import { formatVnDateTime } from '@/lib/format';
 
+// Shown when staff try to hide the default branch; the same words as the server's refusal
+const DEFAULT_BRANCH_HIDE_MESSAGE =
+  'Không thể ẩn chi nhánh mặc định. Vui lòng thiết lập chi nhánh khác làm mặc định trước.';
+
 interface Branch {
   id: number;
   name: string;
@@ -240,10 +244,10 @@ export default function BranchesPage() {
     }
   };
 
-  // The default branch must stay active, so it cannot be hidden
+  // The default branch must stay active, so it cannot be hidden (the server refuses it too, with the same message)
   const requestToggleActive = (branch: Branch) => {
     if (branch.is_active && branch.is_default) {
-      notify.error('Vui lòng bỏ chọn "Chi nhánh mặc định" trước khi ngừng hoạt động chi nhánh này.');
+      notify.error(DEFAULT_BRANCH_HIDE_MESSAGE);
       return;
     }
     setStatusAction({ kind: 'active', branch });
@@ -423,7 +427,17 @@ export default function BranchesPage() {
                     </TableCell>
                     <TableCell className="text-center">
                       <div className="flex items-center justify-center gap-2">
-                        {hasPermission('branches', 'toggle_status') ? (
+                        {hasPermission('branches', 'toggle_status') && branch.is_default && branch.is_active ? (
+                          // The default branch cannot be hidden: the switch is locked and its tooltip says why
+                          <span title={DEFAULT_BRANCH_HIDE_MESSAGE} className="inline-flex cursor-not-allowed">
+                            <Switch
+                              checked
+                              aria-label={`Kích hoạt chi nhánh ${branch.name}`}
+                              disabled
+                              className="opacity-60 data-[state=checked]:bg-emerald-500"
+                            />
+                          </span>
+                        ) : hasPermission('branches', 'toggle_status') ? (
                           <Switch
                             checked={branch.is_active}
                             aria-label={`Kích hoạt chi nhánh ${branch.name}`}

@@ -1,6 +1,7 @@
 'use client';
 
-import { isValidPayCode, serverClockOffsetMs, localDeadlineMs, SAFETY_MARGIN_MS, movieTitlesForOrder } from '@/lib/payment-flow';
+import { isValidPayCode, serverClockOffsetMs, localDeadlineMs, SAFETY_MARGIN_MS } from '@/lib/payment-flow';
+import { packageFeatures } from '@/lib/package-choice';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -56,7 +57,8 @@ import {
   ShieldCheck,
   QrCode,
   Info,
-  ChevronDown
+  ChevronDown,
+  AlertTriangle
 } from 'lucide-react';
 import { useBranch } from '@/hooks/useBranch';
 import { getCookie } from '@/lib/cookies';
@@ -68,7 +70,7 @@ import { useCart, cartStore } from '@/store/cartStore';
 export default function BookingPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { selectedBranch } = useBranch();
+  const { selectedBranch, isLoading: isLoadingBranch } = useBranch();
   // A guest sees "log in to fill in your details"; the check waits for the first render so a signed-in customer never sees it flash
   const { userName } = useAuthState();
   const [authChecked, setAuthChecked] = useState(false);
@@ -102,8 +104,7 @@ export default function BookingPage() {
     selectedItems: cartSelectedItems,
     updateQuantity,
     removeItem,
-    openCart,
-    clearSelected
+    openCart
   } = useCart();
 
   const [name, setName] = useState<string>('');
@@ -134,24 +135,23 @@ export default function BookingPage() {
     router.prefetch('/');
   }, [router]);
 
-  const urlBranchId = useMemo(() => {
-    const raw = searchParams.get('branch_id');
-    const parsed = raw ? Number(raw) : null;
-    return parsed && Number.isFinite(parsed) ? parsed : null;
-  }, [searchParams]);
-
-  const activeBranchId = urlBranchId ?? selectedBranch?.id;
+  // The branch of the order: ONE source for the packages shown, the voucher check, the validation and the order.
+  // useBranch already makes a valid ?branch_id= in the URL the selected branch (and falls back to the saved or default
+  // branch when that id is unknown or hidden), so everything reads the selected branch and waits until it is known.
+  const activeBranchId: number | undefined = selectedBranch?.id ? Number(selectedBranch.id) : undefined;
 
   const { data: ticketsData, isLoading: isLoadingTickets } = useQuery({
     queryKey: ['activeTickets', activeBranchId],
-    queryFn: ({ signal }) => getActiveTickets(activeBranchId ?? undefined, { signal }),
+    queryFn: ({ signal }) => getActiveTickets(activeBranchId, { signal }),
+    enabled: Boolean(activeBranchId),
     staleTime: 60000
   });
 
   // Fetch active movies today for this branch
   const { data: branchMoviesData } = useQuery({
     queryKey: ['activeMoviesToday', activeBranchId],
-    queryFn: () => getActiveMoviesToday(activeBranchId ?? undefined),
+    queryFn: () => getActiveMoviesToday(activeBranchId),
+    enabled: Boolean(activeBranchId),
     staleTime: 60000
   });
 
@@ -159,7 +159,8 @@ export default function BookingPage() {
 
   const { data: vrPackagesData, isLoading: isLoadingVrPackages } = useQuery({
     queryKey: ['vrPackages', activeBranchId],
-    queryFn: ({ signal }) => getVRPackages(activeBranchId ?? undefined, { signal }),
+    queryFn: ({ signal }) => getVRPackages(activeBranchId, { signal }),
+    enabled: Boolean(activeBranchId),
     staleTime: 60000
   });
 
@@ -182,7 +183,7 @@ export default function BookingPage() {
       name: t.name,
       description: t.description || '',
       price: Number(t.price || 0),
-      features: Array.isArray(t.features) ? t.features : [],
+      features: packageFeatures(t.features),
       type: t.type || '',
       display_order: t.display_order || 0,
       movies: t.movies || []
@@ -269,6 +270,12 @@ export default function BookingPage() {
     }
   }, [searchParams, vrPackages, ticketPackages, activeBranchId]);
 
+  // Cart items added at another branch: their packages and prices belong to that branch, so they are left out of
+  // this order and the customer is told (with a button to remove them) instead of paying for them here.
+  function isFromOtherBranch(item: { branchId?: number }) {
+    return Boolean(activeBranchId && item.branchId && Number(item.branchId) !== Number(activeBranchId));
+  }
+
   const selectedItems = useMemo(() => {
     if (directBookingItem) {
       return [
@@ -289,8 +296,28 @@ export default function BookingPage() {
         }
       ];
     }
-    return cartSelectedItems;
-  }, [directBookingItem, cartSelectedItems]);
+    return cartSelectedItems.filter((item) => !isFromOtherBranch(item));
+  }, [directBookingItem, cartSelectedItems, activeBranchId]);
+
+  // Cart items of another branch, shown in a warning above the order
+  const otherBranchItems = useMemo(
+    () => (directBookingItem ? [] : cartSelectedItems.filter((item) => isFromOtherBranch(item))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [directBookingItem, cartSelectedItems, activeBranchId]
+  );
+  const removeOtherBranchItems = () => {
+    otherBranchItems.forEach((item) => removeItem(item.id));
+    toast.success('Đã xóa các dịch vụ của chi nhánh khác khỏi giỏ hàng');
+  };
+
+  // The features of a selected item: from the package as loaded for this branch, else the copy saved in the cart
+  const featuresOfItem = (item: { type: string; packageId: number; features?: unknown }) => {
+    const loadedPackage =
+      item.type === 'vr'
+        ? vrPackages.find((pkg: any) => Number(pkg.id) === Number(item.packageId))
+        : ticketPackages.find((pkg: any) => Number(pkg.id) === Number(item.packageId));
+    return packageFeatures(loadedPackage ? loadedPackage.features : item.features);
+  };
 
   const movieItems = useMemo(() => selectedItems.filter((i) => i.type === 'movie'), [selectedItems]);
   const vrItems = useMemo(() => selectedItems.filter((i) => i.type === 'vr'), [selectedItems]);
@@ -367,11 +394,11 @@ export default function BookingPage() {
   const voucherDiscount = Number(appliedVoucher?.discount_amount || 0);
   const totalPrice = Math.max(0, originalTotalPrice - voucherDiscount);
 
-  // Reset voucher when cart changes
+  // Reset the voucher when the cart or the branch changes (a voucher is checked against one branch's order)
   useEffect(() => {
     setAppliedVoucher(null);
     setVoucherCode('');
-  }, [movieSubtotal, vrSubtotal]);
+  }, [movieSubtotal, vrSubtotal, activeBranchId]);
 
   const applyVoucher = async () => {
     const code = voucherCode.trim();
@@ -389,7 +416,7 @@ export default function BookingPage() {
         code,
         vr_items,
         movie_items,
-        branch_id: selectedBranch?.id,
+        branch_id: activeBranchId,
         booking_type,
         order_total_before: originalTotalPrice
       });
@@ -512,18 +539,6 @@ export default function BookingPage() {
         quantity: i.quantity
       }));
 
-      const selectedVrList = vr_items.map((it) => {
-        const p = vrPackages.find((pkg: any) => Number(pkg.id) === it.vr_package_id);
-        return {
-          ...it,
-          package_name: p?.name || 'Gói VR',
-          unit_price: Number(p?.price || 0),
-          duration_min: p?.duration_min,
-          cover_image: p?.cover_image,
-          line_total: Number(p?.price || 0) * it.quantity
-        };
-      });
-
       let canonicalTotal = totalPrice;
       let booking: any = null;
 
@@ -536,7 +551,7 @@ export default function BookingPage() {
           name,
           vr_items,
           voucher_code: appliedVoucher ? voucherCode.trim() : undefined,
-          branch_id: selectedBranch?.id,
+          branch_id: activeBranchId,
           paymentMethod
         });
 
@@ -552,7 +567,7 @@ export default function BookingPage() {
           name,
           vr_items,
           voucher_code: appliedVoucher ? voucherCode.trim() : undefined,
-          branch_id: selectedBranch?.id,
+          branch_id: activeBranchId,
           paymentMethod
         });
         if (res?.error || !res?.booking) {
@@ -573,7 +588,7 @@ export default function BookingPage() {
           movie_items,
           vr_items,
           voucher_code: appliedVoucher ? voucherCode.trim() : undefined,
-          branch_id: selectedBranch?.id
+          branch_id: activeBranchId
         });
 
         if (!validation?.status) {
@@ -593,7 +608,7 @@ export default function BookingPage() {
           movie_items,
           vr_items,
           voucher_code: appliedVoucher ? voucherCode.trim() : undefined,
-          branch_id: selectedBranch?.id
+          branch_id: activeBranchId
         });
         booking = res.booking;
       }
@@ -607,52 +622,28 @@ export default function BookingPage() {
       const paymentDeadlineMs =
         localDeadlineMs(booking.payment_expires_at, serverOffsetMs) ?? Date.now() + 10 * 60 * 1000 - SAFETY_MARGIN_MS;
 
-      const preferredMovie =
-        directBookingItem?.preferredMovieId && movieItems.length > 0
-          ? movieItems[0]?.movies?.find(
-              (m: any) => Number(m.id) === Number(directBookingItem.preferredMovieId)
-            ) || availableMovies.find((m: any) => Number(m.id) === Number(directBookingItem.preferredMovieId))
-          : availableMovies?.[0] || null;
-
       const summary = {
         orderId,
         pay_txt_code: orderId,
         order_token: booking.order_token,
         payment_expires_at: booking.payment_expires_at,
         server_clock_offset_ms: serverOffsetMs,
-        // Every movie of the package (not only the first), so the QR and success pages list them all
-        movie:
-          movieItems.length > 0
-            ? movieTitlesForOrder(
-                availableMovies.map((m: any) => m?.title),
-                preferredMovie?.title || movieItems[0]?.movies?.[0]?.title || movieItems[0]?.name || ''
-              )
-            : 'Gói Trải Nghiệm VR',
+        // The order's lines as the server stored them (packages, their movies, each line's share of the voucher):
+        // the payment and result pages list these instead of rebuilding the order from the cart
+        items: Array.isArray(booking.items) ? booking.items : [],
         name,
         phone,
         email,
         emailBook: email,
         quantity: movieItems.length > 0 ? totalMovieCount : totalVrCount,
         amount: canonicalTotal,
-        movieTotalPrice: movieSubtotal,
-        vrTotalPrice: vrSubtotal,
-        vr_items: selectedVrList,
+        original_total_price: Number(booking.original_total_price ?? originalTotalPrice),
         booking_type: movieItems.length === 0 ? 'vr' : vr_items.length > 0 ? 'combo_vr' : 'movie',
         method: paymentMethod,
-        poster: preferredMovie?.cover_image || availableMovies?.[0]?.cover_image || movieItems[0]?.cover_image || movieItems[0]?.movies?.[0]?.cover_image || selectedVrList[0]?.cover_image || '',
-        duration: '',
-        genres: '',
-        ticketPackageId: movieItems[0]?.packageId,
-        ticketPackageName:
-          movieItems.length > 0
-            ? JSON.stringify(
-                movieItems.map((m) => ({ package_id: m.packageId, name: m.name, quantity: m.quantity, price: m.price }))
-              )
-            : 'Gói VR',
-        branch_id: selectedBranch?.id,
+        branch_id: activeBranchId,
         branch_name: selectedBranch?.name,
         voucher_code: appliedVoucher?.voucher_details?.code || null,
-        voucher_discount_amount: voucherDiscount
+        voucher_discount_amount: Number(booking.voucher_discount_amount ?? voucherDiscount)
       };
 
       // Clear purchased items from Cart or direct booking item
@@ -660,7 +651,8 @@ export default function BookingPage() {
         if (directBookingItem) {
           sessionStorage.removeItem('directBookingItem');
         } else {
-          clearSelected();
+          // Only what was bought: selected items of another branch stay in the cart for that branch
+          selectedItems.forEach((item) => removeItem(item.id));
         }
       } catch {}
 
@@ -678,10 +670,6 @@ export default function BookingPage() {
           ...summary,
           booking_id: booking?.id,
           totalAmount: canonicalTotal,
-          movieTitle: summary.movie,
-          ticketType: summary.ticketPackageName,
-          branch_id: selectedBranch?.id,
-          branch_name: selectedBranch?.name,
           branch_settings: selectedBranch?.settings
         })
       );
@@ -720,7 +708,7 @@ export default function BookingPage() {
     }
   };
 
-  const isLoadingPage = isLoadingTickets || isLoadingVrPackages;
+  const isLoadingPage = isLoadingBranch || isLoadingTickets || isLoadingVrPackages;
 
   return (
     <UserLayout>
@@ -805,6 +793,24 @@ export default function BookingPage() {
                   </CardHeader>
 
                   <CardContent className="p-4 sm:p-6 space-y-4">
+                    {otherBranchItems.length > 0 && (
+                      <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                        <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+                        <p className="text-xs sm:text-sm text-amber-100 flex-1">
+                          Giỏ hàng có {otherBranchItems.length} dịch vụ chọn ở chi nhánh khác (
+                          {otherBranchItems.map((item) => item.name).join(', ')}). Các dịch vụ này không được tính vào đơn tại{' '}
+                          <b>{selectedBranch?.name}</b>.
+                        </p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={removeOtherBranchItems}
+                          className="h-10 shrink-0 border-amber-500/40 bg-transparent hover:bg-amber-500/15 text-amber-200 text-xs font-bold rounded-xl"
+                        >
+                          Xóa khỏi giỏ
+                        </Button>
+                      </div>
+                    )}
                     {selectedItems.length === 0 ? (
                       <div className="py-12 px-4 text-center space-y-4 bg-white/[0.02] border border-dashed border-white/10 rounded-2xl">
                         <div className="p-4 w-16 h-16 mx-auto rounded-2xl bg-white/5 border border-white/10 text-slate-400 flex items-center justify-center">
@@ -892,6 +898,16 @@ export default function BookingPage() {
                                   <p className="text-xs text-slate-400 flex items-center gap-2">
                                     <span>Đơn giá: {item.price.toLocaleString('vi-VN')} ₫</span>
                                   </p>
+                                  {featuresOfItem(item).length > 0 && (
+                                    <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
+                                      {featuresOfItem(item).slice(0, 3).map((feature, featureIndex) => (
+                                        <li key={featureIndex} className="flex items-center gap-1 text-xs text-slate-300">
+                                          <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
+                                          <span>{feature}</span>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
                                 </div>
                               </div>
 

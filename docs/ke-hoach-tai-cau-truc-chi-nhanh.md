@@ -148,12 +148,39 @@ Voucher **không** có bảng khách hàng hay danh sách gói loại trừ: hai
   bảng nối rồi nạp lại — chỉ dùng trước khi deploy (diễn tập, hoặc giữa lúc chạy migration và deploy).
 - Script **liệt kê bản ghi chưa gắn chi nhánh** (tên/mã) để bạn tự vào admin gắn; không sửa chúng bằng SQL.
 - `verify`: bảng nối khớp 100% cột cũ, không còn đơn/dòng VR thiếu chi nhánh, liệt kê bản ghi chưa gắn (cảnh báo).
-- `snapshot` + `compare`: số đơn theo trạng thái, tổng tiền (giá, giá gốc, giảm giá), số vé đã dùng, số có giờ quét, số có mã vé,
-  dòng VR + tổng, voucher log, chuyển khoản lạ, số dòng các bảng chính — trước và sau phải bằng nhau từng con số.
+- `snapshot` + `compare`: chụp từng đơn (tiền, giá gốc, giảm giá, trạng thái, đã dùng, giờ quét, mã vé), từng dòng VR, từng voucher log và
+  id cuối của các bảng chính. `compare` chỉ so dữ liệu **có từ trước lần chụp đầu**: tiền của đơn cũ đổi → lỗi; trạng thái/đã dùng đổi mà
+  `updated_at` không đổi → lỗi; dòng cũ biến mất → lỗi. Đơn mới, đơn được cron đóng, vé được quét giữa hai lần chụp được **liệt kê riêng**
+  (không báo động giả, A6).
 - `check`: kiểm tra định kỳ sau khi chuyển: đơn và dòng VR thiếu chi nhánh phải = 0; bản ghi chưa gắn chỉ cảnh báo.
 - `reverse`: **chỉ dùng khi quay lại code cũ** — sinh SQL ghi ngược bảng nối vào cột cũ cho mọi bản ghi (kể cả bản ghi tạo bằng code mới),
   gồm `branch_ids`, `branch_id` (chi nhánh đầu tiên), `combo`, danh sách gói voucher. Voucher/gói "không có chi nhánh/gói" ghi `[0]` vì code cũ
   hiểu `[]` của voucher là "mọi".
+
+### 5.1 Dòng đơn và danh sách riêng (QĐ 20–23, script `scripts/migrate-order-lines.cjs`)
+
+`generate <nơi> --out order-lines.sql` đọc DB và sinh SQL (chạy **sau** migration 0006 và script chi nhánh):
+
+| Nguồn cũ | Bảng mới | Ghi chú |
+|---|---|---|
+| `ticket_package_name` (JSON `[{package_id,name,quantity,price}]` hoặc tên) + `ticket_unit_price` × `ticket_count` | `booking_items` (dòng gói phim) | Tên gói lấy đúng chữ đã lưu trên đơn |
+| `booking_vr_items` | `booking_items` (dòng VR) | Giữ nguyên tiền đã lưu trên dòng (giá, giảm giá, thành tiền) |
+| `booking_vr_items` của đơn `movie` (#173–#190) | `booking_items` (dòng gói phim) | Các dòng này **chính là** dòng gói phim: thay cho dòng tính từ cột, không đếm 2 lần |
+| `movie_title` / `movie_poster` / `movie_duration`, `combo` | `booking_item_movies` của dòng phim đầu tiên | `movie_id` chỉ điền khi chắc chắn (1 tên, 1 id); thiếu thì để trống |
+| Giảm giá của đơn chưa nằm trên dòng nào | chia cho các dòng còn lại theo tỷ lệ giá, dòng cuối nhận phần dư | Tổng giảm giá các dòng = giảm giá của đơn |
+| `movies.genres` | `genres` + `movie_genres` | Một thể loại mỗi slug: "Phiêu Lưu" và "Phiêu lưu" là một (giữ cách viết gặp trước) |
+| `ticket_packages.features` | `package_features` | |
+| `branches.banner_images` | `branch_banners` | |
+| `branches.settings.payment_config` | `branch_payment_accounts` | Trang QR và webhook SePay đọc từ đây |
+
+- Thông tin cũ không có (mã gói, mô tả, tính năng, thông tin VR, thể loại, ngày phát hành của dòng đơn) **để trống**, không lấy từ gói/phim
+  hiện tại. Dòng tách ra có `source = 'migrated'`; thời gian lấy theo đơn (dòng đơn) hoặc theo bản ghi gốc (danh sách).
+- Cột cũ và `booking_vr_items` **không bị đổi**. Code mới không đọc/ghi chúng nữa (QĐ 20, không ghi kép).
+- Từ chối khi bảng mới đã có dòng `migrated` hoặc danh sách; `--force` xóa dòng `migrated` + 5 bảng danh sách rồi nạp lại (dòng do code
+  mới ghi, `source = 'order'`, không bao giờ bị xóa). Cùng một DB luôn sinh cùng một file SQL.
+- `check` (B7): với từng đơn, tổng `line_total` = `total_price`, tổng giảm giá các dòng = giảm giá của đơn, tổng `quantity` = `ticket_count`;
+  mỗi dòng `giá × số lượng − giảm giá = thành tiền`; mọi danh sách cũ = bảng mới; in tài khoản ngân hàng 4 chi nhánh. Đơn lệch thì liệt kê,
+  không tự sửa.
 
 ## 6. Quy trình
 
@@ -169,20 +196,25 @@ rồi nhập lại đơn phát sinh sau mốc; dự phòng cuối → tạo DB m
 
 ### 6.1 Diễn tập trên bản sao live ở local (được phép làm ngay)
 `npm run db:clone-prod-local` (export live chỉ đọc; DB local cũ được sao lưu trong `worker/.wrangler/state-backup-*`) → `snapshot` →
-`npx wrangler d1 migrations apply cinema-db --local` → `generate` → đọc SQL → chạy → `verify` → `snapshot` → `compare` →
+`npx wrangler d1 migrations apply cinema-db --local` (0005 + 0006) → `migrate-branch-links generate` → đọc SQL → chạy → `verify` →
+`migrate-order-lines generate` → đọc SQL → chạy → `migrate-order-lines check` → `snapshot` → `compare` →
 so sánh API khách từng chi nhánh với logic cũ → test tự động → thử trên trình duyệt. Biên bản ghi ở cuối tài liệu.
 
 ### 6.2 Preview
 Clone live → preview (quy trình đã có), lặp lại 6.1 trên preview với code mới deploy lên preview.
 
 ### 6.3 Live (làm lúc nào cũng được vì web đang vắng khách; trong lúc chạy migration/SQL không sửa danh mục)
-1. Sao lưu theo 6.0. 2. `snapshot`. 3. `migrations apply --remote` (chỉ thêm bảng/cột/chỉ mục). 4. `generate --remote` → đọc → chạy.
-5. `verify` + `snapshot` + `compare`, sao lưu lần 2. 6. Deploy backend → admin → web khách. 7. `check`; theo dõi đơn mới, SePay, cron, soát vé.
-8. Vào admin gắn chi nhánh cho các bản ghi chưa gắn mà script đã liệt kê.
+1. Sao lưu theo 6.0. 2. `snapshot`. 3. `migrations apply --remote` (0005 + 0006, chỉ thêm bảng/cột/chỉ mục).
+4. `migrate-branch-links generate --remote` → đọc → chạy; `verify`. 5. `migrate-order-lines generate --remote` → đọc → chạy; `check`.
+6. `snapshot` + `compare`, sao lưu lần 2. 7. Deploy backend → admin → web khách. Đơn tạo bằng code cũ giữa bước 5 và 7 chưa có dòng:
+chạy lại `migrate-order-lines generate --force` **trước khi deploy** để thêm (`check` sẽ báo "no line" nếu còn sót).
+8. `check` của hai script; theo dõi đơn mới, SePay (nhật ký có tài khoản nhận), cron, soát vé. 9. Vào admin gắn chi nhánh cho các bản ghi chưa gắn.
 
 ### 6.4 Quay lại nếu có sự cố
 Dữ liệu cũ (cột cũ, tiền, trạng thái) không bị đổi ngoài các ô `branch_id` trống được điền, nên quay lại = deploy bản code trước,
 sau đó chạy SQL `reverse` (đọc trước) để thay đổi danh mục làm trên code mới không bị mất. Time Travel chỉ là phương án cuối.
+Theo QĐ 20 (đã chấp nhận): đơn tạo bằng code mới không có cột cũ, nên sau khi quay lại, màn hình cũ hiện trống tên gói/phim của các đơn
+đó; tiền, trạng thái, mã vé vẫn đúng. Thể loại, tính năng, banner, tài khoản ngân hàng sửa trên code mới không tự về cột cũ.
 
 ## 7. Kiểm thử
 - Unit test `catalog-scope.ts` và các route (SQLite trong bộ nhớ): mọi chi nhánh / một / nhiều / chưa gắn; gói `selected` / `all_at_branch`;
@@ -242,3 +274,51 @@ sau đó chạy SQL `reverse` (đọc trước) để thay đổi danh mục là
 
 Diễn tập lại trên bản sao live mới (30/11/2026): `verify`, `compare`, `check` đều đạt; test server 1014/1014, admin 114/114,
 typecheck sạch. Trên bản sao: 0 đơn đã thanh toán có `is_used` trống; 2 đơn phim + VR đều lưu dòng phim dạng JSON.
+
+## 12. Đợt mới: sửa lỗi + mọi danh sách có bảng riêng (QĐ 18–24, duyệt 30/11/2026)
+
+### 12.1 Quyết định
+18. Gói phim không có phim nào ở một chi nhánh → ẩn ở chi nhánh đó (web + server chặn tạo đơn). Form gói cảnh báo theo từng chi nhánh
+    ("Hà Nội: không có phim nào trong gói chiếu ở đây, gói sẽ bị ẩn"), vẫn cho lưu; danh sách gói có nhãn "Ẩn ở: … (không có phim)".
+19. SePay: không chặn. Lưu `gateway` + tài khoản nhận vào nhật ký đơn; lệch tài khoản của chi nhánh trong đơn → đơn vẫn paid, ghi cảnh báo
+    (`sepay_account_mismatch`) để đối soát. So tài khoản theo chữ + số (tài khoản ảo kiểu `VRVPTH65408` giữ nguyên chữ).
+20. Không ghi kép cột cũ của đơn; không giữ logic cũ (rollback: đơn mới hiện trống tên gói/phim ở màn cũ, tiền vẫn đúng).
+21. Mọi danh sách có bảng riêng (không dùng bảng chung kiểu EAV). Dòng đơn gộp phim + VR: `booking_items` (`package_type`) +
+    `booking_item_movies`; `booking_vr_items` giữ trong DB, chép sang, không đọc nữa.
+22. Bảng danh mục mới: `genres`, `movie_genres`, `package_features`, `branch_payment_accounts`, `branch_banners`. Settings khác của chi
+    nhánh và nhật ký giữ JSON.
+23. Mọi bảng mới + bảng nối chi nhánh có `created_at`, `updated_at`. Dòng tách từ dữ liệu cũ lấy thời gian của bản ghi gốc (dòng đơn theo đơn).
+24. Làm cùng đợt với phần chi nhánh, làm kỹ; live sau cùng, sau khi sửa hết lỗi.
+
+### 12.2 Việc đã làm (code chưa commit, chưa deploy)
+| Việc | Nội dung |
+|---|---|
+| A1 | `withHiddenAtBranches` (catalog-scope): admin nhận `hidden_at_branches` cho từng gói; route `POST /api/admin/tickets/hidden-branches-preview` cho form cảnh báo |
+| A2 | Webhook SePay ghi `gateway`, `account_number`, `sub_account` vào mọi nhật ký của đơn; `sepay_paid` / `sepay_account_mismatch` khi đơn thành paid |
+| A6 | Không ẩn được chi nhánh mặc định (tạo, sửa, bật/tắt → 400); bài viết công khai lọc chi nhánh + phân trang ở server (`branch_id`, `featured=1`); soát vé coi `is_used` NULL là chưa dùng; `snapshot`/`compare` không báo động giả; trang đặt vé dùng một nguồn chi nhánh |
+| B1/B2 | Migration `0006_order_lines_and_lists.sql`; module `server/lib/order-lines.ts`: chia giảm giá cho mọi dòng (dòng cuối nhận phần dư, không âm, luôn cộng đúng tiền đơn); ghi dòng trong **cùng batch** với đơn (tìm đơn theo `pay_txt_code`) |
+| B3/B9 | Schema bỏ cột cũ của đơn và `booking_vr_items`; không ghi kép; không DROP/DELETE dữ liệu cũ |
+| B4 | `server/lib/catalog-lists.ts`: thể loại, tính năng gói, banner, tài khoản ngân hàng đọc/ghi qua bảng; API giữ nguyên hình dạng (tính năng gói nay là danh sách thật, web khách đọc được) |
+| B5 | 7 bảng nối có `created_at`/`updated_at` (0005); script chi nhánh điền theo bản ghi gốc |
+| B6/B7 | `scripts/migrate-order-lines.cjs` (mục 5.1) |
+| B8 | Tạo đơn phim/VR, email, trang tài khoản, soát vé, giao dịch admin, khách hàng admin, dashboard (top gói và tỷ lệ phim/VR theo `line_total`), chặn xóa gói đã có đơn (đếm `booking_items`) đều đọc dòng đơn; API trả thêm `items`; hóa đơn đọc giảm giá đã lưu trên dòng; bỏ kiểu "gói đầu tiên" (đơn không nêu gói → 400) |
+
+### 12.3 Thử script B6/B7 trên bản sao local (30/11/2026)
+`generate`: 209 đơn → 212 dòng, không có ghi chú bất thường. Chạy SQL → `check`: **209/209 đơn khớp** tiền, giảm giá và số vé; mọi danh sách
+khớp; tài khoản: Hà Nội và Vạn Hạnh OCB `VRVPTH65408`, Bình Dương VCB `1071994439`, Tân Phú VCB `1071994917`. Chạy `generate` lần 2 bị
+chặn đúng; `--force` sinh đúng cùng SQL (ngoài các lệnh DELETE), chạy lại `check` vẫn đạt. Diễn tập đầy đủ C2 trên bản export mới: mục 12.4.
+
+### 12.4 Biên bản diễn tập C2 (local, bản sao live export lúc 09:48 ngày 30/11/2026)
+| Bước | Kết quả |
+|---|---|
+| Export live (chỉ đọc) → nạp vào DB local | 209 đơn, tổng `total_price` 97.864.500 |
+| `snapshot` (trước) | 209 đơn |
+| Migration `0005` + `0006` | áp dụng thành công |
+| `migrate-branch-links generate` → chạy → `verify` | phim, gói, voucher, bài viết, media như lần trước; 143 đơn → Vạn Hạnh; 0 bản ghi chưa gắn; verify OK |
+| `migrate-order-lines generate` → chạy → `check` | 209 đơn → 212 dòng; **209/209 đơn khớp** tiền, giảm giá, số vé; mọi danh sách khớp; 4 tài khoản ngân hàng đúng |
+| `migrate-branch-links check` | 0 đơn / 0 dòng VR thiếu chi nhánh |
+| `snapshot` (sau) + `compare` | OK: mọi đơn và số tiền có từ trước lần chụp đầu không đổi |
+| Chạy thử worker local trên bản sao | đơn phim + VR (2 gói phim, 1 gói VR, chọn 2 phim) và đơn VR (2 gói) ghi đơn + dòng + phim trong **một batch**; dòng phim đầu giữ 2 phim đã chọn, dòng thứ hai giữ 6 phim của gói; `check` sau đó: 211/211 đơn khớp; đơn không nêu gói → 400 "Vui lòng chọn gói vé." (đơn thử dùng `@example.com`, chưa thanh toán, chỉ ở DB local) |
+| Test tự động | 1177/1177 (server, worker, admin), typecheck repo và web khách 0 lỗi |
+| Trình duyệt | để ở bước C3 trên preview (cần bạn đăng nhập admin) |
+

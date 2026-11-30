@@ -20,9 +20,9 @@ import { useBranch } from '@/hooks/useBranch';
 import { useQuery } from '@tanstack/react-query';
 import { getActiveTickets } from '@/lib/api/products';
 import { cartStore } from '@/store/cartStore';
-import { preferredMovieIn } from '@/lib/package-choice';
+import { packageFeatures, preferredMovieIn } from '@/lib/package-choice';
 import { Button } from '@/components/ui/button';
-import { ShoppingCart, Sparkles } from 'lucide-react';
+import { CheckCircle2, ShoppingCart, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function PromotionShowcase({
@@ -60,6 +60,7 @@ export default function PromotionShowcase({
       type: t.type || '',
       description: typeof t.description === 'string' ? t.description.trim() : '',
       display_order: t.display_order || 0,
+      features: packageFeatures(t.features),
       movies: t.movies || []
     }))
     .sort((a: any, b: any) => a.display_order - b.display_order);
@@ -73,6 +74,7 @@ export default function PromotionShowcase({
       name: combo.name,
       price: combo.price,
       movies: combo.movies,
+      features: combo.features,
       quantity: 1,
       branchId: selectedBranch?.id
     });
@@ -96,6 +98,7 @@ export default function PromotionShowcase({
           name: combo.name,
           price: combo.price,
           movies: combo.movies,
+          features: combo.features,
           quantity: 1,
           branchId: selectedBranch?.id,
           // The film the visitor came from (film popup or showtime list), when this package includes it
@@ -173,6 +176,18 @@ export default function PromotionShowcase({
                       <p className="text-xs text-slate-300 leading-relaxed line-clamp-3 min-h-[3.75rem]">
                         {combo.description}
                       </p>
+                    )}
+
+                    {/* The package's features (at most three, so the cards stay a similar height) */}
+                    {combo.features.length > 0 && (
+                      <ul className="space-y-1">
+                        {combo.features.slice(0, 3).map((feature: string, featureIndex: number) => (
+                          <li key={featureIndex} className="flex items-start gap-1.5 text-xs text-slate-300">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                            <span className="line-clamp-2">{feature}</span>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
 

@@ -101,7 +101,7 @@ describe('SePay webhook: outgoing transfers', () => {
 });
 
 describe('SePay webhook: payment on time', () => {
-  it('marks the order paid with the bank reference, and writes no audit line', async () => {
+  it('marks the order paid with the bank reference, and writes one sepay_paid audit line', async () => {
     const { db, inserts } = makeWebhookDb(pendingBooking());
 
     const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer());
@@ -109,7 +109,7 @@ describe('SePay webhook: payment on time', () => {
     expect(result.message).toBe('Payment updated');
     const payload = (updatePaymentImpl as any).mock.calls[0][1];
     expect(payload).toMatchObject({ payment_id: 55, payment_status: 'paid', transaction_id: 'FT26313000123' });
-    expect(auditActions(inserts)).toEqual([]);
+    expect(auditActions(inserts)).toEqual(['sepay_paid']);
   });
 
   it('accepts an amount equal to or above the price', async () => {

@@ -2,6 +2,7 @@ import { eq, and, or, isNull, inArray } from 'drizzle-orm';
 import { updatePaymentImpl } from '../user/booking/update';
 import { logAuditAction } from '../../lib/audit-logger';
 import { formatDateForDb } from '../../lib/date-utils';
+import { loadBranchPaymentAccounts } from '../../lib/catalog-lists';
 
 // Rule: an order is paid automatically ONLY while it is still 'pending' and inside its 10 minutes.
 // Money for an order the customer cancelled, or that arrives after the 10 minutes, is never confirmed automatically:
@@ -83,6 +84,46 @@ async function saveBankTransactionRef(db: any, tables: WebhookTables, booking: a
   } catch (error) {
     console.error('[SePay] Save transaction reference error:', error);
   }
+}
+
+// ==================== RECEIVING ACCOUNT (QĐ 19) ====================
+// The account the money went to is written on every audit line of the order. A transfer to an account other than the
+// order's branch account still pays the order (never blocked): it only leaves a warning for reconciliation.
+
+/** The receiving account of a transfer as SePay reports it (empty fields become null). */
+export function receivingAccountOf(body: any): { gateway: string | null; account_number: string | null; sub_account: string | null } {
+  const text = (value: unknown) => (value === undefined || value === null || String(value).trim() === '' ? null : String(value).trim());
+  return { gateway: text(body?.gateway), account_number: text(body?.accountNumber), sub_account: text(body?.subAccount) };
+}
+
+/**
+ * An account number for comparing: letters and digits only, upper case ("0071 000 123" = "0071000123"). Letters are
+ * kept: a virtual account such as "VRVPTH65408" is not the same as "65408".
+ */
+function accountKey(value: unknown): string {
+  return String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+/**
+ * Why the receiving account does not match the order's branch account, or null when it matches or cannot be judged
+ * (SePay sent no account number). The main account or the sub account (virtual account) may match.
+ */
+export function receivingAccountMismatch(
+  receiving: { account_number: string | null; sub_account: string | null },
+  branchAccountNumber: string | null | undefined
+): string | null {
+  const received = [receiving.account_number, receiving.sub_account].map(accountKey).filter(Boolean);
+  if (!received.length) return null;
+  const expected = accountKey(branchAccountNumber);
+  if (!expected) return 'chi nhánh của đơn chưa có tài khoản nhận tiền';
+  return received.includes(expected) ? null : `tiền vào tài khoản ${received.join(' / ')}, khác tài khoản của chi nhánh (${expected})`;
+}
+
+/** The bank account number of the order's branch (branch_payment_accounts), or null. */
+async function branchAccountNumber(db: any, branchId: unknown): Promise<string | null> {
+  if (!(Number(branchId) > 0)) return null;
+  const accounts = await loadBranchPaymentAccounts(db, [Number(branchId)]);
+  return accounts.get(Number(branchId))?.account_number || null;
 }
 
 export function timingSafeEqualStr(a: string, b: string): boolean {
@@ -205,16 +246,17 @@ export async function handleSePayWebhookImpl(
 
     // The bank's reference for this transfer, as before: referenceCode, else the description
     const bankRef = String(referenceCode || description || id || '');
+    // Every audit line of this order says which account received the money
+    const receiving = receivingAccountOf(body);
+    const audit = (action: string, details: string, extra: any) =>
+      recordTransferAudit(db, tables, action, booking, details, { ...extra, ...receiving });
     const amountReceived = Number(finalAmount);
     const amountNeeded = Number(booking.total_price);
 
     // Already paid: money that arrives again is left alone, but leaves a trace for staff
     if (String(booking.payment_status || '').toLowerCase() === 'paid') {
-      await recordTransferAudit(
-        db,
-        tables,
+      await audit(
         'sepay_duplicate',
-        booking,
         `Đơn #${booking.id} đã thanh toán, nhưng ngân hàng ghi nhận thêm ${amountReceived} (mã giao dịch ${bankRef || 'không có'}).`,
         { amount_received: amountReceived, bank_ref: bankRef }
       );
@@ -225,11 +267,8 @@ export async function handleSePayWebhookImpl(
     // A missing or non-numeric amount (NaN) counts as insufficient; before, NaN < price was false and let it through.
     if (!Number.isFinite(amountReceived) || amountReceived < amountNeeded) {
       console.log('[SePay] Insufficient amount:', finalAmount, 'expected:', booking.total_price);
-      await recordTransferAudit(
-        db,
-        tables,
+      await audit(
         'sepay_insufficient',
-        booking,
         `Đơn #${booking.id} nhận ${amountReceived}, cần ${amountNeeded} (mã giao dịch ${bankRef || 'không có'}). Đơn giữ nguyên trạng thái.`,
         { amount_received: amountReceived, amount_needed: amountNeeded, bank_ref: bankRef }
       );
@@ -260,11 +299,8 @@ export async function handleSePayWebhookImpl(
         );
       }
       await saveBankTransactionRef(db, tables, booking, bankRef);
-      await recordTransferAudit(
-        db,
-        tables,
+      await audit(
         'sepay_late_payment',
-        booking,
         `Đơn #${booking.id} nhận ${amountReceived} nhưng ${reason} (mã giao dịch ${bankRef || 'không có'}). Cần nhân viên đối chiếu và xác nhận.`,
         { amount_received: amountReceived, amount_needed: amountNeeded, bank_ref: bankRef, reason }
       );
@@ -306,17 +342,31 @@ export async function handleSePayWebhookImpl(
 
     console.log('[SePay] Update result:', result);
 
+    // Paid by this transfer: note the receiving account, and warn when it is not the branch's account (still paid)
+    if (!result?.already_processed && Number(result?.status) < 300) {
+      let mismatch: string | null = null;
+      try {
+        mismatch = receivingAccountMismatch(receiving, await branchAccountNumber(db, booking.branch_id));
+      } catch (error) {
+        console.error('[SePay] Branch account check error:', error);
+      }
+      await audit(
+        mismatch ? 'sepay_account_mismatch' : 'sepay_paid',
+        mismatch
+          ? `Đơn #${booking.id} đã thanh toán ${amountReceived}, nhưng ${mismatch}. Cần đối soát.`
+          : `Đơn #${booking.id} đã thanh toán ${amountReceived} qua SePay (mã giao dịch ${bankRef || 'không có'}).`,
+        { amount_received: amountReceived, bank_ref: bankRef, ...(mismatch ? { warning: mismatch } : {}) }
+      );
+    }
+
     if (result?.already_processed && String(result?.booking?.payment_status || '').toLowerCase() !== 'paid') {
       // Lost the race with a cancel / expiry: treat it like any other late payment
       return leaveForStaff('đơn vừa hết hạn hoặc bị hủy đúng lúc tiền về');
     }
     if (result?.already_processed) {
       // Another transfer paid this order a moment earlier: this money is extra
-      await recordTransferAudit(
-        db,
-        tables,
+      await audit(
         'sepay_duplicate',
-        booking,
         `Đơn #${booking.id} đã thanh toán, nhưng ngân hàng ghi nhận thêm ${amountReceived} (mã giao dịch ${bankRef || 'không có'}).`,
         { amount_received: amountReceived, bank_ref: bankRef }
       );

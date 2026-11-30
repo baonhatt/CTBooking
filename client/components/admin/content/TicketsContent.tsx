@@ -36,6 +36,8 @@ import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
 import { BranchTag } from '@/components/admin/BranchTag';
 import { BranchGroupHeader, group_items_by_branch } from '@/components/admin/BranchGroups';
 import { branch_scope_of, branch_scope_payload } from '@/lib/branch-scope';
+import { HiddenBranchesLabel, HiddenBranchesWarning, use_hidden_branches_preview } from './PackageHiddenBranches';
+import type { HiddenAtBranch } from '@/lib/api/tickets';
 import { useNavigate } from 'react-router-dom';
 import { createTicketApi, updateTicketApi, getAdminBranchOptions, toggleTicketStatusApi, getTicketById } from '@/lib/api';
 import { uploadDirectToCloudinary } from '@/lib/api/uploads';
@@ -145,6 +147,8 @@ interface TicketPackage {
   updated_by_staff_name?: string;
   // The selected movies with their titles (only the detail API returns this)
   movies?: Array<{ id: number; title: string }>;
+  // Active branches where this movie package is offered but none of its movies is shown (customers don't see it there)
+  hidden_at_branches?: HiddenAtBranch[];
 }
 
 interface Props {
@@ -369,6 +373,9 @@ export default function TicketsContent(props: Props) {
   const filteredMovies = movies || [];
   const selectedMovieIds: number[] = sorted_id_list(editData?.movie_ids);
   const setMovieIds = (movieIds: number[]) => setEditData({ ...editData, movie_ids: Array.from(new Set(movieIds)) });
+
+  // Branches where the package as drafted would be hidden (none of its movies shown there), asked from the server
+  const draftHiddenBranches = use_hidden_branches_preview(editData, isEditOpen);
 
   // The branch tag in the movie list only helps when the package spans more than one branch
   const showMovieBranchTag = (() => {
@@ -847,7 +854,10 @@ export default function TicketsContent(props: Props) {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <BranchIdsBadge all_branches={t.all_branches} branch_ids={t.branch_ids} branches={branches || []} />
+                      <div className="flex flex-col">
+                        <BranchIdsBadge all_branches={t.all_branches} branch_ids={t.branch_ids} branches={branches || []} />
+                        {!isVR && <HiddenBranchesLabel branches={t.hidden_at_branches} />}
+                      </div>
                     </TableCell>
                     <TableCell className="text-center">
                       {hasPermission('tickets', 'toggle_status') && can_modify ? (
@@ -1370,6 +1380,7 @@ export default function TicketsContent(props: Props) {
                         clearTicketError('branch_ids');
                       }}
                     />
+                    {editData?.type !== 'vr' && <HiddenBranchesWarning branches={draftHiddenBranches} />}
                   </FormField>
 
                   <div className="grid grid-cols-2 gap-3 pt-1">
@@ -1575,6 +1586,7 @@ export default function TicketsContent(props: Props) {
                             branch_ids={selectedTicket.branch_ids}
                             branches={branches || []}
                           />
+                          {selectedTicket.type !== 'vr' && <HiddenBranchesLabel branches={selectedTicket.hidden_at_branches} />}
                         </div>
                       </div>
                       {selectedTicket.type === 'vr' ? (

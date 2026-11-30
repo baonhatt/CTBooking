@@ -4,12 +4,14 @@
 
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { customerBranchId, sqlServesBranch } from '../../lib/catalog-scope';
+import { loadBranchPaymentAccounts, withBranchLists, withMovieGenres } from '../../lib/catalog-lists';
 
 // ===== BRANCHES =====
 
 /**
- * The branch fields the customer site reads: name and contact (header, footer, checkout), the banners (home page)
- * and the settings text (hotline, map, opening info and the bank account shown for the QR payment).
+ * The branch fields the customer site reads: name and contact (header, footer, checkout) and the settings text
+ * (hotline, map, opening info). The banners (branch_banners) and the bank account (branch_payment_accounts) are added
+ * from their tables by withBranchLists, in the same shapes as before (banner_images JSON text, settings.payment_config).
  */
 function publicBranchColumns(branches: any) {
   return {
@@ -18,7 +20,6 @@ function publicBranchColumns(branches: any) {
     address: branches.address,
     phone: branches.phone,
     email: branches.email,
-    banner_images: branches.banner_images,
     settings: branches.settings
   };
 }
@@ -26,11 +27,12 @@ function publicBranchColumns(branches: any) {
 /** The branches a customer can choose: active, open and not deleted, the default one first. */
 export async function listPublicBranches(anyDb: any, tables: { branches: any }) {
   const branches = tables.branches;
-  return anyDb
+  const rows = await anyDb
     .select(publicBranchColumns(branches))
     .from(branches)
     .where(and(eq(branches.is_active, true), eq(branches.is_open, true), isNull(branches.deleted_at)))
     .orderBy(desc(branches.is_default), asc(branches.name));
+  return withBranchLists(anyDb, rows);
 }
 
 /** The default branch (active, open, not deleted), with the same fields as the list. Null when there is none. */
@@ -48,49 +50,30 @@ export async function getPublicDefaultBranch(anyDb: any, tables: { branches: any
       )
     )
     .limit(1);
-  return branch || null;
-}
-
-/** The bank account part of a branch's settings text, as a settings text again. Null when there is none. */
-export function paymentSettingsOnly(settings: string | null | undefined): string | null {
-  if (!settings) return null;
-  try {
-    const parsed = JSON.parse(settings);
-    return parsed?.payment_config ? JSON.stringify({ payment_config: parsed.payment_config }) : null;
-  } catch {
-    return null;
-  }
+  if (!branch) return null;
+  const [withLists] = await withBranchLists(anyDb, [branch]);
+  return withLists;
 }
 
 /**
- * What the QR payment page needs from the order's branch: its name and the bank account to transfer to. Only an
- * active, not deleted branch; null otherwise.
+ * What the QR payment page needs from the order's branch: its name and the bank account to transfer to, as a settings
+ * text holding only payment_config (null when the branch has no account). Only an active, not deleted branch; null
+ * otherwise.
  */
 export async function getPublicBranchPaymentInfo(anyDb: any, tables: { branches: any }, branchId: number) {
   if (!Number.isInteger(branchId) || branchId <= 0) return null;
   const branches = tables.branches;
   const [branch] = await anyDb
-    .select({ id: branches.id, name: branches.name, settings: branches.settings })
+    .select({ id: branches.id, name: branches.name })
     .from(branches)
     .where(and(eq(branches.id, branchId), eq(branches.is_active, true), isNull(branches.deleted_at)))
     .limit(1);
   if (!branch) return null;
-  return { id: branch.id, name: branch.name, settings: paymentSettingsOnly(branch.settings) };
+  const account = (await loadBranchPaymentAccounts(anyDb, [branch.id])).get(Number(branch.id));
+  return { id: branch.id, name: branch.name, settings: account ? JSON.stringify({ payment_config: account }) : null };
 }
 
 // ===== MOVIES =====
-
-/** A JSON list stored as text (genres); anything else gives an empty list. */
-function parseJsonList(value: unknown): any[] {
-  if (Array.isArray(value)) return value;
-  if (typeof value !== 'string' || !value.trim()) return [];
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
 
 /** One movie for the film popup of the home page. Only an active, not deleted movie; null otherwise. */
 export async function getPublicMovieDetail(anyDb: any, tables: { movies: any }, movieId: number) {
@@ -103,14 +86,14 @@ export async function getPublicMovieDetail(anyDb: any, tables: { movies: any }, 
       title: true,
       description: true,
       cover_image: true,
-      genres: true,
       rating: true,
       duration_min: true,
       release_date: true
     }
   });
   if (!movie) return null;
-  return { ...movie, genres: parseJsonList(movie.genres) };
+  const [withGenres] = await withMovieGenres(anyDb, [movie]);
+  return withGenres;
 }
 
 // ===== SITE MEDIA =====

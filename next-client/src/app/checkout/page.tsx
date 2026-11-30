@@ -12,7 +12,6 @@ import {
         Mail,
         Ticket,
         User,
-        Film,
         ShoppingCart,
         ArrowLeft,
         Sparkles,
@@ -32,21 +31,12 @@ import { toast } from 'sonner';
 import { copyText } from '@/lib/clipboard';
 import { getPublicBranches } from '@/lib/api/branches';
 import { getPublicSchedule } from '@/lib/api/schedule';
-import { buildUrl, fetchBookingStatus } from '@/lib/api';
+import { fetchBookingStatus } from '@/lib/api';
 import { classifyPaymentStatus } from '@/lib/payment-flow';
 import { useAuthState } from '@/hooks/useAuthState';
-import {
-        parseMoviePackages,
-        parseApplicableIds,
-        isLineDiscounted,
-        moviePackageLineTotal,
-        moviePackagesTotalQty,
-        vrLineTotal,
-        vrPackageId,
-        hasVrContent,
-        bookingTypeBadge,
-        voucherScopeLabel
-} from '@shared/booking-invoice';
+import { voucherScopeLabel } from '@shared/booking-invoice';
+import { discountKindOfItems, orderItemsOf, orderKindBadge } from '@/lib/order-items';
+import { OrderLinesList } from '@/components/user/OrderLines';
 
 // The result page reads the order this browser saved. A paid order is kept for a day, so a refresh or a trip to the
 // home page does not lose it, and a shared device does not keep customer details for long.
@@ -89,8 +79,6 @@ export default function Checkout() {
         const [bookingCode, setBookingCode] = useState<string | null>(null);
         const { userName, isLoading: authLoading } = useAuthState(true);
         const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
-        const [isVR, setIsVR] = useState<boolean>(false);
-        const [vrItems, setVrItems] = useState<any[]>([]);
         const [noOrder, setNoOrder] = useState<boolean>(false);
         const [branchInfo, setBranchInfo] = useState<BranchInfo>({});
         const [slowProcessing, setSlowProcessing] = useState<boolean>(false);
@@ -146,9 +134,6 @@ export default function Checkout() {
                 const merged = { ...pending };
                 setOrder(merged);
                 setBookingCode(merged.booking_code ? String(merged.booking_code) : null);
-                const vr = merged.booking_type === 'vr' || (Array.isArray(merged.vr_items) && merged.vr_items.length > 0);
-                setIsVR(vr);
-                if (vr && Array.isArray(merged.vr_items)) setVrItems(merged.vr_items);
 
                 // "Thành công" is shown only for an order already confirmed as paid: the payment page saves that after the
                 // server said so. An order that was just placed starts as "processing" until the server confirms it (below).
@@ -268,54 +253,10 @@ export default function Checkout() {
                 setRecheckKey((value) => value + 1);
         };
 
-        const resolveImageUrl = (u: string | undefined | null) => {
-                if (!u) return '';
-                if (u.startsWith('http')) return u;
-                return buildUrl(u);
-        };
-        const getGenresText = (g: any) => {
-                try {
-                        if (Array.isArray(g)) return g.join(' • ');
-                        if (typeof g === 'string') {
-                                const parsed = JSON.parse(g);
-                                if (Array.isArray(parsed)) return parsed.join(' • ');
-                                return g;
-                        }
-                        return '';
-                } catch {
-                        return typeof g === 'string' ? g : '';
-                }
-        };
-
-        // Parse movie list from JSON
-        const getMovieList = () => {
-                try {
-                        if (!order?.movie) return [];
-                        let list = [];
-
-                        if (typeof order.movie === 'string') {
-                                const parsed = JSON.parse(order.movie);
-                                list = Array.isArray(parsed) ? parsed : [{ title: order.movie }];
-                        } else if (Array.isArray(order.movie)) {
-                                list = order.movie;
-                        } else {
-                                list = [{ title: order.movie }];
-                        }
-
-                        // Normalize everything to objects
-                        return list.map((item: any) => {
-                                if (typeof item === 'string') return { title: item };
-                                return {
-                                        title: item.title || item.movie_title || '',
-                                        duration: item.duration || item.duration_min
-                                };
-                        });
-                } catch {
-                        return [{ title: order?.movie || '' }];
-                }
-        };
-
-        const movies = order ? getMovieList() : [];
+        // The order's lines (packages as bought, their movies, each line's share of the voucher), saved from the
+        // server's answer when the order was placed
+        const orderLines = orderItemsOf(order);
+        const isVR = orderKindBadge(orderLines, order?.booking_type) === 'VR';
         const isSuccess = status === 'success' || order?.payment_status === 'paid';
         const isError = status === 'failed' || order?.payment_status === 'failed';
         // Closed order whose money arrived afterwards: shown as "awaiting confirmation" (amber), not as a failure (red)
@@ -500,150 +441,25 @@ export default function Checkout() {
 
                                                         {/* Booking & Ticket Details (PROMINENT TOP SECTION) */}
                                                         <div className="p-4 bg-white/[0.02] border-b border-white/10 space-y-3">
-                                                                {(() => {
-                                                                        const discountAmount = Number(order?.voucher_discount_amount || 0);
-                                                                        const voucherScope =
-                                                                                order?.voucher_details?.scope ||
-                                                                                order?.voucherDetails?.scope ||
-                                                                                'all';
-                                                                        const applicableIds = parseApplicableIds(
-                                                                                order?.voucher_details?.applicable_ids ||
-                                                                                        order?.voucherDetails?.applicable_ids
-                                                                        );
-                                                                        const moviePkgs = parseMoviePackages(
-                                                                                order?.ticketPackageName || order?.ticket_package,
-                                                                                {
-                                                                                        quantity: order?.quantity || order?.ticket_count || 1,
-                                                                                        price: Math.round(
-                                                                                                Number(order?.amount || 0) /
-                                                                                                        (order?.quantity || order?.ticket_count || 1)
-                                                                                        )
-                                                                                }
-                                                                        );
-                                                                        const listVr = vrItems?.length ? vrItems : order?.vr_items || [];
-                                                                        const typeBadge = bookingTypeBadge(order?.booking_type, listVr);
-                                                                        const showMovie = order?.booking_type !== 'vr';
-
-                                                                        return (
-                                                                                <>
-                                                                                        <div className="flex items-center justify-between gap-2">
-                                                                                                <div className="flex items-center gap-1.5 text-slate-400">
-                                                                                                        {typeBadge === 'VR' ? (
-                                                                                                                <Gamepad2 className="w-3.5 h-3.5 text-purple-400" />
-                                                                                                        ) : (
-                                                                                                                <Ticket className="w-3.5 h-3.5 text-blue-400" />
-                                                                                                        )}
-                                                                                                        <span className="text-xs md:text-xs uppercase font-bold tracking-wider text-slate-400">
-                                                                                                                Chi tiết đơn ({typeBadge})
-                                                                                                        </span>
-                                                                                                </div>
-                                                                                                {order?.expiryDate && order?.booking_type !== 'vr' && (
-                                                                                                        <p className="text-xs font-bold text-amber-400">
-                                                                                                                HSD: {new Date(order.expiryDate).toLocaleDateString('vi-VN')}
-                                                                                                        </p>
-                                                                                                )}
-                                                                                        </div>
-
-                                                                                        {showMovie && (
-                                                                                                <div className="space-y-2 rounded-xl bg-white/[0.03] border border-white/5 p-3">
-                                                                                                        <div className="flex justify-between items-center text-xs text-gray-400 font-bold uppercase tracking-wider">
-                                                                                                                <span>Gói vé phim</span>
-                                                                                                                <span>{moviePackagesTotalQty(moviePkgs)} vé</span>
-                                                                                                        </div>
-                                                                                                        {moviePkgs.map((pkg, idx) => {
-                                                                                                                const discounted = isLineDiscounted({
-                                                                                                                        discountAmount,
-                                                                                                                        scope: voucherScope,
-                                                                                                                        applicableIds,
-                                                                                                                        kind: 'movie',
-                                                                                                                        packageId: pkg.package_id
-                                                                                                                });
-                                                                                                                return (
-                                                                                                                        <div key={idx} className="flex justify-between items-center text-sm">
-                                                                                                                                <span className="text-gray-200 font-medium max-w-[65%]">
-                                                                                                                                        {pkg.name}
-                                                                                                                                        {discounted ? (
-                                                                                                                                                <span className="inline-block ml-2 px-1.5 py-[2px] align-middle text-xs font-black text-rose-400 bg-rose-400/10 border border-rose-400/20 rounded">
-                                                                                                                                                        ĐƯỢC GIẢM
-                                                                                                                                                </span>
-                                                                                                                                        ) : null}
-                                                                                                                                </span>
-                                                                                                                                <div className="flex items-center gap-3 text-right">
-                                                                                                                                        <span className="text-xs text-gray-500">x{pkg.quantity}</span>
-                                                                                                                                        <span className="font-bold text-white tabular-nums">
-                                                                                                                                                {formatMoney(moviePackageLineTotal(pkg))} ₫
-                                                                                                                                        </span>
-                                                                                                                                </div>
-                                                                                                                        </div>
-                                                                                                                );
-                                                                                                        })}
-                                                                                                </div>
-                                                                                        )}
-
-                                                                                        {(listVr.length > 0 || order?.booking_type === 'combo_vr' || isVR) && (
-                                                                                                <div className="space-y-2 rounded-xl bg-purple-500/10 border border-purple-500/20 p-3">
-                                                                                                        <div className="flex justify-between items-center text-xs text-purple-300 font-bold uppercase tracking-wider">
-                                                                                                                <span className="flex items-center gap-1">
-                                                                                                                        <Gamepad2 className="w-3 h-3" /> Gói VR
-                                                                                                                </span>
-                                                                                                                <span>{listVr.length} gói</span>
-                                                                                                        </div>
-                                                                                                        {listVr.length > 0 ? (
-                                                                                                                listVr.map((it: any, i: number) => {
-                                                                                                                        const discounted = isLineDiscounted({
-                                                                                                                                discountAmount,
-                                                                                                                                scope: voucherScope,
-                                                                                                                                applicableIds,
-                                                                                                                                kind: 'vr',
-                                                                                                                                packageId: vrPackageId(it)
-                                                                                                                        });
-                                                                                                                        return (
-                                                                                                                                <div key={i} className="flex justify-between items-center text-sm">
-                                                                                                                                        <span className="text-purple-100 font-medium max-w-[65%]">
-                                                                                                                                                {it.package_name || it.name || 'Gói VR'}
-                                                                                                                                                {discounted ? (
-                                                                                                                                                        <span className="inline-block ml-2 px-1.5 py-[2px] align-middle text-xs font-black text-rose-400 bg-rose-400/10 border border-rose-400/20 rounded">
-                                                                                                                                                                ĐƯỢC GIẢM
-                                                                                                                                                        </span>
-                                                                                                                                                ) : null}
-                                                                                                                                        </span>
-                                                                                                                                        <div className="flex items-center gap-3">
-                                                                                                                                                <span className="text-xs text-gray-500">x{it.quantity}</span>
-                                                                                                                                                <span className="text-purple-300 font-bold">
-                                                                                                                                                        {formatMoney(vrLineTotal(it))} ₫
-                                                                                                                                                </span>
-                                                                                                                                        </div>
-                                                                                                                                </div>
-                                                                                                                        );
-                                                                                                                })
-                                                                                                        ) : (
-                                                                                                                <div className="text-slate-400 italic text-xs">Không có chi tiết gói VR</div>
-                                                                                                        )}
-                                                                                                </div>
-                                                                                        )}
-                                                                                </>
-                                                                        );
-                                                                })()}
-                                                        </div>
-
-                                                        {/* Movie List (Subtle & Secondary background info) */}
-                                                        {movies.length > 0 && movies[0]?.title && (
-                                                                <div className="p-3 bg-white/[0.01] border-b border-white/5 space-y-1.5">
-                                                                        <div className="flex items-center gap-1.5 text-slate-500">
-                                                                                <Film className="w-3 h-3 text-slate-400" />
-                                                                                <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">Phim có thể xem trong gói</span>
+                                                                <div className="flex items-center justify-between gap-2">
+                                                                        <div className="flex items-center gap-1.5 text-slate-400">
+                                                                                {isVR ? (
+                                                                                        <Gamepad2 className="w-3.5 h-3.5 text-purple-400" />
+                                                                                ) : (
+                                                                                        <Ticket className="w-3.5 h-3.5 text-blue-400" />
+                                                                                )}
+                                                                                <span className="text-xs md:text-xs uppercase font-bold tracking-wider text-slate-400">
+                                                                                        Chi tiết đơn ({orderKindBadge(orderLines, order?.booking_type)})
+                                                                                </span>
                                                                         </div>
-                                                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-4 text-xs text-slate-400">
-                                                                                {movies.map((m: any, i: number) => (
-                                                                                        <div key={i} className="flex items-center gap-1.5">
-                                                                                                <span className="w-1 h-1 rounded-full bg-slate-500" />
-                                                                                                <span>{m.title}</span>
-                                                                                                {m.duration && <span className="text-xs text-slate-500">({m.duration}p)</span>}
-                                                                                        </div>
-                                                                                ))}
-                                                                        </div>
+                                                                        {order?.expiryDate && order?.booking_type !== 'vr' && (
+                                                                                <p className="text-xs font-bold text-amber-400">
+                                                                                        HSD: {new Date(order.expiryDate).toLocaleDateString('vi-VN')}
+                                                                                </p>
+                                                                        )}
                                                                 </div>
-                                                        )}
+                                                                <OrderLinesList items={orderLines} />
+                                                        </div>
 
                                                         {/* Branch Info */}
                                                         {(order?.branch_name || branchAddress) && (
@@ -733,7 +549,7 @@ export default function Checkout() {
                                                                                         <div className="flex justify-between items-center text-emerald-400 font-semibold">
                                                                                                 <span className="flex items-center gap-1">
                                                                                                         <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                                                                                                        {voucherScopeLabel(order?.voucher_details?.scope || order?.voucherDetails?.scope)}
+                                                                                                        {voucherScopeLabel(discountKindOfItems(orderLines))}
                                                                                                         {order?.voucher_code_snapshot || order?.voucher_code
                                                                                                                 ? ` (${order.voucher_code_snapshot || order.voucher_code})`
                                                                                                                 : ''}

@@ -56,8 +56,6 @@ dashboardRouter.get('/api/admin/dashboard/metrics', requireStaffAuth, requirePer
 
         branches: schema.branches,
 
-        booking_vr_items: schema.booking_vr_items,
-
         voucher_redemption_logs: schema.voucher_redemption_logs
       },
 

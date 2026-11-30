@@ -60,7 +60,13 @@ describe('GET /api/posts', () => {
     const response = await publicRouter.request('/api/posts?page=-3&pageSize=5000&q=abc', {}, env, executionContext);
     const body: any = await response.json();
 
-    expect((listPublicPosts as any).mock.calls[0][2]).toEqual({ page: 1, pageSize: 100, q: 'abc' });
+    expect((listPublicPosts as any).mock.calls[0][2]).toEqual({
+      page: 1,
+      pageSize: 100,
+      q: 'abc',
+      branch_id: undefined,
+      featured_first: false
+    });
     expect(body).toEqual(list);
     // updated_at is kept: the sitemap and the article's dateModified use it
     expect(body.items[0].updated_at).toBe('2026-11-20T00:00:00.000Z');

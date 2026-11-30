@@ -1,16 +1,12 @@
-import { eq } from 'drizzle-orm';
-import { readVoucherScope } from '../../../lib/catalog-scope';
-import { voucherInvoicePackageIds } from '../vouchers';
+import { lineGross, loadOrderItems, orderLineFields, type OrderItem } from '../../../lib/order-lines';
 import { getBookingEmailTemplate } from '../../../lib/booking-utils';
 import { EMAIL_SUBJECTS } from '../../../lib/email-templates';
 import type { ItemLine } from '../../../lib/email-layout';
 import { mailQueue } from '../../../lib/mail-queue';
-import { isLineDiscounted, parseApplicableIds, vrPackageId } from '@shared/booking-invoice';
 
 /** The booking row with the fields the confirmation email needs from other tables. */
 export interface BookingEmailSource {
   booking: any;
-  package_name?: string | null;
   branch_name?: string | null;
   branch_address?: string | null;
   branch_phone?: string | null;
@@ -38,119 +34,48 @@ export function queueBookingConfirmationEmail(args: {
   const booking = source.booking;
     // Determine booking_type
     const bookingType = booking.booking_type || 'movie';
-    const isVR = bookingType === 'vr';
     const isComboVR = bookingType === 'combo_vr';
 
     // Sử dụng mailQueue để gửi mail ngầm, không chặn response
     mailQueue.add(
       async () => {
         try {
-          let vr_items: any[] = [];
-          if ((isVR || isComboVR || (tables as any).booking_vr_items) && (tables as any).booking_vr_items) {
-            try {
-              vr_items = await anyDb
-                .select()
-                .from((tables as any).booking_vr_items)
-                .where(eq((tables as any).booking_vr_items.booking_id, booking.id));
-            } catch (e) {
-              console.warn('[updatePayment] Error fetching booking_vr_items for mail:', e);
-            }
-          }
-
+          // The lines of the order (packages as bought, with their movies)
+          const lines = orderLineFields((await loadOrderItems(anyDb, [Number(booking.id)])).get(Number(booking.id)) || []);
           const originalTotal = Number(booking.original_total_price || booking.total_price || 0);
           const discountAmt = Number(booking.voucher_discount_amount || 0);
           const voucherCode = booking.voucher_code_snapshot || null;
 
-          let voucherScope = 'all';
-          let applicableIds: number[] = [];
-          if (booking.voucher_id && (tables as any).vouchers) {
-            try {
-              const vt = (tables as any).vouchers;
-              const v = await anyDb
-                .select({ scope: vt.scope })
-                .from(vt)
-                .where(eq(vt.id, booking.voucher_id))
-                .limit(1);
-              if (v && v.length > 0) {
-                voucherScope = v[0].scope || 'all';
-                applicableIds = voucherInvoicePackageIds(await readVoucherScope(anyDb, booking.voucher_id));
-              }
-            } catch (e) {
-              console.warn('[updatePayment] Error fetching voucher scope for mail:', e);
-            }
-          }
-
-          // 1. Parse movie packages into table rows
-          let parsedPackages: any[] = [];
-          const rawPkg = booking.ticket_package_name || result.package_name;
-          if (rawPkg) {
-            try {
-              if (typeof rawPkg === 'string' && (rawPkg.startsWith('[') || rawPkg.startsWith('{'))) {
-                const p = JSON.parse(rawPkg);
-                parsedPackages = Array.isArray(p) ? p : [p];
-              }
-            } catch {}
-          }
-          if (parsedPackages.length === 0 && rawPkg) {
-            parsedPackages = [{ name: rawPkg, quantity: booking.ticket_count || 1 }];
-          }
-
-          // Movie package lines for the confirmation mail
-          const packageLines: ItemLine[] = [];
-          if (parsedPackages.length > 0 && !isVR) {
-            for (const pkg of parsedPackages) {
-              const quantity = Number(pkg.quantity || booking.ticket_count || 1);
-              const unitPrice = Number(pkg.unit_price || pkg.price || booking.ticket_unit_price || 0);
-              packageLines.push({
-                name: String(pkg.name || pkg.package_name || rawPkg || 'Gói vé'),
-                quantity,
-                unitPrice,
-                lineTotal: unitPrice > 0 ? unitPrice * quantity : 0,
-                discounted: isLineDiscounted({
-                  discountAmount: discountAmt,
-                  scope: voucherScope,
-                  applicableIds,
-                  kind: 'movie',
-                  packageId: pkg.package_id || pkg.id || booking.ticket_package_id
-                })
-              });
-            }
-          }
-
-          // VR lines for the confirmation mail
-          const vrLines: ItemLine[] = vr_items.map((item: any) => {
-            const quantity = Number(item.quantity || 1);
-            const unitPrice = Number(item.unit_price || item.discounted_unit_price || 0);
-            return {
-              name: String(item.package_name || 'Gói VR'),
-              quantity,
-              unitPrice,
-              lineTotal: Number(item.line_total || unitPrice * quantity),
-              discounted: isLineDiscounted({
-                discountAmount: discountAmt,
-                scope: voucherScope,
-                applicableIds,
-                kind: 'vr',
-                packageId: vrPackageId(item)
-              })
-            };
+          // One row per line, at its price before the discount (the rows add up to the subtotal; the discount and
+          // the total follow). A line the voucher took money off carries the discount tag.
+          const toEmailLine = (line: OrderItem, fallbackName: string): ItemLine => ({
+            name: String(line.package_name || fallbackName),
+            quantity: line.quantity,
+            unitPrice: line.unit_price,
+            lineTotal: lineGross(line),
+            discounted: line.voucher_discount_amount > 0
           });
+          const packageLines: ItemLine[] = lines.items
+            .filter((line) => line.package_type === 'movie')
+            .map((line) => toEmailLine(line, 'Gói vé'));
+          const vrLines: ItemLine[] = lines.items
+            .filter((line) => line.package_type === 'vr')
+            .map((line) => toEmailLine(line, 'Gói VR'));
           const vrEmptyNotice = isComboVR && vrLines.length === 0;
 
-          // Clean formatted ticket package name string for legacy template summary
-          const cleanPackageName =
-            parsedPackages.length > 0
-              ? parsedPackages.map((p: any) => `${p.name || p.package_name || rawPkg} x${p.quantity || 1}`).join(', ')
-              : rawPkg || 'Vé đơn';
+          // The package summary text of the email header ("Gói A x2, Gói B x1")
+          const cleanPackageName = lines.items.length
+            ? lines.items.map((line) => `${line.package_name || 'Gói vé'} x${line.quantity}`).join(', ')
+            : 'Vé đơn';
 
           // === UNIFIED EMAIL DISPATCH FOR ALL BOOKING TYPES ===
           const templateData = {
               bookingCode: bookingCode || '',
               customerName: booking.name || 'Khách hàng',
-              movieTitle: booking.movie_title || '',
+              movieTitle: JSON.stringify(lines.movie_titles),
               ticketCount: booking.ticket_count,
               totalPrice: Number(booking.total_price).toLocaleString('vi-VN'),
-              durationMin: booking.movie_duration,
+              durationMin: JSON.stringify(lines.movie_durations),
               ticketPackageName: cleanPackageName,
               expiryDate: updatedBooking?.expiry_date,
               branchName: result.branch_name,

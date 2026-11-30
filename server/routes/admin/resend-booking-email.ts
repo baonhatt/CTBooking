@@ -56,14 +56,12 @@ export async function resendBookingEmailImpl(
   const rows = await db
     .select({
       booking: bookingsTable,
-      package_name: tables.ticket_packages.name,
       branch_name: tables.branches.name,
       branch_address: tables.branches.address,
       branch_phone: tables.branches.phone,
       branch_settings: tables.branches.settings
     })
     .from(bookingsTable)
-    .leftJoin(tables.ticket_packages, eq(bookingsTable.ticket_package_id, tables.ticket_packages.id))
     .leftJoin(tables.branches, eq(bookingsTable.branch_id, tables.branches.id))
     .where(eq(bookingsTable.id, bookingId))
     .limit(1);

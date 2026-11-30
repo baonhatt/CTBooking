@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
+import { insertOrderLines } from '../../test-utils/order-rows';
 import { getEmailLogsImpl } from './email-logs';
 import { getUserByIdImpl } from './users';
 
@@ -29,12 +30,27 @@ describe('email logs', () => {
 
 describe('customer detail', () => {
   it('reads named columns and keeps the same answer', async () => {
-    const { db, raw } = makeSqliteDb(['users', 'accounts', 'bookings', 'movies', 'ticket_packages', 'auditLogs']);
+    const { db, raw } = makeSqliteDb(['users', 'accounts', 'bookings', 'booking_items', 'booking_item_movies', 'movies', 'ticket_packages', 'auditLogs']);
     insertRows(raw, 'users', [{ id: 3, fullname: 'An', phone: '0900', created_at: '2026-01-01', updated_at: '2026-01-02' }]);
     insertRows(raw, 'accounts', [{ id: 1, user_id: 3, email: 'an@example.com', password: 'secret-hash', login_type: 'email', is_active: 1, created_at: '2026-01-01' }]);
     insertRows(raw, 'movies', [{ id: 8, title: 'Phim A' }]);
     insertRows(raw, 'bookings', [
-      { id: 50, user_id: 3, movie_id: 8, booking_code: 'ABCD2345', ticket_count: 2, total_price: 200000, payment_method: 'vietqr', payment_status: 'paid', created_at: '2026-02-01' }
+      { id: 50, user_id: 3, booking_code: 'ABCD2345', ticket_count: 3, total_price: 200000, payment_method: 'vietqr', payment_status: 'paid', created_at: '2026-02-01' }
+    ]);
+    // The movies and packages of the order are its lines, as bought
+    insertOrderLines(raw, [
+      {
+        booking_id: 50,
+        package_id: 4,
+        package_name: 'Vé đôi',
+        unit_price: 80000,
+        quantity: 2,
+        movies: [
+          { movie_id: 8, title: 'Phim A' },
+          { movie_id: 9, title: 'Phim B' }
+        ]
+      },
+      { booking_id: 50, package_id: 5, package_type: 'vr', package_name: 'VR 1', unit_price: 40000, quantity: 1 }
     ]);
     insertRows(raw, 'auditLogs', [{ id: 1, staff_fullname: 'Staff A', action: 'update', entity_type: 'user', entity_id: 3, created_at: '2026-02-02' }]);
 
@@ -55,13 +71,14 @@ describe('customer detail', () => {
       total_spent: 200000,
       updated_by_staff_name: 'Staff A'
     });
+    // The packages and movies of each recent order are its lines
+    expect(detail.recent_bookings[0].items.map((line: any) => line.package_name)).toEqual(['Vé đôi', 'VR 1']);
     expect(detail.recent_bookings).toEqual([
       {
         id: 50,
         booking_code: 'ABCD2345',
-        movie_title: 'Phim A',
-        ticket_package_name: '',
-        ticket_count: 2,
+        items: expect.any(Array),
+        ticket_count: 3,
         total_price: 200000,
         payment_method: 'vietqr',
         payment_status: 'paid',

@@ -5,22 +5,45 @@ import { validateBookingInput } from './validate';
 import { getBookingByCodeImpl } from './query';
 import { mailQueue } from '../../../lib/mail-queue';
 import { getBookingEmailTemplate } from '../../../lib/email-templates';
+import { makeSqliteDb, insertRows } from '../../../test-utils/sqlite-db';
+import { insertOrderLines } from '../../../test-utils/order-rows';
 
 vi.mock('../../../lib/mail-queue', () => ({ mailQueue: { add: vi.fn() } }));
 
 const EVIL = '<a href="http://evil.test">x</a>';
-const tables: any = { email_logs: (schema as any).email_logs, vouchers: undefined, booking_vr_items: undefined };
+const tables: any = { email_logs: (schema as any).email_logs, vouchers: undefined };
+
+/** A database holding order 55 with its lines: a movie package (with the given name) and a discounted VR line. */
+function orderDb(packageName: string) {
+  const { db, raw } = makeSqliteDb(['bookings', 'booking_items', 'booking_item_movies', 'email_logs']);
+  insertOrderLines(raw, [
+    {
+      booking_id: 55,
+      package_id: 4,
+      package_type: 'movie',
+      package_name: packageName,
+      unit_price: 50000,
+      quantity: 2,
+      movies: [
+        { movie_id: 8, title: 'Phim A', duration_min: 90 },
+        { movie_id: 9, title: 'Phim B', duration_min: 100 }
+      ]
+    },
+    { booking_id: 55, package_id: 6, package_type: 'vr', package_name: 'VR 15 phút', unit_price: 30000, quantity: 1, voucher_discount_amount: 10000 }
+  ]);
+  return db;
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
 /** Runs the queued email task and returns the data the template received. */
-async function runQueuedTask(booking: any, source: any = {}) {
+async function runQueuedTask(booking: any, source: any = {}, anyDb: any = orderDb(EVIL)) {
   const sent: any[] = [];
   let templateData: any = null;
   queueBookingConfirmationEmail({
-    anyDb: {},
+    anyDb,
     tables,
     source: { booking, ...source },
     updatedBooking: booking,
@@ -43,10 +66,12 @@ describe('queueBookingConfirmationEmail', () => {
     id: 55,
     email: 'guest@example.com',
     name: 'Guest',
-    booking_type: 'movie',
-    ticket_count: 1,
-    total_price: 100000,
-    ticket_package_name: EVIL,
+    booking_type: 'combo_vr',
+    ticket_count: 3,
+    total_price: 120000,
+    original_total_price: 130000,
+    voucher_discount_amount: 10000,
+    voucher_code_snapshot: 'SALE',
     pay_txt_code: 'CS123456789012',
     user_id: null
   };
@@ -66,6 +91,31 @@ describe('queueBookingConfirmationEmail', () => {
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe('guest@example.com');
     expect(sent[0].subject).toContain('ABCD2345');
+  });
+
+  it('hands the order lines to the template at their price before the discount, marking the discounted ones', async () => {
+    const { templateData } = await runQueuedTask(booking, {}, orderDb('Vé đôi'));
+
+    expect(templateData.packageLines).toEqual([{ name: 'Vé đôi', quantity: 2, unitPrice: 50000, lineTotal: 100000, discounted: false }]);
+    expect(templateData.vrLines).toEqual([{ name: 'VR 15 phút', quantity: 1, unitPrice: 30000, lineTotal: 30000, discounted: true }]);
+    expect(templateData.vrEmptyNotice).toBe(false);
+    expect(templateData.ticketPackageName).toBe('Vé đôi x2, VR 15 phút x1');
+    expect(JSON.parse(templateData.movieTitle)).toEqual(['Phim A', 'Phim B']);
+    expect(JSON.parse(templateData.durationMin)).toEqual([90, 100]);
+    // The rows add up to the subtotal; subtotal - discount = the order total
+    const rowsTotal = [...templateData.packageLines, ...templateData.vrLines].reduce((sum: number, line: any) => sum + line.lineTotal, 0);
+    expect(rowsTotal).toBe(templateData.originalTotal);
+    expect(templateData.originalTotal - templateData.discountAmt).toBe(booking.total_price);
+  });
+
+  it('a VR order with no stored VR line shows the empty notice', async () => {
+    const { db } = makeSqliteDb(['bookings', 'booking_items', 'booking_item_movies']);
+    const { templateData } = await runQueuedTask(booking, {}, db);
+
+    expect(templateData.packageLines).toEqual([]);
+    expect(templateData.vrLines).toEqual([]);
+    expect(templateData.vrEmptyNotice).toBe(true);
+    expect(templateData.ticketPackageName).toBe('Vé đơn');
   });
 
   it('hands the package lines to the template, and the template escapes the name', async () => {
@@ -107,14 +157,24 @@ describe('booking input: name and email', () => {
 
 describe('getBookingByCodeImpl: email status', () => {
   function makeDb(emailRows: any[]) {
-    const booking = { id: 55, payment_status: 'paid', booking_code: 'ABCD2345', total_price: 100000, ticket_count: 1 };
-    const chain: any = {
-      from: () => chain,
-      where: () => chain,
-      orderBy: () => chain,
-      limit: async () => emailRows
-    };
-    return { query: { bookings: { findFirst: async () => booking, findMany: async () => (booking ? [booking] : []) } }, select: () => chain } as any;
+    const { db, raw } = makeSqliteDb(['bookings', 'booking_items', 'booking_item_movies', 'email_logs']);
+    insertRows(raw, 'bookings', [
+      { id: 55, payment_status: 'paid', booking_code: 'ABCD2345', total_price: 100000, ticket_count: 1, created_at: 'x', updated_at: 'x' }
+    ]);
+    insertRows(
+      raw,
+      'email_logs',
+      emailRows.map((row, index) => ({
+        id: index + 1,
+        booking_id: 55,
+        recipient: 'a@b.co',
+        subject: 'Vé',
+        email_type: 'booking_confirmation',
+        updated_at: 'x',
+        ...row
+      }))
+    );
+    return db;
   }
   const bookingTables: any = { bookings: (schema as any).bookings, email_logs: (schema as any).email_logs };
 
@@ -150,7 +210,14 @@ describe('getBookingByCodeImpl: email status', () => {
 describe('getBookingByCodeImpl: only what the ticket check screen reads', () => {
   it('reads named columns, joins no user and sends no unused fields', async () => {
     const findMany = vi.fn(async () => [{ id: 55, payment_status: 'paid', booking_code: 'ABCD2345', total_price: 100000, ticket_count: 1 }]);
-    const chain: any = { from: () => chain, where: () => chain, orderBy: () => chain, limit: async () => [] };
+    // Every other query (order lines, email log) answers nothing
+    const chain: any = {
+      from: () => chain,
+      where: () => chain,
+      orderBy: () => chain,
+      limit: async () => [],
+      then: (resolve: any, reject: any) => Promise.resolve([]).then(resolve, reject)
+    };
     const db: any = { query: { bookings: { findMany } }, select: () => chain };
 
     const result: any = await getBookingByCodeImpl(db, 'ABCD2345', { bookings: (schema as any).bookings });
@@ -163,5 +230,31 @@ describe('getBookingByCodeImpl: only what the ticket check screen reads', () => 
       expect(result).not.toHaveProperty(dropped);
     }
     expect(result).toMatchObject({ status: 200, id: 55, booking_code: 'ABCD2345' });
+  });
+});
+
+describe('getBookingByCodeImpl: the packages of the order are its lines', () => {
+  it('sends the lines, the VR lines and the old package text computed from them', async () => {
+    const db = orderDb('Vé đôi');
+    await db.insert((schema as any).bookings).values({
+      id: 55,
+      payment_status: 'paid',
+      booking_code: 'ABCD2345',
+      total_price: 120000,
+      ticket_count: 3,
+      created_at: 'x',
+      updated_at: 'x'
+    });
+
+    const result: any = await getBookingByCodeImpl(db, 'ABCD2345', { bookings: (schema as any).bookings });
+
+    expect(result.items.map((line: any) => [line.package_type, line.package_name, line.quantity, line.line_total])).toEqual([
+      ['movie', 'Vé đôi', 2, 100000],
+      ['vr', 'VR 15 phút', 1, 20000]
+    ]);
+    expect(result.items[0].movies.map((movie: any) => movie.title)).toEqual(['Phim A', 'Phim B']);
+    expect(result).not.toHaveProperty('ticket_package_name');
+    expect(result).not.toHaveProperty('vr_items');
+    expect(result.items.reduce((sum: number, line: any) => sum + line.line_total, 0)).toBe(result.total_price);
   });
 });

@@ -2,18 +2,21 @@
 
 import { Copy } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { voucherScopeLabel } from '@shared/booking-invoice';
+import { formatDateTime, getBookingCode, formatMoney } from '@/lib/account-format';
 import {
-  parseMoviePackages,
-  parseApplicableIds,
-  isLineDiscounted,
-  moviePackageLineTotal,
-  vrLineTotal,
-  vrPackageId,
-  bookingTypeBadge,
-  hasVrContent,
-  voucherScopeLabel
-} from '@shared/booking-invoice';
-import { parseData, formatDateTime, getBookingCode, formatMoney } from '@/lib/account-format';
+  type OrderItem,
+  discountKindOfItems,
+  isOrderItemDiscounted,
+  moviesOfItems,
+  movieLinesOf,
+  orderItemGross,
+  orderItemName,
+  orderItemTotal,
+  orderItemsOf,
+  orderKindBadge,
+  vrLinesOf
+} from '@/lib/order-items';
 
 interface TicketDetailDialogProps {
   open: boolean;
@@ -154,140 +157,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                 <div
                                     className={`bg-gradient-to-br from-white/10 to-white/[0.02] rounded-2xl p-4 sm:p-6 border border-white/10 shadow-inner transition-all duration-500 ${tx.is_used ? 'grayscale opacity-50' : ''}`}
                                 >
-                                    {(() => {
-                                        const discountAmount = Number(tx.discount_amount || 0);
-                                        const voucherScope = tx.voucher_details?.scope || 'all';
-                                        const applicableIds = parseApplicableIds(tx.voucher_details?.applicable_ids);
-                                        const moviePkgs = parseMoviePackages(tx.ticket_package, {
-                                            quantity: tx.quantity
-                                        });
-                                        const isVrOnly = tx.booking_type === 'vr';
-                                        const showVr = hasVrContent(tx.booking_type, tx.vr_items);
-
-                                        return (
-                                            <>
-                                                <div className="flex justify-between items-end mb-4">
-                                                    <div>
-                                                        <p className="text-xs text-blue-400 uppercase font-bold tracking-widest mb-1 opacity-70">
-                                                            Chi tiết đơn
-                                                        </p>
-                                                        <h3 className="text-lg sm:text-xl font-black text-white">
-                                                            {bookingTypeBadge(tx.booking_type, tx.vr_items)}
-                                                        </h3>
-                                                    </div>
-                                                    <div className="text-right">
-                                                        <p className="text-xs text-gray-400 uppercase font-bold mb-1 opacity-70">
-                                                            Số lượng
-                                                        </p>
-                                                        <p className="text-lg sm:text-xl font-black text-white leading-none">
-                                                            × {tx.quantity}
-                                                        </p>
-                                                    </div>
-                                                </div>
-
-                                                {!isVrOnly && (
-                                                    <div className="space-y-2 mt-2">
-                                                        <p className="text-xs text-blue-400 uppercase font-bold tracking-wider">
-                                                            Gói vé phim
-                                                        </p>
-                                                        <div className="space-y-1.5">
-                                                            {moviePkgs.map((pkg, idx) => {
-                                                                const discounted = isLineDiscounted({
-                                                                    discountAmount,
-                                                                    scope: voucherScope,
-                                                                    applicableIds,
-                                                                    kind: 'movie',
-                                                                    packageId: pkg.package_id
-                                                                });
-                                                                return (
-                                                                    <div
-                                                                        key={idx}
-                                                                        className="flex justify-between items-center text-xs bg-white/5 border border-white/10 px-3 py-2 rounded-lg"
-                                                                    >
-                                                                        <span className="text-gray-200 font-medium">
-                                                                            {pkg.name}
-                                                                            {discounted ? (
-                                                                                <span className="inline-block ml-2 px-1.5 py-[2px] align-middle text-xs font-black text-rose-400 bg-rose-400/10 border border-rose-400/20 rounded">
-                                                                                    ĐƯỢC GIẢM
-                                                                                </span>
-                                                                            ) : null}
-                                                                        </span>
-                                                                        <div className="flex items-center gap-3">
-                                                                            <span className="text-gray-500">x{pkg.quantity}</span>
-                                                                            <span className="text-white font-bold">
-                                                                                {formatMoney(moviePackageLineTotal(pkg))} ₫
-                                                                            </span>
-                                                                        </div>
-                                                                    </div>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    </div>
-                                                )}
-
-                                                {parseData(tx.movie).length > 0 && (
-                                                    <div className="space-y-2 mt-4 pt-4 border-t border-white/5">
-                                                        <p className="text-xs text-gray-500 uppercase font-bold tracking-wider">
-                                                            Danh sách phim:
-                                                        </p>
-                                                        <div className="flex flex-wrap gap-1.5">
-                                                            {Array.from(new Set(parseData(tx.movie))).map((m: any, idx: number) => (
-                                                                <span
-                                                                    key={idx}
-                                                                    className="px-2 py-1 bg-white/5 border border-white/5 rounded-md text-xs text-gray-400"
-                                                                >
-                                                                    {m}
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                )}
-
-                                                {showVr && (
-                                                    <div className="space-y-2 mt-4 pt-4 border-t border-white/5">
-                                                        <p className="text-xs text-purple-400 uppercase font-bold tracking-wider flex items-center gap-1.5">
-                                                            <span>Trải nghiệm VR:</span>
-                                                        </p>
-                                                        {tx.vr_items && tx.vr_items.length > 0 ? (
-                                                            <div className="space-y-1.5">
-                                                                {tx.vr_items.map((vr: any, idx: number) => {
-                                                                    const discounted = isLineDiscounted({
-                                                                        discountAmount,
-                                                                        scope: voucherScope,
-                                                                        applicableIds,
-                                                                        kind: 'vr',
-                                                                        packageId: vrPackageId(vr)
-                                                                    });
-                                                                    return (
-                                                                        <div
-                                                                            key={idx}
-                                                                            className="flex justify-between items-center text-xs bg-purple-500/10 border border-purple-500/20 px-3 py-2 rounded-lg"
-                                                                        >
-                                                                            <span className="text-purple-200 font-medium">
-                                                                                {vr.package_name} (x{vr.quantity})
-                                                                                {discounted ? (
-                                                                                    <span className="inline-block ml-2 px-1.5 py-[2px] align-middle text-xs font-black text-rose-400 bg-rose-400/10 border border-rose-400/20 rounded">
-                                                                                        ĐƯỢC GIẢM
-                                                                                    </span>
-                                                                                ) : null}
-                                                                            </span>
-                                                                            <span className="text-purple-300 font-bold">
-                                                                                {formatMoney(vrLineTotal(vr))} ₫
-                                                                            </span>
-                                                                        </div>
-                                                                    );
-                                                                })}
-                                                            </div>
-                                                        ) : tx.booking_type === 'combo_vr' ? (
-                                                            <div className="p-3 bg-white/5 border border-white/5 rounded-lg text-center text-xs text-gray-400 italic">
-                                                                Không có chi tiết gói VR
-                                                            </div>
-                                                        ) : null}
-                                                    </div>
-                                                )}
-                                            </>
-                                        );
-                                    })()}
+                                    <OrderLinesSummary tx={tx} />
                                 </div>
                             </div>
 
@@ -338,7 +208,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                             </div>
                                             <div className="flex justify-between items-center text-xs">
                                                 <span className="text-emerald-400 font-bold uppercase">
-                                                    {voucherScopeLabel(tx.voucher_details?.scope)}
+                                                    {voucherScopeLabel(discountKindOfItems(orderItemsOf(tx)))}
                                                     {tx.voucher_code ? ` (${tx.voucher_code})` : ''}:
                                                 </span>
                                                 <span className="text-emerald-400 font-medium">-{formatMoney(tx.discount_amount)} ₫</span>
@@ -368,5 +238,126 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
             </div>
         </DialogContent>
     </Dialog>
+  );
+}
+
+// ==================== ORDER LINES ====================
+
+/** "ĐƯỢC GIẢM" next to a line the voucher took something off (stored on the line when the order was made). */
+function DiscountedBadge() {
+  return (
+    <span className="inline-block ml-2 px-1.5 py-[2px] align-middle text-xs font-black text-rose-400 bg-rose-400/10 border border-rose-400/20 rounded">
+      ĐƯỢC GIẢM
+    </span>
+  );
+}
+
+/** The amount of a line: after its share of the voucher, with the price before it struck through when discounted. */
+function LineAmount({ line, className }: { line: OrderItem; className: string }) {
+  return (
+    <span className="flex items-baseline gap-1.5">
+      {isOrderItemDiscounted(line) && (
+        <span className="text-gray-500 line-through">{formatMoney(orderItemGross(line))} ₫</span>
+      )}
+      <span className={className}>{formatMoney(orderItemTotal(line))} ₫</span>
+    </span>
+  );
+}
+
+/** One movie package of the order, with the movies it gave the customer. */
+function MovieLineRow({ line }: { line: OrderItem }) {
+  return (
+    <div className="flex justify-between items-center text-xs bg-white/5 border border-white/10 px-3 py-2 rounded-lg">
+      <span className="text-gray-200 font-medium">
+        {orderItemName(line)}
+        {isOrderItemDiscounted(line) ? <DiscountedBadge /> : null}
+      </span>
+      <div className="flex items-center gap-3">
+        <span className="text-gray-500">x{line.quantity}</span>
+        <LineAmount line={line} className="text-white font-bold" />
+      </div>
+    </div>
+  );
+}
+
+/** One VR package of the order. */
+function VrLineRow({ line }: { line: OrderItem }) {
+  return (
+    <div className="flex justify-between items-center text-xs bg-purple-500/10 border border-purple-500/20 px-3 py-2 rounded-lg">
+      <span className="text-purple-200 font-medium">
+        {orderItemName(line)} (x{line.quantity})
+        {isOrderItemDiscounted(line) ? <DiscountedBadge /> : null}
+      </span>
+      <LineAmount line={line} className="text-purple-300 font-bold" />
+    </div>
+  );
+}
+
+/** The packages of the order (movie, then VR) and the movies of its movie packages, all read from the order's lines. */
+function OrderLinesSummary({ tx }: { tx: any }) {
+  const lines = orderItemsOf(tx);
+  const movieLines = movieLinesOf(lines);
+  const vrLines = vrLinesOf(lines);
+  const movies = moviesOfItems(lines);
+
+  return (
+    <>
+      <div className="flex justify-between items-end mb-4">
+        <div>
+          <p className="text-xs text-blue-400 uppercase font-bold tracking-widest mb-1 opacity-70">Chi tiết đơn</p>
+          <h3 className="text-lg sm:text-xl font-black text-white">{orderKindBadge(lines, tx.booking_type)}</h3>
+        </div>
+        <div className="text-right">
+          <p className="text-xs text-gray-400 uppercase font-bold mb-1 opacity-70">Số lượng</p>
+          <p className="text-lg sm:text-xl font-black text-white leading-none">× {tx.quantity}</p>
+        </div>
+      </div>
+
+      {movieLines.length > 0 && (
+        <div className="space-y-2 mt-2">
+          <p className="text-xs text-blue-400 uppercase font-bold tracking-wider">Gói vé phim</p>
+          <div className="space-y-1.5">
+            {movieLines.map((line, lineIndex) => (
+              <MovieLineRow key={line.id ?? lineIndex} line={line} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {movies.length > 0 && (
+        <div className="space-y-2 mt-4 pt-4 border-t border-white/5">
+          <p className="text-xs text-gray-500 uppercase font-bold tracking-wider">Danh sách phim:</p>
+          <div className="flex flex-wrap gap-1.5">
+            {movies.map((movie, movieIndex) => (
+              <span
+                key={movie.movie_id ?? `title-${movieIndex}`}
+                className="px-2 py-1 bg-white/5 border border-white/5 rounded-md text-xs text-gray-400"
+              >
+                {movie.title}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {vrLines.length > 0 && (
+        <div className="space-y-2 mt-4 pt-4 border-t border-white/5">
+          <p className="text-xs text-purple-400 uppercase font-bold tracking-wider flex items-center gap-1.5">
+            <span>Trải nghiệm VR:</span>
+          </p>
+          <div className="space-y-1.5">
+            {vrLines.map((line, lineIndex) => (
+              <VrLineRow key={line.id ?? lineIndex} line={line} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {lines.length === 0 && (
+        <div className="p-3 bg-white/5 border border-white/5 rounded-lg text-center text-xs text-gray-400 italic">
+          Không có chi tiết gói vé
+        </div>
+      )}
+    </>
   );
 }

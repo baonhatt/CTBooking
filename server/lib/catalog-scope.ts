@@ -1,5 +1,6 @@
 import { and, asc, eq, getTableName, inArray, isNull, notInArray, sql, SQL } from 'drizzle-orm';
 import * as schema from '../../shared/schema';
+import { withPackageFeatures } from './catalog-lists';
 
 /*
  * The only place that knows where movies, packages, vouchers, posts and site media are offered and which movies a
@@ -243,7 +244,10 @@ export async function branchScopeStatements(db: any, kind: ScopedKind, recordId:
     );
   }
   if (toAdd.length) {
-    statements.push(db.insert(link).values(toAdd.map((branchId) => ({ [link_key.name]: recordId, branch_id: branchId }))));
+    const now = new Date().toISOString();
+    statements.push(
+      db.insert(link).values(toAdd.map((branchId) => ({ [link_key.name]: recordId, branch_id: branchId, created_at: now, updated_at: now })))
+    );
   }
   return statements;
 }
@@ -363,7 +367,10 @@ export async function packageMoviesStatements(db: any, packageId: number, movies
     );
   }
   if (toAdd.length) {
-    statements.push(db.insert(schema.package_movies).values(toAdd.map((movieId) => ({ package_id: packageId, movie_id: movieId }))));
+    const now = new Date().toISOString();
+    statements.push(
+      db.insert(schema.package_movies).values(toAdd.map((movieId) => ({ package_id: packageId, movie_id: movieId, created_at: now, updated_at: now })))
+    );
   }
   return statements;
 }
@@ -423,7 +430,7 @@ export async function packageOfferedAtBranch(db: any, packageId: number, branchI
   return Boolean(row);
 }
 
-/** The package columns the customer screens and the order logic read. */
+/** The package columns the customer screens and the order logic read (features come from package_features). */
 function customerPackageColumns() {
   const packages = schema.ticket_packages;
   return {
@@ -433,7 +440,6 @@ function customerPackageColumns() {
     description: packages.description,
     price: packages.price,
     display_order: packages.display_order,
-    features: packages.features,
     type: packages.type,
     is_member_only: packages.is_member_only,
     movie_scope: packages.movie_scope,
@@ -462,13 +468,14 @@ export async function packagesAtBranch(db: any, branchId: number, type: 'movie' 
     .from(packages)
     .where(and(ACTIVE_PACKAGE(), type === 'vr' ? VR_TYPE() : MOVIE_TYPE(), sqlServesBranch('package', branchId)))
     .orderBy(asc(packages.display_order), asc(packages.price), asc(packages.id));
-  if (type === 'vr') return rows.map((row: any) => ({ ...row, price: Number(row.price) }));
+  const withFeatures = await withPackageFeatures(db, rows);
+  if (type === 'vr') return withFeatures.map((row: any) => ({ ...row, price: Number(row.price) }));
   const branchMovies = await moviesAtBranch(db, branchId);
   const selected = await loadPackageMovieIds(
     db,
     rows.filter((row: any) => readMovieScope(row.movie_scope) === 'selected').map((row: any) => Number(row.id))
   );
-  return rows
+  return withFeatures
     .map((row: any) => ({
       ...row,
       price: Number(row.price),
@@ -505,7 +512,43 @@ export async function packageAtBranch(db: any, packageId: number, branchId: numb
           await moviesAtBranch(db, branchId)
         );
   if (row.type !== 'vr' && movies.length === 0) return null;
-  return { ...row, price: Number(row.price), movie_scope: movieScope, movies };
+  const [withFeatures] = await withPackageFeatures(db, [row]);
+  return { ...withFeatures, price: Number(row.price), movie_scope: movieScope, movies };
+}
+
+/** A branch where a movie package is offered but hidden from customers, because none of its movies is shown there. */
+export type HiddenAtBranch = { id: number; name: string };
+
+/**
+ * For movie packages (rows with type, all_branches, branch_ids, movie_scope, movie_ids), the active branches where
+ * the package is offered but has no movie shown there. The customer site hides the package at those branches
+ * (packagesAtBranch), so the admin screens warn about them (QĐ 18). VR packages get an empty list.
+ */
+export async function withHiddenAtBranches<
+  T extends { type?: any; all_branches?: any; branch_ids?: number[]; movie_scope?: any; movie_ids?: number[] }
+>(db: any, rows: T[]): Promise<Array<T & { hidden_at_branches: HiddenAtBranch[] }>> {
+  const movieRows = rows.filter((row) => row.type !== 'vr');
+  if (!movieRows.length) return rows.map((row) => ({ ...row, hidden_at_branches: [] }));
+
+  const branches: HiddenAtBranch[] = await db
+    .select({ id: schema.branches.id, name: schema.branches.name })
+    .from(schema.branches)
+    .where(and(eq(schema.branches.is_active, true), isNull(schema.branches.deleted_at)))
+    .orderBy(asc(schema.branches.id));
+  const moviesByBranch = new Map<number, BranchMovie[]>();
+  for (const branch of branches) moviesByBranch.set(Number(branch.id), await moviesAtBranch(db, Number(branch.id)));
+
+  return rows.map((row) => {
+    if (row.type === 'vr') return { ...row, hidden_at_branches: [] };
+    const linkedIds = (row.branch_ids || []).map(Number);
+    const offered = Number(row.all_branches) ? branches : branches.filter((branch) => linkedIds.includes(Number(branch.id)));
+    const hidden = offered.filter(
+      (branch) =>
+        packageMoviesFrom(readMovieScope(row.movie_scope), (row.movie_ids || []).map(Number), moviesByBranch.get(Number(branch.id)) || [])
+          .length === 0
+    );
+    return { ...row, hidden_at_branches: hidden.map((branch) => ({ id: Number(branch.id), name: branch.name })) };
+  });
 }
 
 /** The default branch (not deleted), or null. Customer requests without a branch are answered for it. */
@@ -664,7 +707,10 @@ export async function voucherPackagesStatements(
     );
   }
   if (toAdd.length) {
-    statements.push(db.insert(schema.voucher_packages).values(toAdd.map((packageId) => ({ voucher_id: voucherId, package_id: packageId }))));
+    const now = new Date().toISOString();
+    statements.push(
+      db.insert(schema.voucher_packages).values(toAdd.map((packageId) => ({ voucher_id: voucherId, package_id: packageId, created_at: now, updated_at: now })))
+    );
   }
   return statements;
 }

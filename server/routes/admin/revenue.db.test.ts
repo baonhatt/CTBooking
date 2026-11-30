@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
+import { insertOrderLines } from '../../test-utils/order-rows';
 import {
   getDashboardMetricsImpl,
   getRevenueByDateImpl,
@@ -22,7 +23,8 @@ const TABLES = [
   'ticket_packages',
   'package_branches',
   'branches',
-  'booking_vr_items',
+  'booking_items',
+  'booking_item_movies',
   'voucher_redemption_logs',
   'vouchers',
   'voucher_branches',
@@ -37,7 +39,6 @@ const tables: any = {
   bookings: (schema as any).bookings,
   ticket_packages: (schema as any).ticket_packages,
   branches: (schema as any).branches,
-  booking_vr_items: (schema as any).booking_vr_items,
   voucher_redemption_logs: (schema as any).voucher_redemption_logs,
   vouchers: (schema as any).vouchers
 };
@@ -170,33 +171,43 @@ describe('payment health and booking hours stay on the moment of ordering', () =
 });
 
 describe('revenue breakdown', () => {
-  it('movie and VR add up to the revenue total; a VR order without lines is all VR', async () => {
+  it('movie and VR add up to the revenue total; the VR part is what the VR lines charged', async () => {
     insertRows(raw, 'bookings', [
       booking({ id: 101, booking_type: 'movie', total_price: 100000 }),
       booking({ id: 102, booking_type: 'combo_vr', total_price: 150000 }),
       booking({ id: 103, booking_type: 'vr', total_price: 60000 }),
-      booking({ id: 104, booking_type: 'vr', total_price: 40000 }) // no saved lines
+      booking({ id: 104, booking_type: 'vr', total_price: 40000 }), // no saved lines: no VR part
+      booking({ id: 105, booking_type: 'vr', total_price: 70000, payment_status: 'pending', paid_at: null }) // not paid
     ]);
-    insertRows(raw, 'booking_vr_items', [
-      { booking_id: 102, unit_price: 50000, quantity: 2, line_total: 90000 }, // 100000 minus a voucher
-      { booking_id: 103, unit_price: 30000, quantity: 2, line_total: 60000 }
+    insertOrderLines(raw, [
+      { booking_id: 101, package_id: 1, package_type: 'movie', unit_price: 100000 },
+      { booking_id: 102, package_id: 1, package_type: 'movie', unit_price: 60000 },
+      { booking_id: 102, package_id: 7, package_type: 'vr', unit_price: 50000, quantity: 2, voucher_discount_amount: 10000 }, // 90000
+      { booking_id: 103, package_id: 7, package_type: 'vr', unit_price: 30000, quantity: 2 },
+      { booking_id: 105, package_id: 7, package_type: 'vr', unit_price: 70000 }
     ]);
 
     const result: any = await metrics(2026);
 
-    expect(result.revenueBreakdown.vr).toBe(90000 + 60000 + 40000);
-    expect(result.revenueBreakdown.movie).toBe(100000 + (150000 - 90000));
+    expect(result.revenueBreakdown.vr).toBe(90000 + 60000);
+    expect(result.revenueBreakdown.movie).toBe(100000 + 60000 + 40000);
     expect(result.revenueBreakdown.movie + result.revenueBreakdown.vr).toBe(result.revenueTotal);
     expect(result.revenueBreakdown).not.toHaveProperty('combo');
   });
 
-  it('never lets the VR part go above the order total', async () => {
-    insertRows(raw, 'bookings', [booking({ id: 201, booking_type: 'vr', total_price: 10000 })]);
-    insertRows(raw, 'booking_vr_items', [{ booking_id: 201, unit_price: 50000, quantity: 1, line_total: 50000 }]);
+  it('never lets the VR part go above the order total, nor below 0', async () => {
+    insertRows(raw, 'bookings', [
+      booking({ id: 201, booking_type: 'vr', total_price: 10000 }),
+      booking({ id: 202, booking_type: 'combo_vr', total_price: 5000 })
+    ]);
+    insertOrderLines(raw, [
+      { booking_id: 201, package_id: 7, package_type: 'vr', unit_price: 50000 },
+      { booking_id: 202, package_id: 7, package_type: 'vr', unit_price: 1000, line_total: -3000 }
+    ]);
 
     const result: any = await metrics(2026);
 
-    expect(result.revenueBreakdown).toEqual({ movie: 0, vr: 10000 });
+    expect(result.revenueBreakdown).toEqual({ movie: 5000, vr: 10000 });
   });
 });
 
@@ -224,34 +235,42 @@ describe('voucher impact', () => {
 });
 
 describe('top packages', () => {
-  it('counts the movie part of movie + VR orders, and every line at its listed price', async () => {
+  it('sums the lines of paid orders by package: quantities, and what each line charged after its voucher share', async () => {
     insertRows(raw, 'bookings', [
-      // Movie only: 2 × package 1 at 100.000
-      booking({ id: 101, ticket_package_id: 1, ticket_count: 2, ticket_unit_price: 100000, ticket_package_name: 'Vé 1 người', total_price: 200000 }),
-      // Movie + VR: 1 × package 1 (JSON movie lines) and 2 × VR package 7 at 80.000 with a voucher discount on the VR line
-      booking({
-        id: 102,
-        booking_type: 'combo_vr',
-        ticket_package_id: 1,
-        ticket_count: 3,
-        ticket_unit_price: 100000,
-        ticket_package_name: JSON.stringify([{ package_id: 1, quantity: 1, price: 100000, name: 'Vé 1 người' }]),
-        total_price: 250000
-      }),
-      // VR only: 1 × VR package 7
-      booking({ id: 103, booking_type: 'vr', ticket_package_id: null, ticket_count: 1, ticket_package_name: 'VR Booking (1 gói)', total_price: 80000 })
+      // Movie only: 2 x package 1 at 100.000
+      booking({ id: 101, ticket_count: 2, total_price: 200000 }),
+      // Movie + VR: 1 x package 1, and 2 x VR package 7 at 80.000 with 10.000 voucher discount on the VR line
+      booking({ id: 102, booking_type: 'combo_vr', ticket_count: 3, total_price: 250000 }),
+      // VR only: 1 x VR package 7
+      booking({ id: 103, booking_type: 'vr', ticket_count: 1, total_price: 80000 }),
+      // Not counted: unpaid, paid outside the year; another branch only for the Super Admin
+      booking({ id: 104, payment_status: 'pending', paid_at: null }),
+      booking({ id: 105, created_at: '2025-06-01T03:00:00.000Z', paid_at: '2025-06-01T03:05:00.000Z' }),
+      booking({ id: 106, branch_id: 2 })
     ]);
-    insertRows(raw, 'booking_vr_items', [
-      { booking_id: 102, vr_ticket_package_id: 7, quantity: 2, unit_price: 80000, package_name: 'VR 7', line_total: 150000 },
-      { booking_id: 103, vr_ticket_package_id: 7, quantity: 1, unit_price: 80000, package_name: 'VR 7', line_total: 80000 }
+    insertOrderLines(raw, [
+      { booking_id: 101, package_id: 1, package_name: 'Vé 1 người', unit_price: 100000, quantity: 2 },
+      { booking_id: 102, package_id: 1, package_name: 'Vé 1 người', unit_price: 100000, quantity: 1 },
+      { booking_id: 102, package_id: 7, package_type: 'vr', package_name: 'VR 7', unit_price: 80000, quantity: 2, voucher_discount_amount: 10000 },
+      { booking_id: 103, package_id: 7, package_type: 'vr', package_name: 'VR 7', unit_price: 80000, quantity: 1 },
+      { booking_id: 104, package_id: 1, package_name: 'Vé 1 người', unit_price: 100000, quantity: 5 },
+      { booking_id: 105, package_id: 1, package_name: 'Vé 1 người', unit_price: 100000, quantity: 5 },
+      { booking_id: 106, package_id: 1, package_name: 'Vé 1 người', unit_price: 100000, quantity: 1 },
+      // A line whose package was deleted (package_id set to null) is left out
+      { booking_id: 103, package_id: null, package_type: 'vr', package_name: 'Đã xóa', unit_price: 1, quantity: 1, line_total: 0 }
     ]);
 
     const result: any = await metrics(2026);
     const byId = new Map(result.topTicketsWeek.map((item: any) => [item.id, item]));
-    // Package 1: 2 (movie order) + 1 (movie part of the movie + VR order) = 3 tickets, 300.000 at the listed price
-    expect(byId.get(1)).toMatchObject({ count: 3, revenue: 300000 });
-    // VR package 7: 2 + 1 = 3 entries at the listed 80.000 (not the discounted line total)
-    expect(byId.get(7)).toMatchObject({ count: 3, revenue: 240000 });
+    // Package 1: 2 + 1 + 1 (branch 2) = 4 tickets
+    expect(byId.get(1)).toMatchObject({ title: 'Vé 1 người', count: 4, revenue: 400000 });
+    // VR package 7: 2 + 1 = 3 entries; 150.000 (after the voucher) + 80.000
+    expect(byId.get(7)).toMatchObject({ title: 'VR 7', count: 3, revenue: 230000 });
+    expect(result.topTicketsWeek).toHaveLength(2);
+
+    const branch1: any = await metrics(2026, [1]);
+    const branch1ById = new Map(branch1.topTicketsWeek.map((item: any) => [item.id, item]));
+    expect(branch1ById.get(1)).toMatchObject({ count: 3, revenue: 300000 });
   });
 });
 
@@ -386,9 +405,10 @@ describe('transaction list filters (Vietnam days)', () => {
 describe('ticket count in the list', () => {
   it('shows the tickets of the order: 3 VR tickets are 3, not 6', async () => {
     insertRows(raw, 'bookings', [booking({ id: 501, booking_type: 'vr', ticket_count: 3 }), booking({ id: 502, booking_type: 'combo_vr', ticket_count: 4 })]);
-    insertRows(raw, 'booking_vr_items', [
-      { booking_id: 501, package_name: 'VR 30', quantity: 3 },
-      { booking_id: 502, package_name: 'VR 30', quantity: 2 }
+    insertOrderLines(raw, [
+      { booking_id: 501, package_id: 4, package_type: 'vr', package_name: 'VR 30', unit_price: 50000, quantity: 3 },
+      { booking_id: 502, package_id: 1, package_type: 'movie', package_name: 'Vé', unit_price: 50000, quantity: 2 },
+      { booking_id: 502, package_id: 4, package_type: 'vr', package_name: 'VR 30', unit_price: 50000, quantity: 2 }
     ]);
 
     const result: any = await listTransactionsImpl(db, tables, {
@@ -404,12 +424,23 @@ describe('ticket count in the list', () => {
     const counts = Object.fromEntries(result.items.map((item: any) => [item.id, item.ticketCount]));
     expect(counts[501]).toBe(3);
     expect(counts[502]).toBe(4);
+    const combo = result.items.find((item: any) => item.id === 502);
+    expect(combo.items.map((line: any) => [line.package_name, line.quantity])).toEqual([
+      ['Vé', 2],
+      ['VR 30', 2]
+    ]);
+    expect(combo).not.toHaveProperty('ticket_package_name');
+    expect(combo).not.toHaveProperty('vr_items');
+    expect(combo.items.map((line: any) => line.package_type)).toEqual(['movie', 'vr']);
   });
 
   it('reads the VR lines of more than 100 orders without a database error', async () => {
     const orders = Array.from({ length: 150 }, (_, i) => booking({ id: 1000 + i, booking_type: 'vr', ticket_count: 1 }));
     insertRows(raw, 'bookings', orders);
-    insertRows(raw, 'booking_vr_items', orders.map((order) => ({ booking_id: order.id, package_name: 'VR', quantity: 1 })));
+    insertOrderLines(
+      raw,
+      orders.map((order) => ({ booking_id: order.id, package_id: 4, package_type: 'vr' as const, package_name: 'VR', unit_price: 1, quantity: 1 }))
+    );
 
     const result: any = await listTransactionsImpl(db, tables, {
       page: 1,
@@ -422,7 +453,7 @@ describe('ticket count in the list', () => {
     });
 
     expect(result.items).toHaveLength(150);
-    expect(result.items.every((item: any) => item.vr_items.length === 1)).toBe(true);
+    expect(result.items.every((item: any) => item.items.length === 1)).toBe(true);
   });
 });
 
@@ -472,7 +503,7 @@ describe('transaction list rows', () => {
 });
 
 describe('transaction detail', () => {
-  it('sends no raw voucher description, movie rows or combo, and reads the audit names', async () => {
+  it('sends no raw voucher description or combo, the packages from the lines, and reads the audit names', async () => {
     const detailDb = makeSqliteDb([...TABLES, 'auditLogs', 'staffs']);
     insertRows(detailDb.raw, 'branches', [{ id: 1, name: 'CN 1', code: 'CN1', created_at: 'x', updated_at: 'x' }]);
     insertRows(detailDb.raw, 'vouchers', [
@@ -491,9 +522,31 @@ describe('transaction detail', () => {
       }
     ]);
     insertRows(detailDb.raw, 'voucher_packages', [{ voucher_id: 3, package_id: 4 }]);
-    insertRows(detailDb.raw, 'bookings', [booking({ id: 701, booking_type: 'vr', voucher_id: 3, combo: '[1,2]' })]);
-    insertRows(detailDb.raw, 'booking_vr_items', [
-      { id: 1, booking_id: 701, vr_ticket_package_id: 4, package_name: 'VR 30', quantity: 2, unit_price: 50000, line_total: 100000 }
+    insertRows(detailDb.raw, 'bookings', [booking({ id: 701, booking_type: 'combo_vr', voucher_id: 3, total_price: 190000 })]);
+    insertOrderLines(detailDb.raw, [
+      {
+        id: 1,
+        booking_id: 701,
+        package_id: 2,
+        package_name: 'Vé đôi',
+        unit_price: 50000,
+        quantity: 2,
+        movies: [
+          { movie_id: 8, title: 'Phim A' },
+          { movie_id: 9, title: 'Phim B' }
+        ]
+      },
+      {
+        id: 2,
+        booking_id: 701,
+        package_id: 4,
+        package_type: 'vr',
+        package_name: 'VR 30',
+        unit_price: 50000,
+        quantity: 2,
+        voucher_discount_amount: 10000,
+        discounted_unit_price: 45000
+      }
     ]);
     insertRows(detailDb.raw, 'auditLogs', [{ id: 1, staff_fullname: 'Nhan vien A', action: 'create', entity_type: 'booking', entity_id: '701', created_at: 'x' }]);
 
@@ -502,11 +555,21 @@ describe('transaction detail', () => {
     expect(detail.voucher_info).toMatchObject({ scope: 'vr', sale_name: 'Lan', applicable_ids: [4] });
     expect(detail.voucher_info).not.toHaveProperty('description');
     expect(detail.voucher_info).not.toHaveProperty('sale_staff_id');
-    expect(detail.ticket_package).not.toHaveProperty('movies');
+    // The old summary fields are gone: the screens read the lines
+    for (const field of ['ticket_package', 'movie_title', 'ticket_package_name', 'vr_items']) expect(detail).not.toHaveProperty(field);
     expect(detail.booking_details).not.toHaveProperty('combo');
-    expect(detail.vr_items).toEqual([
-      { id: 1, vr_ticket_package_id: 4, package_name: 'VR 30', quantity: 2, unit_price: 50000, discounted_unit_price: null, line_total: 100000 }
-    ]);
+    expect(detail.items[0].movies.map((movie: any) => movie.title)).toEqual(['Phim A', 'Phim B']);
+    expect(detail.items[1]).toMatchObject({
+      package_id: 4,
+      package_name: 'VR 30',
+      quantity: 2,
+      unit_price: 50000,
+      discounted_unit_price: 45000,
+      voucher_discount_amount: 10000,
+      line_total: 90000
+    });
+    expect(detail.items.map((line: any) => line.line_total)).toEqual([100000, 90000]);
+    expect(detail.items.reduce((sum: number, line: any) => sum + line.line_total, 0)).toBe(190000);
     expect(detail.tracking.created_by_staff_name).toBe('Nhan vien A');
   });
 });

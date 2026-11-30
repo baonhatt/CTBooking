@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   confirmBookingApi,
   getBookingByCodeApi,
@@ -15,18 +14,16 @@ import {
 } from '@/lib/api';
 import { getAdminBranchOptions } from '@/lib/api/branches';
 import { formatVnDateTime } from '@/lib/format';
+import { voucherScopeLabel } from '@shared/booking-invoice';
+import { OrderItemsTable } from '@/components/admin/common/OrderItemsTable';
 import {
-  parseMoviePackages,
-  parseApplicableIds,
-  isLineDiscounted,
-  moviePackagesTotalQty,
-  moviePackageLineTotal,
-  vrLineTotal,
-  vrPackageId,
-  hasVrContent,
-  bookingTypeBadge,
-  voucherScopeLabel
-} from '@shared/booking-invoice';
+  type OrderItem,
+  discountKindOfItems,
+  movieLinesOf,
+  orderItemsOf,
+  orderItemsQuantity,
+  vrLinesOf
+} from '@/lib/order-items';
 import {
   AlertCircle,
   AlertTriangle,
@@ -50,25 +47,10 @@ import {
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_BTN_OUTLINE, ADMIN_BTN_PRIMARY, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TEXT, ADMIN_TH } from '@/components/admin/common/adminTokens';
+import { ADMIN_BTN_OUTLINE, ADMIN_BTN_PRIMARY, ADMIN_CARD, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
 import { differenceInDays } from 'date-fns';
 import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import { useSearchParams } from 'react-router-dom';
-
-interface VRItem {
-  id?: number;
-  booking_id?: number;
-  ticket_package_id?: number;
-  vr_ticket_package_id?: number;
-  package_name?: string;
-  quantity?: number;
-  unit_price?: number | string;
-  line_total?: number | string;
-  voucher_id?: number | null;
-  discounted_unit_price?: number | string;
-  ticket_package?: any;
-  [k: string]: any;
-}
 
 // How the latest confirmation email of an order is shown to staff
 const EMAIL_STATE_LABEL: Record<string, string> = {
@@ -116,9 +98,9 @@ interface TicketInfo {
   /** The bank's reference for the transfer, when the bank reported one for this order */
   transaction_id?: string | null;
   expired: boolean;
-  ticket_package_name?: string;
   booking_type?: 'movie' | 'vr' | 'combo_vr' | string | null;
-  vr_items?: VRItem[];
+  /** The lines of the order (packages as bought, with their movies and their share of the voucher) */
+  items?: OrderItem[];
   /** The latest confirmation email of this order */
   email_status?: { state: 'sent' | 'failed' | 'pending' | 'none'; at: string | null };
 }
@@ -246,7 +228,7 @@ export default function TicketCheckContent() {
           const isForce = (confirmType as string) === 'force_checkin';
         const res = await useTicketApi(ticketInfo.booking_code, isForce);
         if (res?.status === 'success') {
-          const isVR = hasVrContent(ticketInfo.booking_type, ticketInfo.vr_items);
+          const isVR = vrLinesOf(orderItemsOf(ticketInfo)).length > 0 || ticketInfo.booking_type === 'vr';
           notify.success(
             'Thành công',
             isForce
@@ -428,20 +410,19 @@ export default function TicketCheckContent() {
 
       {ticketInfo && (() => {
         const discountAmount = Number(ticketInfo.voucher_discount_amount || 0);
-        const voucherScope = ticketInfo.voucher_details?.scope || 'all';
-        const applicableIds = parseApplicableIds(ticketInfo.voucher_details?.applicable_ids);
-        const moviePkgs = parseMoviePackages(ticketInfo.ticket_package_name, {
-          quantity: ticketInfo.ticket_count,
-          price: Number(ticketInfo.ticket_count) > 0
-            ? Math.round(Number(ticketInfo.total_price || 0) / Number(ticketInfo.ticket_count))
-            : 0
-        });
-        const movieQty = moviePackagesTotalQty(moviePkgs);
-        const vrItems = ticketInfo.vr_items || [];
-        const showVr = hasVrContent(ticketInfo.booking_type, vrItems);
-        const showMovie = ticketInfo.booking_type !== 'vr' || moviePkgs.some((p) => p.name && p.name !== 'Vé xem phim');
-        const typeBadge = bookingTypeBadge(ticketInfo.booking_type, vrItems);
-        const isVrOnly = ticketInfo.booking_type === 'vr' && !moviePkgs.some((p) => p.package_id);
+        // The lines of the order as bought; the discount label reads which lines took the voucher, not its scope today
+        const orderLines = orderItemsOf(ticketInfo);
+        const movieLines = movieLinesOf(orderLines);
+        const vrLines = vrLinesOf(orderLines);
+        const movieQty = orderItemsQuantity(movieLines);
+        const vrQty = orderItemsQuantity(vrLines);
+        const discountKind = discountKindOfItems(orderLines);
+        // An order kept without lines falls back to its stored booking type
+        const showVr =
+          vrLines.length > 0 || (orderLines.length === 0 && ['vr', 'combo_vr'].includes(String(ticketInfo.booking_type)));
+        const isVrOnly = movieLines.length === 0 && (vrLines.length > 0 || ticketInfo.booking_type === 'vr');
+        const showMovie = !isVrOnly;
+        const typeBadge = isVrOnly ? 'VR' : showVr ? 'Combo' : 'Phim';
         const headerTone = showVr && !showMovie ? 'purple' : showVr ? 'combo' : 'blue';
 
         return (
@@ -529,157 +510,31 @@ export default function TicketCheckContent() {
                   >
                     {showVr ? <Gamepad2 size={16} /> : <User size={16} />}
                     {showVr && isVrOnly
-                      ? `${vrItems.reduce((s, i) => s + Number(i.quantity || 0), 0)} LƯỢT CHƠI`
+                      ? `${vrQty || ticketInfo.ticket_count} LƯỢT CHƠI`
                       : showVr
-                        ? `${movieQty} VÉ + ${vrItems.reduce((s, i) => s + Number(i.quantity || 0), 0)} VR`
-                        : `${ticketInfo.ticket_count} VÉ`}
+                        ? `${movieQty} VÉ + ${vrQty} VR`
+                        : `${movieQty || ticketInfo.ticket_count} VÉ`}
                   </Badge>
                 </div>
 
                 <div className="p-6 space-y-6">
-                  {/* Movie packages table */}
+                  {/* Movie package lines, each with the movies the customer got */}
                   {!isVrOnly && (
                     <div>
                       <h3 className="text-xs font-semibold text-blue-600 mb-4 flex items-center gap-2">
                         <Ticket size={14} /> Chi tiết gói vé phim:
                       </h3>
-                      <div className="mb-4 overflow-hidden rounded-xl border border-slate-200">
-                        <Table>
-                          <TableHeader className={ADMIN_TABLE_HEAD}>
-                            <TableRow className="border-none hover:bg-transparent">
-                              <TableHead className={ADMIN_TH}>
-                                Tên gói
-                              </TableHead>
-                              <TableHead className={`text-center ${ADMIN_TH}`}>
-                                SL
-                              </TableHead>
-                              <TableHead className={`text-right ${ADMIN_TH}`}>
-                                Đơn giá
-                              </TableHead>
-                              <TableHead className={`text-right ${ADMIN_TH}`}>
-                                Thành tiền
-                              </TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {moviePkgs.map((pkg, idx) => {
-                              const discounted = isLineDiscounted({
-                                discountAmount,
-                                scope: voucherScope,
-                                applicableIds,
-                                kind: 'movie',
-                                packageId: pkg.package_id
-                              });
-                              return (
-                                <TableRow key={`movie-${idx}`} className="border-t border-slate-100 hover:bg-slate-50">
-                                  <TableCell className="py-3">
-                                    <p className="text-sm font-semibold text-slate-800 leading-tight">
-                                      {pkg.name}
-                                      {discounted ? (
-                                        <span className="inline-block ml-2 px-1.5 py-[2px] align-middle text-[11px] font-black text-rose-600 bg-rose-50 border border-rose-200 rounded">
-                                          ĐƯỢC GIẢM
-                                        </span>
-                                      ) : null}
-                                    </p>
-                                  </TableCell>
-                                  <TableCell className="text-center font-bold text-slate-700">
-                                    × {pkg.quantity}
-                                  </TableCell>
-                                  <TableCell className="text-right text-sm text-slate-600">
-                                    {formatMoney(pkg.price)}
-                                  </TableCell>
-                                  <TableCell className="text-right font-bold text-blue-700">
-                                    {formatMoney(moviePackageLineTotal(pkg))}
-                                  </TableCell>
-                                </TableRow>
-                              );
-                            })}
-                          </TableBody>
-                        </Table>
-                      </div>
-
+                      <OrderItemsTable items={movieLines} kind="movie" size="regular" />
                     </div>
                   )}
 
-                  {/* VR items table */}
+                  {/* VR package lines */}
                   {showVr && (
                     <div>
                       <h3 className="text-xs font-semibold text-purple-600 mb-4 flex items-center gap-2">
                         <Gamepad2 size={14} /> Danh sách gói trải nghiệm VR:
                       </h3>
-                      {vrItems.length > 0 ? (
-                        <div className="overflow-hidden rounded-xl border border-slate-200">
-                          <Table>
-                            <TableHeader className={ADMIN_TABLE_HEAD}>
-                              <TableRow className="border-none hover:bg-transparent">
-                                <TableHead className={ADMIN_TH}>
-                                  Tên gói VR
-                                </TableHead>
-                                <TableHead className={`text-center ${ADMIN_TH}`}>
-                                  SL
-                                </TableHead>
-                                <TableHead className={`text-right ${ADMIN_TH}`}>
-                                  Đơn giá
-                                </TableHead>
-                                <TableHead className={`text-right ${ADMIN_TH}`}>
-                                  Thành tiền
-                                </TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {vrItems.map((it, idx) => {
-                                const qty = Number(it.quantity || 1);
-                                const unit = Number(it.discounted_unit_price ?? it.unit_price ?? 0);
-                                const line = vrLineTotal(it);
-                                const discounted = isLineDiscounted({
-                                  discountAmount,
-                                  scope: voucherScope,
-                                  applicableIds,
-                                  kind: 'vr',
-                                  packageId: vrPackageId(it)
-                                });
-                                return (
-                                  <TableRow
-                                    key={it.id || `vr-${idx}`}
-                                    className="border-t border-slate-100 hover:bg-slate-50"
-                                  >
-                                    <TableCell className="py-3">
-                                      <div className="flex items-center gap-2">
-                                        <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center shrink-0">
-                                          <Gamepad2 className="w-4 h-4 text-purple-600" />
-                                        </div>
-                                        <div>
-                                          <p className="text-sm font-semibold text-slate-800 leading-tight">
-                                            {it.package_name ||
-                                              it.ticket_package?.name ||
-                                              `Gói VR ${idx + 1}`}
-                                            {discounted ? (
-                                              <span className="inline-block ml-2 px-1.5 py-[2px] align-middle text-[11px] font-black text-rose-600 bg-rose-50 border border-rose-200 rounded">
-                                                ĐƯỢC GIẢM
-                                              </span>
-                                            ) : null}
-                                          </p>
-                                        </div>
-                                      </div>
-                                    </TableCell>
-                                    <TableCell className="text-center font-bold text-slate-700">× {qty}</TableCell>
-                                    <TableCell className="text-right text-sm text-slate-600">
-                                      {formatMoney(unit)}
-                                    </TableCell>
-                                    <TableCell className="text-right font-bold text-purple-700">
-                                      {formatMoney(line)}
-                                    </TableCell>
-                                  </TableRow>
-                                );
-                              })}
-                            </TableBody>
-                          </Table>
-                        </div>
-                      ) : (
-                        <div className="text-center py-10 text-slate-400 text-sm bg-slate-50 rounded-xl border border-slate-200 border-dashed">
-                          (Không có chi tiết gói VR)
-                        </div>
-                      )}
+                      <OrderItemsTable items={vrLines} kind="vr" size="regular" />
                     </div>
                   )}
 
@@ -736,7 +591,7 @@ export default function TicketCheckContent() {
                       {discountAmount > 0 && (
                         <div className="bg-red-50/60 border border-red-100 rounded-xl p-3">
                           <p className="text-[11px] font-bold uppercase text-red-500 flex items-center gap-1">
-                            <Percent className="w-3 h-3" /> {voucherScopeLabel(voucherScope)}
+                            <Percent className="w-3 h-3" /> {voucherScopeLabel(discountKind)}
                           </p>
                           <p className="text-sm font-semibold text-red-700">
                             − {formatMoney(discountAmount)}

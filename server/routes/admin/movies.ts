@@ -3,6 +3,7 @@ import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
 import * as schema from '../../../shared/schema';
+import { loadMovieGenres, movieGenresStatements, textList, withMovieGenres } from '../../lib/catalog-lists';
 import {
   assertBranchesExist,
   assertStaffMayAssign,
@@ -107,7 +108,6 @@ export async function createMovieImpl(
     cover_image: coverImageUrl,
     // TẠM BỎ QUA NHIỀU ẢNH (20261110): hiện mỗi phim chỉ dùng 1 poster (cover_image). Ảnh chi tiết (detail_images) chưa dùng: website khách không hiển thị và form sửa chưa có chỗ thêm/xóa ảnh này. Khi cần thư viện ảnh phim: thêm upload nhiều ảnh vào form sửa (MovieEditModal), hiển thị ở website khách, rồi bỏ ghi chú này.
     detail_images: Array.isArray(data.detail_images) ? JSON.stringify(data.detail_images) : data.detail_images,
-    genres: Array.isArray(data.genres) ? JSON.stringify(data.genres) : data.genres,
     rating: data.rating ?? null,
     duration_min: data.duration_min,
     all_branches: scope.all_branches,
@@ -120,7 +120,13 @@ export async function createMovieImpl(
     const movieInsert = await anyDb.insert(tables.movies).values(baseData).returning();
     let movie: any = Array.isArray(movieInsert) ? movieInsert[0] : movieInsert;
     if (!movie) throw new Error('Không thể tạo phim');
-    await runBatch(anyDb, await branchScopeStatements(anyDb, 'movie', movie.id, scope));
+    // Branches and genres in one batch (genres live in movie_genres, migration 0006)
+    const genreNames = textList(data.genres);
+    await runBatch(anyDb, [
+      ...(await branchScopeStatements(anyDb, 'movie', movie.id, scope)),
+      ...(await movieGenresStatements(anyDb, movie.id, genreNames))
+    ]);
+    movie = { ...movie, genres: genreNames };
 
     const auditNew = buildAuditPayload(movieAuditRecord(movie, scope));
 
@@ -205,8 +211,6 @@ export async function updateMovieImpl(
   if (data.description !== undefined) payload.description = data.description;
   if (data.detail_images !== undefined)
     payload.detail_images = Array.isArray(data.detail_images) ? JSON.stringify(data.detail_images) : data.detail_images;
-  if (data.genres !== undefined)
-    payload.genres = Array.isArray(data.genres) ? JSON.stringify(data.genres) : data.genres;
   if (data.rating !== undefined) payload.rating = data.rating ?? null;
   if (data.duration_min !== undefined) payload.duration_min = data.duration_min;
   // Sent fields change the branches; fields not sent leave them as they are
@@ -227,11 +231,12 @@ export async function updateMovieImpl(
     // The row and its branches change together
     await runBatch(anyDb, [
       anyDb.update(tables.movies).set(payload).where(eq(tables.movies.id, id)),
-      ...(newScope ? await branchScopeStatements(anyDb, 'movie', id, newScope) : [])
+      ...(newScope ? await branchScopeStatements(anyDb, 'movie', id, newScope) : []),
+      ...(data.genres !== undefined ? await movieGenresStatements(anyDb, id, textList(data.genres)) : [])
     ]);
     const movie: any = await anyDb.query.movies.findFirst({ where: eq(tables.movies.id, id) });
     if (!movie) throw new Error('Không tìm thấy phim để cập nhật');
-    const [scopedMovie] = await withBranchScope(anyDb, 'movie', [movie]);
+    const [scopedMovie] = await withMovieGenres(anyDb, await withBranchScope(anyDb, 'movie', [movie]));
 
     // Clean up old Cloudinary image if changed
     if (
@@ -414,7 +419,6 @@ export async function listDeletedMoviesImpl(
       id: movies.id,
       title: movies.title,
       cover_image: movies.cover_image,
-      genres: movies.genres,
       rating: movies.rating,
       duration_min: movies.duration_min,
       release_date: movies.release_date,
@@ -436,24 +440,12 @@ export async function listDeletedMoviesImpl(
 
   return {
     status: 'success',
-    // The screen lists genres as tags, so they go out as an array, not the stored JSON text
-    items: items.map((item: any) => ({ ...item, genres: parseGenres(item.genres) })),
+    // The screen lists genres as tags (from movie_genres)
+    items: await withMovieGenres(anyDb, items),
     total: countResult?.count || 0,
     page,
     pageSize
   };
-}
-
-/** Genres as an array, whatever the stored form: JSON array text, an array, or blank. */
-export function parseGenres(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map(String);
-  if (typeof value !== 'string' || !value.trim()) return [];
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed.map(String) : [];
-  } catch {
-    return [];
-  }
 }
 
 export type AdminMovieListStatus = 'all' | 'active' | 'inactive';
@@ -508,7 +500,6 @@ export async function listAdminMoviesImpl(
       title: movies.title,
       release_date: movies.release_date,
       duration_min: movies.duration_min,
-      genres: movies.genres,
       cover_image: movies.cover_image,
       updated_at: movies.updated_at,
       rating: movies.rating,
@@ -523,7 +514,7 @@ export async function listAdminMoviesImpl(
 
   const [countResult] = await anyDb.select({ count: count() }).from(movies).where(whereClause);
 
-  const items = (await withBranchScope(anyDb, 'movie', rows)).map((row: any) => ({ ...row, genres: parseGenres(row.genres) }));
+  const items = await withMovieGenres(anyDb, await withBranchScope(anyDb, 'movie', rows));
 
   return { items, page, pageSize, total: Number(countResult?.count || 0) };
 }
@@ -710,7 +701,7 @@ export async function getMovieByIdImpl(
     // Blank stays blank: the admin form loads this value for editing, so no made-up text or 0 here
     description: movie.description || '',
     cover_image: movie.cover_image,
-    genres: safeParseJson(movie.genres),
+    genres: (await loadMovieGenres(anyDb, [movie.id])).get(Number(movie.id)) || [],
     rating: movie.rating === null || movie.rating === undefined ? null : Number(movie.rating),
     duration_min: movie.duration_min ?? null,
     is_active: movie.is_active,

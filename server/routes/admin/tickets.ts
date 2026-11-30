@@ -1,4 +1,5 @@
-import { eq, or, desc, asc, count, inArray, and, sql, isNull, isNotNull, like } from 'drizzle-orm';
+import { eq, or, desc, asc, count, countDistinct, inArray, and, sql, isNull, isNotNull, like } from 'drizzle-orm';
+import * as schema from '../../../shared/schema';
 import { formatDateForDb } from '../../lib/date-utils';
 
 import { logAuditAction } from '../../lib/audit-logger';
@@ -19,34 +20,55 @@ import {
   sqlInStaffBranches,
   sqlServesBranch,
   staffMayModify,
+  readMovieScope,
   withBranchScope,
+  withHiddenAtBranches,
   withPackageMovies,
   type BranchScope,
   type PackageMovies
 } from '../../lib/catalog-scope';
+import { packageFeaturesStatements, textList, withPackageFeatures } from '../../lib/catalog-lists';
 
-/** Features stored as JSON text, as a list. */
-function parseFeatures(value: unknown): any[] {
-  if (Array.isArray(value)) return value;
-  if (typeof value !== 'string' || !value) return [];
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-/** Package rows as the admin screens read them: features as a list, branches, movie scope and selected movies. */
+/**
+ * Package rows as the admin screens read them: features (package_features), branches, movie scope and movies, and
+ * the branches where a movie package is hidden because none of its movies is shown there (hidden_at_branches).
+ */
 export async function packagesForAdmin(anyDb: any, rows: any[]) {
   const scoped = await withBranchScope(anyDb, 'package', rows);
   const withMovies = await withPackageMovies(anyDb, scoped);
-  return withMovies.map((row: any) => ({ ...row, features: parseFeatures(row.features) }));
+  return withHiddenAtBranches(anyDb, await withPackageFeatures(anyDb, withMovies));
 }
 
-/** The record as written to the audit log: the row plus its branches and movies. */
-function packageAuditRecord(row: any, scope: BranchScope | null, movies: PackageMovies | null) {
-  return { ...row, ...(scope || {}), ...(movies || {}) };
+/**
+ * The branches where a package being edited would be hidden (none of its movies shown there), for the form's warning
+ * before saving. The draft is read like a create (branches and movies must both be stated). Saving is still allowed.
+ */
+export async function previewHiddenAtBranchesImpl(anyDb: any, draft: any) {
+  const scope: BranchScope = readScopeInput(draft);
+  const movies: PackageMovies =
+    draft?.type === 'vr' ? { movie_scope: 'selected', movie_ids: [] } : { movie_scope: readMovieScope(draft?.movie_scope), movie_ids: realMovieIds(draft?.movie_ids) };
+  const [row] = await withHiddenAtBranches(anyDb, [{ type: draft?.type === 'vr' ? 'vr' : 'movie', ...scope, ...movies }]);
+  return { hidden_at_branches: row.hidden_at_branches };
+}
+
+/** Whole positive movie ids of a draft, each once. */
+function realMovieIds(value: unknown): number[] {
+  const list = Array.isArray(value) ? value : [];
+  return [...new Set(list.map(Number).filter((id) => Number.isInteger(id) && id > 0))];
+}
+
+/** The record as written to the audit log: the row plus its branches, movies and feature lines. */
+function packageAuditRecord(row: any, scope: BranchScope | null, movies: PackageMovies | null, features: string[]) {
+  return { ...row, ...(scope || {}), ...(movies || {}), features };
+}
+
+/** How many orders have a line of this package (such a package cannot be deleted). */
+async function ordersOfPackage(anyDb: any, packageId: number): Promise<number> {
+  const [usage] = await anyDb
+    .select({ count: countDistinct(schema.booking_items.booking_id) })
+    .from(schema.booking_items)
+    .where(eq(schema.booking_items.package_id, packageId));
+  return Number(usage?.count || 0);
 }
 
 /**
@@ -227,14 +249,7 @@ export async function getTicketPackageImpl(
   }
 
   // How many orders use this package (a package with orders cannot be deleted; the delete dialog shows this first)
-  let bookingCount = 0;
-  if (tables.bookings) {
-    const [usage] = await anyDb
-      .select({ count: count() })
-      .from(tables.bookings)
-      .where(eq(tables.bookings.ticket_package_id, id));
-    bookingCount = Number(usage?.count || 0);
-  }
+  const bookingCount = await ordersOfPackage(anyDb, id);
 
   return {
     ...adminItem,
@@ -296,15 +311,7 @@ export async function createTicketPackageImpl(
   await assertMoviesExist(anyDb, movies.movie_ids);
 
   const formattedNow = formatDateForDb(new Date());
-  let processedFeatures: string[] | undefined = undefined;
-  if (features) {
-    processedFeatures = Array.isArray(features)
-      ? features
-      : String(features)
-          .split(',')
-          .map((x) => x.trim())
-          .filter(Boolean);
-  }
+  const featureLines = textList(features);
 
   const inserted = await anyDb
     .insert(tables.ticket_packages)
@@ -313,7 +320,6 @@ export async function createTicketPackageImpl(
       code,
       description,
       price: Number(price).toString(),
-      features: processedFeatures ? JSON.stringify(processedFeatures) : null,
       type,
       min_group_size: min_group_size !== undefined ? Number(min_group_size) : null,
       max_group_size: max_group_size !== undefined ? Number(max_group_size) : null,
@@ -334,10 +340,11 @@ export async function createTicketPackageImpl(
   const item = Array.isArray(inserted) ? inserted[0] : inserted;
   if (!item) throw new Error('Không thể tạo gói vé');
 
-  // Branch links and movies in one batch (a failure leaves the package sold nowhere, never at a wrong branch)
+  // Branch links, movies and feature lines in one batch (a failure leaves the package sold nowhere, never at a wrong branch)
   await runBatch(anyDb, [
     ...(await branchScopeStatements(anyDb, 'package', item.id, scope)),
-    ...(await packageMoviesStatements(anyDb, item.id, movies))
+    ...(await packageMoviesStatements(anyDb, item.id, movies)),
+    ...packageFeaturesStatements(anyDb, item.id, featureLines)
   ]);
 
   if (staffInfo) {
@@ -352,7 +359,7 @@ export async function createTicketPackageImpl(
       staffInfo.email,
       staffInfo.fullname,
       undefined,
-      buildAuditPayload(packageAuditRecord(item, scope, movies))
+      buildAuditPayload(packageAuditRecord(item, scope, movies, featureLines))
     );
   }
 
@@ -454,21 +461,13 @@ export async function updateTicketPackageImpl(
   if (vr_genre !== undefined) data.vr_genre = vr_genre || null;
   if (min_players !== undefined) data.min_players = min_players !== null ? Number(min_players) : null;
   if (max_players !== undefined) data.max_players = max_players !== null ? Number(max_players) : null;
-  if (features !== undefined) {
-    const featuresArr = Array.isArray(features)
-      ? features
-      : String(features)
-          .split(',')
-          .map((x) => x.trim())
-          .filter(Boolean);
-    data.features = featuresArr.length > 0 ? JSON.stringify(featuresArr) : null;
-  }
 
-  // The row, its branches and its movies change together
+  // The row, its branches, its movies and its feature lines change together (features only when sent)
   await runBatch(anyDb, [
     anyDb.update(tables.ticket_packages).set(data).where(eq(tables.ticket_packages.id, id)),
     ...(newScope ? await branchScopeStatements(anyDb, 'package', id, newScope) : []),
-    ...(newMovies ? await packageMoviesStatements(anyDb, id, newMovies) : [])
+    ...(newMovies ? await packageMoviesStatements(anyDb, id, newMovies) : []),
+    ...(features !== undefined ? packageFeaturesStatements(anyDb, id, textList(features)) : [])
   ]);
 
   const item = await anyDb.query.ticket_packages.findFirst({ where: eq(tables.ticket_packages.id, id) });
@@ -486,12 +485,13 @@ export async function updateTicketPackageImpl(
       staffInfo.id,
       staffInfo.email,
       staffInfo.fullname,
-      buildAuditPayload(packageAuditRecord(existing, oldScope, oldMovies)),
+      buildAuditPayload(packageAuditRecord(existing, oldScope, oldMovies, existingAdmin.features)),
       buildAuditPayload(
         packageAuditRecord(
           item,
           { all_branches: adminItem.all_branches, branch_ids: adminItem.branch_ids },
-          { movie_scope: adminItem.movie_scope, movie_ids: adminItem.movie_ids }
+          { movie_scope: adminItem.movie_scope, movie_ids: adminItem.movie_ids },
+          adminItem.features
         )
       )
     );
@@ -531,13 +531,10 @@ export async function deleteTicketPackageImpl(
     }
 
     // 2. Check if ticket package is being used in bookings
-    const [bookingCount] = await anyDb
-      .select({ count: count() })
-      .from(tables.bookings)
-      .where(eq(tables.bookings.ticket_package_id, id));
+    const bookingCount = await ordersOfPackage(anyDb, id);
 
-    if (bookingCount?.count > 0) {
-      const err: any = new Error(`Không thể xóa gói vé vì có ${bookingCount.count} booking đang sử dụng`);
+    if (bookingCount > 0) {
+      const err: any = new Error(`Không thể xóa gói vé vì có ${bookingCount} booking đang sử dụng`);
       err.statusCode = 400;
       throw err;
     }

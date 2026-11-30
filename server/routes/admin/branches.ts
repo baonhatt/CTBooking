@@ -2,7 +2,15 @@ import { eq, desc, asc, count, and, or, sql, isNull, isNotNull, like, gte, inArr
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
-import { branchUsage, sqlCountServedAt } from '../../lib/catalog-scope';
+import { branchUsage, runBatch, sqlCountServedAt } from '../../lib/catalog-scope';
+import {
+  branchBannersStatements,
+  branchPaymentAccountStatement,
+  paymentConfigOf,
+  settingsWithoutPayment,
+  textList,
+  withBranchLists
+} from '../../lib/catalog-lists';
 
 export async function listBranchesImpl(
   anyDb: any,
@@ -112,7 +120,7 @@ export async function listBranchesImpl(
   const packageMap = new Map<number, number>(catalogStats.map((r: any) => [r.branch_id, Number(r.package_count || 0)]));
   const bookingMap = new Map<number, any>(bookingStats.map((r: any) => [r.branch_id, r]));
 
-  const itemsWithStats = branches.map((branch: any) => {
+  const itemsWithStats = (await withBranchLists(anyDb, branches)).map((branch: any) => {
     const bStat = bookingMap.get(branch.id);
     return {
       ...branch,
@@ -170,15 +178,15 @@ export async function listBranchOptionsImpl(
       is_default: tables.branches.is_default,
       is_open: tables.branches.is_open,
       is_active: tables.branches.is_active,
-      banner_images: tables.branches.banner_images,
       settings: tables.branches.settings
     })
     .from(tables.branches)
     .where(whereCondition)
     .orderBy(desc(tables.branches.is_default), asc(tables.branches.name));
 
+  // Banners and bank account come from their tables (branch_banners, branch_payment_accounts)
   return {
-    items: branches
+    items: await withBranchLists(anyDb, branches)
   };
 }
 
@@ -276,8 +284,9 @@ export async function getBranchImpl(anyDb: any, tables: { branches: any; auditLo
     .orderBy(desc(tables.auditLogs.createdAt))
     .limit(1);
 
+  const [withLists] = await withBranchLists(anyDb, [item]);
   return {
-    ...item,
+    ...withLists,
     created_by_staff_name: createLog?.staffFullname || null,
     updated_by_staff_name: updateLog?.staffFullname || null
   };
@@ -296,7 +305,32 @@ export async function getDefaultBranchImpl(anyDb: any, tables: { branches: any }
       )
     )
     .limit(1);
-  return item || null;
+  if (!item) return null;
+  const [withLists] = await withBranchLists(anyDb, [item]);
+  return withLists;
+}
+
+/**
+ * The writes that store a branch's banners and bank account in their tables: banners only when sent, the bank account
+ * only when the settings sent hold a payment_config (settings without one leave the account as it is).
+ */
+function branchListStatements(anyDb: any, branchId: number, bannerImages: unknown, settings: unknown): any[] {
+  const statements: any[] = [];
+  if (bannerImages !== undefined) statements.push(...branchBannersStatements(anyDb, branchId, textList(bannerImages)));
+  const account = settings !== undefined ? paymentConfigOf(settings) : undefined;
+  if (account) statements.push(branchPaymentAccountStatement(anyDb, branchId, account));
+  return statements;
+}
+
+/** The message when a change would leave the default branch hidden (QĐ 18, A6): the default must stay active. */
+export const DEFAULT_BRANCH_HIDDEN_MESSAGE =
+  'Không thể ẩn chi nhánh mặc định. Vui lòng thiết lập chi nhánh khác làm mặc định trước.';
+
+/** A 400 error for a default branch that would be hidden. */
+function defaultBranchHiddenError() {
+  const err: any = new Error(DEFAULT_BRANCH_HIDDEN_MESSAGE);
+  err.statusCode = 400;
+  return err;
 }
 
 export async function createBranchImpl(
@@ -325,6 +359,8 @@ export async function createBranchImpl(
     .from(tables.branches)
     .where(isNull(tables.branches.deleted_at));
   const finalIsDefault = existingCount?.count === 0 ? true : is_default || false;
+  // The default branch is always active (customers without a branch are served by it)
+  if (finalIsDefault && is_active === false) throw defaultBranchHiddenError();
 
   if (finalIsDefault) {
     await anyDb
@@ -344,15 +380,16 @@ export async function createBranchImpl(
       is_default: finalIsDefault,
       is_active: is_active ?? true,
       is_open: is_open ?? true,
-      banner_images: banner_images || null,
-      settings: settings || null,
+      settings: settingsWithoutPayment(settings),
       created_at: formatDateForDb(now),
       updated_at: formatDateForDb(now)
     })
     .returning();
 
-  const item = Array.isArray(inserted) ? inserted[0] : inserted;
-  if (!item) throw new Error('Không thể tạo chi nhánh');
+  const created = Array.isArray(inserted) ? inserted[0] : inserted;
+  if (!created) throw new Error('Không thể tạo chi nhánh');
+  await runBatch(anyDb, branchListStatements(anyDb, created.id, banner_images ?? [], settings));
+  const [item] = await withBranchLists(anyDb, [created]);
 
   // Log audit action
   if (staffInfo) {
@@ -399,13 +436,17 @@ export async function updateBranchImpl(
   const now = new Date();
   const data: any = { updated_at: formatDateForDb(now) };
 
+  // The default branch is always active: it cannot be hidden, and a hidden branch cannot become the default
+  const willBeDefault = is_default === true || Boolean(existing.is_default);
+  const willBeActive = is_active !== undefined ? Boolean(is_active) : Boolean(existing.is_active);
+  if (willBeDefault && !willBeActive) throw defaultBranchHiddenError();
+
   if (name !== undefined) data.name = name;
   if (code !== undefined) data.code = code;
   if (address !== undefined) data.address = address;
   if (phone !== undefined) data.phone = phone;
   if (email !== undefined) data.email = email;
   if (is_active !== undefined) data.is_active = is_active;
-  if (banner_images !== undefined) data.banner_images = banner_images;
   if (is_open !== undefined) {
     if (is_open === false) {
       if (existing.is_default) {
@@ -433,7 +474,7 @@ export async function updateBranchImpl(
     }
     data.is_open = is_open;
   }
-  if (settings !== undefined) data.settings = settings;
+  if (settings !== undefined) data.settings = settingsWithoutPayment(settings);
 
   if (is_default !== undefined && is_default === true) {
     await anyDb
@@ -443,12 +484,17 @@ export async function updateBranchImpl(
     data.is_default = true;
   }
 
-  const updatedRes = await anyDb.update(tables.branches).set(data).where(eq(tables.branches.id, id)).returning();
+  // The row, its banners and its bank account change together
+  const [existingWithLists] = await withBranchLists(anyDb, [existing]);
+  await runBatch(anyDb, [
+    anyDb.update(tables.branches).set(data).where(eq(tables.branches.id, id)),
+    ...branchListStatements(anyDb, id, banner_images, settings)
+  ]);
+  const updated = await anyDb.query.branches.findFirst({ where: eq(tables.branches.id, id) });
+  if (!updated) return null;
+  const [item] = await withBranchLists(anyDb, [updated]);
 
-  const item = Array.isArray(updatedRes) ? updatedRes[0] : updatedRes;
-  if (!item) return null;
-
-  const auditOld = buildAuditPayload(existing);
+  const auditOld = buildAuditPayload(existingWithLists);
   const auditNew = buildAuditPayload(item);
 
   // Log audit action
@@ -671,6 +717,7 @@ export async function toggleBranchStatusImpl(
   }
 
   const newStatus = !existing.is_active;
+  if (!newStatus && existing.is_default) throw defaultBranchHiddenError();
 
   await anyDb
     .update(tables.branches)
