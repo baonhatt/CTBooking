@@ -322,3 +322,18 @@ chặn đúng; `--force` sinh đúng cùng SQL (ngoài các lệnh DELETE), ch�
 | Test tự động | 1177/1177 (server, worker, admin), typecheck repo và web khách 0 lỗi |
 | Trình duyệt | để ở bước C3 trên preview (cần bạn đăng nhập admin) |
 
+### 12.5 Biên bản C3 (preview, 30/11/2026)
+| Bước | Kết quả |
+|---|---|
+| Commit, push | `7772631` (đợt mới) + `6105a43` (script xóa preview thêm bảng 0006) trên `refactor/branch-links`; `preview` fast-forward `c799a65..6105a43`, không force |
+| Sao lưu preview | `db_backup/preview-20261130-c3.sql` |
+| Export live (chỉ đọc) → xóa preview → nạp | preview = live: 209 đơn, tổng 97.864.500 |
+| `snapshot` → migration 0005 + 0006 → script chi nhánh → `verify` | OK; SQL sinh ra giống hệt bản diễn tập C2 |
+| `migrate-order-lines generate` → chạy → `check` | SQL giống hệt C2; **209/209 đơn khớp**; 4 tài khoản ngân hàng đúng |
+| `check` chi nhánh, `snapshot` + `compare` | 0 thiếu chi nhánh; compare OK |
+| Deploy | backend `cinema-worker-preview` (bản 521ab275), admin Pages preview, web khách bản `6105a43` |
+| API khách 4 chi nhánh | gói và phim từng chi nhánh đúng; tài khoản ngân hàng đúng; bài viết lọc theo chi nhánh |
+| Web khách | trang tin tức gọi `branch_id` + `featured`; đặt 1 gói VR (email `@example.com`) → trang QR hiện OCB `VRVPTH65408`, 100.000 ₫, chi tiết đơn đọc từ dòng; đơn có 1 dòng `source = 'order'` (mã gói được chụp lại); đã hủy đơn thử, không chuyển tiền |
+| Admin | dashboard chạy; danh sách giao dịch hiện gói theo dòng; chi tiết #186 (giảm 247.500 → 2.500), #207 (phim 200.000 + VR 320.000), #192 (2 gói) đúng; route cảnh báo gói ẩn trả đúng chi nhánh; tra mã vé trả `items` (không quét) |
+| Chưa thử | trang tài khoản khách (cần đăng nhập tài khoản khách), quét vé thật, SePay thật |
+
