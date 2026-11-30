@@ -3,13 +3,14 @@ import { logAuditAction } from '../../lib/audit-logger';
 import { confirmBookingImpl, type ConfirmStaff } from './confirm-booking';
 import { resendBookingEmailImpl } from './resend-booking-email';
 import { countOpenUnmatchedTransfersImpl } from './unmatched-transfers';
+import { recordIssueHandled } from '../../lib/payment-ledger';
 import { chunk, clampPage, IN_QUERY_CHUNK } from '../../lib/paging';
 
 /**
  * "Đơn cần xử lý": what staff must handle by hand, on one admin page with one red alert.
  *  - Unmatched transfers: their own table (unmatched-transfers.ts).
  *  - Orders not confirmed automatically: read from the audit lines the SePay webhook already writes
- *    (sepay_late_payment = after the 10 minutes, or the order was cancelled / expired, sepay_insufficient = short payment, sepay_duplicate = paid twice).
+ *    (sepay_late_payment = after the 10 minutes, or the order was cancelled / expired, sepay_insufficient = short payment, sepay_overpaid = more than the price, sepay_duplicate = paid twice).
  *  - Emails that failed: the email_logs rows with status 'failed'.
  * No new table: an item counts as handled when an audit line 'action_item_resolved' points at it, or, for an order
  * that was too late or short, when the order has since become paid (for example confirmed on the invoices page).
@@ -26,7 +27,7 @@ const NOTE_MIN_LENGTH = 3;
 const NOTE_MAX_LENGTH = 300;
 
 /** Audit actions that mean "money arrived but the order was not confirmed automatically" */
-export const ORDER_ISSUE_ACTIONS = ['sepay_late_payment', 'sepay_insufficient', 'sepay_duplicate'] as const;
+export const ORDER_ISSUE_ACTIONS = ['sepay_late_payment', 'sepay_insufficient', 'sepay_overpaid', 'sepay_duplicate'] as const;
 const RESOLVED_ACTION = 'action_item_resolved';
 const ORDER_ENTITY = 'audit_log';
 const EMAIL_ENTITY = 'email_log';
@@ -154,6 +155,7 @@ export interface OrderIssue {
 const REASON_LABELS: Record<string, string> = {
   sepay_late_payment: 'Tiền về sau hạn',
   sepay_insufficient: 'Chuyển thiếu tiền',
+  sepay_overpaid: 'Chuyển dư tiền',
   sepay_duplicate: 'Chuyển trùng (đơn đã thanh toán)'
 };
 
@@ -469,6 +471,10 @@ export async function resolveActionItemImpl(
   if (!issue) return { status: 404, message: 'Không tìm thấy mục cần xử lý.' };
   if (issue.resolved) return { status: 409, message: 'Mục này đã được xử lý.' };
   await markResolved(db, tables, args.kind === 'order' ? ORDER_ENTITY : EMAIL_ENTITY, issue.id, staff, note.text as string, 'handled');
+  if (args.kind === 'order') {
+    const orderIssue = issue as OrderIssue;
+    await recordIssueHandled(db, tables, { booking_id: orderIssue.booking_id, bank_ref: orderIssue.bank_ref, note: note.text as string, staff });
+  }
   return { status: 200, message: 'Đã đánh dấu đã xử lý.' };
 }
 

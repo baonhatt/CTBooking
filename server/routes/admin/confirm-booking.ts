@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { updatePaymentImpl } from '../user/booking/update';
 import { logAuditAction } from '../../lib/audit-logger';
+import type { StoredTransfer } from '../../lib/payment-ledger';
 
 /** The only statuses a staff member can set through the confirm-booking screen. */
 export const CONFIRMABLE_STATUSES = ['paid', 'failed'];
@@ -32,7 +33,9 @@ export async function confirmBookingImpl(
   restrictToBranchIds: number[] | null,
   sendMailFn?: (to: string, subject: string, html: string) => Promise<any>,
   getBookingEmailHtml?: (data: any) => string,
-  context?: { waitUntil: (promise: Promise<any>) => void }
+  context?: { waitUntil: (promise: Promise<any>) => void },
+  /** Set by the server only (never from the request): the unmatched transfer being assigned to this order */
+  options?: { transfer?: StoredTransfer }
 ) {
   const paymentId = Number(body.payment_id);
   if (!Number.isInteger(paymentId) || paymentId <= 0) {
@@ -75,7 +78,9 @@ export async function confirmBookingImpl(
       payment_id: paymentId,
       payment_status: requestedStatus,
       transaction_id: transactionId,
-      confirmed_by_staff_id: staff.id
+      confirmed_by_staff_id: staff.id,
+      // the money row, written with the status change (payment-ledger.ts)
+      ledger: { kind: 'staff', staff, transaction_ref: transactionId, transfer: options?.transfer }
     },
     sendMailFn,
     getBookingEmailHtml,

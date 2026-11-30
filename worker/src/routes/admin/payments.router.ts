@@ -18,7 +18,8 @@ const getD1Tables = (schema: any) => ({
   vouchers: (schema as any).vouchers,
   voucher_redemption_logs: (schema as any).voucher_redemption_logs,
   auditLogs: (schema as any).auditLogs,
-  unmatched_transfers: (schema as any).unmatched_transfers
+  unmatched_transfers: (schema as any).unmatched_transfers,
+  payments: schema.payments
 });
 
 import { getBookingEmailTemplate } from '../../../../server/lib/email-templates';

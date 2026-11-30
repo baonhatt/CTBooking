@@ -5,6 +5,7 @@ import { formatDateForDb } from '../../../lib/date-utils';
 import { normalizeTicketExpiryDays } from '../../../lib/ticket-expiry';
 import { redeemVoucherAfterPaymentImpl } from '../vouchers';
 import { releaseVoucherForCancelledBooking } from '../../scheduled/booking-expiry';
+import { ledgerStatementsOnPaid, type LedgerOnPaid } from '../../../lib/payment-ledger';
 
 /** The answer for a status change that someone else already made. It is a success: nothing is left to do. */
 function alreadyProcessedResult(booking: any) {
@@ -42,6 +43,8 @@ export async function updatePaymentImpl(
      * paid when the bank time is inside the deadline. The webhook only asks this for orders without a voucher.
      */
     allow_system_expired?: boolean;
+    /** How the money is written in the ledger when the order becomes paid (server/lib/payment-ledger.ts) */
+    ledger?: LedgerOnPaid;
   },
   sendMailFn?: (to: string, subject: string, html: string) => Promise<any>,
   getBookingEmailHtml?: (data: any) => string,
@@ -55,6 +58,7 @@ export async function updatePaymentImpl(
     email_logs?: any;
     vouchers?: any;
     voucher_redemption_logs?: any;
+    payments?: any;
   },
   context?: { waitUntil: (promise: Promise<any>) => void }
 ) {
@@ -157,6 +161,11 @@ export async function updatePaymentImpl(
       // Clear the payment deadline — booking is now confirmed paid
       updatePayload.payment_expires_at = null;
       if (confirmed_by_staff_id) updatePayload.confirmed_by_staff_id = Number(confirmed_by_staff_id);
+      // A closed order confirmed paid by staff is no longer closed
+      if (booking.closed_at) updatePayload.closed_at = null;
+    } else if (isClosing) {
+      // When the order closed (updated_at moves on with later edits)
+      updatePayload.closed_at = formatDateForDb(now);
     }
 
     // 4. Update và lấy kết quả mới nhất.
@@ -177,11 +186,22 @@ export async function updatePaymentImpl(
         : sql`${currentStatusSql} <> 'paid'`
       : sql`${currentStatusSql} = 'pending'`;
 
-    const updatedRes = await anyDb
+    const updateQuery = anyDb
       .update(bookingsTable)
       .set(updatePayload)
       .where(and(eq(bookingsTable.id, booking.id), transitionGuard))
       .returning();
+    // Paid: the money row (payments) is written in the same batch, so the order is never paid without it. Its
+    // statements act only when this update won (the order is paid with this updated_at).
+    const ledgerQueries =
+      isPaid && payload.ledger
+        ? ledgerStatementsOnPaid(anyDb, tables as any, payload.ledger, {
+            id: booking.id,
+            total_price: booking.total_price,
+            marker: updatePayload.updated_at
+          })
+        : [];
+    const updatedRes = ledgerQueries.length > 0 ? (await anyDb.batch([updateQuery, ...ledgerQueries]))[0] : await updateQuery;
 
     const updatedBooking = Array.isArray(updatedRes) ? updatedRes[0] : updatedRes;
 

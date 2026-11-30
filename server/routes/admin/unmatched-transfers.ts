@@ -2,6 +2,7 @@ import { and, count, desc, eq, like, or, sql } from 'drizzle-orm';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { confirmBookingImpl, type ConfirmStaff } from './confirm-booking';
+import { recordTransferIgnored } from '../../lib/payment-ledger';
 
 /**
  * "Chuyển khoản chưa khớp": money that reached the bank account but matched no order (saved by the SePay webhook).
@@ -115,7 +116,8 @@ export async function assignUnmatchedTransferImpl(
     restrictToBranchIds,
     sendMailFn,
     getBookingEmailHtml,
-    context
+    context,
+    { transfer }
   );
   if (confirmed?.status !== 200) {
     // The order could not be confirmed (another branch, already paid meanwhile...): the transfer stays open
@@ -165,10 +167,11 @@ export async function ignoreUnmatchedTransferImpl(
       resolved_at: formatDateForDb(new Date())
     })
     .where(and(eq(table.id, args.id), eq(table.status, 'open')))
-    .returning({ id: table.id, amount: table.amount, bank_ref: table.bank_ref });
+    .returning({ id: table.id, amount: table.amount, bank_ref: table.bank_ref, sepay_id: table.sepay_id });
   if (!Array.isArray(changed) || changed.length === 0) {
     return { status: 409, message: 'Giao dịch không còn ở trạng thái chưa xử lý.' };
   }
+  await recordTransferIgnored(db, tables, { transfer: changed[0], note, staff });
   await writeAudit(db, tables, 'unmatched_transfer_ignored', args.id, `Bỏ qua chuyển khoản #${args.id}: ${note}`, staff, {
     note
   });

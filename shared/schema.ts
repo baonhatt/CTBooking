@@ -119,7 +119,9 @@ export const bookings = sqliteTable('bookings', {
   booking_type: text('booking_type').default('movie'), // 'movie' | 'vr' | 'combo_vr'
   original_total_price: real('original_total_price'),
   // Booking auto-expiry: set to now+10min when booking is created, cleared when paid
-  payment_expires_at: text('payment_expires_at')
+  payment_expires_at: text('payment_expires_at'),
+  // When the order became cancelled / expired / failed (migration 0007); cleared if staff later confirm it paid
+  closed_at: text('closed_at')
 });
 
 export const toys = sqliteTable('toys', {
@@ -675,6 +677,29 @@ export const unmatched_transfers = sqliteTable('unmatched_transfers', {
   note: text('note'), // staff note, required when set aside
   resolved_by_staff_id: integer('resolved_by_staff_id'),
   resolved_by_name: text('resolved_by_name'),
+  resolved_at: text('resolved_at'),
+  created_at: text('created_at').notNull()
+});
+
+// The money ledger (migration 0007): every transfer SePay reports and every manual confirmation, one row each.
+// Written by server/lib/payment-ledger.ts.
+// result: matched | insufficient | overpaid | late | duplicate | unmatched | ignored.
+export const payments = sqliteTable('payments', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  booking_id: integer('booking_id').references(() => bookings.id, { onDelete: 'set null' }),
+  source: text('source').notNull(), // sepay | manual | free | legacy
+  sepay_id: text('sepay_id').unique(), // SePay transaction id: the same transfer sent twice is stored once
+  bank_ref: text('bank_ref'),
+  gateway: text('gateway'),
+  account_number: text('account_number'),
+  sub_account: text('sub_account'),
+  amount: integer('amount'), // whole đồng; empty only for a legacy row (amount not known)
+  content: text('content'),
+  transfer_at: text('transfer_at'), // when the bank recorded it (ISO, UTC)
+  result: text('result').notNull(),
+  note: text('note'),
+  staff_id: integer('staff_id').references(() => staffs.id, { onDelete: 'set null' }),
+  staff_name: text('staff_name'),
   resolved_at: text('resolved_at'),
   created_at: text('created_at').notNull()
 });

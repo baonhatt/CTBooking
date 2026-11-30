@@ -27,7 +27,8 @@ export async function payFreeOrderNow(
       payment_status: 'paid',
       paid_at: new Date(),
       user_id: booking.user_id ?? undefined,
-      only_open_pending: true
+      only_open_pending: true,
+      ledger: { kind: 'free' }
     },
     sendMailFn,
     getBookingEmailHtml,

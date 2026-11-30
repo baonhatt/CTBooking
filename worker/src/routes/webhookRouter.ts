@@ -46,7 +46,8 @@ const getD1Tables = (schema: any) => ({
   vouchers: schema.vouchers,
   voucher_redemption_logs: schema.voucher_redemption_logs,
   auditLogs: schema.auditLogs,
-  unmatched_transfers: schema.unmatched_transfers
+  unmatched_transfers: schema.unmatched_transfers,
+  payments: schema.payments
 });
 
 webhookRouter.post('/api/webhooks/sepay', async (c) => {

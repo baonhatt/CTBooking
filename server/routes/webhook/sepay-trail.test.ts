@@ -112,12 +112,21 @@ describe('SePay webhook: payment on time', () => {
     expect(auditActions(inserts)).toEqual(['sepay_paid']);
   });
 
-  it('accepts an amount equal to or above the price', async () => {
-    for (const amount of [100000, 150000]) {
+  it('pays only for exactly the price: more is left for staff as overpaid', async () => {
+    for (const amount of [100000, 150000, 100001]) {
       const { db } = makeWebhookDb(pendingBooking());
       await handleSePayWebhookImpl(db, webhookTables, transfer({ transferAmount: amount }));
     }
-    expect(updatePaymentImpl).toHaveBeenCalledTimes(2);
+    expect(updatePaymentImpl).toHaveBeenCalledTimes(1);
+    expect((updatePaymentImpl as any).mock.calls[0][1].payment_status).toBe('paid');
+  });
+
+  it('writes sepay_overpaid and leaves the order alone when the amount is above the price', async () => {
+    const { db, inserts } = makeWebhookDb(pendingBooking());
+    const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer({ transferAmount: 150000 }));
+    expect(result.message).toBe('Overpaid amount');
+    expect(updatePaymentImpl).not.toHaveBeenCalled();
+    expect(auditActions(inserts)).toEqual(['sepay_overpaid']);
   });
 });
 
@@ -127,7 +136,7 @@ describe('SePay webhook: late payment (never confirmed automatically)', () => {
   it('after the 10 minutes: the order is expired, the bank reference kept, and it goes to staff', async () => {
     const { db, inserts, updates } = makeWebhookDb(pendingBooking({ created_at: minutesAgo(11) }));
 
-    const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer({ transferAmount: 999999999 }));
+    const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer());
 
     expect(result.message).toBe('Late payment - left for staff');
     expect(paidCalls()).toHaveLength(0);

@@ -26,7 +26,8 @@ export async function expireStaleBookingsImpl(
     .update(tables.bookings)
     .set({
       payment_status: 'expired',
-      updated_at: nowIso
+      updated_at: nowIso,
+      closed_at: nowIso
     })
     .where(
       and(
@@ -152,7 +153,7 @@ export async function expireBookingIfOverdue<T extends Record<string, any>>(
   const nowIso = formatDateForDb(new Date());
   const changed = await anyDb
     .update(tables.bookings)
-    .set({ payment_status: 'expired', updated_at: nowIso })
+    .set({ payment_status: 'expired', updated_at: nowIso, closed_at: nowIso })
     .where(and(eq(tables.bookings.id, booking.id), eq(tables.bookings.payment_status, 'pending')))
     .returning({ id: tables.bookings.id });
   if (!Array.isArray(changed) || changed.length === 0) {
@@ -165,5 +166,5 @@ export async function expireBookingIfOverdue<T extends Record<string, any>>(
       previous_payment_status: 'pending'
     });
   }
-  return { ...booking, payment_status: 'expired', updated_at: nowIso };
+  return { ...booking, payment_status: 'expired', updated_at: nowIso, closed_at: nowIso };
 }

@@ -125,6 +125,8 @@ Giữ như hiện tại: `item_id`, `position`, `movie_id` (SET NULL), `title`, 
 
 Ghi cùng một batch: lệnh đổi đơn sang paid và dòng `matched` của nó nằm trong **một** batch D1 — không có đơn paid mà thiếu dòng tiền, cũng không có dòng `matched` cho đơn không thành paid (thua tranh chấp với hủy / hết hạn thì không ghi gì, lần chuyển thành `late`). Nếu batch lỗi, webhook trả `success: false` để SePay gửi lại. Các dòng không đổi đơn (thiếu, dư, trễ, trùng, chưa khớp) ghi riêng; chưa khớp ghi cùng batch với `unmatched_transfers`.
 
+Xác nhận tay (trang Hóa đơn hoặc "Xác nhận vé" ở Đơn cần xử lý) chấp nhận các khoản `late` / `insufficient` / `overpaid` **chưa xử lý** của đơn thành `matched`; khoản đã "Đã xử lý" (ví dụ đã hoàn tiền) giữ nguyên. Nếu không còn khoản nào thì ghi một dòng `manual` bằng giá đơn. Khi đơn có nhiều khoản chưa xử lý, hiện tại xác nhận tay chấp nhận **tất cả**; đợt 2 cho nhân viên chọn khoản nào được chấp nhận.
+
 Đối soát = một truy vấn trên `payments`; `audit_logs` dần chỉ còn thao tác admin.
 
 ### Voucher

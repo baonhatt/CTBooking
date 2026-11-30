@@ -128,7 +128,9 @@ const getD1Tables = (schema: any) => ({
   email_logs: schema.email_logs,
   branches: schema.branches,
   vouchers: schema.vouchers,
-  voucher_redemption_logs: schema.voucher_redemption_logs
+  voucher_redemption_logs: schema.voucher_redemption_logs,
+  // the money row of a 0đ order (payment-ledger.ts)
+  payments: schema.payments
 });
 
 /**

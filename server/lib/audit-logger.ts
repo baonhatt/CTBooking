@@ -39,7 +39,8 @@ export async function logAuditAction(
       staffFullname,
       action,
       entityType: module,
-      entityId: String(entityId),
+      // No record (for example "Khởi tạo vai trò"): a real NULL, not the text "null"
+      entityId: entityId === null || entityId === undefined || entityId === '' ? null : String(entityId),
       oldValues: oldValues || details,
       newValues: newValues,
       createdAt: now
