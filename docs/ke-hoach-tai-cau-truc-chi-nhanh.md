@@ -447,3 +447,13 @@ User chốt: Super Admin toàn quyền (cờ trên tài khoản, không phải v
 | 7. Lớp ẩn SQL | chỉ thay từng giá trị chuỗi trông như lỗi DB (kiểm tra sau khi giải mã JSON), giữ `success`, `code` và các khóa khác; bắt thêm lỗi D1 trần (`D1_TYPE_ERROR`, `D1_EXEC_ERROR` …) và "no such column / table" |
 | Test | 1254/1254, typecheck sạch |
 | Thử local (bản sao live, email tắt) | 33/33: QT chi nhánh CN2 lưu địa chỉ + hotline được; 13 request tự tạo (mã, mặc định, ẩn, đóng, tài khoản, hạn vé "abc"/"0", tên công ty, dòng pháp lý, settings null/hỏng/rỗng, chỉ trường khóa) đều 200 và phần khóa không đổi; Super Admin lưu hạn vé "abc" → 10; tạo/ẩn/xóa/khôi phục/đóng-mở chi nhánh → 403; xóa bài đã xuất bản → 400, bài còn nguyên; khởi tạo: thiếu version 400, DB đổi giữa xem và xác nhận 409 (không ghi), xem lại + xác nhận chạy (1 dòng audit), lần 2 "Không có thay đổi" (không audit); mã "  code  " lưu đã trim. Giao diện: Super Admin lọc còn 1 chi nhánh không mặc định rồi lưu → không gửi `is_default`, chi nhánh mặc định giữ nguyên |
+### 12.12 Lên LIVE: phân quyền và sửa sau review (30/11/2026)
+| Giờ | Bước | Kết quả |
+|---|---|---|
+| 14:30 | Trước khi lên (chỉ đọc) | `main` fast-forward được `a741e1c..5acb761` (5 commit: 12.7, 12.8, `f6f126c`, `d7cf5c5`, `5acb761`; không có migration, SQL dữ liệu hay code web khách). Bookmark Time Travel `0000a9a6-000000e0-00005133-9a468b3004da1cd1fea53f0444d65202`. Quyền live trước khi khởi tạo: staff 5/5 (khác mô tả), manager 34 (dư toys ×3, users ×2), admin 63 (dư 21); nhân viên theo vai trò: admin 1, manager 3 |
+| ~14:31 | Push | `refactor/branch-links` và `main` → `5acb761` (fast-forward, không force); `cinema-next` tự build lại cùng code web |
+| ~14:32 | Backend | `npm run deploy:prod`, bản `94cc857c-493e-4571-b260-c95c1fe52d26`; API khách 200; xem trước khởi tạo chưa đăng nhập → 401 |
+| ~14:33 | Admin | `npm run pages:deploy:prod` → `b791f349` (commit `5acb761`) |
+| 14:34 | Khởi tạo vai trò mặc định (user bấm bằng Super Admin) | hộp xác nhận: manager bỏ 5, admin bỏ 21, staff chỉ đổi mô tả, cập nhật mô tả 43 quyền — khớp bản thử local. Audit `seed`/`roles` 07:34:59Z: "staff +0/-0; manager +0/-5; admin +0/-21; 43 mô tả quyền cập nhật" |
+| 14:35 | Đối chiếu sau khởi tạo (chỉ đọc) | 3 vai trò khớp `rbac-seed.ts`: staff 5/5, manager 29/29, admin 42/42; nhân viên theo vai trò không đổi (admin 1, manager 3) |
+| 14:36 | `check` hai script | dòng đơn: 210/210 đơn khớp, tài khoản ngân hàng 4 chi nhánh đúng (CN1+CN2 OCB `VRVPTH65408`, CN3 VCB `1071994439`, CN4 VCB `1071994917`); chi nhánh: 0 đơn / 0 dòng VR / 0 bản ghi chưa gắn |
