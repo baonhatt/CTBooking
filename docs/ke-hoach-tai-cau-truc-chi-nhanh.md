@@ -178,9 +178,12 @@ Voucher **không** có bảng khách hàng hay danh sách gói loại trừ: hai
 - Cột cũ và `booking_vr_items` **không bị đổi**. Code mới không đọc/ghi chúng nữa (QĐ 20, không ghi kép).
 - Từ chối khi bảng mới đã có dòng `migrated` hoặc danh sách; `--force` xóa dòng `migrated` + 5 bảng danh sách rồi nạp lại (dòng do code
   mới ghi, `source = 'order'`, không bao giờ bị xóa). Cùng một DB luôn sinh cùng một file SQL.
-- `check` (B7): với từng đơn, tổng `line_total` = `total_price`, tổng giảm giá các dòng = giảm giá của đơn, tổng `quantity` = `ticket_count`;
-  mỗi dòng `giá × số lượng − giảm giá = thành tiền`; mọi danh sách cũ = bảng mới; in tài khoản ngân hàng 4 chi nhánh. Đơn lệch thì liệt kê,
-  không tự sửa.
+- `check` (B7, phần đơn — chạy sau khi chuyển và **hằng tuần**): với từng đơn, tổng `line_total` = `total_price`, tổng giảm giá các dòng =
+  giảm giá của đơn, tổng `quantity` = `ticket_count`; mỗi dòng `giá × số lượng − giảm giá = thành tiền`; in tài khoản ngân hàng từng chi nhánh
+  (bảng `branch_payment_accounts`). Đơn lệch thì liệt kê, không tự sửa.
+- `check-lists` (phần danh mục — **chỉ ngay sau khi chuyển, trước khi deploy code mới**): mọi danh sách cũ (thể loại, tính năng gói, banner,
+  tài khoản trong `settings`) = bảng mới. Sau lần sửa đầu tiên trên admin mới, lệnh này báo khác biệt mà không phải lỗi (code mới chỉ ghi bảng
+  mới, QĐ 20; lưu chi nhánh bỏ `payment_config` khỏi `settings`), nên không chạy định kỳ.
 
 ## 6. Quy trình
 
@@ -197,7 +200,7 @@ rồi nhập lại đơn phát sinh sau mốc; dự phòng cuối → tạo DB m
 ### 6.1 Diễn tập trên bản sao live ở local (được phép làm ngay)
 `npm run db:clone-prod-local` (export live chỉ đọc; DB local cũ được sao lưu trong `worker/.wrangler/state-backup-*`) → `snapshot` →
 `npx wrangler d1 migrations apply cinema-db --local` (0005 + 0006) → `migrate-branch-links generate` → đọc SQL → chạy → `verify` →
-`migrate-order-lines generate` → đọc SQL → chạy → `migrate-order-lines check` → `snapshot` → `compare` →
+`migrate-order-lines generate` → đọc SQL → chạy → `migrate-order-lines check` + `check-lists` → `snapshot` → `compare` →
 so sánh API khách từng chi nhánh với logic cũ → test tự động → thử trên trình duyệt. Biên bản ghi ở cuối tài liệu.
 
 ### 6.2 Preview
@@ -205,7 +208,7 @@ Clone live → preview (quy trình đã có), lặp lại 6.1 trên preview vớ
 
 ### 6.3 Live (làm lúc nào cũng được vì web đang vắng khách; trong lúc chạy migration/SQL không sửa danh mục)
 1. Sao lưu theo 6.0. 2. `snapshot`. 3. `migrations apply --remote` (0005 + 0006, chỉ thêm bảng/cột/chỉ mục).
-4. `migrate-branch-links generate --remote` → đọc → chạy; `verify`. 5. `migrate-order-lines generate --remote` → đọc → chạy; `check`.
+4. `migrate-branch-links generate --remote` → đọc → chạy; `verify`. 5. `migrate-order-lines generate --remote` → đọc → chạy; `check` + `check-lists`.
 6. `snapshot` + `compare`, sao lưu lần 2. 7. Deploy backend → admin → web khách. Đơn tạo bằng code cũ giữa bước 5 và 7 chưa có dòng:
 chạy lại `migrate-order-lines generate --force` **trước khi deploy** để thêm (`check` sẽ báo "no line" nếu còn sót).
 8. `check` của hai script; theo dõi đơn mới, SePay (nhật ký có tài khoản nhận), cron, soát vé. 9. Vào admin gắn chi nhánh cho các bản ghi chưa gắn.
@@ -224,7 +227,8 @@ Theo QĐ 20 (đã chấp nhận): đơn tạo bằng code mới không có cột
 
 ## 8. Việc sau phát hành (không đụng dữ liệu)
 - Test quét mã nguồn bảo đảm không còn tên cột cũ (`ticket_packages.combo`, `branch_ids`, …), phân biệt với `bookings.combo` là bản chụp đơn.
-- Chạy `check` hằng tuần.
+- Chạy hằng tuần: `node scripts/migrate-order-lines.cjs check --remote` (chỉ phần đơn) và `node scripts/migrate-branch-links.cjs check --remote`.
+  Không chạy `check-lists` định kỳ (xem mục 5: sau khi admin sửa danh mục trên code mới nó luôn báo khác biệt).
 
 ## 9. Quyết định đã chốt (27/11/2026)
 1. Bản ghi chưa gắn chi nhánh: để nguyên, không sửa bằng SQL, form không bắt buộc; script liệt kê; chỉ Super Admin sửa.
@@ -406,3 +410,12 @@ Phát hiện (không sửa, báo user):
    Cần tách phần danh mục khỏi `check` định kỳ, hoặc chỉ chạy nó ngay sau khi chuyển dữ liệu.
 3. Đơn chờ thanh toán quá 10 phút ở local chỉ hết hạn khi có người xem đơn (cron không chạy trong `wrangler dev`): không thử cron ở local.
 
+### 12.9 Sửa 2 phát hiện của 12.8 (30/11/2026, local, chưa deploy)
+| Việc | Kết quả |
+|---|---|
+| Trùng mã | `server/lib/db-errors.ts`: tìm "UNIQUE constraint failed: bảng.cột" trong cả chuỗi `cause` (drizzle để lỗi của driver trong `cause`, message của nó là câu SQL). Tạo/sửa voucher trùng mã → 400 "Mã voucher ... đã tồn tại"; tạo/sửa gói trùng mã → 400 (mã để trống lưu là NULL, nhiều gói không mã không còn đụng nhau); tạo/sửa chi nhánh trùng mã → 400, kiểm tra **trước** khi ghi; slug bài viết (đã kiểm tra trước) thêm lưới an toàn → 409 như cũ. Nhân viên, vai trò: đã kiểm tra trước, thể loại: `onConflictDoNothing`, không cần sửa |
+| Chi nhánh mặc định | lỗi cũ: tạo/sửa chi nhánh mặc định mà lưu thất bại (ví dụ trùng mã) vẫn bỏ cờ mặc định của chi nhánh cũ → không còn chi nhánh mặc định. Nay: tạo → cờ chỉ chuyển sau khi đã thêm chi nhánh (một batch); sửa → bỏ cờ cũ trong cùng batch với lần lưu |
+| Không lộ SQL | `worker/src/hide-database-text.ts`: mọi phản hồi lỗi JSON có dấu vết SQL / mã driver được thay bằng "Lỗi máy chủ nội bộ" (giữ status, bản gốc ghi log); `onError` cũng vậy. Câu thường (kể cả tiếng Anh "select a branch from ...") không bị đụng |
+| `migrate-order-lines` | `check` chỉ còn phần đơn (chạy định kỳ, in tài khoản ngân hàng); `check-lists` = so danh mục với cột cũ, chỉ dùng ngay sau khi chuyển, trước khi deploy. Tài liệu mục 5, 6.1, 6.3, 8 đã sửa |
+| Test | 22 test mới (SQLite thật cho voucher/gói/chi nhánh; middleware; helper). Toàn bộ 1206/1206, typecheck sạch |
+| Thử local (worker `--local`, email tắt) | voucher trùng (tạo, đổi mã), gói trùng `v2`, chi nhánh trùng mã kèm "mặc định" → đều 400, không SQL; chi nhánh mặc định giữ nguyên. `check --local`: 221/221 đơn OK; `check-lists --local`: 3 khác biệt đã biết (gói #42, #43, CN3) — đúng như mô tả |

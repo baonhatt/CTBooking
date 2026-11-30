@@ -23,6 +23,7 @@ import {
   type VoucherScope
 } from '../../lib/catalog-scope';
 import { validateVoucherFields } from '../../lib/voucher-input';
+import { badRequest, isUniqueViolation } from '../../lib/db-errors';
 import { isFullDiscountVoucher, isSuperAdminStaff, FULL_DISCOUNT_SALES_MESSAGE } from '../../lib/free-voucher';
 import { staffs as staffsTable, bookings as bookingsTable } from '../../../shared/schema';
 
@@ -624,16 +625,15 @@ export async function createVoucherImpl(
     }
     return { voucher: { ...voucher, ...voucherScope } };
   } catch (err: any) {
-    if (
-      String(err.message || err)
-        .toLowerCase()
-        .includes('unique') ||
-      String(err.message || err).includes('UNIQUE')
-    ) {
-      throw new Error(`Mã voucher "${cleanCode}" đã tồn tại, vui lòng chọn mã khác`);
-    }
+    // drizzle puts the driver's "UNIQUE constraint failed" in err.cause, its own message is the SQL text
+    if (isUniqueViolation(err, 'vouchers.code')) throw duplicateVoucherCodeError(cleanCode);
     throw err;
   }
+}
+
+/** The answer to a voucher code another voucher already has (deleted vouchers keep their code too). */
+function duplicateVoucherCodeError(code: string) {
+  return badRequest(`Mã voucher "${code}" đã tồn tại, vui lòng chọn mã khác`);
 }
 
 export async function updateVoucherImpl(
@@ -744,11 +744,16 @@ export async function updateVoucherImpl(
   if (newPackages) await assertPackagesExist(anyDb, newPackages.package_ids);
 
   // The row, its branches and its packages change together
-  await runBatch(anyDb, [
-    anyDb.update(tables.vouchers).set(data).where(eq(tables.vouchers.id, id)),
-    ...(newBranchScope ? await branchScopeStatements(anyDb, 'voucher', id, newBranchScope) : []),
-    ...(newPackages ? await voucherPackagesStatements(anyDb, id, newPackages) : [])
-  ]);
+  try {
+    await runBatch(anyDb, [
+      anyDb.update(tables.vouchers).set(data).where(eq(tables.vouchers.id, id)),
+      ...(newBranchScope ? await branchScopeStatements(anyDb, 'voucher', id, newBranchScope) : []),
+      ...(newPackages ? await voucherPackagesStatements(anyDb, id, newPackages) : [])
+    ]);
+  } catch (err) {
+    if (isUniqueViolation(err, 'vouchers.code')) throw duplicateVoucherCodeError(data.code);
+    throw err;
+  }
   const updatedRow: any = await anyDb.query.vouchers.findFirst({ where: eq(tables.vouchers.id, id) });
   const newScope = await readVoucherScope(anyDb, id);
   const updatedVoucher = updatedRow ? { ...updatedRow, ...newScope } : null;

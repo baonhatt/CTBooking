@@ -12,8 +12,12 @@
 // Commands, in the order of a run (after migration 0006 and scripts/migrate-branch-links.cjs):
 //   generate <place> --out order-lines.sql [--force]
 //   (read order-lines.sql, run it)
-//   check <place>      B7: for every order, the lines add up to the order's total and its ticket count; every old
-//                      list equals its new table. Lists every difference; exit 1 when there is one. Never fixes.
+//   check <place>      B7, the orders: for every order, the lines add up to the order's total, discount and ticket
+//                      count; prints each branch's bank account. Run it after the move and then weekly.
+//   check-lists <place>  right after the move only (before the new code is deployed): every old list equals its new
+//                      table. After the first edit in the new admin screens it reports differences that are not errors
+//                      (the new code writes the new tables only, QĐ 20), so it is never part of the weekly check.
+//   Both list every difference and exit 1 when there is one. They never fix anything.
 //
 // What the generated SQL does (and nothing else):
 //   ORDERS (every order that has no line yet written by the new code):
@@ -496,16 +500,31 @@ function generate() {
   fs.writeFileSync(outPath, lines.join('\n') + '\n');
   console.log(`Written ${outPath}: ${orderCount} orders, ${lineCount} lines, ${lines.length} lines of SQL.`);
   if (notes.length) console.log('Notes (read them before running):\n  ' + notes.join('\n  '));
-  console.log('Next: read the file, run it, then: node scripts/migrate-order-lines.cjs check ' + placeArgs().join(' '));
+  const where = placeArgs().join(' ');
+  console.log(`Next: read the file, run it, then: node scripts/migrate-order-lines.cjs check ${where}`);
+  console.log(`  and, before the new code is deployed: node scripts/migrate-order-lines.cjs check-lists ${where}`);
 }
 
 // ==================== CHECK (B7) ====================
 
-/** Every order against its lines, and every old list against its table. Lists the differences; exit 1 if any. */
+/** Prints the differences and exits 1 when there is one; otherwise prints the OK line. */
+function report(problems, okLine) {
+  if (problems.length) {
+    console.log('CHECK FAILED (' + problems.length + '):\n  ' + problems.join('\n  '));
+    process.exit(1);
+  }
+  console.log(okLine);
+}
+
+/**
+ * The orders: every order against its lines (money, discount, tickets) and every line against itself. Safe to run at
+ * any time, also long after the move (the weekly check): the new code writes the lines of every new order.
+ * Also prints the bank account each branch uses now (branch_payment_accounts), to be read against the real accounts.
+ */
 function check() {
   const problems = [];
 
-  // 1. Money and tickets of every order
+  // Money and tickets of every order
   const orders = select(
     `SELECT b.id, ROUND(COALESCE(b.total_price, 0), 2) AS total_price, COALESCE(b.ticket_count, 0) AS ticket_count,
        ROUND(COALESCE(b.voucher_discount_amount, 0), 2) AS discount,
@@ -537,7 +556,23 @@ function check() {
   );
   for (const line of badLines) problems.push(`line #${line.id} (order #${line.booking_id}): price x quantity - discount <> line total`);
 
-  // 2. Old lists against the new tables
+  const accounts = select('SELECT branch_id, bank_code, account_number, account_name FROM branch_payment_accounts ORDER BY branch_id');
+  for (const account of accounts) {
+    console.log(`branch #${account.branch_id}: ${account.bank_code} ${account.account_number} (${account.account_name})`);
+  }
+
+  console.log(`Checked ${orders.length} orders.`);
+  report(problems, 'Check OK: every order equals its lines (money, discount, tickets).');
+}
+
+/**
+ * The lists right after the move: every old JSON list (movies.genres, ticket_packages.features, branches.banner_images,
+ * branches.settings.payment_config) against its new table. Only meaningful between `generate` and the deploy of the new
+ * code: the new admin screens write the new tables only (QĐ 20), and saving a branch takes payment_config out of its
+ * settings, so after the first edit on the new code this check reports differences that are not errors.
+ */
+function checkLists() {
+  const problems = [];
   const movies = select('SELECT id, genres FROM movies ORDER BY id');
   const movieGenres = groupBy(
     select('SELECT mg.movie_id, g.slug FROM movie_genres mg JOIN genres g ON g.id = mg.genre_id ORDER BY mg.movie_id, mg.position'),
@@ -575,19 +610,15 @@ function check() {
     console.log(`branch #${branch.id}: ${actual.bank_code} ${actual.account_number} (${actual.account_name})`);
   }
 
-  console.log(`Checked ${orders.length} orders, ${movies.length} movies, ${packages.length} packages, ${branches.length} branches.`);
-  if (problems.length) {
-    console.log('CHECK FAILED (' + problems.length + '):\n  ' + problems.join('\n  '));
-    process.exit(1);
-  }
-  console.log('Check OK: every order equals its lines (money, discount, tickets), every list equals its table.');
+  console.log(`Checked ${movies.length} movies, ${packages.length} packages, ${branches.length} branches.`);
+  report(problems, 'Check OK: every old list equals its table.');
 }
 
 // ==================== MAIN ====================
 
-const commands = { generate, check };
+const commands = { generate, check, 'check-lists': checkLists };
 if (!commands[command]) {
-  console.log('Usage: node scripts/migrate-order-lines.cjs <generate|check> (--local | --remote [--env preview]) [--out file] [--force]');
+  console.log('Usage: node scripts/migrate-order-lines.cjs <generate|check|check-lists> (--local | --remote [--env preview]) [--out file] [--force]');
   process.exit(2);
 }
 if (!place.local && !place.remote) {

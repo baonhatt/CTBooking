@@ -28,6 +28,22 @@ import {
   type PackageMovies
 } from '../../lib/catalog-scope';
 import { packageFeaturesStatements, textList, withPackageFeatures } from '../../lib/catalog-lists';
+import { badRequest, isUniqueViolation } from '../../lib/db-errors';
+
+/** The answer to a package code another package already has (deleted packages keep their code too). */
+function duplicatePackageCodeError(code: unknown) {
+  return badRequest(`Mã gói "${String(code ?? '')}" đã được gói khác sử dụng, vui lòng chọn mã khác`);
+}
+
+/** Inserts a package row; a code already taken is answered with 400 instead of the database error. */
+async function insertPackageRow(anyDb: any, packagesTable: any, code: unknown, values: Record<string, unknown>) {
+  try {
+    return await anyDb.insert(packagesTable).values(values).returning();
+  } catch (err) {
+    if (isUniqueViolation(err, 'ticket_packages.code')) throw duplicatePackageCodeError(code);
+    throw err;
+  }
+}
 
 /**
  * Package rows as the admin screens read them: features (package_features), branches, movie scope and movies, and
@@ -313,30 +329,27 @@ export async function createTicketPackageImpl(
   const formattedNow = formatDateForDb(new Date());
   const featureLines = textList(features);
 
-  const inserted = await anyDb
-    .insert(tables.ticket_packages)
-    .values({
-      name,
-      code,
-      description,
-      price: Number(price).toString(),
-      type,
-      min_group_size: min_group_size !== undefined ? Number(min_group_size) : null,
-      max_group_size: max_group_size !== undefined ? Number(max_group_size) : null,
-      is_member_only: Boolean(is_member_only),
-      is_active: is_active ?? true,
-      display_order: Number(display_order ?? 0),
-      all_branches: scope.all_branches,
-      movie_scope: movies.movie_scope,
-      cover_image: cover_image || null,
-      duration_min: duration_min !== undefined ? Number(duration_min) : null,
-      vr_genre: vr_genre || null,
-      min_players: min_players !== undefined ? Number(min_players) : null,
-      max_players: max_players !== undefined ? Number(max_players) : null,
-      created_at: formattedNow,
-      updated_at: formattedNow
-    })
-    .returning();
+  const inserted = await insertPackageRow(anyDb, tables.ticket_packages, code, {
+    name,
+    code: code || null,
+    description,
+    price: Number(price).toString(),
+    type,
+    min_group_size: min_group_size !== undefined ? Number(min_group_size) : null,
+    max_group_size: max_group_size !== undefined ? Number(max_group_size) : null,
+    is_member_only: Boolean(is_member_only),
+    is_active: is_active ?? true,
+    display_order: Number(display_order ?? 0),
+    all_branches: scope.all_branches,
+    movie_scope: movies.movie_scope,
+    cover_image: cover_image || null,
+    duration_min: duration_min !== undefined ? Number(duration_min) : null,
+    vr_genre: vr_genre || null,
+    min_players: min_players !== undefined ? Number(min_players) : null,
+    max_players: max_players !== undefined ? Number(max_players) : null,
+    created_at: formattedNow,
+    updated_at: formattedNow
+  });
   const item = Array.isArray(inserted) ? inserted[0] : inserted;
   if (!item) throw new Error('Không thể tạo gói vé');
 
@@ -446,7 +459,7 @@ export async function updateTicketPackageImpl(
   const formattedNow = formatDateForDb(new Date());
   const data: any = { updated_at: formattedNow };
   if (name !== undefined) data.name = name;
-  if (code !== undefined) data.code = code;
+  if (code !== undefined) data.code = code || null;
   if (description !== undefined) data.description = description;
   // type is intentionally never written on update (see check above)
   if (price !== undefined) data.price = Number(price).toString();
@@ -463,12 +476,17 @@ export async function updateTicketPackageImpl(
   if (max_players !== undefined) data.max_players = max_players !== null ? Number(max_players) : null;
 
   // The row, its branches, its movies and its feature lines change together (features only when sent)
-  await runBatch(anyDb, [
-    anyDb.update(tables.ticket_packages).set(data).where(eq(tables.ticket_packages.id, id)),
-    ...(newScope ? await branchScopeStatements(anyDb, 'package', id, newScope) : []),
-    ...(newMovies ? await packageMoviesStatements(anyDb, id, newMovies) : []),
-    ...(features !== undefined ? packageFeaturesStatements(anyDb, id, textList(features)) : [])
-  ]);
+  try {
+    await runBatch(anyDb, [
+      anyDb.update(tables.ticket_packages).set(data).where(eq(tables.ticket_packages.id, id)),
+      ...(newScope ? await branchScopeStatements(anyDb, 'package', id, newScope) : []),
+      ...(newMovies ? await packageMoviesStatements(anyDb, id, newMovies) : []),
+      ...(features !== undefined ? packageFeaturesStatements(anyDb, id, textList(features)) : [])
+    ]);
+  } catch (err) {
+    if (isUniqueViolation(err, 'ticket_packages.code')) throw duplicatePackageCodeError(data.code);
+    throw err;
+  }
 
   const item = await anyDb.query.ticket_packages.findFirst({ where: eq(tables.ticket_packages.id, id) });
   if (!item) return null;

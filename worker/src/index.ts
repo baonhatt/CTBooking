@@ -20,6 +20,8 @@ import { requireStaffAuth, isPublicAdminPath } from './middleware';
 import { expireStaleBookingsImpl } from '../../server/routes/scheduled/booking-expiry';
 import { isLocal } from './utils';
 import { refreshEmailBrandFromBranches } from '../../server/lib/email-brand-source';
+import { safeErrorMessage } from '../../server/lib/db-errors';
+import { hideDatabaseText } from './hide-database-text';
 
 type Variables = {
   userId?: number;
@@ -96,6 +98,9 @@ app.use(
     credentials: true
   })
 );
+
+// 1a. No database text (SQL, driver codes) in any error reply: hide-database-text.ts
+app.use('*', hideDatabaseText);
 
 // 1b. CSRF: a signed-in request that changes something must come from one of our sites (origin-policy.ts).
 // Runs after CORS, so preflight (OPTIONS) requests are already answered.
@@ -218,7 +223,7 @@ app.onError((err, c) => {
     {
       status: 'error',
 
-      message: err.message || 'Internal Server Error',
+      message: safeErrorMessage(err, 'Internal Server Error'),
 
       // Stack traces only on a local dev server; preview and live are public sites, their errors go to the logs
       stack: isLocal ? err.stack : undefined

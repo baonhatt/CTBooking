@@ -13,6 +13,12 @@ import {
   type BranchScope
 } from '../../lib/catalog-scope';
 import { post_branches } from '../../../shared/schema';
+import { isUniqueViolation } from '../../lib/db-errors';
+
+/** A slug another post has: 409, as the check before saving always answered. */
+function takenSlugError() {
+  return Object.assign(new Error('Slug này đang được bài viết khác sử dụng, hãy đổi slug.'), { statusCode: 409 });
+}
 
 // Turns text into a url slug (no accents, lowercase, dashes)
 function make_slug(text: string): string {
@@ -361,7 +367,13 @@ export async function createPostImpl(
     insertData.author_id = null;
   }
 
-  const inserted = await anyDb.insert(tables.posts).values(insertData).returning();
+  let inserted: any;
+  try {
+    inserted = await anyDb.insert(tables.posts).values(insertData).returning();
+  } catch (err) {
+    if (isUniqueViolation(err, 'posts.slug')) throw takenSlugError();
+    throw err;
+  }
 
   let post: any = Array.isArray(inserted) ? inserted[0] : inserted;
   if (!post) return null;
@@ -454,7 +466,7 @@ export async function updatePostImpl(
     if (newSlug && newSlug !== existing.slug) {
       const taken = await anyDb.query.posts.findFirst({ where: eq(tables.posts.slug, newSlug) });
       if (taken && taken.id !== id) {
-        throw Object.assign(new Error('Slug này đang được bài viết khác sử dụng, hãy đổi slug.'), { statusCode: 409 });
+        throw takenSlugError();
       }
       data.slug = newSlug;
     }
@@ -494,10 +506,16 @@ export async function updatePostImpl(
 
   // The row and its branches change together
   const oldScope = (await withBranchScope(anyDb, 'post', [existing]))[0];
-  await runBatch(anyDb, [
-    anyDb.update(tables.posts).set(data).where(eq(tables.posts.id, id)),
-    ...(postScope ? await branchScopeStatements(anyDb, 'post', id, postScope) : [])
-  ]);
+  try {
+    await runBatch(anyDb, [
+      anyDb.update(tables.posts).set(data).where(eq(tables.posts.id, id)),
+      ...(postScope ? await branchScopeStatements(anyDb, 'post', id, postScope) : [])
+    ]);
+  } catch (err) {
+    // The slug was checked above; another save taking it in between still gets a clear answer, never the SQL
+    if (isUniqueViolation(err, 'posts.slug')) throw takenSlugError();
+    throw err;
+  }
   const updatedRow: any = await anyDb.query.posts.findFirst({ where: eq(tables.posts.id, id) });
   const post: any = updatedRow ? (await withBranchScope(anyDb, 'post', [updatedRow]))[0] : null;
 

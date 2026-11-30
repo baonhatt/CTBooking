@@ -3,6 +3,22 @@ import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
 import { branchUsage, runBatch, sqlCountServedAt } from '../../lib/catalog-scope';
+import { badRequest, isUniqueViolation } from '../../lib/db-errors';
+
+/** The answer to a branch code another branch already has (deleted branches keep their code too). */
+function duplicateBranchCodeError(code: unknown) {
+  return badRequest(`Mã chi nhánh "${String(code ?? '')}" đã được chi nhánh khác sử dụng, vui lòng chọn mã khác`);
+}
+
+/**
+ * Refuses a code another branch has, before anything is written (making a branch the default first takes the flag off
+ * the old default, which must not happen for a save that then fails). The UNIQUE constraint still guards two saves at once.
+ */
+async function assertBranchCodeFree(anyDb: any, branchesTable: any, code: unknown, exceptId?: number) {
+  if (code === undefined || code === null || code === '') return;
+  const taken = await anyDb.query.branches.findFirst({ where: eq(branchesTable.code, String(code)) });
+  if (taken && Number(taken.id) !== Number(exceptId)) throw duplicateBranchCodeError(code);
+}
 import {
   branchBannersStatements,
   branchPaymentAccountStatement,
@@ -361,33 +377,45 @@ export async function createBranchImpl(
   const finalIsDefault = existingCount?.count === 0 ? true : is_default || false;
   // The default branch is always active (customers without a branch are served by it)
   if (finalIsDefault && is_active === false) throw defaultBranchHiddenError();
+  await assertBranchCodeFree(anyDb, tables.branches, code);
 
-  if (finalIsDefault) {
-    await anyDb
-      .update(tables.branches)
-      .set({ is_default: false, updated_at: formatDateForDb(now) })
-      .where(eq(tables.branches.is_default, true));
+  let inserted: any;
+  try {
+    inserted = await anyDb
+      .insert(tables.branches)
+      .values({
+        name,
+        code,
+        address: address || null,
+        phone: phone || null,
+        email: email || null,
+        is_default: false,
+        is_active: is_active ?? true,
+        is_open: is_open ?? true,
+        settings: settingsWithoutPayment(settings),
+        created_at: formatDateForDb(now),
+        updated_at: formatDateForDb(now)
+      })
+      .returning();
+  } catch (err) {
+    if (isUniqueViolation(err, 'branches.code')) throw duplicateBranchCodeError(code);
+    throw err;
   }
-
-  const inserted = await anyDb
-    .insert(tables.branches)
-    .values({
-      name,
-      code,
-      address: address || null,
-      phone: phone || null,
-      email: email || null,
-      is_default: finalIsDefault,
-      is_active: is_active ?? true,
-      is_open: is_open ?? true,
-      settings: settingsWithoutPayment(settings),
-      created_at: formatDateForDb(now),
-      updated_at: formatDateForDb(now)
-    })
-    .returning();
 
   const created = Array.isArray(inserted) ? inserted[0] : inserted;
   if (!created) throw new Error('Không thể tạo chi nhánh');
+
+  // Only once the new branch exists does it take the default flag from the old default (both in one batch)
+  if (finalIsDefault) {
+    await runBatch(anyDb, [
+      anyDb
+        .update(tables.branches)
+        .set({ is_default: false, updated_at: formatDateForDb(now) })
+        .where(and(eq(tables.branches.is_default, true), sql`${tables.branches.id} <> ${created.id}`)),
+      anyDb.update(tables.branches).set({ is_default: true }).where(eq(tables.branches.id, created.id))
+    ]);
+    created.is_default = true;
+  }
   await runBatch(anyDb, branchListStatements(anyDb, created.id, banner_images ?? [], settings));
   const [item] = await withBranchLists(anyDb, [created]);
 
@@ -476,20 +504,30 @@ export async function updateBranchImpl(
   }
   if (settings !== undefined) data.settings = settingsWithoutPayment(settings);
 
-  if (is_default !== undefined && is_default === true) {
-    await anyDb
-      .update(tables.branches)
-      .set({ is_default: false, updated_at: formatDateForDb(now) })
-      .where(eq(tables.branches.is_default, true));
-    data.is_default = true;
-  }
+  if (code !== undefined) await assertBranchCodeFree(anyDb, tables.branches, code, id);
+  const takesDefault = is_default !== undefined && is_default === true;
+  if (takesDefault) data.is_default = true;
 
-  // The row, its banners and its bank account change together
+  // The row, its banners and its bank account change together; the old default loses its flag in the same batch,
+  // so a save that fails never leaves the site without a default branch
   const [existingWithLists] = await withBranchLists(anyDb, [existing]);
-  await runBatch(anyDb, [
-    anyDb.update(tables.branches).set(data).where(eq(tables.branches.id, id)),
-    ...branchListStatements(anyDb, id, banner_images, settings)
-  ]);
+  try {
+    await runBatch(anyDb, [
+      ...(takesDefault
+        ? [
+            anyDb
+              .update(tables.branches)
+              .set({ is_default: false, updated_at: formatDateForDb(now) })
+              .where(and(eq(tables.branches.is_default, true), sql`${tables.branches.id} <> ${id}`))
+          ]
+        : []),
+      anyDb.update(tables.branches).set(data).where(eq(tables.branches.id, id)),
+      ...branchListStatements(anyDb, id, banner_images, settings)
+    ]);
+  } catch (err) {
+    if (isUniqueViolation(err, 'branches.code')) throw duplicateBranchCodeError(code);
+    throw err;
+  }
   const updated = await anyDb.query.branches.findFirst({ where: eq(tables.branches.id, id) });
   if (!updated) return null;
   const [item] = await withBranchLists(anyDb, [updated]);
