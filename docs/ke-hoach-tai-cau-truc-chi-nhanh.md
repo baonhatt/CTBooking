@@ -337,3 +337,16 @@ chặn đúng; `--force` sinh đúng cùng SQL (ngoài các lệnh DELETE), ch�
 | Admin | dashboard chạy; danh sách giao dịch hiện gói theo dòng; chi tiết #186 (giảm 247.500 → 2.500), #207 (phim 200.000 + VR 320.000), #192 (2 gói) đúng; route cảnh báo gói ẩn trả đúng chi nhánh; tra mã vé trả `items` (không quét) |
 | Chưa thử | trang tài khoản khách (cần đăng nhập tài khoản khách), quét vé thật, SePay thật |
 
+### 12.6 Sau lượt rà soát (30/11/2026, preview)
+| Việc | Kết quả |
+|---|---|
+| Test SePay (tài khoản ảo, lệch tài khoản, thiếu số tài khoản) | 10 test mới đạt; tiền vào tài khoản khác vẫn paid và có `sepay_account_mismatch` |
+| Kiểm tra độc lập danh mục cũ (bản sao live) | chỉ 2 điểm: phim #30 "Phiêu lưu" hiện thành "Phiêu Lưu"; gói #4, #5 `features` là BLOB rỗng (script đã đọc được). Không dòng trùng, số mục khớp mọi bản ghi |
+| Dọn code chết, bỏ trường cũ trong kiểu dữ liệu | `shared/booking-invoice.ts` chỉ còn nhãn voucher; bỏ `movieTitlesForOrder`, `vr_items` |
+| Top gói dashboard | tên gói theo lần mua gần nhất; dòng không còn mã gói được gom theo tên lúc mua |
+| Commit, deploy preview | `16b0425`; backend (bản b3df2060), admin, web khách |
+| Quét vé trên preview (đơn thử #241, `scan-test@example.com`, chỉ đánh dấu paid trên DB preview) | lần 1 vào cổng thành công (nhật ký `check_in`); lần 2 bị chặn "Vé này đã được sử dụng trước đó"; sau đó đơn thử được đặt `cancelled`, tên "DON THU QUET VE - DA HUY" |
+| Nhân viên khác chi nhánh | không đăng nhập được tài khoản nhân viên (không gõ mật khẩu); đã thêm test trên DB thật: nhân viên chi nhánh khác và nhân viên chưa có chi nhánh không tìm thấy, không quét được vé (404), vé giữ nguyên chưa dùng |
+| Test tự động | 1184/1184, typecheck sạch |
+| Chưa thử | SePay thật (theo dõi sau khi lên live, ghi trong file bàn giao); trang tài khoản khách đăng nhập (user tự xem) |
+
