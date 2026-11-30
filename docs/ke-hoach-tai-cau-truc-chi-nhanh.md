@@ -351,3 +351,25 @@ chặn đúng; `--force` sinh đúng cùng SQL (ngoài các lệnh DELETE), ch�
 | Trang tài khoản khách (tài khoản của user) | đơn #186: dòng "Vé 1 người" có nhãn được giảm, 250.000 → 2.500 ₫, phim "Hành Trình Giữa Các Vì Sao", tổng khớp |
 | Chưa thử | SePay thật (theo dõi sau khi lên live, ghi trong file bàn giao) |
 
+### 12.7 Biên bản lên LIVE (30/11/2026)
+| Giờ | Bước | Kết quả |
+|---|---|---|
+| 11:41 | Sao lưu live | `db_backup/live-20261130-1141.sql` (2,17 MB); nạp vào DB local trống: 25/25 bảng khớp số dòng với live; 209 đơn, tổng 97.864.500 (paid 53 / 26.464.500; failed 67 / 26.700.000; expired 89 / 44.700.000) |
+| 11:42 | Time Travel | bookmark `0000a994-00000000-00005133-c3eb741a15d89b9c15f530e7e0600516` (`db_backup/live-20261130-1141-bookmark.txt`) |
+| 11:42 | `SETTINGS_KV` | 1 khóa `global_settings` → `db_backup/live-20261130-1141-kv-global_settings.json` |
+| 11:43 | `snapshot` trước | `db_backup/live-before.json`, 209 đơn |
+| ~11:50 | Migration | chưa áp đúng 0005 + 0006 → `migrations apply cinema-db --remote`: 20 + 13 lệnh, OK |
+| ~12:00 | SQL chi nhánh `db_backup/live-branch-links.sql` | 385 thay đổi (UPDATE movies 19, ticket_packages 80, vouchers 4, posts 3, site_media 6, bookings 1 lệnh = 143 đơn → Vạn Hạnh, booking_vr_items 1 lệnh = 1 dòng; INSERT movie_branches 24, package_branches 41, package_movies 60, voucher_branches 2, voucher_packages 2); `verify` OK, 0 chưa gắn chi nhánh |
+| ~12:08 | SQL dòng đơn `db_backup/live-order-lines.sql` | chỉ INSERT, 761 dòng (booking_items 212, booking_item_movies 525, genres 4, movie_genres 14, branch_payment_accounts 4, branch_banners 2; package_features 0 vì mọi gói `features` rỗng); `check` OK 209/209 đơn; tài khoản: CN1 + CN2 OCB `VRVPTH65408`, CN3 VCB `1071994439`, CN4 VCB `1071994917` |
+| 12:09 | `snapshot` sau + `compare` | `db_backup/live-after.json`; compare OK, không có đơn mới giữa hai lần chụp |
+| 12:10 | Sao lưu lần 2 | `db_backup/live-20261130-1210-after-data.sql`; nạp local: 39/39 bảng khớp; bookmark `0000a99e-0000008c-00005133-4db677bfdb19607704e9c9d35c2c27a7` (12:11, `db_backup/live-20261130-1210-bookmark.txt`). Vẫn 209 đơn → không cần `generate --force` |
+| ~12:13 | Backend | `npm run deploy:prod`, bản `4d52d0d8-1c25-475e-a62f-eb4e5d40cc75`; API khách 4 chi nhánh trả 200; CN3 không có gói VR (đúng như cột cũ) |
+| ~12:18 | Admin | `npm run pages:deploy:prod` → `7a3528c9.cinema-admin-pages.pages.dev` |
+| ~12:22 | Web khách | `main` fast-forward `e5dfbf5..a741e1c`, push không force; Pages `cinema-next` bản `59362640` phục vụ lúc 12:28 |
+| 12:25 | `check` hai script sau deploy | dòng đơn OK 209/209; chi nhánh: 0 đơn, 0 dòng VR, 0 bản ghi chưa gắn |
+| 12:29 | Đặt vé thử trên live | đơn #240 `golive-test@example.com`, gói 1 người Vạn Hạnh → trang QR hiện OCB `VRVPTH65408`, 200.000 ₫; DB: `branch_id` 2, 1 dòng đơn 200.000, 6 phim; đã hủy (`cancelled`), không chuyển tiền |
+| 12:35 | Trang chủ, tài khoản khách, admin | trang chủ đủ phim/thể loại/gói/VR, không lỗi console; tài khoản khách hiện đơn #186 đúng (250.000 → 2.500); admin: dashboard, giao dịch (210, tên gói theo dòng), gói vé, phim (19), voucher (0 khả dụng, đúng vì 2 voucher đã xóa), chi nhánh (4) đều tải được |
+| Chưa thử | SePay thật | chờ giao dịch thật đầu tiên: đơn thành `paid`, audit `sepay_paid` có `gateway`, `account_number`, không có `sepay_account_mismatch` khi tiền vào đúng tài khoản |
+
+Ghi chú: `TURNSTILE_SECRET` và `CLOUDINARY_API_KEY` đang là biến thường trong `worker/wrangler.toml` (hiện trong log deploy); nên chuyển sang `wrangler secret` ở một đợt riêng. Giữ các bản sao lưu trên ít nhất 30 ngày; chạy `check` của hai script hằng tuần.
+
