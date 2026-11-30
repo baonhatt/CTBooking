@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as schema from '../../shared/schema';
-import { resolveOrderBranchId } from './booking-branch';
+import { assertBranchTakesOrders, resolveOrderBranchId } from './booking-branch';
 
 const branchesTable = (schema as any).branches;
 
@@ -30,5 +30,29 @@ describe('resolveOrderBranchId', () => {
       status: 400,
       message: expect.stringMatching(/chi nhánh/)
     });
+  });
+});
+
+describe('assertBranchTakesOrders (movie and VR orders)', () => {
+  const branchesTable = { id: 'id', deleted_at: 'deleted_at' };
+  const dbWith = (branch: any) => ({ query: { branches: { findFirst: async () => branch } } });
+
+  it('refuses a branch that does not exist or was deleted (404)', async () => {
+    await expect(assertBranchTakesOrders(dbWith(undefined), branchesTable, 9)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('refuses an inactive or closed branch (403)', async () => {
+    await expect(assertBranchTakesOrders(dbWith({ id: 1, is_active: false, is_open: true }), branchesTable, 1)).rejects.toMatchObject({
+      status: 403,
+      message: 'Chi nhánh hiện đang ngừng hoạt động.'
+    });
+    await expect(assertBranchTakesOrders(dbWith({ id: 1, is_active: true, is_open: false }), branchesTable, 1)).rejects.toMatchObject({
+      status: 403
+    });
+  });
+
+  it('returns the branch when it takes orders', async () => {
+    const branch = { id: 1, is_active: true, is_open: true, settings: null };
+    expect(await assertBranchTakesOrders(dbWith(branch), branchesTable, 1)).toBe(branch);
   });
 });

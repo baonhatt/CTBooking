@@ -124,7 +124,19 @@ describe('public movie detail', () => {
 
 describe('public site media', () => {
   it('always filters active, not deleted and offered at the branch, and selects only what the home page reads', async () => {
-    const { db, seen } = selectDb([]);
+    // The first query checks that branch 2 is an active branch (it answers [{ id: 2 }]); the second lists the media
+    const seen: { columns?: Record<string, unknown>; where?: any } = {};
+    const db: any = {
+      select: (columns: Record<string, unknown>) => {
+        const isMediaQuery = 'url' in columns;
+        if (isMediaQuery) seen.columns = columns;
+        const rows = isMediaQuery ? [] : [{ id: 2 }];
+        const result: any = Promise.resolve(rows);
+        result.orderBy = async () => rows;
+        result.limit = async () => rows;
+        return { from: () => ({ where: (where: any) => (isMediaQuery && (seen.where = where), result) }) };
+      }
+    };
 
     await listPublicSiteMedia(db, tables, { section: 'hero_section', branch_id: 2 });
 

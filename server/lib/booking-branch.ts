@@ -23,3 +23,23 @@ export async function resolveOrderBranchId(
   error.status = 400;
   throw error;
 }
+
+/**
+ * The branch row of a new order, when it can take orders: it exists, is not deleted, is active and is open.
+ * Otherwise the order is refused (404 / 403) with the reason. Used by movie and VR orders alike.
+ */
+export async function assertBranchTakesOrders(anyDb: any, branchesTable: any, branchId: number) {
+  const refuse = (status: number, message: string) => {
+    const error: any = new Error(message);
+    error.status = status;
+    error.statusCode = status;
+    return error;
+  };
+  const branch = await anyDb.query.branches.findFirst({
+    where: and(eq(branchesTable.id, branchId), isNull(branchesTable.deleted_at))
+  });
+  if (!branch) throw refuse(404, 'Chi nhánh không tồn tại.');
+  if (!branch.is_active) throw refuse(403, 'Chi nhánh hiện đang ngừng hoạt động.');
+  if (!branch.is_open) throw refuse(403, 'Chi nhánh hiện đang đóng cửa. Vui lòng quay lại sau.');
+  return branch;
+}

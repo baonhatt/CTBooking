@@ -105,14 +105,15 @@ Voucher **không** có bảng khách hàng hay danh sách gói loại trừ: hai
 |---|---|
 | Phim X chiếu ở chi nhánh B? | phim đang hoạt động, chưa xóa **và** (`all_branches = 1` **hoặc** có dòng `movie_branches(X,B)`) |
 | Gói P bán ở B? | gói đang hoạt động, chưa xóa **và** (`all_branches = 1` **hoặc** có dòng `package_branches(P,B)`) |
-| Phim của P khi xem ở B | `all_at_branch` → mọi phim chiếu ở B; `selected` → phim đã chọn ∩ phim chiếu ở B |
+| Phim của P khi xem ở B | `all_at_branch` → mọi phim chiếu ở B; `selected` → phim đã chọn ∩ phim chiếu ở B. Gói phim không còn phim nào chiếu ở B thì **không bán ở B** (ẩn khỏi danh sách, đặt vé bị từ chối) |
 | Suất chiếu | chỉ tạo/sửa/sao chép với phim chiếu ở chi nhánh đó; bỏ chi nhánh khỏi phim khi còn suất chiếu ở đó thì bị chặn |
 | Voucher V cho đơn ở B | chi nhánh: `all_branches` hoặc có dòng `voucher_branches`; gói: `all_packages` hoặc có trong `voucher_packages`; voucher giới hạn gói phải có ít nhất một gói (QĐ 16) |
 | Form admin gửi lên | **tạo**: bắt buộc ghi rõ `all_branches: true` hoặc `all_branches: false` + `branch_ids` (rỗng được = chưa gắn); thiếu → **400**, kể cả Super Admin. Gói phim bắt buộc `movie_scope`, và "Chọn phim" phải có ít nhất một phim (form và server đều chặn, 400; gói VR không áp dụng); voucher bắt buộc `all_packages` (trừ voucher loại "all") và danh sách gói không được rỗng (QĐ 16). **sửa**: không gửi trường nào = giữ nguyên (ví dụ nút "Gỡ xuất bản" chỉ gửi trạng thái), gửi thiếu/sai → 400 |
 | Nhân viên chi nhánh gán chi nhánh | chỉ chi nhánh của mình, ít nhất một; không được "mọi chi nhánh" hay "chưa gắn" (403) |
 | Nhân viên chi nhánh sửa bản ghi | chỉ khi mọi chi nhánh của bản ghi thuộc mình; bản ghi mọi chi nhánh hoặc chưa gắn → chỉ Super Admin |
 | Quét vé | nhân viên chỉ quét đơn có `branch_id` thuộc chi nhánh của mình; Super Admin quét mọi đơn; không quét chéo. Chống quét trùng: `UPDATE ... WHERE is_used = 0`, không đổi được dòng nào thì báo "vừa được quét" |
-| Đơn mới | luôn có `branch_id` (chi nhánh khách chọn, không có thì chi nhánh mặc định) |
+| Đơn mới | luôn có `branch_id` (chi nhánh khách chọn, không có thì chi nhánh mặc định); đơn phim và đơn VR đều chỉ nhận chi nhánh còn tồn tại, đang hoạt động và mở cửa |
+| Yêu cầu của khách cho một chi nhánh không tồn tại / đã xóa / ngừng hoạt động | không trả danh mục nào |
 | Xóa chi nhánh | chặn nếu còn phim/gói/voucher/bài viết/media gắn riêng với chi nhánh đó, còn giao dịch hoặc nhân viên |
 | Yêu cầu của khách không có chi nhánh | trả lời theo chi nhánh mặc định |
 | Ảnh/video trang chủ (media) | nhân viên chi nhánh được tải lên cho chi nhánh của mình (QĐ 15); quyền được kiểm tra **trước** khi gửi file lên cloud (`POST /api/admin/site-media/check`); thay file của media cũ giữ nguyên chi nhánh của media đó; web khách lấy media theo chi nhánh đang chọn |
@@ -229,3 +230,15 @@ sau đó chạy SQL `reverse` (đọc trước) để thay đổi danh mục là
 | API khách so với logic cũ, 4 chi nhánh | **0 khác biệt** (gói, phim trong từng gói, phim đang chiếu, gói VR); media trả theo chi nhánh; bài viết công khai đếm đúng |
 | Test tự động | server/worker 1008/1008 (gồm test quét tên cột cũ), admin 114/114; typecheck toàn repo và web khách 0 lỗi |
 | Trình duyệt (lượt trước, cùng code trừ các sửa nhỏ của mục A) | gói không chi nhánh lưu được và khách không thấy; gắn Vạn Hạnh thì khách thấy đúng 6 phim, HN không thấy; đặt vé đúng chi nhánh/giá; soát vé lần 1 thành công, lần 2 bị chặn; form thiếu lựa chọn → 400 |
+
+## 11. Sửa 4 lỗ hổng sau khi rà toàn bộ trường hợp (30/11/2026)
+
+| # | Lỗ hổng | Cách sửa |
+|---|---|---|
+| 1 | Gói phim không còn phim nào ở một chi nhánh vẫn được bán | Gói đó không bán ở chi nhánh ấy (theo đề xuất của bản rà soát; không quay lại kiểu cũ "tự lấy mọi phim") |
+| 2 | Đơn VR không kiểm tra chi nhánh có tồn tại / hoạt động / mở cửa | Một hàm kiểm tra chung `assertBranchTakesOrders` cho cả đơn phim và đơn VR; yêu cầu của khách với chi nhánh không hợp lệ không trả gì |
+| 3 | `reverse` ghi `[0]` cho voucher, chạy lại `generate --force` đọc thành rỗng = mọi chi nhánh / mọi gói | Script giữ `[0]` là "không ở đâu"; đã thử trên bản sao: `reverse` → `generate --force` giữ nguyên "chưa gắn chi nhánh" |
+| 4 | Bảng "Top gói" bỏ phần vé phim của đơn phim + VR, trộn giá niêm yết với tiền sau giảm giá | Tính cả phần phim của đơn phim + VR; mọi dòng tính theo giá niêm yết × số lượng |
+
+Diễn tập lại trên bản sao live mới (30/11/2026): `verify`, `compare`, `check` đều đạt; test server 1014/1014, admin 114/114,
+typecheck sạch. Trên bản sao: 0 đơn đã thanh toán có `is_used` trống; 2 đơn phim + VR đều lưu dòng phim dạng JSON.

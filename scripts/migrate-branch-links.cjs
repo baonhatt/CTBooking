@@ -86,7 +86,11 @@ function sqlText(value) {
 
 // ==================== READING THE OLD COLUMNS ====================
 
-/** Ids in a JSON list or in an old hand-written list ("[4, 5]", "1|2|3"); null for NULL. */
+/**
+ * Ids in a JSON list or in an old hand-written list ("[4, 5]", "1|2|3"); null for NULL. 0 is kept: the `reverse`
+ * command writes [0] for "no branch / no package" (0 is never a real id), and [0] must not read as an empty list,
+ * which a voucher would treat as "every branch / every package".
+ */
 function readIdList(raw) {
   if (raw === null || raw === undefined) return null;
   const text = String(raw).trim();
@@ -94,9 +98,14 @@ function readIdList(raw) {
   const ids = [];
   for (const match of text.matchAll(/\d+/g)) {
     const id = Number(match[0]);
-    if (id > 0 && !ids.includes(id)) ids.push(id);
+    if (id >= 0 && !ids.includes(id)) ids.push(id);
   }
   return ids;
+}
+
+/** The real ids of a list (without the 0 marker of "nowhere"). */
+function realIds(ids) {
+  return (ids || []).filter((id) => id > 0);
 }
 
 function loadOld() {
@@ -137,14 +146,14 @@ function expectedState(old, problems) {
         code: row.code,
         deleted: Boolean(row.deleted_at),
         all_branches: ids === null,
-        branch_ids: ids === null ? [] : keepKnown(ids, branchIds, `${kind} #${row.id} branch`)
+        branch_ids: ids === null ? [] : keepKnown(realIds(ids), branchIds, `${kind} #${row.id} branch`)
       };
     });
 
   const packages = scoped(old.packages, 'package').map((pkg, index) => {
     const row = old.packages[index];
     const isVr = row.type === 'vr';
-    const combo = readIdList(row.combo) || [];
+    const combo = realIds(readIdList(row.combo));
     const movieScope = !isVr && combo.length === 0 ? 'all_at_branch' : 'selected';
     return { ...pkg, movie_scope: movieScope, movie_ids: isVr ? [] : keepKnown(combo, movieIds, `package #${row.id} movie`) };
   });
@@ -160,9 +169,9 @@ function expectedState(old, problems) {
       code: row.code,
       deleted: Boolean(row.deleted_at),
       all_branches: allBranches,
-      branch_ids: allBranches ? [] : keepKnown(ids, branchIds, `voucher #${row.id} branch`),
+      branch_ids: allBranches ? [] : keepKnown(realIds(ids), branchIds, `voucher #${row.id} branch`),
       all_packages: allPackages,
-      package_ids: allPackages ? [] : keepKnown(packageList, packageIds, `voucher #${row.id} package`)
+      package_ids: allPackages ? [] : keepKnown(realIds(packageList), packageIds, `voucher #${row.id} package`)
     };
   });
 

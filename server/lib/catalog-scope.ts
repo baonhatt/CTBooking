@@ -452,7 +452,8 @@ const MOVIE_TYPE = () => sql`(${schema.ticket_packages.type} IS NULL OR ${schema
 
 /**
  * The packages sold at a branch (active, not deleted, offered there). Movie packages carry `movies`: the movies of
- * the package shown at that branch.
+ * the package shown at that branch. A movie package with no movie shown at that branch is not sold there (it is
+ * left out), so a customer never buys a ticket without a movie.
  */
 export async function packagesAtBranch(db: any, branchId: number, type: 'movie' | 'vr') {
   const packages = schema.ticket_packages;
@@ -467,12 +468,14 @@ export async function packagesAtBranch(db: any, branchId: number, type: 'movie' 
     db,
     rows.filter((row: any) => readMovieScope(row.movie_scope) === 'selected').map((row: any) => Number(row.id))
   );
-  return rows.map((row: any) => ({
-    ...row,
-    price: Number(row.price),
-    movie_scope: readMovieScope(row.movie_scope),
-    movies: packageMoviesFrom(readMovieScope(row.movie_scope), selected.get(Number(row.id)) || [], branchMovies)
-  }));
+  return rows
+    .map((row: any) => ({
+      ...row,
+      price: Number(row.price),
+      movie_scope: readMovieScope(row.movie_scope),
+      movies: packageMoviesFrom(readMovieScope(row.movie_scope), selected.get(Number(row.id)) || [], branchMovies)
+    }))
+    .filter((row: any) => row.movies.length > 0);
 }
 
 /** The movies of a package at a branch: every movie of the branch, or the selected ones that the branch shows. */
@@ -481,7 +484,10 @@ function packageMoviesFrom(movieScope: MovieScope, selectedIds: number[], branch
   return branchMovies.filter((movie) => selectedIds.includes(Number(movie.id)));
 }
 
-/** One package as sold at a branch (with its movies there), or null when it is not sold there. */
+/**
+ * One package as sold at a branch (with its movies there), or null when it is not sold there. A movie package with no
+ * movie shown at that branch is not sold there either (null).
+ */
 export async function packageAtBranch(db: any, packageId: number, branchId: number) {
   const [row] = await db
     .select(customerPackageColumns())
@@ -498,6 +504,7 @@ export async function packageAtBranch(db: any, packageId: number, branchId: numb
           (await loadPackageMovieIds(db, [packageId])).get(packageId) || [],
           await moviesAtBranch(db, branchId)
         );
+  if (row.type !== 'vr' && movies.length === 0) return null;
   return { ...row, price: Number(row.price), movie_scope: movieScope, movies };
 }
 
@@ -511,11 +518,20 @@ export async function defaultBranchId(db: any): Promise<number | null> {
   return row ? Number(row.id) : null;
 }
 
-/** The branch a customer request is about: the one asked for, else the default branch. */
+/**
+ * The branch a customer request is about: the one asked for when it exists, is not deleted and is active; without a
+ * branch, the default branch. A branch that does not exist, is deleted or inactive gives null (nothing is shown or
+ * sold for it).
+ */
 export async function customerBranchId(db: any, requested: unknown): Promise<number | null> {
   const id = Number(requested);
-  if (Number.isInteger(id) && id > 0) return id;
-  return defaultBranchId(db);
+  if (!(Number.isInteger(id) && id > 0)) return defaultBranchId(db);
+  const [row] = await db
+    .select({ id: schema.branches.id })
+    .from(schema.branches)
+    .where(and(eq(schema.branches.id, id), isNull(schema.branches.deleted_at), eq(schema.branches.is_active, true)))
+    .limit(1);
+  return row ? Number(row.id) : null;
 }
 
 // ==================== VOUCHERS ====================

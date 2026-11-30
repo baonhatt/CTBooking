@@ -5,7 +5,8 @@ import { validateVoucherForVRImpl } from './vouchers';
 import { customerBranchId, packageAtBranch, packagesAtBranch } from '../../lib/catalog-scope';
 import { allocateVoucherDiscountToVrItems, parseApplicableIds } from '../../../shared/booking-invoice';
 import { generatePayTxtCode, isPayCodeCollision } from '../../lib/pay-code';
-import { resolveOrderBranchId } from '../../lib/booking-branch';
+import { assertBranchTakesOrders, resolveOrderBranchId } from '../../lib/booking-branch';
+import * as schema from '../../../shared/schema';
 import { isValidCustomerName, isValidCustomerEmail } from '../../lib/customer-input';
 import { releaseVoucherForCancelledBooking } from '../scheduled/booking-expiry';
 
@@ -48,8 +49,10 @@ export async function validateVRBookingInput(
   }
 
   // Each package as sold at the order's branch (its price there); a package not sold there is refused
+  // The order's branch must exist and be active and open, as for movie orders
   const orderBranchId = await customerBranchId(anyDb, branch_id);
   if (!orderBranchId) throw new Error('Vui lòng chọn chi nhánh để đặt vé.');
+  await assertBranchTakesOrders(anyDb, schema.branches, orderBranchId);
   const pkgs: any[] = [];
   for (const packageId of vrPackageIds) {
     const pkg = await packageAtBranch(anyDb, Number(packageId), orderBranchId);

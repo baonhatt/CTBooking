@@ -223,6 +223,38 @@ describe('voucher impact', () => {
   });
 });
 
+describe('top packages', () => {
+  it('counts the movie part of movie + VR orders, and every line at its listed price', async () => {
+    insertRows(raw, 'bookings', [
+      // Movie only: 2 × package 1 at 100.000
+      booking({ id: 101, ticket_package_id: 1, ticket_count: 2, ticket_unit_price: 100000, ticket_package_name: 'Vé 1 người', total_price: 200000 }),
+      // Movie + VR: 1 × package 1 (JSON movie lines) and 2 × VR package 7 at 80.000 with a voucher discount on the VR line
+      booking({
+        id: 102,
+        booking_type: 'combo_vr',
+        ticket_package_id: 1,
+        ticket_count: 3,
+        ticket_unit_price: 100000,
+        ticket_package_name: JSON.stringify([{ package_id: 1, quantity: 1, price: 100000, name: 'Vé 1 người' }]),
+        total_price: 250000
+      }),
+      // VR only: 1 × VR package 7
+      booking({ id: 103, booking_type: 'vr', ticket_package_id: null, ticket_count: 1, ticket_package_name: 'VR Booking (1 gói)', total_price: 80000 })
+    ]);
+    insertRows(raw, 'booking_vr_items', [
+      { booking_id: 102, vr_ticket_package_id: 7, quantity: 2, unit_price: 80000, package_name: 'VR 7', line_total: 150000 },
+      { booking_id: 103, vr_ticket_package_id: 7, quantity: 1, unit_price: 80000, package_name: 'VR 7', line_total: 80000 }
+    ]);
+
+    const result: any = await metrics(2026);
+    const byId = new Map(result.topTicketsWeek.map((item: any) => [item.id, item]));
+    // Package 1: 2 (movie order) + 1 (movie part of the movie + VR order) = 3 tickets, 300.000 at the listed price
+    expect(byId.get(1)).toMatchObject({ count: 3, revenue: 300000 });
+    // VR package 7: 2 + 1 = 3 entries at the listed 80.000 (not the discounted line total)
+    expect(byId.get(7)).toMatchObject({ count: 3, revenue: 240000 });
+  });
+});
+
 describe('money is hidden without the view_revenue right', () => {
   beforeEach(() => {
     insertRows(raw, 'bookings', [booking({ email: 'vip@example.com', user_id: 9 })]);

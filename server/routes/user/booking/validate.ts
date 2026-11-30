@@ -3,7 +3,7 @@ import { eq, and, asc, isNull, inArray, sql } from 'drizzle-orm';
 import { validateVoucherForVRImpl } from '../vouchers';
 import { packageAtBranch, packagesAtBranch } from '../../../lib/catalog-scope';
 import { HttpError, MAX_TICKET_PER_ORDER, BookingValidationResult, normalizeQuantity } from './shared';
-import { resolveOrderBranchId } from '../../../lib/booking-branch';
+import { assertBranchTakesOrders, resolveOrderBranchId } from '../../../lib/booking-branch';
 import { isValidCustomerName, isValidCustomerEmail, NAME_MAX_LENGTH } from '../../../lib/customer-input';
 
 /** A list of ids from JSON text or an array (bad entries dropped). */
@@ -84,18 +84,7 @@ export async function validateBookingInput(
   // The order belongs to the branch the customer chose, else the default branch. Every package of the order must be
   // sold there, and its price and movies are those of that branch (server/lib/catalog-scope.ts).
   const targetBranchId = await resolveOrderBranchId(anyDb, branchesTable, Number(branch_id) > 0 ? Number(branch_id) : null);
-  const branch = await anyDb.query.branches.findFirst({
-    where: and(eq(branchesTable.id, targetBranchId), isNull(branchesTable.deleted_at))
-  });
-  if (!branch) {
-    throw new HttpError(404, 'Chi nhánh không tồn tại.');
-  }
-  if (!branch.is_active) {
-    throw new HttpError(403, 'Chi nhánh hiện đang ngừng hoạt động.');
-  }
-  if (!branch.is_open) {
-    throw new HttpError(403, 'Chi nhánh hiện đang đóng cửa. Vui lòng quay lại sau.');
-  }
+  const branch = await assertBranchTakesOrders(anyDb, branchesTable, targetBranchId);
 
   /** A package as sold at the order's branch; refused when it is hidden, deleted, of the wrong type or not sold there. */
   const packageAtOrderBranch = async (packageId: unknown, type: 'movie' | 'vr') => {

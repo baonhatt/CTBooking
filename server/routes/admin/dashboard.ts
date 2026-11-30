@@ -245,9 +245,11 @@ export async function getDashboardMetricsImpl(
 
   const map = new Map<number, { title: string; revenue: number; count: number }>();
   
-  // 1. Process standard Movie bookings (potentially containing JSON arrays)
+  // Every package line counts at its listed price × quantity (movie and VR alike), so the ranking compares like with
+  // like. Voucher discounts are not taken off here.
+  // 1. Movie packages: movie orders and the movie part of movie + VR orders (combo_vr); VR lines come in step 2
   for (const b of topBookings) {
-    if (b.booking_type === 'vr' || b.booking_type === 'combo_vr') continue; // Handled separately
+    if (b.booking_type === 'vr') continue; // VR only: no movie part
     
     let items: any[] = [];
     const nameStr = typeof b.ticket_package_name === 'string' ? b.ticket_package_name.trim() : '';
@@ -278,7 +280,9 @@ export async function getDashboardMetricsImpl(
         }
       }
     } else {
-      // Simple booking
+      // Simple booking. A movie + VR order always stores its movie lines as JSON (handled above); its ticket_count also
+      // counts the VR entries, so it is never used for the movie part here.
+      if (b.booking_type === 'combo_vr') continue;
       const pkgId = b.ticket_package_id;
       const title = nameStr || 'Gói không tên';
       const price = Number(b.ticket_unit_price || 0); // Using unit price instead of total_price
@@ -320,7 +324,7 @@ export async function getDashboardMetricsImpl(
           const title = it.package_name || 'Gói VR';
           const price = Number(it.unit_price || 0);
           const tCount = Number(it.quantity || 1);
-          const lineRev = it.line_total != null ? Number(it.line_total) : price * tCount;
+          const lineRev = price * tCount;
           
           if (pkgId) {
             const prev = map.get(pkgId) || { title, revenue: 0, count: 0 };

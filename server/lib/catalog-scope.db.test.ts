@@ -85,9 +85,9 @@ function expectStatus(call: () => unknown, status: number) {
 beforeEach(() => {
   ({ db, raw } = makeSqliteDb(TABLES));
   insertRows(raw, 'branches', [
-    { id: 1, name: 'HN', code: 'HN', is_default: 0, created_at: NOW, updated_at: NOW },
-    { id: 2, name: 'Vạn Hạnh', code: 'VH', is_default: 1, created_at: NOW, updated_at: NOW },
-    { id: 3, name: 'BD', code: 'BD', is_default: 0, created_at: NOW, updated_at: NOW }
+    { id: 1, name: 'HN', code: 'HN', is_default: 0, is_active: 1, is_open: 1, created_at: NOW, updated_at: NOW },
+    { id: 2, name: 'Vạn Hạnh', code: 'VH', is_default: 1, is_active: 1, is_open: 1, created_at: NOW, updated_at: NOW },
+    { id: 3, name: 'BD', code: 'BD', is_default: 0, is_active: 1, is_open: 1, created_at: NOW, updated_at: NOW }
   ]);
   insertRows(raw, 'movies', [
     movie(10, { all_branches: 1 }), // every branch
@@ -122,6 +122,31 @@ beforeEach(() => {
 });
 
 describe('customer catalog', () => {
+  it('a movie package with no movie shown at a branch is not sold there (gap 1)', async () => {
+    // Package 21 sells movies 11 and 12 at HN and Vạn Hạnh. At HN only movie 11 is shown; hide it there too.
+    raw.exec('DELETE FROM movie_branches WHERE movie_id = 11 AND branch_id = 1');
+    expect((await packagesAtBranch(db, 1, 'movie')).map((row: any) => row.id)).not.toContain(21);
+    expect(await packageAtBranch(db, 21, 1)).toBeNull();
+    // Still sold at Vạn Hạnh, where its movies are shown
+    expect((await packageAtBranch(db, 21, 2))?.movies.map((m: any) => m.id)).toEqual([11, 12]);
+    // A package of every movie of the branch at a branch with no movie at all: not sold there either
+    insertRows(raw, 'branches', [{ id: 5, name: 'Mới', code: 'NEW', is_active: 1, is_open: 1, created_at: NOW, updated_at: NOW }]);
+    raw.exec('UPDATE movies SET all_branches = 0 WHERE id = 10');
+    expect(await packagesAtBranch(db, 5, 'movie')).toEqual([]);
+    expect(await packageAtBranch(db, 20, 5)).toBeNull();
+    // VR packages have no movies and stay on sale
+    expect((await packagesAtBranch(db, 1, 'vr')).map((row: any) => row.id)).toEqual([22]);
+  });
+
+  it('a customer request for a branch that does not exist, is deleted or inactive answers nothing', async () => {
+    expect(await customerBranchId(db, 99)).toBeNull();
+    raw.exec("UPDATE branches SET is_active = 0 WHERE id = 3");
+    expect(await customerBranchId(db, 3)).toBeNull();
+    raw.exec("UPDATE branches SET is_active = 1, deleted_at = '2026-11-30' WHERE id = 3");
+    expect(await customerBranchId(db, 3)).toBeNull();
+    expect(await customerBranchId(db, 1)).toBe(1);
+  });
+
   it('a package of every branch with every movie of the branch shows the movies of that branch only', async () => {
     const atHn = await packagesAtBranch(db, 1, 'movie');
     const everyBranch = atHn.find((row: any) => row.id === 20);
@@ -151,7 +176,7 @@ describe('customer catalog', () => {
   });
 
   it('a branch opened later gets the records of every branch at once', async () => {
-    insertRows(raw, 'branches', [{ id: 4, name: 'Tân Phú', code: 'TP', created_at: NOW, updated_at: NOW }]);
+    insertRows(raw, 'branches', [{ id: 4, name: 'Tân Phú', code: 'TP', is_active: 1, is_open: 1, created_at: NOW, updated_at: NOW }]);
     expect(await movieServesBranch(db, 10, 4)).toBe(true);
     expect(await movieServesBranch(db, 11, 4)).toBe(false);
     expect((await packagesAtBranch(db, 4, 'movie')).map((row: any) => row.id)).toEqual([20]);
