@@ -2,6 +2,7 @@ import { eq, and, isNull, or, sql } from 'drizzle-orm';
 import { generateBookingCode } from '../../../lib/booking-utils';
 import { queueBookingConfirmationEmail } from './confirmation-email';
 import { formatDateForDb } from '../../../lib/date-utils';
+import { normalizeTicketExpiryDays } from '../../../lib/ticket-expiry';
 import { redeemVoucherAfterPaymentImpl } from '../vouchers';
 import { releaseVoucherForCancelledBooking } from '../../scheduled/booking-expiry';
 
@@ -148,8 +149,8 @@ export async function updatePaymentImpl(
         }
       }
 
-      // Use branch ticket_expiry_days setting, default to 10 days if not set
-      const expiryDays = branchSettings.ticket_expiry_days || 10;
+      // The branch's ticket validity, a whole number of days (ticket-expiry.ts: anything wrong means 10)
+      const expiryDays = normalizeTicketExpiryDays(branchSettings?.ticket_expiry_days);
       updatePayload.paid_at = formatDateForDb(validPaidAt);
       updatePayload.expiry_date = formatDateForDb(new Date(validPaidAt.getTime() + expiryDays * 24 * 60 * 60 * 1000));
       updatePayload.booking_code = bookingCode;

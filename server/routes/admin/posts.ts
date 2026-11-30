@@ -576,7 +576,7 @@ export async function deletePostImpl(
 
   // A published post is taken down first by staff. The Super Admin can archive it, but not delete it for good.
   if (existing.status === 'published' && (!isSuperAdmin || permanent)) {
-    throw new Error('Bài viết đã xuất bản. Vui lòng gỡ xuất bản hoặc lưu trữ trước khi xóa.');
+    throw Object.assign(new Error('Bài viết đã xuất bản. Vui lòng gỡ xuất bản hoặc lưu trữ trước khi xóa.'), { statusCode: 400 });
   }
 
   if (permanent) {

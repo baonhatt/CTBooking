@@ -230,7 +230,9 @@ postsRouter.delete('/api/admin/posts/:id', requireStaffAuth, requirePermission('
     const permanent = isSuperAdmin === true && hardDelete;
     return c.json({ status: 'success', message: permanent ? 'Đã xóa vĩnh viễn' : 'Đã lưu trữ bài viết' });
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    // A refusal (400: a published post must be taken down first) keeps its code and message
+    const status = err?.statusCode === 400 || err?.statusCode === 403 || err?.statusCode === 404 ? err.statusCode : 500;
+    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, status);
   }
 });
 

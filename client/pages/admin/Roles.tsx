@@ -127,21 +127,24 @@ export default function RolesPage() {
   const [seedPlan, setSeedPlan] = useState<RoleSeedPlan | null>(null);
   const [isLoadingSeedPlan, setIsLoadingSeedPlan] = useState(false);
 
+  // The run carries the version of the preview shown: when the roles changed since, the server answers 409 and the
+  // dialog shows the new preview, so what runs is always what the Super Admin read
   const seedMutation = useMutation({
-    mutationFn: async () => {
-      return request('/api/admin/setup/seed-roles', {
+    mutationFn: async (version: string) => {
+      return request<{ message?: string; changes?: RoleSeedPlan }>('/api/admin/setup/seed-roles', {
         method: 'POST',
-        body: JSON.stringify({ confirm: true })
+        body: JSON.stringify({ confirm: true, version })
       });
     },
-    onSuccess: () => {
-      notify.success('Đã khởi tạo vai trò mặc định');
+    onSuccess: (response) => {
+      notify.success(response?.changes?.unchanged ? 'Vai trò mặc định đã đúng, không có thay đổi' : 'Đã khởi tạo vai trò mặc định');
       setSeedPlan(null);
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       queryClient.invalidateQueries({ queryKey: ['permissions'] });
     },
     onError: (err: any) => {
       notify.error(err, 'Khởi tạo vai trò thất bại');
+      if (String(err?.message || '').includes(STALE_SEED_TEXT)) void handleSeed();
     }
   });
 
@@ -421,8 +424,13 @@ export default function RolesPage() {
           footer={
             <AdminDialogFooter
               onCancel={() => setSeedPlan(null)}
-              onSubmit={() => seedMutation.mutate()}
-              submitText={seedPlan?.unchanged ? 'Chạy lại' : 'Xác nhận khởi tạo'}
+              onSubmit={() => {
+                if (!seedPlan) return;
+                // Nothing to change: closing is all there is to do
+                if (seedPlan.unchanged) setSeedPlan(null);
+                else seedMutation.mutate(seedPlan.version);
+              }}
+              submitText={seedPlan?.unchanged ? 'Đóng' : 'Xác nhận khởi tạo'}
               busy={seedMutation.isPending}
             />
           }
@@ -446,7 +454,12 @@ export default function RolesPage() {
 // ==================== SEED PREVIEW ====================
 
 /** What "Khởi tạo vai trò mặc định" would change (GET /api/admin/setup/seed-roles/preview) */
+/** Part of the server's 409 message when the roles changed after the preview (server/routes/admin/setup.ts) */
+const STALE_SEED_TEXT = 'đã thay đổi từ lúc xem trước';
+
 interface RoleSeedPlan {
+  /** The database state the preview was made from; sent back with the confirmation */
+  version: string;
   permissionsAdded: string[];
   permissionDescriptionsUpdated: string[];
   roles: Array<{

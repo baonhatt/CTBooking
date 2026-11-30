@@ -126,4 +126,29 @@ describe('DELETE /api/admin/posts/:id', () => {
     (deletePostImpl as any).mockResolvedValueOnce(null);
     expect((await del('/api/admin/posts/7', true)).status).toBe(404);
   });
+
+  it('a published post deleted by branch staff answers 400 with the reason, not 500', async () => {
+    (deletePostImpl as any).mockRejectedValueOnce(
+      Object.assign(new Error('Bài viết đã xuất bản. Vui lòng gỡ xuất bản hoặc lưu trữ trước khi xóa.'), { statusCode: 400 })
+    );
+    const response = await del('/api/admin/posts/7', false);
+    expect(response.status).toBe(400);
+    expect((await response.json()).message).toContain('đã xuất bản');
+  });
+});
+
+describe('deletePostImpl: a published post', () => {
+  it('is refused for branch staff with statusCode 400, and the post is left as it was', async () => {
+    const { deletePostImpl: realDelete } = await vi.importActual<any>('../../../../server/routes/admin/posts');
+    const update = vi.fn();
+    const db: any = {
+      query: { posts: { findFirst: async () => ({ id: 7, status: 'published', title: 'Tin' }) } },
+      update
+    };
+    const error = await realDelete(db, { posts: {}, auditLogs: {} }, 7, undefined, undefined, false, false).catch(
+      (caught: any) => caught
+    );
+    expect(error.statusCode).toBe(400);
+    expect(update).not.toHaveBeenCalled();
+  });
 });

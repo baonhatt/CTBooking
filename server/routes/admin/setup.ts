@@ -96,6 +96,20 @@ export interface RoleSeedPlan {
   roles: RoleSeedChange[];
   /** True when running it would change nothing */
   unchanged: boolean;
+  /**
+   * SHA-256 of the database state the plan was made from (permissions, the three default roles and their permissions).
+   * The run is refused when the database no longer has this state, so it does exactly what the Super Admin saw.
+   */
+  version: string;
+}
+
+/** The answer when the roles changed between the preview and the confirmation */
+export const STALE_ROLE_SEED_MESSAGE = 'Dữ liệu vai trò đã thay đổi từ lúc xem trước, hãy xem lại danh sách thay đổi';
+
+/** Hex SHA-256 of a text (Web Crypto: the same in the worker and in Node) */
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /** Reads the permissions and the three default roles and lists what the seed would change. Writes nothing. */
@@ -112,13 +126,28 @@ export async function planRoleSeedImpl(db: any, tables: any): Promise<RoleSeedPl
 
   const keyById = new Map(existingPermissions.map((row) => [Number(row.id), permissionKey(row)]));
   const roleChanges: RoleSeedChange[] = [];
+  // What the version is made of, in a stable order
+  const state: unknown[] = [
+    existingPermissions
+      .map((row) => [Number(row.id), row.module, row.action, String(row.description ?? '')])
+      .sort((a, b) => Number(a[0]) - Number(b[0]))
+  ];
   for (const seedRole of ROLES_SEED) {
     const [row] = await db.select().from(roles).where(eq(roles.name, seedRole.name)).limit(1);
-    const held: string[] = row
-      ? (await db.select().from(rolePermissions).where(eq(rolePermissions.roleId, row.id)))
-          .map((link: any) => keyById.get(Number(link.permissionId)))
-          .filter(Boolean)
-      : [];
+    const links: any[] = row ? await db.select().from(rolePermissions).where(eq(rolePermissions.roleId, row.id)) : [];
+    const held: string[] = links.map((link: any) => keyById.get(Number(link.permissionId))).filter(Boolean) as string[];
+    state.push(
+      row
+        ? [
+            Number(row.id),
+            row.name,
+            String(row.description ?? ''),
+            Number(row.level),
+            row.deleted_at ?? null,
+            links.map((link: any) => Number(link.permissionId)).sort((a: number, b: number) => a - b)
+          ]
+        : [seedRole.name, 'missing']
+    );
     const heldSet = new Set(held);
     const wantedSet = new Set(seedRole.permissions);
     roleChanges.push({
@@ -137,22 +166,33 @@ export async function planRoleSeedImpl(db: any, tables: any): Promise<RoleSeedPl
     permissionsAdded.length === 0 &&
     permissionDescriptionsUpdated.length === 0 &&
     roleChanges.every((role) => role.exists && !role.added.length && !role.removed.length && !role.descriptionChanged && !role.levelChanged);
-  return { permissionsAdded, permissionDescriptionsUpdated, roles: roleChanges, unchanged };
+  const version = await sha256Hex(JSON.stringify(state));
+  return { permissionsAdded, permissionDescriptionsUpdated, roles: roleChanges, unchanged, version };
 }
 
 /**
  * Makes the permissions and the three default roles match rbac-seed.ts. The permissions of all three roles are
  * deleted and written again in ONE batch (a failure part way leaves every role as it was, never without permissions).
  * The Super Admin's run is written to the audit log with the list of changes.
+ *
+ * expectedVersion (from the preview): the run is refused with 409 when the database changed since, so it never does more
+ * or less than what was shown. When nothing would change, nothing is written and no audit line is added.
  */
 export async function seedRolesAndPermissionsImpl(
   db: any,
   tables: any,
-  staffInfo?: { id: number; email: string; fullname: string }
+  staffInfo?: { id: number; email: string; fullname: string },
+  options: { expectedVersion?: string } = {}
 ) {
   const { permissions, roles, rolePermissions, auditLogs } = tables;
   const now = new Date().toISOString();
   const plan = await planRoleSeedImpl(db, tables);
+  if (options.expectedVersion !== undefined && options.expectedVersion !== plan.version) {
+    throw Object.assign(new Error(STALE_ROLE_SEED_MESSAGE), { statusCode: 409, plan });
+  }
+  if (plan.unchanged) {
+    return { status: 'success', message: 'Không có thay đổi', changes: plan };
+  }
 
   // 1. Permissions: add the missing ones, bring every description up to date (one batch)
   const existingPermissions: any[] = await db.select().from(permissions);

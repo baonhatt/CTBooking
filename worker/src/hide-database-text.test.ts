@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
-import { hideDatabaseText } from './hide-database-text';
+import { hideDatabaseText, withoutDatabaseText } from './hide-database-text';
 
 // Routes answer errors with err.message; when that message is drizzle's SQL, the reply must not carry it.
 
@@ -60,5 +60,42 @@ describe('hideDatabaseText', () => {
     expect((console.error as any).mock.calls.some((call: any[]) => String(call[0]).includes('Failed query'))).toBe(
       true
     );
+  });
+});
+
+describe('withoutDatabaseText: only the database text goes', () => {
+  it('keeps the other keys of the body (success, code, ids)', () => {
+    const body = JSON.stringify({ success: false, code: 'save_failed', id: 7, message: SQL_MESSAGE });
+    expect(withoutDatabaseText(body)).toEqual({ success: false, code: 'save_failed', id: 7, message: 'Lỗi máy chủ nội bộ' });
+  });
+
+  it('catches bare D1 errors and "no such column / table"', () => {
+    for (const message of [
+      'D1_TYPE_ERROR: Type undefined not supported for value undefined',
+      'D1_EXEC_ERROR: Error in line 1',
+      'no such column: all_branches',
+      'no such table: booking_items'
+    ]) {
+      expect(withoutDatabaseText(JSON.stringify({ status: 'error', message }))).toEqual({
+        status: 'error',
+        message: 'Lỗi máy chủ nội bộ'
+      });
+    }
+  });
+
+  it('finds SQL whose quotes are escaped in the raw JSON text', () => {
+    const body = JSON.stringify({ status: 'error', message: 'select "id", "code" from "vouchers" where "id" = ?' });
+    expect(withoutDatabaseText(body)?.message).toBe('Lỗi máy chủ nội bộ');
+  });
+
+  it('drops a nested value carrying database text (a stack on localhost), keeps clean nested values', () => {
+    const body = JSON.stringify({ status: 'error', message: 'x', stack: { lines: ['at D1_ERROR'] }, plan: { version: 'v1' } });
+    expect(withoutDatabaseText(body)).toEqual({ status: 'error', message: 'x', plan: { version: 'v1' } });
+  });
+
+  it('a body without database text is left as it is (null), and a non-JSON body with it becomes the generic body', () => {
+    expect(withoutDatabaseText(JSON.stringify({ status: 'error', message: 'Không tìm thấy vé' }))).toBeNull();
+    expect(withoutDatabaseText('D1_ERROR: broken')).toEqual({ status: 'error', message: 'Lỗi máy chủ nội bộ' });
+    expect(withoutDatabaseText('"Failed query: x"')).toEqual({ status: 'error', message: 'Lỗi máy chủ nội bộ' });
   });
 });

@@ -4,6 +4,7 @@ import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
 import { branchUsage, runBatch, sqlCountServedAt } from '../../lib/catalog-scope';
 import { badRequest, isUniqueViolation } from '../../lib/db-errors';
+import { normalizeTicketExpiryDays } from '../../lib/ticket-expiry';
 import {
   branchBannersStatements,
   branchPaymentAccountStatement,
@@ -29,83 +30,72 @@ async function assertBranchCodeFree(anyDb: any, branchesTable: any, code: unknow
 }
 
 // ==================== WHAT A BRANCH EDITOR WHO IS NOT THE SUPER ADMIN MAY CHANGE ====================
-// Staff with branches:edit (Quản trị chi nhánh) edit the display details of their own branches: name, address, phone,
-// email, hotline, banners, map, contact buttons. The fields below stay with the Super Admin. The admin form always sends
-// every field, so a field is refused only when its value CHANGES; sending the current value back is fine.
+// Staff with branches:edit (Quản trị chi nhánh) change the display details of their own branches only. The server does
+// not trust the other fields from the client: they are ignored (the admin form sends every field, so this is not an
+// error), and the settings are never replaced by the client's: only the display keys below are copied onto the stored
+// settings. The code, default flag, hidden / open state, bank account, ticket validity and legal details stay as stored.
 
-/** Ticket validity used when a branch has none set (same default as server/routes/user/booking/update.ts) */
-const DEFAULT_TICKET_EXPIRY_DAYS = 10;
+/** Settings keys a branch editor may change: text keys and on/off keys */
+const DISPLAY_SETTINGS_TEXT_KEYS = ['hotline', 'map_query', 'map_coords', 'description'];
+const DISPLAY_SETTINGS_SWITCH_KEYS = ['show_zalo_button', 'show_phone_button'];
 
-/** Legacy settings keys of the legal details, read the way the admin form reads them */
-const LEGACY_LEGAL_KEYS: Array<[string, string]> = [
-  ['representative', 'Tên người đại diện'],
-  ['business_reg_no', 'Số ĐKKD'],
-  ['issued_at', 'Cấp tại'],
-  ['first_reg_date', 'Đăng ký lần đầu'],
-  ['last_change_date', 'Đăng ký thay đổi']
-];
+/** Branch columns a branch editor may change */
+const DISPLAY_COLUMNS = ['name', 'address', 'phone', 'email'] as const;
 
-function parseSettings(settings: unknown): Record<string, any> {
-  if (settings && typeof settings === 'object') return settings as Record<string, any>;
-  if (typeof settings !== 'string' || !settings.trim()) return {};
-  try {
-    const parsed = JSON.parse(settings);
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
+/** A settings value read safely: an object, or {} for anything else (empty, 'null', broken JSON, a list) */
+export function parseBranchSettings(settings: unknown): Record<string, any> {
+  let parsed: unknown = settings;
+  if (typeof settings === 'string') {
+    try {
+      parsed = JSON.parse(settings);
+    } catch {
+      return {};
+    }
   }
-}
-
-const textOf = (value: unknown) => String(value ?? '').trim();
-
-/** The legal details of a branch as one comparable text: company name and address, and the filled-in rows. */
-function legalDetailsOf(settings: Record<string, any>): string {
-  const rows =
-    Array.isArray(settings.extra_info) && settings.extra_info.length > 0
-      ? settings.extra_info.map((row: any) => [textOf(row?.label), textOf(row?.value)])
-      : LEGACY_LEGAL_KEYS.map(([key, label]) => [label, textOf(settings[key])]);
-  const filled = rows.filter(([, value]: string[]) => value !== '');
-  return JSON.stringify([textOf(settings.company_name), textOf(settings.company_address), filled]);
-}
-
-function ticketExpiryOf(settings: Record<string, any>): number {
-  return Number(settings.ticket_expiry_days) || DEFAULT_TICKET_EXPIRY_DAYS;
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? { ...(parsed as Record<string, any>) } : {};
 }
 
 /**
- * The Super-Admin-only fields this save would change (labels for the message), empty when the save may go ahead.
- * `existing` is the branch with its lists (withBranchLists: settings hold the current bank account).
+ * The stored settings with the display keys of `sent` copied onto them (sent may be anything; a key of the wrong type is
+ * ignored). Every other key keeps its stored value.
  */
-export function superAdminOnlyBranchChanges(
-  existing: { code?: unknown; is_default?: unknown; is_active?: unknown; is_open?: unknown; settings?: unknown },
-  args: { code?: unknown; is_default?: unknown; is_active?: unknown; is_open?: unknown; settings?: unknown }
-): string[] {
-  const changes: string[] = [];
-  if (args.code !== undefined && textOf(args.code) !== textOf(existing.code)) changes.push('mã chi nhánh');
-  if (args.is_default !== undefined && Boolean(args.is_default) !== Boolean(existing.is_default)) changes.push('chi nhánh mặc định');
-  if (args.is_active !== undefined && Boolean(args.is_active) !== Boolean(existing.is_active)) changes.push('ẩn / hiện');
-  if (args.is_open !== undefined && Boolean(args.is_open) !== Boolean(existing.is_open)) changes.push('đóng / mở cửa');
-  if (args.settings !== undefined) {
-    const sent = parseSettings(args.settings);
-    const current = parseSettings(existing.settings);
-    const sentAccount = paymentConfigOf(sent);
-    if (sentAccount && JSON.stringify(sentAccount) !== JSON.stringify(paymentConfigOf(current) || paymentConfigOf({ payment_config: {} }))) {
-      changes.push('tài khoản ngân hàng');
-    }
-    if (sent.ticket_expiry_days !== undefined && ticketExpiryOf(sent) !== ticketExpiryOf(current)) changes.push('hạn sử dụng vé');
-    const sentHasLegal = ['company_name', 'company_address', 'extra_info', ...LEGACY_LEGAL_KEYS.map(([key]) => key)].some(
-      (key) => sent[key] !== undefined
-    );
-    if (sentHasLegal && legalDetailsOf(sent) !== legalDetailsOf(current)) changes.push('thông tin pháp lý');
+export function mergeDisplaySettings(stored: unknown, sent: unknown): string {
+  const merged = parseBranchSettings(stored);
+  const incoming = parseBranchSettings(sent);
+  for (const key of DISPLAY_SETTINGS_TEXT_KEYS) {
+    if (typeof incoming[key] === 'string') merged[key] = incoming[key];
   }
-  return changes;
+  for (const key of DISPLAY_SETTINGS_SWITCH_KEYS) {
+    if (typeof incoming[key] === 'boolean') merged[key] = incoming[key];
+  }
+  const { payment_config: _account, ...withoutAccount } = merged;
+  return JSON.stringify(withoutAccount);
 }
 
-/** The answer when a branch editor who is not the Super Admin changes a Super-Admin-only field. */
-function superAdminOnlyFieldsError(changes: string[]) {
-  return Object.assign(new Error(`Chỉ Super Admin được đổi: ${changes.join(', ')}`), { statusCode: 403 });
+/** What a branch editor's save may write: the display columns, the banners and the merged settings. Nothing else. */
+export function displayOnlyBranchArgs(
+  existing: { settings?: unknown },
+  args: Record<string, any>
+): { name?: string; address?: string; phone?: string; email?: string; banner_images?: string; settings?: string } {
+  const allowed: Record<string, any> = {};
+  for (const column of DISPLAY_COLUMNS) {
+    if (typeof args[column] === 'string') allowed[column] = args[column];
+  }
+  if (typeof allowed.name === 'string' && !allowed.name.trim()) delete allowed.name; // a branch keeps a name
+  if (args.banner_images !== undefined) allowed.banner_images = args.banner_images;
+  if (args.settings !== undefined) allowed.settings = mergeDisplaySettings(existing.settings, args.settings);
+  return allowed;
 }
 
+/** Settings as the Super Admin saves them: no bank account (its own table) and a valid ticket validity when one is set. */
+function cleanBranchSettings(settings: unknown): string | null {
+  const text = settingsWithoutPayment(settings);
+  if (text === null) return null;
+  const parsed = parseBranchSettings(text);
+  if (parsed.ticket_expiry_days === undefined) return text;
+  parsed.ticket_expiry_days = normalizeTicketExpiryDays(parsed.ticket_expiry_days);
+  return JSON.stringify(parsed);
+}
 export async function listBranchesImpl(
   anyDb: any,
   tables: { branches: any; movies: any; ticket_packages: any; bookings: any },
@@ -442,9 +432,13 @@ export async function createBranchImpl(
     banner_images?: string;
     settings?: string;
   },
-  staffInfo?: { id: number; email: string; fullname: string }
+  staffInfo?: { id: number; email: string; fullname: string },
+  options: { superAdmin?: boolean } = { superAdmin: true }
 ) {
-  const { name, code, address, phone, email, is_default, is_active, is_open, banner_images, settings } = args;
+  const { name, address, phone, email, is_default, is_active, is_open, banner_images, settings } = args;
+  const code = String(args.code ?? '').trim();
+  // The router lets only the Super Admin create a branch; even so, nobody else sets the default flag or the bank account
+  const creatorIsSuperAdmin = options.superAdmin !== false;
   const now = new Date();
 
   // Check if this is the first branch
@@ -452,7 +446,7 @@ export async function createBranchImpl(
     .select({ count: count() })
     .from(tables.branches)
     .where(isNull(tables.branches.deleted_at));
-  const finalIsDefault = existingCount?.count === 0 ? true : is_default || false;
+  const finalIsDefault = existingCount?.count === 0 ? true : creatorIsSuperAdmin && is_default === true;
   // The default branch is always active (customers without a branch are served by it)
   if (finalIsDefault && is_active === false) throw defaultBranchHiddenError();
   await assertBranchCodeFree(anyDb, tables.branches, code);
@@ -470,7 +464,7 @@ export async function createBranchImpl(
         is_default: false,
         is_active: is_active ?? true,
         is_open: is_open ?? true,
-        settings: settingsWithoutPayment(settings),
+        settings: cleanBranchSettings(settings),
         created_at: formatDateForDb(now),
         updated_at: formatDateForDb(now)
       })
@@ -494,7 +488,7 @@ export async function createBranchImpl(
     ]);
     created.is_default = true;
   }
-  await runBatch(anyDb, branchListStatements(anyDb, created.id, banner_images ?? [], settings));
+  await runBatch(anyDb, branchListStatements(anyDb, created.id, banner_images ?? [], creatorIsSuperAdmin ? settings : undefined));
   const [item] = await withBranchLists(anyDb, [created]);
 
   // Log audit action
@@ -539,15 +533,13 @@ export async function updateBranchImpl(
     return null;
   }
 
-  // Staff who are not the Super Admin change the display details only (see superAdminOnlyBranchChanges)
+  // Staff who are not the Super Admin write the display details only; every other field sent is ignored and the settings
+  // are merged onto the stored ones (displayOnlyBranchArgs), so a hand-made request cannot change what is locked
   const editorIsSuperAdmin = options.superAdmin !== false;
-  if (!editorIsSuperAdmin) {
-    const [current] = await withBranchLists(anyDb, [existing]);
-    const refused = superAdminOnlyBranchChanges(current, args);
-    if (refused.length) throw superAdminOnlyFieldsError(refused);
-  }
+  const input: Record<string, any> = editorIsSuperAdmin ? args : displayOnlyBranchArgs(existing, args);
 
-  const { name, code, address, phone, email, is_default, is_active, is_open, banner_images, settings } = args;
+  const { name, address, phone, email, is_default, is_active, is_open, banner_images, settings } = input;
+  const code = input.code === undefined ? undefined : String(input.code).trim();
   const now = new Date();
   const data: any = { updated_at: formatDateForDb(now) };
 
@@ -589,7 +581,7 @@ export async function updateBranchImpl(
     }
     data.is_open = is_open;
   }
-  if (settings !== undefined) data.settings = settingsWithoutPayment(settings);
+  if (settings !== undefined) data.settings = editorIsSuperAdmin ? cleanBranchSettings(settings) : settings;
 
   if (code !== undefined) await assertBranchCodeFree(anyDb, tables.branches, code, id);
   const takesDefault = is_default !== undefined && is_default === true;
@@ -609,7 +601,7 @@ export async function updateBranchImpl(
           ]
         : []),
       anyDb.update(tables.branches).set(data).where(eq(tables.branches.id, id)),
-      // The bank account is written only by the Super Admin (other editors were refused above if they changed it)
+      // The bank account is written only by the Super Admin
       ...branchListStatements(anyDb, id, banner_images, editorIsSuperAdmin ? settings : undefined)
     ]);
   } catch (err) {

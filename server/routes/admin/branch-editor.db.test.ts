@@ -1,10 +1,12 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
-import { updateBranchImpl, superAdminOnlyBranchChanges } from './branches';
+import { createBranchImpl, updateBranchImpl, mergeDisplaySettings } from './branches';
+import { normalizeTicketExpiryDays } from '../../lib/ticket-expiry';
 
-// A branch editor who is not the Super Admin (Quản trị chi nhánh) changes the display details of the branch only.
-// The admin form always sends every field, so the current values sent back must save; a changed locked field is 403.
+// A branch editor who is not the Super Admin (Quản trị chi nhánh) changes the display details of the branch only. The
+// server does not trust the other fields: they are ignored (no 403: the form sends every field), and the settings are
+// merged onto the stored ones key by key, so a hand-made request cannot change what is locked.
 
 const S: any = schema;
 const NOW = '2026-11-30T03:00:00.000Z';
@@ -42,53 +44,70 @@ beforeEach(() => {
       settings: JSON.stringify(SETTINGS),
       created_at: NOW,
       updated_at: NOW
+    },
+    {
+      id: 3,
+      name: 'Binh Duong',
+      code: 'BD01',
+      is_default: false,
+      is_active: true,
+      is_open: true,
+      created_at: NOW,
+      updated_at: NOW
     }
   ]);
   insertRows(raw, 'branch_payment_accounts', [{ branch_id: 2, ...ACCOUNT, created_at: NOW, updated_at: NOW }]);
 });
 
-/** What the admin form sends: every field, the current values except the ones in `changes` */
-function formBody(changes: Record<string, unknown> = {}, settingsChanges: Record<string, unknown> = {}) {
+/** The locked part of branch 2 as stored: columns, bank account and the locked settings keys */
+function lockedState() {
+  const row = raw.prepare('SELECT code, is_default, is_active, is_open, settings FROM branches WHERE id = 2').get();
+  const settings = JSON.parse(row.settings || '{}');
   return {
-    name: 'Van Hanh',
-    code: 'VH01',
-    address: 'Tang 4',
-    phone: '',
-    email: '',
-    is_default: true,
-    is_active: true,
-    is_open: true,
-    banner_images: '[]',
-    settings: JSON.stringify({ ...SETTINGS, payment_config: ACCOUNT, ...settingsChanges }),
-    ...changes
+    code: row.code,
+    is_default: row.is_default,
+    is_active: row.is_active,
+    is_open: row.is_open,
+    account: raw.prepare('SELECT account_number FROM branch_payment_accounts WHERE branch_id = 2').get().account_number,
+    ticket_expiry_days: settings.ticket_expiry_days,
+    company_name: settings.company_name,
+    company_address: settings.company_address,
+    extra_info: settings.extra_info,
+    defaults: raw.prepare('SELECT id FROM branches WHERE is_default = 1').all()
   };
 }
-
-async function failureOf(write: () => Promise<unknown>): Promise<any> {
-  try {
-    await write();
-    return null;
-  } catch (error) {
-    return error;
-  }
-}
+const LOCKED_BEFORE = () => ({
+  code: 'VH01',
+  is_default: 1,
+  is_active: 1,
+  is_open: 1,
+  account: 'VRVPTH65408',
+  ticket_expiry_days: 10,
+  company_name: 'CONG TY VR',
+  company_address: '11 Su Van Hanh',
+  extra_info: SETTINGS.extra_info,
+  defaults: [{ id: 2 }]
+});
 
 describe('branch editor who is not the Super Admin', () => {
-  it('saves the display details: name, address, phone, email, hotline, banners, map', async () => {
+  it('saves the display details: name, address, phone, email, hotline, map, banners', async () => {
     await updateBranchImpl(
       db,
       tables,
       2,
-      formBody(
-        {
-          name: 'CN Van Hanh Mall',
-          address: 'Tang 5',
-          phone: '0911111111',
-          email: 'vh@example.com',
-          banner_images: '["https://x/1.jpg"]'
-        },
-        { hotline: '0922222222', map_query: 'Van Hanh Mall' }
-      ),
+      {
+        name: 'CN Van Hanh Mall',
+        address: 'Tang 5',
+        phone: '0911111111',
+        email: 'vh@example.com',
+        banner_images: '["https://x/1.jpg"]',
+        settings: JSON.stringify({
+          ...SETTINGS,
+          hotline: '0922222222',
+          map_query: 'Van Hanh Mall',
+          show_zalo_button: false
+        })
+      },
       staffInfo,
       LIMITED
     );
@@ -99,88 +118,138 @@ describe('branch editor who is not the Super Admin', () => {
       phone: '0911111111',
       email: 'vh@example.com'
     });
-    expect(JSON.parse(row.settings).hotline).toBe('0922222222');
+    expect(JSON.parse(row.settings)).toMatchObject({
+      hotline: '0922222222',
+      map_query: 'Van Hanh Mall',
+      show_zalo_button: false
+    });
     expect(raw.prepare('SELECT image_url FROM branch_banners WHERE branch_id = 2').all()).toEqual([
       { image_url: 'https://x/1.jpg' }
     ]);
-    // the bank account was sent back unchanged and is not rewritten
-    expect(
-      raw.prepare('SELECT account_number FROM branch_payment_accounts WHERE branch_id = 2').get().account_number
-    ).toBe('VRVPTH65408');
+    expect(lockedState()).toEqual(LOCKED_BEFORE());
   });
 
-  const refusals: Array<[string, Record<string, unknown>, Record<string, unknown>, string]> = [
-    ['the bank account', {}, { payment_config: { ...ACCOUNT, account_number: '1900000003' } }, 'tài khoản ngân hàng'],
-    ['the branch code', { code: 'VH02' }, {}, 'mã chi nhánh'],
-    ['the default flag', { is_default: false }, {}, 'chi nhánh mặc định'],
-    ['hidden / shown', { is_active: false }, {}, 'ẩn / hiện'],
-    ['open / closed', { is_open: false }, {}, 'đóng / mở cửa'],
-    ['the ticket validity', {}, { ticket_expiry_days: 30 }, 'hạn sử dụng vé'],
-    ['the company name (legal details)', {}, { company_name: 'CONG TY KHAC' }, 'thông tin pháp lý'],
-    ['a legal row', {}, { extra_info: [{ label: 'Số ĐKKD', value: '999' }] }, 'thông tin pháp lý']
-  ];
-  for (const [what, changes, settingsChanges, label] of refusals) {
-    it(`changing ${what} is refused with 403 and nothing is saved`, async () => {
-      const error = await failureOf(() =>
-        updateBranchImpl(db, tables, 2, formBody({ ...changes, name: 'Ten moi' }, settingsChanges), staffInfo, LIMITED)
-      );
-      expect(error?.statusCode).toBe(403);
-      expect(error.message).toContain(label);
-      expect(raw.prepare('SELECT name FROM branches WHERE id = 2').get().name).toBe('Van Hanh');
-    });
-  }
-
-  it('the Super Admin may change every one of those fields', async () => {
+  it('every locked field sent with another value is ignored, without an error', async () => {
     await updateBranchImpl(
       db,
       tables,
       2,
-      formBody(
-        { code: 'VH02' },
-        { payment_config: { ...ACCOUNT, account_number: '1900000003' }, ticket_expiry_days: 30 }
-      ),
+      {
+        name: 'Ten moi',
+        code: 'HACK',
+        is_default: false,
+        is_active: false,
+        is_open: false,
+        settings: JSON.stringify({
+          hotline: '0933333333',
+          ticket_expiry_days: 99,
+          company_name: 'CONG TY KHAC',
+          company_address: 'khac',
+          extra_info: [{ label: 'Số ĐKKD', value: '999' }],
+          payment_config: { ...ACCOUNT, account_number: '1900000003' }
+        })
+      } as any,
+      staffInfo,
+      LIMITED
+    );
+    expect(raw.prepare('SELECT name FROM branches WHERE id = 2').get().name).toBe('Ten moi');
+    expect(JSON.parse(raw.prepare('SELECT settings FROM branches WHERE id = 2').get().settings).hotline).toBe(
+      '0933333333'
+    );
+    expect(lockedState()).toEqual(LOCKED_BEFORE());
+  });
+
+  for (const [label, settings] of [
+    ['empty settings', ''],
+    ['settings "null"', 'null'],
+    ['broken JSON', '{"hotline":'],
+    ['a list', '[1,2]'],
+    ['ticket validity "0"', JSON.stringify({ ticket_expiry_days: '0' })],
+    ['ticket validity "abc"', JSON.stringify({ ticket_expiry_days: 'abc' })]
+  ] as Array<[string, string]>) {
+    it(`${label}: nothing of the locked part changes, the stored settings are kept`, async () => {
+      await updateBranchImpl(db, tables, 2, { settings }, staffInfo, LIMITED);
+      expect(lockedState()).toEqual(LOCKED_BEFORE());
+      expect(JSON.parse(raw.prepare('SELECT settings FROM branches WHERE id = 2').get().settings).hotline).toBe(
+        '0900000000'
+      );
+    });
+  }
+
+  it('an empty name is not saved (a branch keeps its name)', async () => {
+    await updateBranchImpl(db, tables, 2, { name: '   ' }, staffInfo, LIMITED);
+    expect(raw.prepare('SELECT name FROM branches WHERE id = 2').get().name).toBe('Van Hanh');
+  });
+});
+
+describe('the Super Admin', () => {
+  it('may change the locked fields; the code is saved trimmed and the ticket validity normalized', async () => {
+    await updateBranchImpl(
+      db,
+      tables,
+      2,
+      {
+        code: '  VH02  ',
+        settings: JSON.stringify({
+          ...SETTINGS,
+          ticket_expiry_days: 'abc',
+          payment_config: { ...ACCOUNT, account_number: '1900000003' }
+        })
+      },
       staffInfo
     );
     expect(raw.prepare('SELECT code FROM branches WHERE id = 2').get().code).toBe('VH02');
     expect(
+      JSON.parse(raw.prepare('SELECT settings FROM branches WHERE id = 2').get().settings).ticket_expiry_days
+    ).toBe(10);
+    expect(
       raw.prepare('SELECT account_number FROM branch_payment_accounts WHERE branch_id = 2').get().account_number
     ).toBe('1900000003');
   });
+
+  it('saving a branch that is not the default without is_default leaves the default where it is', async () => {
+    await updateBranchImpl(db, tables, 3, { name: 'Binh Duong 2', is_default: false }, staffInfo);
+    expect(raw.prepare('SELECT id FROM branches WHERE is_default = 1').all()).toEqual([{ id: 2 }]);
+  });
 });
 
-describe('superAdminOnlyBranchChanges: what the form fills in by itself is not a change', () => {
-  const existing = {
-    code: 'A',
-    is_default: false,
-    is_active: true,
-    is_open: true,
-    settings: JSON.stringify({ hotline: '1' })
-  };
+describe('createBranchImpl', () => {
+  it('a creator who is not the Super Admin never sets the default flag or a bank account', async () => {
+    const result: any = await createBranchImpl(
+      db,
+      { branches: S.branches, auditLogs: S.auditLogs },
+      { name: 'Tan Phu', code: ' TP01 ', is_default: true, settings: JSON.stringify({ payment_config: ACCOUNT }) },
+      staffInfo,
+      LIMITED
+    );
+    expect(raw.prepare('SELECT id FROM branches WHERE is_default = 1').all()).toEqual([{ id: 2 }]);
+    expect(raw.prepare('SELECT code FROM branches WHERE id = ?').get(result.item.id).code).toBe('TP01');
+    expect(
+      raw.prepare('SELECT COUNT(*) AS n FROM branch_payment_accounts WHERE branch_id = ?').get(result.item.id).n
+    ).toBe(0);
+  });
+});
 
-  it('empty legal rows, a missing ticket validity read as 10 and an empty account are no change', () => {
-    const sent = {
-      settings: JSON.stringify({
-        hotline: '2',
-        ticket_expiry_days: 10,
-        company_name: '',
-        company_address: '',
-        extra_info: [
-          { label: 'Tên người đại diện', value: '' },
-          { label: 'Số ĐKKD', value: '' }
-        ],
-        payment_config: { qr_code_url: '', bank_name: '', bank_code: '', account_number: '', account_name: '' }
+describe('mergeDisplaySettings', () => {
+  it('copies only display keys of the right type onto the stored settings, and never keeps a bank account', () => {
+    const merged = JSON.parse(
+      mergeDisplaySettings(JSON.stringify(SETTINGS), {
+        hotline: 123,
+        map_coords: '10.7,106.6',
+        show_phone_button: 'no',
+        company_name: 'X',
+        payment_config: ACCOUNT
       })
-    };
-    expect(superAdminOnlyBranchChanges(existing, sent)).toEqual([]);
+    );
+    expect(merged).toEqual({ ...SETTINGS, map_coords: '10.7,106.6' });
   });
+});
 
-  it('legacy legal keys are read like the form reads them', () => {
-    const legacy = { ...existing, settings: JSON.stringify({ business_reg_no: '123' }) };
-    const same = { settings: JSON.stringify({ extra_info: [{ label: 'Số ĐKKD', value: '123' }] }) };
-    expect(superAdminOnlyBranchChanges(legacy, same)).toEqual([]);
-  });
-
-  it('fields not sent are never a change', () => {
-    expect(superAdminOnlyBranchChanges(existing, { name: 'x' } as any)).toEqual([]);
+describe('normalizeTicketExpiryDays', () => {
+  it('whole days from 1 to 365; anything else is 10', () => {
+    expect([7, '30', ' 12 ', 365].map(normalizeTicketExpiryDays)).toEqual([7, 30, 12, 365]);
+    expect([0, '0', -3, 'abc', 2.5, '2.5', null, undefined, 366, NaN, {}].map(normalizeTicketExpiryDays)).toEqual(
+      Array(11).fill(10)
+    );
   });
 });

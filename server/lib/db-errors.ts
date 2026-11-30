@@ -8,9 +8,9 @@ const UNIQUE_PATTERN = /UNIQUE constraint failed:\s*([A-Za-z0-9_.]+)/i;
 
 /** Signs of a database message (SQL text, driver codes): such a message is replaced by a generic one in replies. */
 // SQL is matched only with quoted names, as drizzle writes them, so a sentence such as "select a branch from the list"
-// is never taken for SQL.
+// is never taken for SQL. Bare D1 errors (D1_ERROR, D1_TYPE_ERROR, D1_EXEC_ERROR ...) and SQLite's "no such ..." too.
 const SQL_LEAK_PATTERN =
-  /Failed query:|SQLITE_[A-Z_]+|D1_ERROR|\bconstraint failed\b|\binsert\s+into\s+["`]|\bdelete\s+from\s+["`]|\bupdate\s+["`]\w+["`]\s+set\b|\bselect\s+["`(*][^]*?\bfrom\s+["`]/i;
+  /Failed query:|SQLITE_[A-Z_]+|\bD1_[A-Z_]+|\bconstraint failed\b|\bno such (column|table)\b|\binsert\s+into\s+["`]|\bdelete\s+from\s+["`]|\bupdate\s+["`]\w+["`]\s+set\b|\bselect\s+["`(*][^]*?\bfrom\s+["`]/i;
 
 /** The message shown instead of a database message. */
 export const INTERNAL_ERROR_MESSAGE = 'Lỗi máy chủ nội bộ';

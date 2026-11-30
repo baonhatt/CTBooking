@@ -1070,9 +1070,6 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
 
   useEffect(() => {
     if (data) {
-      const isFirstBranch = branches.length === 0 && data.id === 0;
-      const isOnlyBranch = branches.length === 1 && data.id !== 0;
-
       let initialBanners: string[] = [];
       try {
         if (data.banner_images) {
@@ -1093,7 +1090,9 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
         address: data.address || '',
         phone: data.phone || '',
         email: data.email || '',
-        is_default: isFirstBranch || isOnlyBranch || data.is_default || false,
+        // Only the branch's own flag: the list on screen may be filtered or paged, so its length says nothing.
+        // The very first branch is made the default by the server.
+        is_default: Boolean(data.is_default),
         is_active: data.is_active ?? true,
         is_open: data.is_open ?? true,
         banner_images: JSON.stringify(initialBanners),
@@ -1238,11 +1237,17 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
 
       const { createBranchApi, updateBranchApi } = await import('@/lib/api/branches');
 
+      // is_default is sent only when the Super Admin turns it on for a branch that is not the default yet; otherwise it
+      // is left out, so saving never moves the default flag by accident
+      const { is_default: wantsDefault, ...rest } = formData;
+      const turnsDefaultOn = isSuperAdmin && wantsDefault && !data.is_default;
+      const payload = turnsDefaultOn ? { ...rest, is_default: true } : rest;
+
       if (data.id === 0) {
-        await createBranchApi(formData);
+        await createBranchApi(payload as any);
         notify.created('chi nhánh');
       } else {
-        await updateBranchApi(data.id, formData);
+        await updateBranchApi(data.id, payload);
         notify.saved('chi nhánh');
       }
 
@@ -1850,14 +1855,14 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       id="is_default"
                       checked={formData.is_default}
                       onChange={(e) => setFormData({ ...formData, is_default: e.target.checked })}
-                      disabled={formData.is_default}
-                      className={`h-5 w-5 rounded-lg border-slate-300 text-blue-600 focus:ring-blue-600/20 ${formData.is_default ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+                      disabled={Boolean(data.is_default)}
+                      className={`h-5 w-5 rounded-lg border-slate-300 text-blue-600 focus:ring-blue-600/20 ${data.is_default ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
                     />
                     <label
                       htmlFor="is_default"
-                      className={`text-sm font-semibold ${formData.is_default ? 'text-slate-400' : 'cursor-pointer text-slate-700'}`}
+                      className={`text-sm font-semibold ${data.is_default ? 'text-slate-400' : 'cursor-pointer text-slate-700'}`}
                     >
-                      Chi nhánh mặc định {formData.is_default && '(Đang chọn)'}
+                      Chi nhánh mặc định {data.is_default && '(Đang chọn)'}
                     </label>
                   </div>
                   <div className="flex items-center gap-3">

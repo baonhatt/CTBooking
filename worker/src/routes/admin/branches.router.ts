@@ -27,6 +27,8 @@ export function staffHasBranch(c: Context, branchId: number): boolean {
 }
 
 const OTHER_BRANCH_MESSAGE = 'Bạn không có quyền với chi nhánh này';
+// Creating, hiding, deleting and restoring branches stay with the Super Admin whatever a role holds
+const SUPER_ADMIN_ONLY_BRANCH_MESSAGE = 'Chỉ Super Admin được thêm, ẩn / hiện, xóa hoặc khôi phục chi nhánh';
 
 type Variables = { staffId?: number; staffEmail?: string; staffFullname?: string; isSuperAdmin?: boolean; staffPermissions?: Array<{ module: string; action: string }>; staffBranchIds?: number[]; };
 const branchesRouter = new Hono<{ Bindings: any; Variables: Variables }>();
@@ -112,6 +114,7 @@ branchesRouter.get('/api/admin/branches/:id', requireStaffAuth, requirePermissio
 });
 
 branchesRouter.post('/api/admin/branches', requireStaffAuth, requirePermission('branches', 'create'), async (c) => {
+  if (!c.get('isSuperAdmin')) return c.json({ status: 'error', message: SUPER_ADMIN_ONLY_BRANCH_MESSAGE }, 403);
   try {
     const db = drizzle(c.env.cinema_db, { schema });
 
@@ -121,11 +124,13 @@ branchesRouter.post('/api/admin/branches', requireStaffAuth, requirePermission('
     const staffEmail = c.get('staffEmail');
     const staffFullname = c.get('staffFullname');
 
-    const r = await createBranchImpl(db, { branches: schema.branches, auditLogs: schema.auditLogs }, body, {
-      id: staffId,
-      email: staffEmail,
-      fullname: staffFullname
-    });
+    const r = await createBranchImpl(
+      db,
+      { branches: schema.branches, auditLogs: schema.auditLogs },
+      body,
+      { id: staffId, email: staffEmail, fullname: staffFullname },
+      { superAdmin: true }
+    );
 
     return c.json({ status: 'success', branch: r.item });
   } catch (err: any) {
@@ -171,6 +176,7 @@ branchesRouter.put('/api/admin/branches/:id', requireStaffAuth, requirePermissio
 // Admin: Delete branch
 
 branchesRouter.delete('/api/admin/branches/:id', requireStaffAuth, requirePermission('branches', 'delete'), async (c) => {
+  if (!c.get('isSuperAdmin')) return c.json({ status: 'error', message: SUPER_ADMIN_ONLY_BRANCH_MESSAGE }, 403);
   try {
     const id = Number(c.req.param('id'));
     if (!staffHasBranch(c, id)) return c.json({ status: 'error', message: OTHER_BRANCH_MESSAGE }, 403);
@@ -208,6 +214,7 @@ branchesRouter.post(
   requireStaffAuth,
   requirePermission('branches', 'toggle_status'),
   async (c) => {
+    if (!c.get('isSuperAdmin')) return c.json({ status: 'error', message: SUPER_ADMIN_ONLY_BRANCH_MESSAGE }, 403);
     try {
       const id = Number(c.req.param('id'));
       if (!staffHasBranch(c, id)) return c.json({ status: 'error', message: OTHER_BRANCH_MESSAGE }, 403);
@@ -276,6 +283,7 @@ branchesRouter.post(
   requireStaffAuth,
   requirePermission('branches', 'restore'),
   async (c) => {
+    if (!c.get('isSuperAdmin')) return c.json({ status: 'error', message: SUPER_ADMIN_ONLY_BRANCH_MESSAGE }, 403);
     try {
       const id = Number(c.req.param('id'));
       if (!staffHasBranch(c, id)) return c.json({ status: 'error', message: OTHER_BRANCH_MESSAGE }, 403);
@@ -302,6 +310,7 @@ branchesRouter.get(
   requireStaffAuth,
   requirePermission('branches', 'view_deleted'),
   async (c) => {
+    if (!c.get('isSuperAdmin')) return c.json({ status: 'error', message: SUPER_ADMIN_ONLY_BRANCH_MESSAGE }, 403);
     try {
       const { page, pageSize } = clampPage(c.req.query('page'), c.req.query('pageSize'), { defaultPageSize: 10 });
       const search = String(c.req.query('search') || '');

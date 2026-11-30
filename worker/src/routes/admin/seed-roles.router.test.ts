@@ -58,19 +58,38 @@ describe('seed-roles routes', () => {
     expect(seedRolesAndPermissionsImpl).not.toHaveBeenCalled();
   });
 
-  it('the run without confirmation is refused; with it, it runs as the Super Admin (for the audit log)', async () => {
+  it('the run without confirmation or without the preview version is refused', async () => {
     expect((await call('/api/admin/setup/seed-roles', { method: 'POST', superAdmin: true })).status).toBe(400);
+    expect(
+      (await call('/api/admin/setup/seed-roles', { method: 'POST', superAdmin: true, body: { confirm: true } })).status
+    ).toBe(400);
     expect(seedRolesAndPermissionsImpl).not.toHaveBeenCalled();
+  });
+
+  it('with both, it runs as the Super Admin (for the audit log) against the previewed version', async () => {
     const response = await call('/api/admin/setup/seed-roles', {
       method: 'POST',
       superAdmin: true,
-      body: { confirm: true }
+      body: { confirm: true, version: 'abc123' }
     });
     expect(response.status).toBe(200);
-    expect((seedRolesAndPermissionsImpl as any).mock.calls[0][2]).toEqual({
-      id: 1,
-      email: 'super@example.com',
-      fullname: 'Super'
+    const [, , staffInfo, options] = (seedRolesAndPermissionsImpl as any).mock.calls[0];
+    expect(staffInfo).toEqual({ id: 1, email: 'super@example.com', fullname: 'Super' });
+    expect(options).toEqual({ expectedVersion: 'abc123' });
+  });
+
+  it('the roles changed after the preview: 409 with the new plan', async () => {
+    (seedRolesAndPermissionsImpl as any).mockRejectedValueOnce(
+      Object.assign(new Error('Dữ liệu vai trò đã thay đổi từ lúc xem trước'), { statusCode: 409, plan: { version: 'new' } })
+    );
+    const response = await call('/api/admin/setup/seed-roles', {
+      method: 'POST',
+      superAdmin: true,
+      body: { confirm: true, version: 'old' }
     });
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body.code).toBe('stale_preview');
+    expect(body.plan.version).toBe('new');
   });
 });

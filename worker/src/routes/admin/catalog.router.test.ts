@@ -181,6 +181,16 @@ describe('branch routes are scoped to the staff branches', () => {
     expect(bySuperAdmin.status).toBe(200);
   });
 
+  it('create, hide/show, delete, restore and the deleted list are Super Admin only, whatever the role holds', async () => {
+    const all = 'branches:view,branches:create,branches:toggle_status,branches:delete,branches:restore,branches:view_deleted';
+    const asBranchStaff = (path: string, method: string) => call(branchesRouter, path, { method, branches: '2', permissions: all, body: {} });
+    expect((await asBranchStaff('/api/admin/branches', 'POST')).status).toBe(403);
+    expect((await asBranchStaff('/api/admin/branches/2/toggle-status', 'POST')).status).toBe(403);
+    expect((await asBranchStaff('/api/admin/branches/2', 'DELETE')).status).toBe(403);
+    expect((await asBranchStaff('/api/admin/branches/2/restore', 'POST')).status).toBe(403);
+    expect((await call(branchesRouter, '/api/admin/deleted/branches', { branches: '2', permissions: all })).status).toBe(403);
+  });
+
   it('editing another branch is refused before anything is read', async () => {
     const response = await call(branchesRouter, '/api/admin/branches/2', {
       method: 'PUT',

@@ -130,3 +130,60 @@ describe('seed on a database with older roles', () => {
     expect(heldBy('admin')).toEqual(seeded('admin'));
   });
 });
+
+describe('the run is the one that was previewed', () => {
+  beforeEach(async () => {
+    await seedRolesAndPermissionsImpl(db, tables);
+    raw.prepare("UPDATE permissions SET description = 'old' WHERE module = 'movies' AND action = 'view'").run();
+  });
+
+  it('the same database gives the same version; any change to it gives another', async () => {
+    const first = await planRoleSeedImpl(db, tables);
+    expect(first.version).toMatch(/^[0-9a-f]{64}$/);
+    expect((await planRoleSeedImpl(db, tables)).version).toBe(first.version);
+    const managerId = raw.prepare("SELECT id FROM roles WHERE name = 'manager'").get().id;
+    raw.prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission_id = (SELECT MIN(permission_id) FROM role_permissions WHERE role_id = ?)').run(managerId, managerId);
+    expect((await planRoleSeedImpl(db, tables)).version).not.toBe(first.version);
+  });
+
+  it('a confirmation with the version of the preview runs', async () => {
+    const plan = await planRoleSeedImpl(db, tables);
+    const result: any = await seedRolesAndPermissionsImpl(db, tables, staffInfo, { expectedVersion: plan.version });
+    expect(result.status).toBe('success');
+    expect(raw.prepare("SELECT description FROM permissions WHERE module = 'movies' AND action = 'view'").get().description).toBe(
+      'Xem danh sách phim'
+    );
+  });
+
+  it('the database changed after the preview: 409, nothing written, no audit line', async () => {
+    const plan = await planRoleSeedImpl(db, tables);
+    raw.prepare("UPDATE roles SET description = 'sửa ở tab khác' WHERE name = 'staff'").run();
+    const error: any = await seedRolesAndPermissionsImpl(db, tables, staffInfo, { expectedVersion: plan.version }).catch(
+      (caught) => caught
+    );
+    expect(error.statusCode).toBe(409);
+    expect(error.message).toContain('đã thay đổi từ lúc xem trước');
+    expect(raw.prepare("SELECT description FROM permissions WHERE module = 'movies' AND action = 'view'").get().description).toBe('old');
+    expect(raw.prepare("SELECT description FROM roles WHERE name = 'staff'").get().description).toBe('sửa ở tab khác');
+    expect(raw.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'seed'").get().n).toBe(0);
+  });
+
+  it('nothing to change: nothing is written and no audit line is added', async () => {
+    await seedRolesAndPermissionsImpl(db, tables, staffInfo);
+    const auditBefore = raw.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'seed'").get().n;
+    const updatedBefore = raw.prepare('SELECT updated_at FROM roles ORDER BY id').all();
+    const plan = await planRoleSeedImpl(db, tables);
+    expect(plan.unchanged).toBe(true);
+    const realBatch = db.batch.bind(db);
+    let batches = 0;
+    db.batch = (statements: any[]) => {
+      batches += 1;
+      return realBatch(statements);
+    };
+    const result: any = await seedRolesAndPermissionsImpl(db, tables, staffInfo, { expectedVersion: plan.version });
+    expect(result.message).toBe('Không có thay đổi');
+    expect(batches).toBe(0);
+    expect(raw.prepare('SELECT updated_at FROM roles ORDER BY id').all()).toEqual(updatedBefore);
+    expect(raw.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'seed'").get().n).toBe(auditBefore);
+  });
+});

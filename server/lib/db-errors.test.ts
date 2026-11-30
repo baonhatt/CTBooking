@@ -40,6 +40,13 @@ describe('looksLikeDatabaseMessage / safeErrorMessage', () => {
     expect(looksLikeDatabaseMessage('select "id", "code" from "vouchers" where "id" = ?')).toBe(true);
   });
 
+  it('recognises bare D1 errors and missing columns / tables', () => {
+    expect(looksLikeDatabaseMessage('D1_TYPE_ERROR: Type undefined not supported')).toBe(true);
+    expect(looksLikeDatabaseMessage('D1_EXEC_ERROR: Error in line 1')).toBe(true);
+    expect(looksLikeDatabaseMessage('no such column: all_branches')).toBe(true);
+    expect(looksLikeDatabaseMessage('no such table: booking_items')).toBe(true);
+  });
+
   it('leaves ordinary messages alone, in Vietnamese and in English', () => {
     expect(looksLikeDatabaseMessage('Mã voucher "GIAM10" đã tồn tại, vui lòng chọn mã khác')).toBe(false);
     expect(looksLikeDatabaseMessage('Please select a branch from the list')).toBe(false);

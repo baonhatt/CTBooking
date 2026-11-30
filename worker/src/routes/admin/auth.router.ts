@@ -110,22 +110,27 @@ authRouter.get('/api/admin/setup/seed-roles/preview', requireStaffAuth, async (c
   }
 });
 
-// Runs the seed once the Super Admin confirmed the preview (body { confirm: true })
+// Runs the seed once the Super Admin confirmed the preview: body { confirm: true, version } where version is the one
+// the preview answered. The database changed since (another tab, another admin) -> 409, the screen shows the preview again.
 authRouter.post('/api/admin/setup/seed-roles', requireStaffAuth, async (c) => {
   if (!c.get('isSuperAdmin')) return c.json({ status: 'error', message: SEED_ROLES_SUPER_ADMIN_ONLY }, 403);
   try {
     const body: any = await c.req.json().catch(() => ({}));
-    if (body?.confirm !== true) {
+    if (body?.confirm !== true || typeof body?.version !== 'string' || !body.version) {
       return c.json({ status: 'error', message: 'Hãy xem danh sách thay đổi và xác nhận trước khi khởi tạo' }, 400);
     }
     const db = drizzle(c.env.cinema_db, { schema });
-    const r = await seedRolesAndPermissionsImpl(db, seedTables(), {
-      id: c.get('staffId'),
-      email: c.get('staffEmail'),
-      fullname: c.get('staffFullname')
-    });
+    const r = await seedRolesAndPermissionsImpl(
+      db,
+      seedTables(),
+      { id: c.get('staffId'), email: c.get('staffEmail'), fullname: c.get('staffFullname') },
+      { expectedVersion: body.version }
+    );
     return c.json(r);
   } catch (err: any) {
+    if (err?.statusCode === 409) {
+      return c.json({ status: 'error', code: 'stale_preview', message: String(err.message), plan: err.plan }, 409);
+    }
     return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
   }
 });
