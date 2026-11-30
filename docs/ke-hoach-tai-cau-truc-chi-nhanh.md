@@ -373,3 +373,36 @@ chặn đúng; `--force` sinh đúng cùng SQL (ngoài các lệnh DELETE), ch�
 
 Ghi chú: `TURNSTILE_SECRET` và `CLOUDINARY_API_KEY` đang là biến thường trong `worker/wrangler.toml` (hiện trong log deploy); nên chuyển sang `wrangler secret` ở một đợt riêng. Giữ các bản sao lưu trên ít nhất 30 ngày; chạy `check` của hai script hằng tuần.
 
+### 12.8 Thử toàn bộ trên local với bản sao live (30/11/2026, sau khi lên live)
+Không ghi gì lên live hay preview. Export live (chỉ đọc) `db_backup/live-20261130-1241-for-local.sql` → `db:reset-local` (DB local cũ chép sang
+`worker/.wrangler/state-backup-2026-11-30T05-41-51-566Z`) → `db:import-local`; local = live: 39/39 bảng khớp, 210 đơn, tổng 98.064.500.
+Worker chạy `wrangler dev --local` với `--var BREVO_API_KEY:` (email tắt: 8 lần gửi đều dừng ở "BREVO_API_KEY không được cấu hình", không gọi
+Brevo), `SEPAY_API_KEY` thử chỉ ở local, `SEPAY_API_TOKEN` rỗng. Admin (`localhost:8080`, proxy) và web khách (`localhost:3000`) gọi
+`localhost:8787`. Tài khoản thử chỉ có ở DB local: super admin, quản lý Hà Nội (CN1), nhân viên Vạn Hạnh (CN2), 1 khách; mọi email `@example.com`.
+
+| Luồng | Kết quả |
+|---|---|
+| Đặt vé phim (giao diện web, CN2) | đơn #241: 1 dòng `source = 'order'`, 6 phim; trang QR hiện OCB `VRVPTH65408`, 350.000 ₫ |
+| VR, phim + VR, voucher % (tất cả CN), voucher cố định chỉ CN2 + gói 15, VR Tân Phú | #245 80.000; #246 350.000 + VR ×2 160.000 = 510.000; #247 350.000 − 35.000 = 315.000; #248 80.000 − 20.000 = 60.000; #249 120.000 (CN4). Mỗi đơn: tổng `line_total` = tiền đơn, tổng giảm của các dòng = giảm của đơn |
+| Từ chối đúng lý do (có ca đối chứng hợp lệ) | voucher CN2 dùng ở CN4: "không áp dụng cho các gói trong giỏ hàng"; voucher VR cho gói phim: "chỉ áp dụng cho gói trải nghiệm VR"; gói VR của Tân Phú đặt ở Vạn Hạnh: "không bán tại chi nhánh bạn chọn" |
+| SePay giả lập | đúng tài khoản (OCB `VRVPTH65408`, VCB `1071994917`): paid, audit `sepay_paid` có `gateway`, `account_number`; sai tài khoản (đơn CN2, tiền vào VCB `1071994439`): vẫn paid, audit `sepay_account_mismatch` có cảnh báo (một dòng, thay cho `sepay_paid`); thiếu 50.000: vẫn pending, audit `sepay_insufficient`; sai khóa API: 401 |
+| Soát vé | nhân viên Vạn Hạnh tra được vé #245; quét lần 1 thành công; lần 2 "Vé này đã được sử dụng trước đó"; đơn chưa đủ tiền: "Vé chưa được thanh toán thành công" |
+| Nhân viên chi nhánh khác | quản lý Hà Nội: tra và quét vé Vạn Hạnh → 404; sửa gói Vạn Hạnh, nới voucher Tân Phú, sửa chi nhánh 3 → 403; dashboard chỉ ra số của Hà Nội (cả khi chọn tất cả hoặc CN2) |
+| Form phim (giao diện admin) | "Núi tuyết" thêm Vạn Hạnh → `movie_branches` 2,3,4; thể loại: 14/19 phim có, khớp cột cũ |
+| Form gói + cảnh báo gói ẩn | gói chọn phim #42 cho CN1 + CN2 → cảnh báo ẩn tại Hà Nội; thiếu chi nhánh → 400; tạo gói (CN2, phim 33 + 42, 2 tính năng) → bảng nối đúng, API khách hiện ở CN2, không ở CN1; sửa giá / tính năng / CN2 + CN3 → đúng; xóa mềm |
+| Form voucher, bài viết, media | voucher đổi sang chỉ CN4 → bị từ chối ở CN2; bài viết chỉ Bình Dương → chỉ hiện ở CN3; bài thiếu chi nhánh → 400; media đổi sang chỉ Tân Phú → chỉ hiện ở CN4, rồi đặt lại mọi chi nhánh. (Tải file media lên cần Cloudinary, ở local tắt nên không thử) |
+| Chi nhánh + tài khoản ngân hàng | lưu CN3 với tài khoản thử → `branch_payment_accounts` đổi, `settings` không còn `payment_config`, API khách hiện tài khoản mới; đặt lại `1071994439` |
+| Trang tài khoản khách | đăng nhập khách thử → 2 đơn combo đặt bằng email đó khi chưa đăng nhập; chi tiết vé: phim 350.000 + VR ×2 160.000 = 510.000, 6 phim, chi nhánh Vạn Hạnh |
+| Đổi chi nhánh trên web | đổi sang Tân Phú → mọi API gọi `branch_id=4`, gói phim gồm các gói hội viên, VR "ĐUA XE NHẬP VAI"; ở trang đặt vé, chi nhánh khóa theo giỏ hàng |
+| Dashboard / báo cáo | doanh thu theo tháng 2026 khớp tổng đơn paid đọc thẳng DB ở cả 5 phạm vi: tất cả 27.394.500; CN1 1.260.000; CN2 26.014.500; CN3 0; CN4 120.000 |
+| `check` hai script trên local | chi nhánh: 0 thiếu. Dòng đơn: **221/221 đơn khớp**, nhưng phần danh mục báo 3 khác biệt (xem phát hiện 2) |
+
+Phát hiện (không sửa, báo user):
+1. **Tạo voucher trùng mã → 500, trả nguyên câu SQL** cho trình duyệt thay cho "Mã voucher đã tồn tại". Có từ trước (code `e5dfbf5` giống hệt):
+   drizzle bọc lỗi thành "Failed query: ...", chữ `UNIQUE` nằm trong `cause` nên đoạn bắt lỗi ở `server/routes/admin/vouchers.ts` không bắt được.
+2. **`migrate-order-lines check` báo FAILED sau mọi lần sửa danh mục bằng code mới**: gói sửa/tạo trên code mới không ghi cột `features` cũ;
+   chi nhánh lưu trên code mới bỏ `payment_config` khỏi `settings` (đúng QĐ 20 và mục 6.4). Phần kiểm tra đơn vẫn đúng. Trên live, `check` hằng tuần
+   sẽ báo "features differ" / "bank account not in the old settings" ngay khi admin sửa gói hoặc lưu chi nhánh: đó không phải lỗi dữ liệu.
+   Cần tách phần danh mục khỏi `check` định kỳ, hoặc chỉ chạy nó ngay sau khi chuyển dữ liệu.
+3. Đơn chờ thanh toán quá 10 phút ở local chỉ hết hạn khi có người xem đơn (cron không chạy trong `wrangler dev`): không thử cron ở local.
+
