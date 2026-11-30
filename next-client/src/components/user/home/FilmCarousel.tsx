@@ -3,7 +3,7 @@
 import { useMemo, useState, useCallback, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Film as FilmIcon, Play, Clock, Star, Ticket } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Film as FilmIcon, Play, Clock, Star, Ticket, CalendarDays } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { getMovieById, getActiveMoviesToday } from '@/lib/api/movies';
 import { useBranch } from '@/hooks/useBranch';
@@ -52,7 +52,8 @@ function FilmPoster({ film, isFirst }: { film: any; isFirst: boolean }) {
 }
 
 // Genres come as an array (list and detail API) or, from older rows, as a JSON text. Card and popup both use this,
-// so they always show the same thing.
+// so they always show the same thing. A film without a genre gives '' and shows no genre at all (never a stand-in label
+// that reads like a genre).
 function formatGenres(value: unknown): string {
   let genres: unknown = value;
   if (typeof value === 'string') {
@@ -62,11 +63,74 @@ function formatGenres(value: unknown): string {
       genres = value.trim() ? [value.trim()] : [];
     }
   }
-  if (!Array.isArray(genres)) return 'Chưa phân loại';
+  if (!Array.isArray(genres)) return '';
   const names = genres
     .map((genre: any) => (typeof genre === 'string' ? genre : genre?.name))
     .filter((name: unknown): name is string => typeof name === 'string' && name.trim() !== '');
-  return names.length > 0 ? names.join(' • ') : 'Chưa phân loại';
+  return names.join(' • ');
+}
+
+// ==== FILM DETAILS SHOWN ONLY WHEN THEY HOLD SOMETHING ====
+// An empty field is left out (no stand-in text, never a 0).
+
+/** The rating as "9.8", or null when there is none (missing, 0 or not a number) */
+function ratingText(value: unknown): string | null {
+  const rating = Number(value);
+  return Number.isFinite(rating) && rating > 0 ? rating.toFixed(1) : null;
+}
+
+/** The running time as text, or null when there is none */
+function durationText(value: unknown): string | null {
+  const minutes = Number(value);
+  return Number.isFinite(minutes) && minutes > 0 ? formatDurationMinutes(minutes) : null;
+}
+
+/** The release date as dd/mm/yyyy (Vietnam time), or null when missing or not a date */
+function releaseDateText(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' }).format(date);
+}
+
+/** The small facts of the popup (rating, running time, release date), only those that are set */
+function filmFacts(movie: any): Array<{ key: string; icon: 'star' | 'clock' | 'calendar'; text: string }> {
+  const facts: Array<{ key: string; icon: 'star' | 'clock' | 'calendar'; text: string }> = [];
+  const rating = ratingText(movie?.rating);
+  const duration = durationText(movie?.duration_min);
+  const release = releaseDateText(movie?.release_date);
+  if (rating) facts.push({ key: 'rating', icon: 'star', text: `${rating} / 10` });
+  if (duration) facts.push({ key: 'duration', icon: 'clock', text: duration });
+  if (release) facts.push({ key: 'release', icon: 'calendar', text: `Khởi chiếu ${release}` });
+  return facts;
+}
+
+/** One fact as a small chip */
+function FactChip({ icon, text }: { icon: 'star' | 'clock' | 'calendar'; text: string }) {
+  const Icon = icon === 'star' ? Star : icon === 'clock' ? Clock : CalendarDays;
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-white sm:text-sm">
+      <Icon className={cn('h-3.5 w-3.5 sm:h-4 sm:w-4', icon === 'star' ? 'fill-yellow-400 text-yellow-400' : 'text-cyan-400')} />
+      {text}
+    </span>
+  );
+}
+
+/** Card-shaped placeholders while the films load, the same size as the cards (no jump when they arrive) */
+function FilmCardSkeletons() {
+  return (
+    <div className="flex gap-4 overflow-hidden pb-4 sm:gap-6" aria-busy="true" aria-label="Đang tải danh sách phim">
+      {[0, 1, 2, 3, 4].map((slot) => (
+        <div key={slot} className="w-[220px] shrink-0 overflow-hidden rounded-3xl border border-white/10 bg-slate-900/60 sm:w-[260px] md:w-[280px]">
+          <div className="aspect-[9/16] w-full animate-pulse bg-white/[0.06]" />
+          <div className="space-y-2 px-4 py-3">
+            <div className="h-3 w-20 animate-pulse rounded bg-white/10" />
+            <div className="h-5 w-3/4 animate-pulse rounded bg-white/10" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export default function FilmCarousel({ initialFilms = [], initialBranchId, onSelectFilm }: FilmCarouselProps) {
@@ -106,7 +170,7 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
 
   const { selectedBranch } = useBranch();
   const isInitialBranch = !selectedBranch?.id || selectedBranch?.id === initialBranchId;
-  const { data: activeFilms = (isInitialBranch ? initialFilms : []) } = useQuery({
+  const { data: activeFilms = (isInitialBranch ? initialFilms : []), isPending: isLoadingFilms } = useQuery({
     queryKey: ['activeMovies', selectedBranch?.id],
     queryFn: () => getActiveMoviesToday(selectedBranch?.id),
     initialData: isInitialBranch ? initialFilms : undefined,
@@ -121,11 +185,13 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
         id: m.id,
         title: m.title,
         genre: formatGenres(m.genres),
-        poster:
-          m.cover_image ||
-          'https://images.unsplash.com/photo-1464375117522-1311d6a5b81f?auto=format&fit=crop&w=900&q=80'
+        // No poster: FilmPoster shows its own plain panel (never an unrelated stock photo)
+        poster: m.cover_image || null
       }));
   }, [activeFilms]);
+  // Before the first render in the browser, and while another branch's films load: card-shaped placeholders
+  // (not "Không có phim", which is only for a branch that really has none)
+  const showSkeletons = !mounted || (isLoadingFilms && films.length === 0);
 
   // Update scroll buttons state
   const onSelect = useCallback((emblaApi: EmblaCarouselType) => {
@@ -186,6 +252,10 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
     if (!selectedMovieId) return null;
     return movieStore.getMovie(selectedMovieId);
   }, [selectedMovieId, storeUpdateTrigger]);
+  // What the popup shows, each empty when the film has none (then it is left out)
+  const selectedGenre = movieDetails ? formatGenres(movieDetails.genres) : '';
+  const selectedFacts = movieDetails ? filmFacts(movieDetails) : [];
+  const selectedDescription = typeof movieDetails?.description === 'string' ? movieDetails.description.trim() : '';
 
   // "Đặt vé ngay" in the film popup: the visitor has not chosen a package yet (a film is in several packages: 1 person,
   // groups, combos), so the button takes them to the package section to choose one, instead of picking one for them.
@@ -207,7 +277,7 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
       <div className="absolute right-0 bottom-0 w-[550px] h-[550px] rounded-full bg-[radial-gradient(circle,_rgba(217,70,239,0.15)_0%,_transparent_70%)] pointer-events-none" />
 
       <div className="container mx-auto px-4 relative z-10">
-        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-12">
+        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-8 sm:mb-12">
           <div className="space-y-3">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-bold uppercase tracking-widest backdrop-blur-md shadow-[0_0_20px_rgba(6,182,212,0.2)]">
               <Ticket className="w-4 h-4 text-cyan-400" />
@@ -245,17 +315,13 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
           </div>
         </div>
 
-        {!mounted ? (
-          <div className="w-full">
-            <div className="container mx-auto px-3 relative z-10">
-              <div className="h-8 w-24 bg-white/10 rounded mb-3" />
-              <div className="h-10 w-96 max-w-full bg-white/10 rounded mb-2" />
-              <div className="h-5 w-[min(32rem,100%)] bg-white/10 rounded" />
-            </div>
-          </div>
+        {showSkeletons ? (
+          <FilmCardSkeletons />
         ) : films.length > 0 ? (
           <div ref={emblaRef} className="overflow-hidden pb-4 w-full">
-            <div className="flex -ml-6 mx-5 touch-pan-y">
+            {/* Every card has the same width (220 / 260 / 280 px) and the same height: poster box, one genre line that
+                keeps its place when empty, and a two-line title box */}
+            <div className="flex -ml-4 sm:-ml-6 touch-pan-y">
               {films.map((film, index) => (
                 <motion.div
                   key={film.id}
@@ -263,7 +329,7 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
                   whileInView={{ opacity: 1, y: 0 }}
                   viewport={{ once: true, margin: "0px 0px 200px 0px" }}
                   transition={{ delay: Math.min(index, 4) * 0.04, duration: 0.3 }}
-                  className="flex-[0_0_auto] min-w-[240px] md:min-w-[280px] pl-6"
+                  className="flex-[0_0_auto] w-[236px] pl-4 sm:w-[284px] sm:pl-6 md:w-[304px]"
                 >
                   <motion.button
                     onMouseEnter={() => setHoveredIndex(index)}
@@ -294,10 +360,18 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
                         </span>
                       </div>
                     </div>
-                    {/* Genre and title under the poster, readable whatever the poster looks like */}
-                    <div className="px-4 py-3 text-left space-y-1">
-                      <p className="text-xs uppercase tracking-[0.18em] text-cyan-300 truncate">{film.genre}</p>
-                      <h3 className="text-lg font-semibold text-white leading-snug line-clamp-2 min-h-[3.5rem]">{film.title}</h3>
+                    {/* Genre and title under the poster, readable whatever the poster looks like. A film without a
+                        genre shows none; the line keeps its height so every card stays the same size */}
+                    <div className="px-4 pb-4 pt-3 text-left">
+                      <p
+                        className="h-4 truncate text-[11px] font-semibold uppercase leading-4 tracking-[0.16em] text-cyan-300/90"
+                        aria-hidden={film.genre ? undefined : true}
+                      >
+                        {film.genre}
+                      </p>
+                      <h3 className="mt-1.5 line-clamp-2 min-h-[2.75rem] text-base font-semibold leading-snug text-white sm:min-h-[3.1rem] sm:text-lg">
+                        {film.title}
+                      </h3>
                     </div>
                   </motion.button>
                 </motion.div>
@@ -305,9 +379,12 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
             </div>
           </div>
         ) : (
-          <div className="w-full text-center text-gray-400 py-20 bg-[#1a2744] rounded-xl border border-white/[0.22]">
-            <p className="text-xl font-medium text-cyan-100 mb-2">Không có phim</p>
-            <p className="text-sm">Hiện tại chưa có phim nào đang chiếu. Vui lòng quay lại sau.</p>
+          <div className="flex w-full flex-col items-center rounded-3xl border border-white/10 bg-white/[0.03] px-6 py-14 text-center backdrop-blur-sm sm:py-20">
+            <FilmIcon className="mb-4 h-10 w-10 text-cyan-400/70" aria-hidden="true" />
+            <p className="mb-1.5 text-lg font-semibold text-white sm:text-xl">Chưa có phim đang chiếu</p>
+            <p className="max-w-md text-sm leading-relaxed text-slate-400">
+              Chi nhánh này hiện chưa có phim nào. Bạn có thể chọn chi nhánh khác hoặc quay lại sau.
+            </p>
           </div>
         )}
       </div>
@@ -333,16 +410,18 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
                 >
                   {movieDetails?.title || 'Chi tiết phim'}
                 </DialogTitle>
-                <DialogDescription className={cn('text-gray-300 text-sm', !movieDetails && 'sr-only')}>
-                  {movieDetails
-                    ? formatGenres(movieDetails.genres)
-                    : 'Thông tin chi tiết về bộ phim'}
+                {/* The genre line under the title; a film without a genre keeps a description for screen readers only */}
+                <DialogDescription className={cn('text-gray-300 text-sm', !selectedGenre && 'sr-only')}>
+                  {selectedGenre || 'Thông tin chi tiết về bộ phim'}
                 </DialogDescription>
               </DialogHeader>
             )}
             {/* sr-only DialogTitle cho accessibility khi ở mobile */}
             {isMobile && (
-              <DialogTitle className="sr-only">{movieDetails?.title || 'Chi tiết phim'}</DialogTitle>
+              <>
+                <DialogTitle className="sr-only">{movieDetails?.title || 'Chi tiết phim'}</DialogTitle>
+                <DialogDescription className="sr-only">{selectedGenre || 'Thông tin chi tiết về bộ phim'}</DialogDescription>
+              </>
             )}
             <div className={cn(isMobile ? 'px-0 pt-2 pb-6' : 'px-0 pt-6 pb-4')}>
               <div className={cn('grid gap-6', !isMobile && 'md:grid-cols-2')}>
@@ -361,74 +440,37 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
                         isMobile ? 'aspect-[2/3] mx-auto w-[46%]' : 'aspect-[2/3]'
                       )}
                     >
-                      <img
-                        src={
-                          optimizeCloudinaryUrl(movieDetails.cover_image, 800) ||
-                          'https://images.unsplash.com/photo-1464375117522-1311d6a5b81f?auto=format&fit=crop&w=900&q=80'
-                        }
-                        alt={movieDetails.title}
-                        width={400}
-                        height={600}
-                        className="w-full h-full object-cover"
-                      />
+                      {/* No picture: the same plain panel as the cards */}
+                      <FilmPoster film={{ poster: movieDetails.cover_image, title: movieDetails.title }} isFirst />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent pointer-events-none" />
                     </div>
 
+                    {/* Title (mobile), genre, facts and description: each shown only when it holds something */}
                     <div className="space-y-4">
-                      {/* Mobile: title + genre + rating/duration ở trên, mô tả bên dưới */}
                       {isMobile && (
-                        <div className="space-y-2">
-                          <div>
-                            <h2 className="text-xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-blue-400 to-fuchsia-400">
-                              {movieDetails.title}
-                            </h2>
-                            <p className="text-gray-400 text-sm mt-0.5">
-                              {formatGenres(movieDetails.genres)}
-                            </p>
-                          </div>
-                          {/* Rating + duration ngay dưới tên phim */}
-                          <div className="flex gap-3">
-                            {movieDetails.rating !== null && movieDetails.rating !== undefined && (
-                              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">
-                                <Star className="h-3.5 w-3.5 text-yellow-400 fill-yellow-400" />
-                                <span className="text-white font-medium text-xs">{movieDetails.rating.toFixed(1)}</span>
-                              </div>
-                            )}
-                            {movieDetails.duration_min && (
-                              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">
-                                <Clock className="h-3.5 w-3.5 text-cyan-400" />
-                                <span className="text-white font-medium text-xs">{formatDurationMinutes(movieDetails.duration_min)}</span>
-                              </div>
-                            )}
-                          </div>
+                        <div>
+                          <h2 className="text-xl font-bold leading-snug text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-blue-400 to-fuchsia-400">
+                            {movieDetails.title}
+                          </h2>
+                          {selectedGenre && <p className="mt-0.5 text-sm text-gray-400">{selectedGenre}</p>}
                         </div>
                       )}
 
-                      <div>
-                        <h3 className="text-base font-semibold text-cyan-300 mb-2 flex items-center gap-2">
-                          <span className="w-1 h-4 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full"></span>
-                          Mô tả
-                        </h3>
-                        <p className="text-gray-300 leading-relaxed text-sm">
-                          {movieDetails.description || 'Chưa có mô tả cho bộ phim này.'}
-                        </p>
-                      </div>
+                      {selectedFacts.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {selectedFacts.map((fact) => (
+                            <FactChip key={fact.key} icon={fact.icon} text={fact.text} />
+                          ))}
+                        </div>
+                      )}
 
-                      {/* Desktop: rating/duration ở cuối */}
-                      {!isMobile && (
-                        <div className="grid grid-cols-2 gap-4 pt-4 border-t border-white/10">
-                          {movieDetails.rating !== null && movieDetails.rating !== undefined && (
-                            <div className="flex items-center gap-2 p-2 rounded-lg bg-white/5 border border-white/10">
-                              <Star className="h-4 w-4 text-yellow-400 fill-yellow-400" />
-                              <span className="text-white font-medium text-sm">{movieDetails.rating.toFixed(1)} / 10</span>
-                            </div>
-                          )}
-                          {movieDetails.duration_min && (
-                            <div className="flex items-center gap-2 p-2 rounded-lg bg-white/5 border border-white/10">
-                              <Clock className="h-4 w-4 text-cyan-400" />
-                              <span className="text-white font-medium text-sm">{formatDurationMinutes(movieDetails.duration_min)}</span>
-                            </div>
-                          )}
+                      {selectedDescription && (
+                        <div className={cn(!isMobile && selectedFacts.length > 0 && 'border-t border-white/10 pt-4')}>
+                          <h3 className="text-base font-semibold text-cyan-300 mb-2 flex items-center gap-2">
+                            <span className="w-1 h-4 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full"></span>
+                            Mô tả
+                          </h3>
+                          <p className="whitespace-pre-line text-gray-300 leading-relaxed text-sm">{selectedDescription}</p>
                         </div>
                       )}
                     </div>
