@@ -3,6 +3,14 @@
 -- Tables that point to other tables are dropped first. The new tables of migrations 0002/0003 are included in case
 -- preview already has them.
 PRAGMA defer_foreign_keys = TRUE;
+-- Tables of migration 0006 (order lines and lists; they point to bookings, packages, movies and branches)
+DROP TABLE IF EXISTS "booking_item_movies";
+DROP TABLE IF EXISTS "booking_items";
+DROP TABLE IF EXISTS "movie_genres";
+DROP TABLE IF EXISTS "genres";
+DROP TABLE IF EXISTS "package_features";
+DROP TABLE IF EXISTS "branch_payment_accounts";
+DROP TABLE IF EXISTS "branch_banners";
 -- Link tables of migration 0005 (they point to movies, packages, vouchers, posts, media and branches)
 DROP TABLE IF EXISTS "movie_branches";
 DROP TABLE IF EXISTS "package_branches";
