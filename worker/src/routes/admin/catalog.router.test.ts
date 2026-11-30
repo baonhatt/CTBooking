@@ -5,7 +5,12 @@ import branchesRouter from './branches.router';
 import sitemediaRouter from './site-media.router';
 import { listAdminMoviesImpl, updateMovieStatusImpl } from '../../../../server/routes/admin/movies';
 import { listVoucherPackageOptionsImpl, getVoucherImpl } from '../../../../server/routes/admin/vouchers';
-import { getBranchImpl, listBranchUnusedCodesImpl, toggleBranchOpenImpl } from '../../../../server/routes/admin/branches';
+import {
+  getBranchImpl,
+  listBranchUnusedCodesImpl,
+  toggleBranchOpenImpl,
+  updateBranchImpl
+} from '../../../../server/routes/admin/branches';
 import {
   findSiteMediaBranchIdsImpl,
   updateSiteMediaImpl,
@@ -36,7 +41,10 @@ vi.mock('../../middleware', () => ({
 vi.mock('../../../../server/routes/admin/movies', async (importOriginal) => ({
   ...(await importOriginal<any>()),
   listAdminMoviesImpl: vi.fn(async () => ({ items: [], page: 1, pageSize: 20, total: 0 })),
-  updateMovieStatusImpl: vi.fn(async () => ({ status: 200, message: 'Đã thay đổi', item: { id: 1, title: 'x' } }))
+  updateMovieStatusImpl: vi.fn(async () => ({ status: 200, message: 'Đã thay đổi', item: { id: 1, title: 'x' } })),
+  deleteMovieImpl: vi.fn(async () => {
+    throw Object.assign(new Error('Bạn không có quyền xóa phim này'), { statusCode: 403 });
+  })
 }));
 
 vi.mock('../../../../server/routes/admin/vouchers', async (importOriginal) => ({
@@ -49,7 +57,8 @@ vi.mock('../../../../server/routes/admin/branches', async (importOriginal) => ({
   ...(await importOriginal<any>()),
   getBranchImpl: vi.fn(async () => ({ id: 2, name: 'SG' })),
   listBranchUnusedCodesImpl: vi.fn(async () => ({ codes: ['A'], total: 1 })),
-  toggleBranchOpenImpl: vi.fn(async () => ({ ok: true }))
+  toggleBranchOpenImpl: vi.fn(async () => ({ ok: true })),
+  updateBranchImpl: vi.fn(async () => ({ id: 2, name: 'SG' }))
 }));
 
 vi.mock('../../../../server/routes/admin/site-media', async (importOriginal) => ({
@@ -111,6 +120,18 @@ describe('POST /api/admin/movies-status/:id', () => {
   });
 });
 
+describe('DELETE /api/admin/movies/:id', () => {
+  it('a movie of another branch answers 403 with the reason, not 500', async () => {
+    const response = await call(moviesRouter, '/api/admin/movies/1', {
+      method: 'DELETE',
+      branches: '2',
+      permissions: 'movies:view,movies:delete'
+    });
+    expect(response.status).toBe(403);
+    expect((await response.json()).message).toBe('Bạn không có quyền xóa phim này');
+  });
+});
+
 describe('GET /api/admin/vouchers/package-options', () => {
   it('is reached before /vouchers/:id, needs vouchers.view and passes the staff branches', async () => {
     expect((await call(vouchersRouter, '/api/admin/vouchers/package-options?type=vr', { branches: '1' })).status).toBe(403);
@@ -146,6 +167,47 @@ describe('branch routes are scoped to the staff branches', () => {
     });
     expect(response.status).toBe(403);
     expect(toggleBranchOpenImpl).not.toHaveBeenCalled();
+  });
+
+  it('opening or closing even the own branch is for the Super Admin only', async () => {
+    const own = await call(branchesRouter, '/api/admin/branches/2/toggle-open', {
+      method: 'POST',
+      branches: '2',
+      permissions: 'branches:view,branches:edit'
+    });
+    expect(own.status).toBe(403);
+    expect(toggleBranchOpenImpl).not.toHaveBeenCalled();
+    const bySuperAdmin = await call(branchesRouter, '/api/admin/branches/2/toggle-open', { method: 'POST' });
+    expect(bySuperAdmin.status).toBe(200);
+  });
+
+  it('editing another branch is refused before anything is read', async () => {
+    const response = await call(branchesRouter, '/api/admin/branches/2', {
+      method: 'PUT',
+      branches: '1',
+      permissions: 'branches:view,branches:edit',
+      body: { name: 'x' }
+    });
+    expect(response.status).toBe(403);
+    expect(updateBranchImpl).not.toHaveBeenCalled();
+  });
+
+  it('the own branch is saved as a limited editor; a refused field answers 403 with its message', async () => {
+    (updateBranchImpl as any).mockRejectedValueOnce(
+      Object.assign(new Error('Chỉ Super Admin được đổi: tài khoản ngân hàng'), { statusCode: 403 })
+    );
+    const refused = await call(branchesRouter, '/api/admin/branches/2', {
+      method: 'PUT',
+      branches: '2',
+      permissions: 'branches:view,branches:edit',
+      body: { settings: '{}' }
+    });
+    expect(refused.status).toBe(403);
+    expect((await refused.json()).message).toBe('Chỉ Super Admin được đổi: tài khoản ngân hàng');
+    expect((updateBranchImpl as any).mock.calls[0][5]).toEqual({ superAdmin: false });
+
+    await call(branchesRouter, '/api/admin/branches/2', { method: 'PUT', body: { name: 'x' } });
+    expect((updateBranchImpl as any).mock.calls[1][5]).toEqual({ superAdmin: true });
   });
 });
 

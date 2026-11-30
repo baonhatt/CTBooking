@@ -412,7 +412,8 @@ export default function BranchesPage() {
                     </TableCell>
                     <TableCell className="text-center">{branch.is_default && <StatusBadge tone="success">Mặc định</StatusBadge>}</TableCell>
                     <TableCell className="text-center">
-                      {hasPermission('branches', 'edit') ? (
+                      {/* Opening / closing a branch stays with the Super Admin (the server refuses others) */}
+                      {isSuperAdmin ? (
                         <button
                           type="button"
                           onClick={() => setStatusAction({ kind: 'open', branch })}
@@ -955,6 +956,9 @@ function legalInfoFromSettings(parsed: any): Array<{ label: string; value: strin
 // Each entry lists the settings keys the section owns; nothing is saved until the form is saved.
 type PullSection = 'footer' | 'payment' | 'legal';
 
+/** Settings in the footer section that are legal details: only the Super Admin changes them (the server checks too) */
+const SUPER_ADMIN_ONLY_SETTINGS_KEYS = ['company_name', 'company_address'];
+
 const PULL_SECTIONS: Record<PullSection, { label: string; keys: string[] }> = {
   footer: {
     label: 'liên hệ & bản đồ',
@@ -1016,6 +1020,9 @@ function PullFromDefaultButton({ busy, onClick }: { busy: boolean; onClick: () =
 }
 
 function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
+  // Staff who are not the Super Admin edit the display details only; the server refuses a change to the rest (403)
+  const isSuperAdmin = useIsSuperAdmin();
+  const superAdminOnly = !isSuperAdmin;
   const [formData, setFormData] = useState({
     name: '',
     code: '',
@@ -1152,7 +1159,10 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
       } catch {
         parsed = {};
       }
-      const newSettings = { ...settingsData, ...sectionValuesFrom(section, parsed) };
+      const pulled = sectionValuesFrom(section, parsed);
+      // The company name and address are legal details: only the Super Admin changes them
+      if (superAdminOnly) for (const key of SUPER_ADMIN_ONLY_SETTINGS_KEYS) delete pulled[key];
+      const newSettings = { ...settingsData, ...pulled };
       setSettingsData(newSettings);
       setFormData((prev) => ({ ...prev, settings: JSON.stringify(newSettings) }));
       notify.success(
@@ -1173,7 +1183,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
   };
 
   const pullButton = (section: PullSection) =>
-    canPullFromDefault ? (
+    canPullFromDefault && (isSuperAdmin || section === 'footer') ? (
       <PullFromDefaultButton busy={pullingSection === section} onClick={() => requestPull(section)} />
     ) : undefined;
 
@@ -1283,6 +1293,15 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
             ))}
           </nav>
           <div className="space-y-4 bg-slate-50/60 p-6">
+            {superAdminOnly && (
+              <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  Bạn sửa được thông tin hiển thị của chi nhánh. Tài khoản ngân hàng, hạn sử dụng vé, thông tin pháp lý, chi
+                  nhánh mặc định, ẩn / hiện và đóng / mở cửa do Super Admin quản lý.
+                </span>
+              </p>
+            )}
             {/* SECTION 1: BASIC INFO */}
             <div id="branch_section_basic" className="scroll-mt-14">
               <FormSection title="Thông tin chi nhánh" icon={<Info className="h-4 w-4 text-blue-600" />}>
@@ -1508,6 +1527,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       type="text"
                       value={settingsData.company_name}
                       onChange={(e) => handleSettingsChange('company_name', e.target.value)}
+                      disabled={superAdminOnly}
                       className={ADMIN_INPUT}
                       placeholder="CÔNG TY TNHH VR VIỆT NAM"
                     />
@@ -1526,6 +1546,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       type="text"
                       value={settingsData.company_address}
                       onChange={(e) => handleSettingsChange('company_address', e.target.value)}
+                      disabled={superAdminOnly}
                       className={ADMIN_INPUT}
                       placeholder="Số 11 Sư Vạn Hạnh, Quận 10, TP. HCM..."
                     />
@@ -1629,7 +1650,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                 icon={<CreditCard className="h-4 w-4 text-purple-600" />}
                 action={pullButton('payment')}
               >
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <fieldset disabled={superAdminOnly} className="grid grid-cols-1 gap-4 disabled:opacity-60 md:grid-cols-2">
                   <FormField
                     label="Thời hạn sử dụng vé (ngày)"
                     helper="Số ngày vé có hiệu lực sau khi thanh toán"
@@ -1746,7 +1767,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       placeholder="NGUYEN VAN A"
                     />
                   </FormField>
-                </div>
+                </fieldset>
               </FormSection>
             </div>
 
@@ -1757,6 +1778,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                 icon={<Building2 className="h-4 w-4 text-purple-600" />}
                 action={pullButton('legal')}
               >
+                <fieldset disabled={superAdminOnly} className="disabled:opacity-60">
                 <div className="mb-3 flex justify-end">
                   <Button
                     type="button"
@@ -1814,13 +1836,14 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                     </div>
                   )}
                 </div>
+                </fieldset>
               </FormSection>
             </div>
 
             {/* SECTION 5: STATUS */}
             <div id="branch_section_status" className="scroll-mt-14">
               <FormSection title="Trạng thái" icon={<Info className="h-4 w-4 text-blue-600" />}>
-                <div className="flex flex-wrap gap-x-8 gap-y-4">
+                <fieldset disabled={superAdminOnly} className="flex flex-wrap gap-x-8 gap-y-4 disabled:opacity-60">
                   <div className="flex items-center gap-3">
                     <input
                       type="checkbox"
@@ -1856,7 +1879,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       dùng công tắc trạng thái ở danh sách chi nhánh.
                     </span>
                   </div>
-                </div>
+                </fieldset>
               </FormSection>
             </div>
           </div>

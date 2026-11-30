@@ -101,10 +101,23 @@ export const APPLICABLE_ACTIONS: Record<string, string[]> = {
 
 // One wording for the role level, used by the create form, the list and the detail page
 export const ROLE_LEVEL_LABELS: Record<number, string> = {
-  0: 'Nhân viên',
-  1: 'Quản lý',
-  2: 'Quản trị'
+  0: 'Nhân viên rạp',
+  1: 'Quản lý rạp',
+  2: 'Quản trị chi nhánh'
 };
+
+// The three default roles (server/lib/rbac-seed.ts), by their stored name
+export const DEFAULT_ROLE_LABELS: Record<string, string> = {
+  staff: 'Nhân viên rạp',
+  manager: 'Quản lý rạp',
+  admin: 'Quản trị chi nhánh'
+};
+
+/** "movies:delete" -> "Phim: Xóa" */
+export function permissionLabel(key: string): string {
+  const [moduleName, actionName] = key.split(':');
+  return `${MODULE_LABELS[moduleName] || moduleName}: ${ACTION_LABELS[actionName] || actionName}`;
+}
 
 export function roleLevelLabel(level: number): string {
   return ROLE_LEVEL_LABELS[level] || `Cấp ${level}`;

@@ -15,7 +15,8 @@ import {
 import {
   checkSuperAdminExists,
   setupSuperAdminImpl,
-  seedRolesAndPermissionsImpl
+  seedRolesAndPermissionsImpl,
+  planRoleSeedImpl
 } from '../../../../server/routes/admin/setup';
 
 import {
@@ -89,28 +90,43 @@ authRouter.post('/api/admin/setup/super-admin', async (c) => {
   }
 });
 
-// Seed roles and permissions
-authRouter.post('/api/admin/setup/seed-roles', requireStaffAuth, async (c) => {
+// ===== DEFAULT ROLES ("Khởi tạo vai trò mặc định", Super Admin only) =====
+const SEED_ROLES_SUPER_ADMIN_ONLY = 'Chỉ Super Admin mới có thể thực hiện thao tác này';
+const seedTables = () => ({
+  permissions: schema.permissions,
+  roles: schema.roles,
+  rolePermissions: schema.rolePermissions,
+  auditLogs: schema.auditLogs
+});
+
+// What the seed would change for each default role (permissions added / taken away). Writes nothing.
+authRouter.get('/api/admin/setup/seed-roles/preview', requireStaffAuth, async (c) => {
+  if (!c.get('isSuperAdmin')) return c.json({ status: 'error', message: SEED_ROLES_SUPER_ADMIN_ONLY }, 403);
   try {
-    const isSuperAdmin = c.get('isSuperAdmin');
-
-    if (!isSuperAdmin) {
-      return c.json({ status: 'error', message: 'Chỉ Super Admin mới có thể thực hiện thao tác này' }, 403);
-    }
-
     const db = drizzle(c.env.cinema_db, { schema });
+    return c.json({ status: 'success', plan: await planRoleSeedImpl(db, seedTables()) });
+  } catch (err: any) {
+    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+  }
+});
 
-    const r = await seedRolesAndPermissionsImpl(db, {
-      permissions: schema.permissions,
-
-      roles: schema.roles,
-
-      rolePermissions: schema.rolePermissions
+// Runs the seed once the Super Admin confirmed the preview (body { confirm: true })
+authRouter.post('/api/admin/setup/seed-roles', requireStaffAuth, async (c) => {
+  if (!c.get('isSuperAdmin')) return c.json({ status: 'error', message: SEED_ROLES_SUPER_ADMIN_ONLY }, 403);
+  try {
+    const body: any = await c.req.json().catch(() => ({}));
+    if (body?.confirm !== true) {
+      return c.json({ status: 'error', message: 'Hãy xem danh sách thay đổi và xác nhận trước khi khởi tạo' }, 400);
+    }
+    const db = drizzle(c.env.cinema_db, { schema });
+    const r = await seedRolesAndPermissionsImpl(db, seedTables(), {
+      id: c.get('staffId'),
+      email: c.get('staffEmail'),
+      fullname: c.get('staffFullname')
     });
-
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
   }
 });
 

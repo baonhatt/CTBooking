@@ -419,3 +419,19 @@ Phát hiện (không sửa, báo user):
 | `migrate-order-lines` | `check` chỉ còn phần đơn (chạy định kỳ, in tài khoản ngân hàng); `check-lists` = so danh mục với cột cũ, chỉ dùng ngay sau khi chuyển, trước khi deploy. Tài liệu mục 5, 6.1, 6.3, 8 đã sửa |
 | Test | 22 test mới (SQLite thật cho voucher/gói/chi nhánh; middleware; helper). Toàn bộ 1206/1206, typecheck sạch |
 | Thử local (worker `--local`, email tắt) | voucher trùng (tạo, đổi mã), gói trùng `v2`, chi nhánh trùng mã kèm "mặc định" → đều 400, không SQL; chi nhánh mặc định giữ nguyên. `check --local`: 221/221 đơn OK; `check-lists --local`: 3 khác biệt đã biết (gói #42, #43, CN3) — đúng như mô tả |
+### 12.10 Phân quyền 3 vai trò mặc định (30/11/2026, local, chưa deploy)
+User chốt: Super Admin toàn quyền (cờ trên tài khoản, không phải vai trò); chỉ Super Admin cấp vai trò và quản lý nhân viên; khóa thêm hạn vé và thông tin pháp lý của chi nhánh.
+
+| Vai trò | Quyền (theo `server/lib/rbac-seed.ts`) |
+|---|---|
+| `staff` — Nhân viên rạp (5) | dashboard:view, transactions:view, ticket_check:scan/validate/history |
+| `manager` — Quản lý rạp (29) | dashboard:view/view_revenue; movies view/create/edit/toggle_status; showtimes view/create/edit; tickets view/create/edit/toggle_status; vouchers view/create/edit/toggle_status; transactions view/export; posts view/create/edit; staff:view; branches:view; uploads view/upload; ticket_check scan/validate/history. Bỏ users:*, toys:* |
+| `admin` — Quản trị chi nhánh (42) | mọi quyền của manager + movies/tickets/vouchers delete, view_deleted, restore; showtimes:delete; posts:delete; uploads:delete; branches:edit. Không có: users, toys, roles, settings, email_logs, audit_logs, staff create/edit/delete/view_deleted/restore, branches create/toggle_status/delete/view_deleted/restore |
+
+| Việc | Kết quả |
+|---|---|
+| Sửa chi nhánh (người không phải Super Admin) | chỉ chi nhánh của mình (đã có); đổi tài khoản ngân hàng, mã, mặc định, ẩn/hiện, đóng/mở cửa, hạn vé, thông tin pháp lý → 403 "Chỉ Super Admin được đổi: ..."; gửi lại đúng giá trị cũ vẫn lưu được (form luôn gửi đủ trường); `toggle-open` chỉ Super Admin. Form admin: các ô đó bị khóa, có dòng giải thích, nút đóng/mở ở danh sách chỉ Super Admin bấm được |
+| "Khởi tạo vai trò mặc định" | `GET /api/admin/setup/seed-roles/preview` liệt kê quyền thêm/bỏ từng vai trò; hộp xác nhận; `POST` cần `{ confirm: true }`; quyền của 3 vai trò xóa và ghi lại trong **một batch**; cập nhật mô tả quyền đã có; audit log `seed`/`roles` kèm danh sách thay đổi; không đụng vai trò tự tạo và `staff_roles` |
+| Lỗi cũ sửa kèm | xóa phim của chi nhánh khác trả 500 (route bỏ mã 403) → nay 403 kèm lý do; dữ liệu vốn không bị xóa |
+| Test | 1238/1238 (thêm: bảng quyền, khởi tạo trên SQLite thật gồm lỗi giữa batch, khóa trường chi nhánh, route khởi tạo, route chi nhánh, xóa phim 403); typecheck sạch |
+| Thử local (bản sao live, email tắt) | xem trước khớp dữ liệu live: manager bỏ 5 quyền (toys ×3, users ×2), admin bỏ 21 quyền, cập nhật mô tả 43 quyền; xác nhận → 3 vai trò khớp seed (5/29/42), số nhân viên mỗi vai trò không đổi; bấm lại → "không có thay đổi". Tài khoản thử Quản trị chi nhánh (CN2): 43/43 kiểm tra đạt (từ chối khách hàng, vai trò, cài đặt, nhật ký, thêm/sửa/xóa nhân viên, tạo/ẩn chi nhánh, đóng/mở cửa, sửa CN khác, đổi 7 trường khóa; được sửa hiển thị CN mình, tạo/xóa/khôi phục gói, bài viết, voucher của CN mình; xóa phim/gói/suất chiếu/bài viết/media của CN khác bị từ chối và dữ liệu còn nguyên). Quản lý rạp: menu không có khách hàng, `/users` "Truy cập bị từ chối", API 403 |

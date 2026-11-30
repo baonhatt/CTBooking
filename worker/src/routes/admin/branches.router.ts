@@ -148,19 +148,23 @@ branchesRouter.put('/api/admin/branches/:id', requireStaffAuth, requirePermissio
     const staffEmail = c.get('staffEmail');
     const staffFullname = c.get('staffFullname');
 
+    // Staff who are not the Super Admin edit the display details only (bank account, code, default, hidden, open,
+    // ticket validity and legal details are refused with 403 when changed)
     const r = await updateBranchImpl(
       db,
       { branches: schema.branches, auditLogs: schema.auditLogs, bookings: schema.bookings },
       id,
       body,
-      { id: staffId, email: staffEmail, fullname: staffFullname }
+      { id: staffId, email: staffEmail, fullname: staffFullname },
+      { superAdmin: Boolean(c.get('isSuperAdmin')) }
     );
 
     if (!r) return c.json({ message: 'Không tìm thấy chi nhánh' }, 404);
 
     return c.json({ status: 'success', branch: r });
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, err?.statusCode === 400 ? 400 : 500);
+    const status = err?.statusCode === 400 || err?.statusCode === 403 ? err.statusCode : 500;
+    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, status);
   }
 });
 
@@ -240,6 +244,10 @@ branchesRouter.post(
     try {
       const id = Number(c.req.param('id'));
       if (!staffHasBranch(c, id)) return c.json({ status: 'error', message: OTHER_BRANCH_MESSAGE }, 403);
+      // Opening / closing a branch stays with the Super Admin (branches:edit covers the display details only)
+      if (!c.get('isSuperAdmin')) {
+        return c.json({ status: 'error', message: 'Chỉ Super Admin được đóng / mở cửa chi nhánh' }, 403);
+      }
       const db = drizzle(c.env.cinema_db, { schema });
       const staffId = c.get('staffId');
       const staffEmail = c.get('staffEmail');

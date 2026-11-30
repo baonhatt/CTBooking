@@ -276,7 +276,11 @@ moviesRouter.delete('/api/admin/movies/:id', requireStaffAuth, requirePermission
     // Không cần xóa cache: KV cache cho phim đã bị vô hiệu hóa hoàn toàn
 
     return c.json(r, 200);
-  } catch (err) {
+  } catch (err: any) {
+    // A refusal (403: a movie of another branch or of every branch) keeps its code and message
+    if (err?.statusCode === 403 || err?.statusCode === 404) {
+      return c.json({ status: 'error', message: String(err.message) }, err.statusCode);
+    }
     return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
   }
 });

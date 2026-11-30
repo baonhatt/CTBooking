@@ -27,7 +27,7 @@ import {
   ADMIN_TH,
   ADMIN_INPUT
 } from '@/components/admin/common/adminTokens';
-import { roleLevelLabel, TOTAL_APPLICABLE_PERMISSIONS } from './roleConstants';
+import { DEFAULT_ROLE_LABELS, permissionLabel, roleLevelLabel, TOTAL_APPLICABLE_PERMISSIONS } from './roleConstants';
 
 interface Role {
   id: number;
@@ -123,15 +123,20 @@ export default function RolesPage() {
     }
   });
 
-  // Seed roles mutation
+  // DEFAULT ROLES: the changes are shown first, the seed runs only after the Super Admin confirms
+  const [seedPlan, setSeedPlan] = useState<RoleSeedPlan | null>(null);
+  const [isLoadingSeedPlan, setIsLoadingSeedPlan] = useState(false);
+
   const seedMutation = useMutation({
     mutationFn: async () => {
       return request('/api/admin/setup/seed-roles', {
-        method: 'POST'
+        method: 'POST',
+        body: JSON.stringify({ confirm: true })
       });
     },
     onSuccess: () => {
       notify.success('Đã khởi tạo vai trò mặc định');
+      setSeedPlan(null);
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       queryClient.invalidateQueries({ queryKey: ['permissions'] });
     },
@@ -162,8 +167,16 @@ export default function RolesPage() {
     deleteMutation.mutate(roleToDelete.id);
   };
 
-  const handleSeed = () => {
-    seedMutation.mutate();
+  const handleSeed = async () => {
+    setIsLoadingSeedPlan(true);
+    try {
+      const response: any = await request('/api/admin/setup/seed-roles/preview');
+      setSeedPlan(response.plan);
+    } catch (err) {
+      notify.error(err, 'Không đọc được danh sách thay đổi');
+    } finally {
+      setIsLoadingSeedPlan(false);
+    }
   };
 
   const handleLogout = () => {
@@ -219,8 +232,13 @@ export default function RolesPage() {
             )}
 
             {isSuperAdmin && (
-              <Button variant="outline" onClick={handleSeed} disabled={seedMutation.isPending} className={ADMIN_BTN_OUTLINE}>
-                {seedMutation.isPending ? 'Đang khởi tạo...' : 'Khởi tạo vai trò mặc định'}
+              <Button
+                variant="outline"
+                onClick={handleSeed}
+                disabled={seedMutation.isPending || isLoadingSeedPlan}
+                className={ADMIN_BTN_OUTLINE}
+              >
+                {seedMutation.isPending ? 'Đang khởi tạo...' : isLoadingSeedPlan ? 'Đang kiểm tra...' : 'Khởi tạo vai trò mặc định'}
               </Button>
             )}
 
@@ -392,6 +410,26 @@ export default function RolesPage() {
           </div>
         </AdminDialog>
 
+        {/* SEED CONFIRMATION: what each default role gains and loses compared with now */}
+        <AdminDialog
+          open={seedPlan !== null}
+          onClose={() => setSeedPlan(null)}
+          title="Khởi tạo vai trò mặc định"
+          subtitle="Đưa 3 vai trò mặc định về đúng bảng quyền chuẩn. Vai trò tự tạo và vai trò đang gán cho nhân viên không đổi."
+          size="lg"
+          busy={seedMutation.isPending}
+          footer={
+            <AdminDialogFooter
+              onCancel={() => setSeedPlan(null)}
+              onSubmit={() => seedMutation.mutate()}
+              submitText={seedPlan?.unchanged ? 'Chạy lại' : 'Xác nhận khởi tạo'}
+              busy={seedMutation.isPending}
+            />
+          }
+        >
+          {seedPlan && <RoleSeedPlanView plan={seedPlan} />}
+        </AdminDialog>
+
         {/* DELETE DIALOG */}
         <ConfirmDeleteDialog
           isOpen={isDeleteDialogOpen}
@@ -402,5 +440,86 @@ export default function RolesPage() {
         />
       </div>
     </AdminLayout>
+  );
+}
+
+// ==================== SEED PREVIEW ====================
+
+/** What "Khởi tạo vai trò mặc định" would change (GET /api/admin/setup/seed-roles/preview) */
+interface RoleSeedPlan {
+  permissionsAdded: string[];
+  permissionDescriptionsUpdated: string[];
+  roles: Array<{
+    name: string;
+    description: string;
+    exists: boolean;
+    deleted: boolean;
+    added: string[];
+    removed: string[];
+    descriptionChanged: boolean;
+    levelChanged: boolean;
+  }>;
+  unchanged: boolean;
+}
+
+/** One list of permissions (added or taken away), or nothing when empty */
+function PermissionChangeList({ title, keys, tone }: { title: string; keys: string[]; tone: 'add' | 'remove' }) {
+  if (!keys.length) return null;
+  const color = tone === 'add' ? 'text-emerald-700' : 'text-rose-700';
+  return (
+    <div>
+      <p className={`text-xs font-semibold ${color}`}>
+        {title} ({keys.length})
+      </p>
+      <ul className="mt-1 grid grid-cols-1 gap-x-4 gap-y-0.5 text-sm text-slate-700 sm:grid-cols-2">
+        {keys.map((key) => (
+          <li key={key}>
+            {tone === 'add' ? '+ ' : '− '}
+            {permissionLabel(key)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The confirmation body: per default role, the permissions it gains and loses */
+function RoleSeedPlanView({ plan }: { plan: RoleSeedPlan }) {
+  if (plan.unchanged) {
+    return <p className="text-sm text-slate-600">Quyền của 3 vai trò mặc định đã đúng bảng chuẩn, không có thay đổi.</p>;
+  }
+  return (
+    <div className="space-y-4">
+      {plan.roles.map((role) => {
+        const nothing = role.exists && !role.added.length && !role.removed.length && !role.descriptionChanged && !role.levelChanged;
+        return (
+          <div key={role.name} className="rounded-xl border border-slate-200 p-4">
+            <p className="font-semibold text-slate-800">
+              {DEFAULT_ROLE_LABELS[role.name] || role.name}{' '}
+              <span className="font-mono text-xs text-slate-400">({role.name})</span>
+              {!role.exists && <span className="ml-2 text-xs font-semibold text-blue-600">Tạo mới</span>}
+              {role.deleted && <span className="ml-2 text-xs font-semibold text-amber-600">Đang ở mục đã xóa</span>}
+            </p>
+            {nothing ? (
+              <p className="mt-1 text-sm text-slate-500">Không thay đổi.</p>
+            ) : (
+              <div className="mt-2 space-y-2">
+                <PermissionChangeList title="Thêm quyền" keys={role.added} tone="add" />
+                <PermissionChangeList title="Bỏ quyền" keys={role.removed} tone="remove" />
+                {(role.descriptionChanged || role.levelChanged) && (
+                  <p className="text-xs text-slate-500">Cập nhật mô tả / cấp độ: {role.description}</p>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {(plan.permissionsAdded.length > 0 || plan.permissionDescriptionsUpdated.length > 0) && (
+        <p className="text-xs text-slate-500">
+          Danh sách quyền: thêm {plan.permissionsAdded.length} quyền mới, cập nhật mô tả {plan.permissionDescriptionsUpdated.length}{' '}
+          quyền.
+        </p>
+      )}
+    </div>
   );
 }

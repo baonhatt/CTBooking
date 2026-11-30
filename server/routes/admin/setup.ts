@@ -1,6 +1,8 @@
-import { eq, and } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import bcrypt from 'bcryptjs';
 import { PERMISSIONS_SEED, ROLES_SEED } from '../../lib/rbac-seed';
+import { runBatch } from '../../lib/catalog-scope';
+import { logAuditAction } from '../../lib/audit-logger';
 
 export async function checkSuperAdminExists(db: any, tables: any) {
   const { staffs } = tables;
@@ -68,84 +70,164 @@ export async function setupSuperAdminImpl(
   };
 }
 
-export async function seedRolesAndPermissionsImpl(db: any, tables: any) {
+// ==================== DEFAULT ROLES (rbac-seed.ts) ====================
+// "Khởi tạo vai trò mặc định" first shows what would change (planRoleSeedImpl), and runs only after the Super Admin
+// confirms (seedRolesAndPermissionsImpl). Only the three roles of ROLES_SEED are written; roles made by hand and the
+// roles given to staff (staff_roles) are never touched.
+
+const permissionKey = (permission: { module: string; action: string }) => `${permission.module}:${permission.action}`;
+
+/** What one default role would get: the permissions added and taken away compared with the database now. */
+export interface RoleSeedChange {
+  name: string;
+  description: string;
+  exists: boolean;
+  /** The role row is soft-deleted: it is updated but stays deleted (restore it on the roles screen) */
+  deleted: boolean;
+  added: string[];
+  removed: string[];
+  descriptionChanged: boolean;
+  levelChanged: boolean;
+}
+
+export interface RoleSeedPlan {
+  permissionsAdded: string[];
+  permissionDescriptionsUpdated: string[];
+  roles: RoleSeedChange[];
+  /** True when running it would change nothing */
+  unchanged: boolean;
+}
+
+/** Reads the permissions and the three default roles and lists what the seed would change. Writes nothing. */
+export async function planRoleSeedImpl(db: any, tables: any): Promise<RoleSeedPlan> {
   const { permissions, roles, rolePermissions } = tables;
+  const existingPermissions: any[] = await db.select().from(permissions);
+  const byKey = new Map(existingPermissions.map((row) => [permissionKey(row), row]));
+
+  const permissionsAdded = PERMISSIONS_SEED.filter((seed) => !byKey.has(permissionKey(seed))).map(permissionKey);
+  const permissionDescriptionsUpdated = PERMISSIONS_SEED.filter((seed) => {
+    const row = byKey.get(permissionKey(seed));
+    return row && String(row.description ?? '') !== seed.description;
+  }).map(permissionKey);
+
+  const keyById = new Map(existingPermissions.map((row) => [Number(row.id), permissionKey(row)]));
+  const roleChanges: RoleSeedChange[] = [];
+  for (const seedRole of ROLES_SEED) {
+    const [row] = await db.select().from(roles).where(eq(roles.name, seedRole.name)).limit(1);
+    const held: string[] = row
+      ? (await db.select().from(rolePermissions).where(eq(rolePermissions.roleId, row.id)))
+          .map((link: any) => keyById.get(Number(link.permissionId)))
+          .filter(Boolean)
+      : [];
+    const heldSet = new Set(held);
+    const wantedSet = new Set(seedRole.permissions);
+    roleChanges.push({
+      name: seedRole.name,
+      description: seedRole.description,
+      exists: Boolean(row),
+      deleted: Boolean(row?.deleted_at),
+      added: seedRole.permissions.filter((key) => !heldSet.has(key)),
+      removed: [...heldSet].filter((key) => !wantedSet.has(key)).sort(),
+      descriptionChanged: !row || String(row.description ?? '') !== seedRole.description,
+      levelChanged: !row || Number(row.level) !== seedRole.level
+    });
+  }
+
+  const unchanged =
+    permissionsAdded.length === 0 &&
+    permissionDescriptionsUpdated.length === 0 &&
+    roleChanges.every((role) => role.exists && !role.added.length && !role.removed.length && !role.descriptionChanged && !role.levelChanged);
+  return { permissionsAdded, permissionDescriptionsUpdated, roles: roleChanges, unchanged };
+}
+
+/**
+ * Makes the permissions and the three default roles match rbac-seed.ts. The permissions of all three roles are
+ * deleted and written again in ONE batch (a failure part way leaves every role as it was, never without permissions).
+ * The Super Admin's run is written to the audit log with the list of changes.
+ */
+export async function seedRolesAndPermissionsImpl(
+  db: any,
+  tables: any,
+  staffInfo?: { id: number; email: string; fullname: string }
+) {
+  const { permissions, roles, rolePermissions, auditLogs } = tables;
   const now = new Date().toISOString();
+  const plan = await planRoleSeedImpl(db, tables);
 
-  // Seed permissions
-  const permissionMap = new Map<string, number>();
-  for (const perm of PERMISSIONS_SEED) {
-    const [existing] = await db
-      .select()
-      .from(permissions)
-      .where(and(eq(permissions.module, perm.module), eq(permissions.action, perm.action)))
-      .limit(1);
+  // 1. Permissions: add the missing ones, bring every description up to date (one batch)
+  const existingPermissions: any[] = await db.select().from(permissions);
+  const byKey = new Map(existingPermissions.map((row) => [permissionKey(row), row]));
+  await runBatch(db, [
+    ...PERMISSIONS_SEED.filter((seed) => !byKey.has(permissionKey(seed))).map((seed) =>
+      db.insert(permissions).values({ module: seed.module, action: seed.action, description: seed.description })
+    ),
+    ...PERMISSIONS_SEED.filter((seed) => {
+      const row = byKey.get(permissionKey(seed));
+      return row && String(row.description ?? '') !== seed.description;
+    }).map((seed) => db.update(permissions).set({ description: seed.description }).where(eq(permissions.id, byKey.get(permissionKey(seed)).id)))
+  ]);
+  const permissionIds = new Map((await db.select().from(permissions)).map((row: any) => [permissionKey(row), Number(row.id)]));
 
-    if (existing) {
-      permissionMap.set(`${perm.module}:${perm.action}`, existing.id);
-    } else {
-      const [inserted] = await db
-        .insert(permissions)
-        .values({
-          module: perm.module,
-          action: perm.action,
-          description: perm.description
-        })
-        .returning();
-      permissionMap.set(`${perm.module}:${perm.action}`, inserted.id);
+  // 2. A default role missing from the database is created first (it holds no permission until step 3)
+  for (const seedRole of ROLES_SEED) {
+    const [row] = await db.select().from(roles).where(eq(roles.name, seedRole.name)).limit(1);
+    if (!row) {
+      await db.insert(roles).values({
+        name: seedRole.name,
+        description: seedRole.description,
+        isSystem: seedRole.isSystem,
+        level: seedRole.level,
+        createdAt: now,
+        updatedAt: now
+      });
     }
   }
 
-  // Seed roles
-  for (const role of ROLES_SEED) {
-    const [existingRole] = await db.select().from(roles).where(eq(roles.name, role.name)).limit(1);
-
-    let roleId: number;
-    if (existingRole) {
-      roleId = existingRole.id;
-      // Update role if it exists
-      await db
+  // 3. Every default role: its row, and its permissions deleted and written again, all in one batch
+  const statements: any[] = [];
+  for (const seedRole of ROLES_SEED) {
+    const [row] = await db.select().from(roles).where(eq(roles.name, seedRole.name)).limit(1);
+    statements.push(
+      db
         .update(roles)
-        .set({
-          description: role.description,
-          isSystem: role.isSystem ? 1 : 0,
-          level: role.level,
-          updatedAt: now
-        })
-        .where(eq(roles.id, roleId));
-    } else {
-      const [inserted] = await db
-        .insert(roles)
-        .values({
-          name: role.name,
-          description: role.description,
-          isSystem: role.isSystem ? 1 : 0,
-          level: role.level,
-          createdAt: now,
-          updatedAt: now
-        })
-        .returning();
-      roleId = inserted.id;
-    }
-
-    // Clear existing role permissions for this role
-    await db.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
-
-    // Insert role permissions
-    for (const permKey of role.permissions) {
-      const permId = permissionMap.get(permKey);
-      if (permId) {
-        await db.insert(rolePermissions).values({
-          roleId,
-          permissionId: permId
-        });
-      }
+        .set({ description: seedRole.description, isSystem: seedRole.isSystem, level: seedRole.level, updatedAt: now })
+        .where(eq(roles.id, row.id)),
+      db.delete(rolePermissions).where(eq(rolePermissions.roleId, row.id))
+    );
+    for (const key of seedRole.permissions) {
+      const permissionId = permissionIds.get(key);
+      if (permissionId) statements.push(db.insert(rolePermissions).values({ roleId: row.id, permissionId }));
     }
   }
+  await runBatch(db, statements);
 
-  // The roles screen reads only the outcome; it reloads the roles and permissions itself
-  return {
-    status: 'success',
-    message: 'Roles và permissions đã được seed thành công'
-  };
+  if (staffInfo && auditLogs) {
+    await logAuditAction(
+      db,
+      auditLogs,
+      'seed',
+      'roles',
+      null,
+      `Khởi tạo vai trò mặc định: ${describeRoleSeedPlan(plan)}`,
+      staffInfo.id,
+      staffInfo.email,
+      staffInfo.fullname,
+      undefined,
+      JSON.stringify(plan)
+    );
+  }
+
+  // The roles screen reads the outcome and reloads the roles and permissions itself
+  return { status: 'success', message: 'Đã khởi tạo vai trò mặc định', changes: plan };
+}
+
+/** One line for the audit log: per role, how many permissions were added and taken away. */
+export function describeRoleSeedPlan(plan: RoleSeedPlan): string {
+  if (plan.unchanged) return 'không có thay đổi';
+  const parts = plan.roles.map(
+    (role) => `${role.name}${role.exists ? '' : ' (mới)'} +${role.added.length}/-${role.removed.length}`
+  );
+  if (plan.permissionsAdded.length) parts.push(`${plan.permissionsAdded.length} quyền mới`);
+  if (plan.permissionDescriptionsUpdated.length) parts.push(`${plan.permissionDescriptionsUpdated.length} mô tả quyền cập nhật`);
+  return parts.join('; ');
 }
