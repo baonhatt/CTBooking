@@ -12,7 +12,15 @@ import AdminLayout from '@/admin/layouts/AdminLayout';
 import { useStaffStore } from '@/store/staffStore';
 import { useIsSuperAdmin, useHasStaffPermission } from '@/hooks/useStaffPermission';
 import { ArrowLeft, FileText } from 'lucide-react';
-import { MODULES, ACTIONS, MODULE_LABELS, ACTION_LABELS, APPLICABLE_ACTIONS, roleLevelLabel } from './roleConstants';
+import {
+  MODULES,
+  ACTIONS,
+  MODULE_LABELS,
+  ACTION_LABELS,
+  APPLICABLE_ACTIONS,
+  SHARED_MATRIX_ACTIONS,
+  roleLevelLabel
+} from './roleConstants';
 import { addRequiredPermissions, removePermissionWithDependents } from '@shared/permission-rules';
 import { formatVnDateTime } from '@/lib/format';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
@@ -317,6 +325,33 @@ export default function RoleDetailPage() {
     return [...withoutLock.slice(0, resetIndex + 1), 'lock', ...withoutLock.slice(resetIndex + 1)];
   }, []);
 
+  // The matrix shows the actions most modules share as columns; an action only one or two modules have (export, scan,
+  // lock ...) is ticked in the module's "Quyền riêng" cell instead, so the table fits a 1366 px screen without scrolling
+  const matrixActions = useMemo(() => visibleActions.filter((action) => SHARED_MATRIX_ACTIONS.includes(action)), [visibleActions]);
+  const ownActionsOf = (module: string) =>
+    visibleActions.filter((action) => !SHARED_MATRIX_ACTIONS.includes(action) && isActionApplicable(module, action));
+
+  /** The tick box of one permission (module + action), the same in a matrix cell and in the "Quyền riêng" cell */
+  const permissionCheckbox = (module: string, action: string) => {
+    const permissionId = getPermissionId(module, action);
+    const checked = typeof permissionId === 'number' ? permissionIds.includes(permissionId) : false;
+    const isMissing = typeof permissionId !== 'number';
+    return (
+      <Checkbox
+        checked={checked}
+        onCheckedChange={() => {
+          if (typeof permissionId === 'number') {
+            togglePermission(permissionId);
+          }
+        }}
+        disabled={!isEditMode || isMissing}
+        title={isMissing ? 'Quyền này chưa có trong hệ thống. Bấm "Khởi tạo vai trò mặc định" ở trang Vai trò.' : undefined}
+        aria-label={`${MODULE_LABELS[module] || module}: ${ACTION_LABELS[action] || action}`}
+        className="data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
+      />
+    );
+  };
+
   const handleLogout = () => {
     clearStaff();
     navigate('/login');
@@ -513,14 +548,17 @@ export default function RoleDetailPage() {
                   <th className="sticky left-0 z-10 bg-slate-50 px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wide whitespace-nowrap min-w-[130px] border-r border-slate-200 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                     Module
                   </th>
-                  {visibleActions.map((action) => (
+                  {matrixActions.map((action) => (
                     <th
                       key={action}
-                      className="px-2 py-3 text-center text-xs font-bold text-slate-500 min-w-[80px] max-w-[110px] align-middle leading-tight border-r border-slate-200 last:border-r-0"
+                      className="px-2 py-3 text-center text-xs font-bold text-slate-500 min-w-[72px] max-w-[96px] align-middle leading-tight border-r border-slate-200 last:border-r-0"
                     >
                       {ACTION_LABELS[action] || action}
                     </th>
                   ))}
+                  <th className="px-3 py-3 text-left text-xs font-bold text-slate-500 min-w-[220px] align-middle border-r border-slate-200">
+                    Quyền riêng
+                  </th>
                   <th className="px-2 py-3 text-center text-xs font-bold text-slate-500 whitespace-nowrap min-w-[80px]">
                     Cả hàng
                   </th>
@@ -532,43 +570,30 @@ export default function RoleDetailPage() {
                     <td className="sticky left-0 z-10 bg-white group-hover:bg-slate-50 px-4 py-2.5 font-semibold text-slate-800 text-xs sm:text-sm whitespace-nowrap border-r border-slate-200 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
                       {MODULE_LABELS[module] || module}
                     </td>
-                    {visibleActions.map((action) => {
-                      const permissionId = getPermissionId(module, action);
-                      const applicable = isActionApplicable(module, action);
-                      const checked = typeof permissionId === 'number' ? permissionIds.includes(permissionId) : false;
-                      const isMissing = applicable && typeof permissionId !== 'number';
-                      const disabled = !applicable || !isEditMode || isMissing;
-
-                      return (
-                        <td
-                          key={action}
-                          className="px-2 py-2.5 text-center whitespace-nowrap border-r border-slate-100 last:border-r-0"
-                        >
-                          {applicable ? (
-                            <div className="flex items-center justify-center">
-                              <Checkbox
-                                checked={checked}
-                                onCheckedChange={() => {
-                                  if (typeof permissionId === 'number') {
-                                    togglePermission(permissionId);
-                                  }
-                                }}
-                                disabled={disabled}
-                                title={
-                                  isMissing
-                                    ? 'Quyền này chưa có trong hệ thống. Bấm "Khởi tạo vai trò mặc định" ở trang Vai trò.'
-                                    : undefined
-                                }
-                                aria-label={`${MODULE_LABELS[module] || module}: ${ACTION_LABELS[action] || action}`}
-                                className="data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
-                              />
-                            </div>
-                          ) : (
-                            <span className="text-slate-300 font-medium select-none">-</span>
-                          )}
-                        </td>
-                      );
-                    })}
+                    {matrixActions.map((action) => (
+                      <td key={action} className="px-2 py-2.5 text-center whitespace-nowrap border-r border-slate-100 last:border-r-0">
+                        {isActionApplicable(module, action) ? (
+                          <div className="flex items-center justify-center">{permissionCheckbox(module, action)}</div>
+                        ) : (
+                          <span className="text-slate-300 font-medium select-none">-</span>
+                        )}
+                      </td>
+                    ))}
+                    {/* Permissions only this module has: one labelled tick box each */}
+                    <td className="px-3 py-2 border-r border-slate-100">
+                      {ownActionsOf(module).length ? (
+                        <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                          {ownActionsOf(module).map((action) => (
+                            <label key={action} className="inline-flex items-center gap-1.5 text-xs text-slate-700">
+                              {permissionCheckbox(module, action)}
+                              <span className="whitespace-nowrap">{ACTION_LABELS[action] || action}</span>
+                            </label>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-slate-300 font-medium select-none">-</span>
+                      )}
+                    </td>
                     <td className="px-2 py-2.5 text-center whitespace-nowrap">
                       <Checkbox
                         checked={groupCheckedState(getRowPermissionIds(module))}
@@ -586,7 +611,7 @@ export default function RoleDetailPage() {
                   <td className="sticky left-0 z-10 bg-slate-50 px-4 py-2.5 font-semibold text-slate-800 text-xs sm:text-sm whitespace-nowrap border-r border-slate-200">
                     Cả cột
                   </td>
-                  {visibleActions.map((action) => (
+                  {matrixActions.map((action) => (
                     <td key={action} className="px-2 py-2.5 text-center whitespace-nowrap border-r border-slate-100">
                       <Checkbox
                         checked={groupCheckedState(getColumnPermissionIds(action))}
@@ -599,6 +624,7 @@ export default function RoleDetailPage() {
                       />
                     </td>
                   ))}
+                  <td className="border-r border-slate-100" />
                   <td />
                 </tr>
               </tbody>

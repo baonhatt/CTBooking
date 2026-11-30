@@ -245,7 +245,7 @@ export const PostManagement = () => {
                 {posts.map((post) => (
                   <TableRow key={post.id} className="transition-colors hover:bg-slate-50/50">
                     <TableCell className="whitespace-normal px-3 py-2.5">
-                      <div className="flex min-w-0 max-w-[420px] items-center gap-2.5">
+                      <div className="flex min-w-[220px] max-w-[320px] items-center gap-2.5 2xl:max-w-[440px]">
                         {post.featured_image && (
                           <img
                             src={post.featured_image}
@@ -259,7 +259,7 @@ export const PostManagement = () => {
                             {post.title}
                           </div>
                           {post.slug && (
-                            <div className="max-w-[260px] truncate font-mono text-[11px] text-slate-400 md:max-w-[360px]" title={`/bai-viet/${post.slug}`}>
+                            <div className="max-w-[260px] truncate font-mono text-[11px] text-slate-400 2xl:max-w-[380px]" title={`/bai-viet/${post.slug}`}>
                               /{post.slug}
                             </div>
                           )}
@@ -267,7 +267,7 @@ export const PostManagement = () => {
                             {post.is_featured && <StatusBadge tone="info">Nổi bật</StatusBadge>}
                             {post.excerpt && (
                               <div
-                                className="hidden max-w-[260px] truncate text-[11px] text-slate-400 sm:block md:max-w-[360px] lg:max-w-[340px]"
+                                className="hidden max-w-[220px] truncate text-[11px] text-slate-400 sm:block 2xl:max-w-[340px]"
                                 title={post.excerpt}
                               >
                                 {post.excerpt}

@@ -671,33 +671,32 @@ export default function TransactionsContent({
       <div className={`${ADMIN_CARD} overflow-hidden`}>
         {/* Fixed column widths, so long names wrap inside their column; narrow screens scroll sideways */}
         <div className="overflow-x-auto">
-          <Table className="w-full min-w-[1090px] table-fixed">
+          <Table className="w-full min-w-[1034px] table-fixed">
             <TableHeader className={ADMIN_TABLE_HEAD}>
               <TableRow className="hover:bg-transparent border-none">
-                {/* Small columns (type, quantity, method, actions) are kept narrow; the space goes to the branch,
+                {/* Small columns (type, quantity, actions) are kept narrow; the space goes to the branch,
                     customer and product, which hold long names */}
-                <TableHead className={`w-[96px] px-2 text-center ${ADMIN_TH}`}>Mã đặt chỗ</TableHead>
+                <TableHead className={`w-[100px] px-2 text-center ${ADMIN_TH}`}>Mã đặt chỗ</TableHead>
                 <TableHead className={`w-[150px] px-2.5 ${ADMIN_TH}`}>Chi nhánh</TableHead>
-                <TableHead className={`w-[180px] px-2.5 ${ADMIN_TH}`}>Người dùng</TableHead>
-                <TableHead className={`w-[64px] px-1 text-center ${ADMIN_TH}`}>Loại</TableHead>
+                <TableHead className={`w-[160px] px-2.5 ${ADMIN_TH}`}>Người dùng</TableHead>
+                <TableHead className={`w-[84px] px-1 text-center ${ADMIN_TH}`}>Loại</TableHead>
                 <TableHead className={`w-[190px] px-2.5 ${ADMIN_TH}`}>Sản phẩm</TableHead>
                 <TableHead className={`w-[40px] whitespace-nowrap px-1 text-center ${ADMIN_TH}`}>SL</TableHead>
                 <TableHead className={`w-[100px] px-2 ${ADMIN_TH}`}>Doanh thu</TableHead>
                 <TableHead className={`w-[138px] px-2 ${ADMIN_TH}`}>Thời gian</TableHead>
-                <TableHead className={`w-[66px] whitespace-normal px-1 text-center leading-tight ${ADMIN_TH}`}>Thanh toán</TableHead>
                 <TableHead className={`w-[72px] pl-1 pr-3 text-right ${ADMIN_TH}`}>{ADMIN_TEXT.actionColumn}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 <TableRow>
-                  <TableCell colSpan={10} className="p-0">
+                  <TableCell colSpan={9} className="p-0">
                     <TableSkeleton rows={5} />
                   </TableCell>
                 </TableRow>
               ) : data.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={10} className="p-0">
+                  <TableCell colSpan={9} className="p-0">
                     <EmptyState
                       title={hasListFilter ? 'Không tìm thấy giao dịch' : 'Chưa có giao dịch'}
                       description={hasListFilter ? 'Thử đổi từ khóa hoặc khoảng thời gian.' : undefined}
@@ -774,6 +773,10 @@ export default function TransactionsContent({
                               -{formatVnd(t.voucher_discount_amount)}
                             </div>
                           ) : null}
+                          {/* The payment method sits under the amount (it had its own column, too wide for 1366 px screens) */}
+                          <div className="mt-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                            {paymentMethodLabel(t.paymentMethod)}
+                          </div>
                         </TableCell>
                         <TableCell className="text-[11px] text-slate-500 font-medium px-2">
                           {(() => {
@@ -809,10 +812,6 @@ export default function TransactionsContent({
                               </div>
                             );
                           })()}
-                        </TableCell>
-
-                        <TableCell className="text-center px-1">
-                          <span className="text-[11px] font-semibold tracking-wider uppercase text-slate-600 leading-tight block">{paymentMethodLabel(t.paymentMethod)}</span>
                         </TableCell>
 
                         <TableCell className="pl-1 pr-3 text-right">

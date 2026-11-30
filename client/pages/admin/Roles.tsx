@@ -278,28 +278,27 @@ export default function RolesPage() {
             <TableSkeleton />
           ) : (
             <Table className="min-w-[1000px] table-fixed">
-              {/* Fixed widths per column; the description takes whatever is left */}
+              {/* Fixed widths per column (846 px in all); the description takes whatever is left, about 210 px on a
+                  1366 px screen. The level label may wrap; created and updated dates share one column. */}
               <colgroup>
-                <col className="w-[180px]" />
+                <col className="w-[140px]" />
                 <col className="w-[110px]" />
-                <col className="w-[100px]" />
-                <col className="w-[100px]" />
+                <col className="w-[150px]" />
+                <col className="w-[96px]" />
                 <col className="w-[110px]" />
                 <col />
-                <col className="w-[110px]" />
-                <col className="w-[110px]" />
                 <col className="w-[130px]" />
+                <col className="w-[110px]" />
               </colgroup>
               <TableHeader className={ADMIN_TABLE_HEAD}>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className={ADMIN_TH}>Tên vai trò</TableHead>
                   <TableHead className={ADMIN_TH}>Loại</TableHead>
                   <TableHead className={ADMIN_TH}>Cấp độ</TableHead>
-                  <TableHead className={ADMIN_TH}>Nhân viên</TableHead>
+                  <TableHead className={`text-right ${ADMIN_TH}`}>Nhân viên</TableHead>
                   <TableHead className={ADMIN_TH}>Quyền</TableHead>
                   <TableHead className={ADMIN_TH}>Mô tả</TableHead>
-                  <TableHead className={ADMIN_TH}>Ngày tạo</TableHead>
-                  <TableHead className={ADMIN_TH}>Cập nhật</TableHead>
+                  <TableHead className={ADMIN_TH}>Thời gian</TableHead>
                   <TableHead className={`text-right ${ADMIN_TH}`}>Thao tác</TableHead>
                 </TableRow>
               </TableHeader>
@@ -318,8 +317,8 @@ export default function RolesPage() {
                         <StatusBadge tone="info">Tùy chỉnh</StatusBadge>
                       )}
                     </TableCell>
-                    <TableCell>{roleLevelLabel(role.level)}</TableCell>
-                    <TableCell>{role.staffCount || 0}</TableCell>
+                    <TableCell className="whitespace-normal leading-snug">{roleLevelLabel(role.level)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{role.staffCount || 0}</TableCell>
                     <TableCell>
                       Quyền: {role.permissionCount || 0}/{TOTAL_APPLICABLE_PERMISSIONS}
                     </TableCell>
@@ -328,8 +327,10 @@ export default function RolesPage() {
                         {role.description || '-'}
                       </span>
                     </TableCell>
-                    <TableCell className="text-slate-600">{formatVnDate(role.createdAt)}</TableCell>
-                    <TableCell className="text-slate-600">{formatVnDate(role.updatedAt)}</TableCell>
+                    <TableCell className="text-xs leading-snug text-slate-600">
+                      <span className="block">Tạo {formatVnDate(role.createdAt)}</span>
+                      <span className="block text-slate-400">Sửa {formatVnDate(role.updatedAt)}</span>
+                    </TableCell>
                     <TableCell onClick={(e) => e.stopPropagation()}>
                       <RowActions>
                         <RowActionButton action="view" onClick={() => navigate(`/roles/${role.id}?mode=view`)} />
@@ -355,7 +356,7 @@ export default function RolesPage() {
                 ))}
                 {roles.length === 0 && (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={9} className="p-0">
+                    <TableCell colSpan={8} className="p-0">
                       <EmptyState title={searchQuery ? 'Không tìm thấy vai trò' : 'Chưa có vai trò nào'} />
                     </TableCell>
                   </TableRow>

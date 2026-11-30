@@ -99,6 +99,10 @@ export const APPLICABLE_ACTIONS: Record<string, string[]> = {
   transactions: ['view', 'export']
 };
 
+// The actions most modules have: the columns of the permission matrix. Every other action of a module (export, scan,
+// lock, reset_password ...) is ticked in that module's "Quyền riêng" cell.
+export const SHARED_MATRIX_ACTIONS = ['view', 'create', 'edit', 'delete', 'toggle_status', 'view_deleted', 'restore'];
+
 // One wording for the role level, used by the create form, the list and the detail page
 export const ROLE_LEVEL_LABELS: Record<number, string> = {
   0: 'Nhân viên rạp',

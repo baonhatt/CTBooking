@@ -168,10 +168,7 @@ export default function DeletedTicketsPage() {
                   >
                     Tên gói vé {sortField === 'name' && (sortDir === 'asc' ? '↑' : '↓')}
                   </TableHead>
-                  <TableHead className={ADMIN_TH}>Mã</TableHead>
-                  <TableHead className={ADMIN_TH}>Loại</TableHead>
-                  <TableHead className={ADMIN_TH}>Giá</TableHead>
-                  <TableHead className={ADMIN_TH}>Thành viên</TableHead>
+                  <TableHead className={`text-right ${ADMIN_TH}`}>Giá</TableHead>
                   <TableHead className={ADMIN_TH}>Chi nhánh</TableHead>
                   <TableHead className={ADMIN_TH}>Xóa bởi</TableHead>
                   <TableHead
@@ -189,28 +186,43 @@ export default function DeletedTicketsPage() {
               <TableBody>
                 {tickets.map((t) => (
                   <TableRow key={t.id}>
+                    {/* The type, code and members-only flag sit under the name (three columns of their own were too
+                        wide for a 1366 px screen) */}
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
-                        <TicketIcon className="w-4 h-4 text-gray-500" />
-                        <span className="max-w-[260px] truncate" title={t.name}>
+                        <TicketIcon className="w-4 h-4 shrink-0 text-gray-500" />
+                        <span className="max-w-[200px] truncate" title={t.name}>
                           {t.name}
                         </span>
                       </div>
+                      <div className="mt-1 flex items-center gap-1.5 pl-6 text-[11px] font-normal text-slate-500">
+                        <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">
+                          {t.type === 'vr' ? 'Gói VR' : t.type === 'movie' ? 'Vé Phim' : t.type || '-'}
+                        </Badge>
+                        {t.code && (
+                          <span className="max-w-[110px] truncate font-mono" title={t.code}>
+                            {t.code}
+                          </span>
+                        )}
+                        {t.is_member_only && (
+                          <Badge variant="default" className="px-1.5 py-0 text-[11px]">
+                            Hội viên
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{t.code || '-'}</Badge>
+                    <TableCell className="text-right tabular-nums">{formatVnd(t.price)}</TableCell>
+                    {/* Limits sit on the text, not on the cell: a table cell grows to fit text that does not wrap */}
+                    <TableCell className="whitespace-normal">
+                      <span className="line-clamp-2 min-w-[140px] max-w-[220px] break-words text-xs leading-snug" title={t.branch_name || ''}>
+                        {t.branch_name || '-'}
+                      </span>
                     </TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">{t.type === 'vr' ? 'Gói VR' : t.type === 'movie' ? 'Vé Phim' : t.type || '-'}</Badge>
+                    <TableCell className="text-gray-600">
+                      <span className="block max-w-[140px] truncate" title={t.deleted_by_staff_name || ''}>
+                        {t.deleted_by_staff_name || '-'}
+                      </span>
                     </TableCell>
-                    <TableCell>
-                      {formatVnd(t.price)}
-                    </TableCell>
-                    <TableCell>
-                      {t.is_member_only ? <Badge variant="default">Có</Badge> : <Badge variant="outline">Không</Badge>}
-                    </TableCell>
-                    <TableCell>{t.branch_name || '-'}</TableCell>
-                    <TableCell className="text-gray-600">{t.deleted_by_staff_name || '-'}</TableCell>
                     <TableCell>{formatVnDateTime(t.deleted_at)}</TableCell>
                     <TableCell className="text-right">
                       {hasPermission('tickets', 'restore') && (
@@ -223,7 +235,7 @@ export default function DeletedTicketsPage() {
                 ))}
                 {tickets.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={9} className="p-0">
+                    <TableCell colSpan={6} className="p-0">
                       <EmptyState title={searchQuery ? 'Không tìm thấy gói vé đã xóa' : 'Chưa có gói vé nào bị xóa'} />
                     </TableCell>
                   </TableRow>

@@ -627,32 +627,35 @@ export default function StaffPage() {
                 )}
                 {staffList.map((staff: Staff) => (
                   <TableRow key={staff.id}>
-                    <TableCell className="max-w-[240px]">
-                      <div className="truncate text-[13px] font-medium text-slate-900" title={staff.fullname}>
+                    {/* Limits sit on the text, not on the cell: a table cell grows to fit text that does not wrap */}
+                    <TableCell>
+                      <div className="max-w-[180px] truncate text-[13px] font-medium text-slate-900" title={staff.fullname}>
                         {staff.fullname}
                       </div>
-                      <div className="truncate text-xs text-slate-500" title={staff.email}>
+                      <div className="max-w-[180px] truncate text-xs text-slate-500" title={staff.email}>
                         {staff.email}
                       </div>
                     </TableCell>
                     <TableCell>{staff.phone || '-'}</TableCell>
-                    <TableCell className="max-w-[180px]">
+                    <TableCell>
                       {staff.isSuperAdmin ? (
                         <span className="whitespace-nowrap font-semibold text-purple-700">Siêu quản trị</span>
                       ) : (
-                        <span className="block truncate" title={staff.roles?.join(', ') || ''}>
+                        <span className="block max-w-[150px] truncate" title={staff.roles?.join(', ') || ''}>
                           {staff.roles?.join(', ') || '-'}
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="max-w-[200px]">
+                    <TableCell>
                       {staff.isSuperAdmin ? (
                         <span className="whitespace-nowrap italic text-slate-500">Tất cả chi nhánh</span>
                       ) : !staff.branchNames?.length ? (
                         '-'
                       ) : (
                         <span className="flex items-center gap-1.5 whitespace-nowrap">
-                          <span className="truncate">{staff.branchNames.slice(0, MAX_BRANCHES_SHOWN).join(', ')}</span>
+                          <span className="max-w-[160px] truncate" title={staff.branchNames.join(', ')}>
+                            {staff.branchNames.slice(0, MAX_BRANCHES_SHOWN).join(', ')}
+                          </span>
                           {staff.branchNames.length > MAX_BRANCHES_SHOWN && (
                             <Tooltip>
                               <TooltipTrigger asChild>

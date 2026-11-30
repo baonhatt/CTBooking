@@ -378,7 +378,7 @@ export default function BranchesPage() {
                   <TableHead className={ADMIN_TH}>Tên</TableHead>
                   <TableHead className={ADMIN_TH}>Mã</TableHead>
                   <TableHead className={ADMIN_TH}>Địa chỉ</TableHead>
-                  <TableHead className={`hidden xl:table-cell ${ADMIN_TH}`}>Liên hệ</TableHead>
+                  <TableHead className={`hidden 2xl:table-cell ${ADMIN_TH}`}>Liên hệ</TableHead>
                   <TableHead className={`text-center ${ADMIN_TH}`}>Mặc định</TableHead>
                   <TableHead className={`text-center ${ADMIN_TH}`}>Cửa hàng</TableHead>
                   <TableHead className={`text-center ${ADMIN_TH}`}>Trạng thái</TableHead>
@@ -395,14 +395,19 @@ export default function BranchesPage() {
                 )}
                 {branches.map((branch) => (
                   <TableRow key={branch.id} className="h-[52px]">
-                    <TableCell className="font-medium text-slate-900">{branch.name}</TableCell>
+                    <TableCell className="whitespace-normal font-medium text-slate-900">
+                      <span className="line-clamp-2 min-w-[140px] max-w-[220px] break-words leading-snug" title={branch.name}>
+                        {branch.name}
+                      </span>
+                    </TableCell>
                     <TableCell className="font-mono text-xs text-slate-500">{branch.code}</TableCell>
-                    <TableCell className="max-w-[240px] text-sm text-slate-600">
-                      <span className="block truncate" title={branch.address || ''}>
+                    <TableCell className="text-sm text-slate-600">
+                      {/* The limit is on the text, not on the cell: a table cell grows to fit text that does not wrap */}
+                      <span className="block max-w-[200px] truncate" title={branch.address || ''}>
                         {branch.address || '-'}
                       </span>
                     </TableCell>
-                    <TableCell className="hidden text-xs text-slate-600 xl:table-cell">
+                    <TableCell className="hidden text-xs text-slate-600 2xl:table-cell">
                       <div className="flex flex-col gap-0.5">
                         <span>{branch.phone || '-'}</span>
                         <span className="max-w-[180px] truncate text-slate-500" title={branch.email || ''}>
