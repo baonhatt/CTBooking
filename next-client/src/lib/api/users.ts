@@ -28,7 +28,6 @@ export async function getUserById(id: number) {
     user_updated_at: string;
     recent_bookings: Array<{
       id: number;
-      movie_title: string;
       ticket_count: number;
       total_price: number;
       payment_method: string;

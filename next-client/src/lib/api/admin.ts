@@ -134,15 +134,9 @@ export async function getTransactionById(id: number) {
       phone: string | null;
       is_active: boolean;
     };
-    ticket_package: {
-      name: string;
-      ticket_unit_price: number;
-      movies: string;
-    };
     booking_details: {
       ticket_count: number;
       total_price: number;
-      combo: string;
       pay_txt_code: string | null;
       booking_code: string | null;
       is_used: boolean;

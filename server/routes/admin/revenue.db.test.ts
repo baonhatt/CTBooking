@@ -256,7 +256,7 @@ describe('top packages', () => {
       { booking_id: 104, package_id: 1, package_name: 'Vé 1 người', unit_price: 100000, quantity: 5 },
       { booking_id: 105, package_id: 1, package_name: 'Vé 1 người', unit_price: 100000, quantity: 5 },
       { booking_id: 106, package_id: 1, package_name: 'Vé 1 người', unit_price: 100000, quantity: 1 },
-      // A line whose package was deleted (package_id set to null) is left out
+      // A line whose package was deleted (package_id set to null) is kept, under the name it was bought under
       { booking_id: 103, package_id: null, package_type: 'vr', package_name: 'Đã xóa', unit_price: 1, quantity: 1, line_total: 0 }
     ]);
 
@@ -266,7 +266,8 @@ describe('top packages', () => {
     expect(byId.get(1)).toMatchObject({ title: 'Vé 1 người', count: 4, revenue: 400000 });
     // VR package 7: 2 + 1 = 3 entries; 150.000 (after the voucher) + 80.000
     expect(byId.get(7)).toMatchObject({ title: 'VR 7', count: 3, revenue: 230000 });
-    expect(result.topTicketsWeek).toHaveLength(2);
+    expect(result.topTicketsWeek).toHaveLength(3);
+    expect(result.topTicketsWeek.find((item: any) => item.title === 'Đã xóa')).toMatchObject({ id: 0, count: 1, revenue: 0 });
 
     const branch1: any = await metrics(2026, [1]);
     const branch1ById = new Map(branch1.topTicketsWeek.map((item: any) => [item.id, item]));

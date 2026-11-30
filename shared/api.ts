@@ -181,21 +181,6 @@ export interface VoucherUpdateRequest extends VoucherCreateRequest {
   id: number;
 }
 
-export interface VRPackageLineItem {
-  id?: number;
-  booking_id?: number;
-  vr_ticket_package_id: number;
-  quantity: number;
-  unit_price: number;
-  package_name: string;
-  voucher_id?: number;
-  discounted_unit_price?: number;
-  line_total: number;
-  voucher_discount_amount?: number;
-  branch_id?: number;
-  created_at?: string;
-}
-
 export interface VRBookingResponse {
   success: boolean;
   booking?: {
@@ -209,7 +194,8 @@ export interface VRBookingResponse {
     voucher_id?: number;
     payment_status: string;
     payment_method: string;
-    vr_items: VRPackageLineItem[];
+    /** The lines of the order (booking_items, packages as bought); see server/lib/order-lines.ts OrderItem */
+    items: Array<Record<string, unknown>>;
   };
   error?: string;
 }

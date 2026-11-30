@@ -19,6 +19,34 @@ import {
  * week = the last 7 days, month = the last 30 days, anything else = the whole year.
  * For a year that is not the current one the window ends at the end of that year.
  */
+
+/** One group of order lines for the "top packages" table: a package (or, without one, a name) and its totals. */
+type TopPackageRow = { package_id: number | null; package_name: string | null; revenue: number; count: number; last_at: string | null };
+
+/**
+ * The 5 packages that brought the most, from line totals grouped by (package, name). The rows of one package are
+ * added up and named after the most recent one; lines without a package keep their own name (id 0).
+ */
+export function topPackagesFromRows(rows: TopPackageRow[]) {
+  const groups = new Map<string, { id: number; title: string; revenue: number; count: number; last_at: string }>();
+  for (const row of rows) {
+    const key = row.package_id ? `id:${row.package_id}` : `name:${row.package_name || ''}`;
+    const group = groups.get(key) || { id: Number(row.package_id || 0), title: '', revenue: 0, count: 0, last_at: '' };
+    group.revenue += Number(row.revenue || 0);
+    group.count += Number(row.count || 0);
+    const lastAt = String(row.last_at || '');
+    if (!group.title || lastAt > group.last_at) {
+      group.title = row.package_name || 'Gói không tên';
+      group.last_at = lastAt;
+    }
+    groups.set(key, group);
+  }
+  return Array.from(groups.values())
+    .map(({ id, title, revenue, count }) => ({ id, title, revenue, count }))
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 5);
+}
+
 export function topTicketsRange(period: string, selectedYear: number, now: Date = new Date()) {
   const yearRange = vnYearRange(selectedYear);
   const days = period === 'week' ? 7 : period === 'month' ? 30 : 0;
@@ -227,14 +255,16 @@ export async function getDashboardMetricsImpl(
   const topRange = topTicketsRange(topPeriod, selectedYear);
 
   // Every line of the paid orders counts at what it charged (line_total: after its share of the voucher), movie and
-  // VR alike, grouped by package. The name is the one the package had on the lines.
+  // VR alike. Lines are grouped by package; a line whose package was removed (package_id empty) is grouped by the name
+  // it was bought under, so it is never left out. Each group shows the name of its most recent line.
   const items = schema.booking_items;
   const topRows = await anyDb
     .select({
       package_id: items.package_id,
-      title: sql<string>`max(${items.package_name})`,
+      package_name: items.package_name,
       revenue: sql<number>`coalesce(sum(${items.line_total}), 0)`,
-      count: sql<number>`coalesce(sum(${items.quantity}), 0)`
+      count: sql<number>`coalesce(sum(${items.quantity}), 0)`,
+      last_at: sql<string>`max(${tables.bookings.created_at})`
     })
     .from(items)
     .innerJoin(tables.bookings, eq(tables.bookings.id, items.booking_id))
@@ -242,25 +272,11 @@ export async function getDashboardMetricsImpl(
       and(
         inArray(tables.bookings.payment_status, ['paid']),
         branchConditionBookings,
-        sqlRevenueTimeInRange(tables.bookings, topRange),
-        isNotNull(items.package_id)
+        sqlRevenueTimeInRange(tables.bookings, topRange)
       )
     )
-    .groupBy(items.package_id);
-
-  const map = new Map<number, { title: string; revenue: number; count: number }>();
-  for (const row of topRows) {
-    map.set(Number(row.package_id), {
-      title: row.title || 'Gói không tên',
-      revenue: Number(row.revenue || 0),
-      count: Number(row.count || 0)
-    });
-  }
-
-  const topTicketsWeek = Array.from(map.entries())
-    .map(([id, v]) => ({ id, title: v.title, revenue: v.revenue, count: v.count }))
-    .sort((a, b) => b.revenue - a.revenue)
-    .slice(0, 5);
+    .groupBy(items.package_id, items.package_name);
+  const topTicketsWeek = topPackagesFromRows(topRows);
 
   // Top VIP Users (year-filtered)
   const topUsersRaw = await anyDb

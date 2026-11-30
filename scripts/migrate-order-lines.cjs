@@ -114,6 +114,8 @@ function money(value) {
 /** A JSON list stored as text; null when it is not a list. */
 function jsonList(raw) {
   if (raw === null || raw === undefined) return null;
+  // D1 may hand back a value stored with SQLite's json() as an array already, not as text
+  if (Array.isArray(raw)) return raw;
   const text = String(raw).trim();
   if (!text.startsWith('[')) return null;
   try {
