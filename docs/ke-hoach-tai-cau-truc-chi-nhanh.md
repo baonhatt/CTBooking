@@ -543,3 +543,23 @@ Kế hoạch live (hỏi user trước mỗi bước, kèm đúng lệnh):
 6. Sao lưu mới như bước 1.
 7. Chuyển `scripts/migration-0009-cleanup.sql` thành `worker/migrations/0009_cleanup_old_structures.sql`, commit → `migrations list` chỉ có 0009 → `npx wrangler d1 migrations apply cinema-db --remote --config worker/wrangler.toml`.
 8. 3 `check` + kiểm tra cấu trúc (0 lỗi khóa ngoại, số dòng = trước) → dựng lại sơ đồ từ live → biên bản, commit, push.
+
+### 12.15 Lên LIVE: đợt 2+3 sổ tiền và dọn DB (01/12/2026)
+Theo kế hoạch 12.14 (bỏ bước chờ giao dịch SePay thật theo user 01/12). Mỗi bước ghi / đẩy lên live đã hỏi user.
+
+| Giờ | Bước | Kết quả |
+|---|---|---|
+| 08:54 | Sao lưu (chỉ đọc) | `db_backup/live-20261201-0854-before-step23.sql`; nạp vào DB local trống: 41/41 bảng khớp; tiền theo trạng thái khớp (paid 53 / 26.464.500; expired 89 / 44.700.000; failed 67 / 26.700.000; cancelled 1 / 200.000); bookmark `0000ab61-00000000-00005134-b6b75d104a3283cd30405cb07b355f12` |
+| ~09:10 | Migration 0008 + `backfill-payments-issue.sql` | `issue`: 1 `duplicate`, 53 `legacy` trống; `check-payments` 0 lỗi |
+| ~09:15 | Backend | `npm run deploy:prod`, bản `afd0e041-3e7a-4f4f-b47e-69499d5c5e3a` (commit `aff8dc9`); API 200; webhook không khóa → 401 |
+| ~09:20 | Admin | `npm run pages:deploy:prod` → `2a3885b6`; `admin.cinesphere.com.vn` trả bản có chọn khoản khi xác nhận tay và "Các khoản tiền của đơn" |
+| ~09:22 | Điền lại `issue` | 0 dòng (không giao dịch nào trong lúc chuyển code); `check-payments` 0 lỗi |
+| ~09:25 | Push | `main` `006476b..aff8dc9` (fast-forward, không force) |
+| 09:26 | Trước 0009 (chỉ đọc) | 0 đơn pending; đơn gần nhất 30/11 12:29 (giờ VN) |
+| 09:33 | Sao lưu lần 2 | `db_backup/live-20261201-0933-before-0009.sql`; 41/41 bảng khớp, tiền khớp; bookmark `0000ab6e-00000000-00005134-fc42cb60565cecbf13213cc57757ec05` (`db_backup/live-20261201-0933-bookmark.txt`) |
+| 09:35 | Migration 0009 | `scripts/migration-0009-cleanup.sql` → `worker/migrations/0009_cleanup_old_structures.sql` (commit `f624248`); `migrations list` chỉ có 0009 → apply 3 giây ✅ |
+| 09:36 | Sau 0009 (chỉ đọc) | trước = sau: 210 đơn / 213 dòng / 531 phim dòng / 54 dòng tiền (54 gắn đơn) / 120 email (51 gắn đơn); tiền theo trạng thái khớp; 0 lỗi khóa ngoại; `bookings` 25 cột, 4 khóa ngoại SET NULL (`user_id` → users); không còn `booking_vr_items`, `voucher_redemption_logs`, `unmatched_transfers` hay bảng tạm |
+| 09:37 | 3 `check` + API | sổ tiền 0 lỗi; dòng đơn 210/210; chi nhánh 0 / 0 / 0. API khách (phim, gói, VR, lịch, bài viết, media, chi nhánh) và trang chủ → 200 |
+| 09:38 | Sơ đồ | `docs/so-do-database-live.html` dựng lại từ live: 38 bảng, 56 liên kết, 2 cột còn đỏ (`movies.branch_id`, `ticket_packages.branch_id`: khóa ngoại, giữ lại) |
+
+Khôi phục nếu cần (chỉ khi user đồng ý): Time Travel về bookmark 09:33 + deploy lại backend `c60b8cfe` / admin `1372a9e9` (code đợt 1 cần các bảng / cột cũ). Còn theo dõi: giao dịch SePay thật đầu tiên (đơn paid + đúng 1 dòng `matched`; `node scripts/check-payments.cjs --remote`). Chưa làm (chờ user): bảng `toys`; dọn đơn thử trên preview (#242–#246, file dọn đã soạn).
