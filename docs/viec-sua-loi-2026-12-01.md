@@ -113,15 +113,29 @@ Lặt vặt:
 - B29. Ô mô tả vai trò không xóa trắng được (`RoleDetailPage.tsx:148`).
 - B30. Phản hồi API áp mã chứa tên Sale (`server/routes/user/vouchers.ts:374`) — nằm trong file của Trang HTML.
 
-## Việc còn lại — làm tiếp 02/12/2026 (user dặn 01/12 tối: ghi lại, hôm nay ưu tiên đưa code lên preview)
+## Việc còn lại — làm tiếp 02/12/2026 (user dặn 01/12 tối: ghi kỹ, hôm nay chỉ đưa code lên preview)
 
-1. Preview đợt 3 tại `279a2b4` (gồm `67c89ce` N1–N3): phiên Bàn giao đưa lên; trưởng nhóm review toàn bộ trên preview, điền dòng "Preview" của báo cáo cuối.
-2. `docs/luong-du-lieu.html` chưa theo `67c89ce` (câu giới hạn tiền hoàn "phần tiền dư"; "Cập nhật bởi" đọc cả thao tác trên dòng tiền của đơn; hộp tạo nhân viên / OTP hiện email chuẩn hóa) — phiên Trang HTML làm, đã tạm hoãn theo user.
-3. Biên bản 12.20 trong `docs/ke-hoach-tai-cau-truc-chi-nhanh.md` cho đợt sửa lỗi A / B (các commit, preview, kết quả thử giao diện local) — chưa viết.
-4. Chưa thử trên giao diện: A1, B27 (local tắt Cloudinary; A1 đã kiểm trên preview), A9 (mail gắn đơn gửi lỗi), B13 (tải tệp xuất), B18, B23 (cần chi nhánh đã xóa).
-5. Chờ user quyết: mục 4, 6, 7, 8 ở "Quyết định chờ user" (Bỏ qua chuyển khoản chưa khớp theo chi nhánh; cột mô tả nhật ký; kiểm thể loại trùng trên live; các mục cần đăng nhập trên preview).
-6. Lên live: user chốt, theo "Các bước lên live đề xuất" ở báo cáo cuối.
-7. Dọn: dữ liệu thử trong DB local (chỉ local); các nhánh cục bộ `worktree-agent-*`; cây `.claude/worktrees/preview-deploy` (gỡ junction `node_modules` trước khi xóa).
+**Trạng thái cuối ngày 01/12:**
+- Code: `main` ở local tới `67c89ce` (code) + các commit docs sau đó; **chưa push `main`**. `origin/main` (= live web khách) vẫn `3e7379b`.
+- Live: backend / admin / DB như sau `3e7379b`; **migration 0013 chưa chạy trên live**. Không ai ghi gì vào live hôm nay.
+- Preview: nhánh `preview` = `279a2b4`; đợt 3 (backend + admin từ cây sạch) do phiên Bàn giao làm tối 01/12 — biên bản `bien-ban-preview-dot3.md` trong shared notes (nếu chưa có thì hỏi phiên Bàn giao đã xong chưa).
+- Local: DB local dựng từ bản sao preview 16:25 (có dữ liệu thử `ZZ…` / `@example.com`); 3 server local (worker 8787, admin 8080, web 3000) chạy từ phiên trưởng nhóm — tắt máy là mất, mai chạy lại bằng `.claude/launch.json` (api / admin / web).
+- Đang dở: phiên Trang HTML có thể đang sửa `docs/luong-du-lieu.html` theo `67c89ce` (đã nhắn tạm hoãn). Sáng mai xem `git status`: nếu file còn sửa dở thì để phiên đó làm tiếp / commit, không xóa.
+
+**Việc theo thứ tự:**
+1. **Review toàn bộ trên preview đợt 3** (trưởng nhóm). Mở `https://admin-preview.cinesphere.com.vn` trên Chrome user đã đăng nhập (chrome-devtools `--browser-url=http://127.0.0.1:9222`). Chỉ đọc trên phiên của user; cần tạo dữ liệu thử thì hỏi user trước. Kiểm tối thiểu:
+   - `GET https://api-preview.cinesphere.com.vn/api/otp/settings` chỉ trả 3 số; ký upload `unique_filename=true`, `overwrite=false` (A1).
+   - "Đơn cần xử lý": có "TK nhận"; hộp "Xác nhận vé" đơn dư báo "phần tiền dư" (N1); chi tiết đơn có "Cập nhật bởi" (B17, N2).
+   - Phim: ô tìm + tổng (B12, B16); Cài đặt đọc / lưu từ D1.
+   - Web khách preview (`https://preview.cinesphere…` theo nhánh `preview`): hộp OTP đăng ký đúng số ô theo cài đặt (B5), trang tài khoản tải `pageSize=100` (A3).
+   - 3 script (chỉ đọc): `node scripts/check-payments.cjs --remote --env preview`, `node scripts/migrate-order-lines.cjs check --remote --env preview`, `node scripts/migrate-branch-links.cjs check --remote --env preview`.
+   - Ghi kết quả vào mục "Preview" + dòng "Preview" của báo cáo cuối.
+2. **`docs/luong-du-lieu.html` theo `67c89ce`** (phiên Trang HTML): 3 thao tác — giới hạn tiền hoàn khi nhận tiền dư ghi "phần tiền dư" (`RefundFields.tsx` prop `cap`, `ActionItemsContent.tsx`, `UnmatchedTransfersContent.tsx`); "Cập nhật bởi" của chi tiết đơn đọc cả audit dòng tiền (`server/routes/admin/payments.ts` `getTransactionByIdImpl`, nhãn trong `TransactionsContent.tsx`); hộp tạo nhân viên (`Staff.tsx`) và hộp OTP (`OTPDialog.tsx`) hiện email đã chuẩn hóa. Chạy script kiểm nhãn, commit riêng file đó; trưởng nhóm duyệt.
+3. **Biên bản 12.20** trong `docs/ke-hoach-tai-cau-truc-chi-nhanh.md` (trưởng nhóm): đợt sửa lỗi A / B 01/12 — bảng commit (lấy từ "Báo cáo cuối"), 0013 vẫn chờ live, 3 đợt preview (bản deploy, sao lưu), kết quả thử giao diện local, cách khôi phục. Theo khuôn 12.16–12.19.
+4. **Thử nốt trên giao diện** (local hoặc preview): A1 + B27 (cần Cloudinary — thử trên preview, hỏi user trước vì tạo / xóa tệp thật trên Cloudinary), A9 (mail gắn đơn gửi lỗi — có thể tạm để mailer local lỗi), B13 (bấm "Xuất Excel" — tải tệp, hỏi user), B18 + B23 (cần chi nhánh đã xóa — tạo chi nhánh thử ở local rồi xóa).
+5. **Hỏi user các quyết định** (mục "Quyết định chờ user"): 1 A2 (khách đăng nhập gõ email khác), 3 khôi phục voucher bật lại, 4 "Bỏ qua" chuyển khoản chưa khớp theo chi nhánh, 6 cột mô tả nhật ký (migration), 7 user tự chạy lệnh kiểm thể loại trùng trên live (B9), 8 các mục cần đăng nhập trên preview.
+6. **Lên live khi user chốt** — làm đúng "Các bước lên live đề xuất" ở báo cáo cuối (sao lưu → 0013 → `copy-settings-to-d1.cjs --remote` → backend + admin cùng lúc từ cây sạch → push `main` → 3 check live → sơ đồ DB thêm `app_settings`). Mỗi bước ghi / đẩy live phải hỏi user.
+7. **Dọn**: dữ liệu thử ở DB local (chỉ local; dựng lại từ bản sao nếu cần); nhánh cục bộ `worktree-agent-*` (chỉ xóa khi user đồng ý — `git branch -D`); cây `.claude/worktrees/preview-deploy` sau khi lên live (gỡ junction `node_modules`, `next-client/node_modules` bằng `cmd /c rmdir` **trước** khi `git worktree remove`, rồi kiểm `node_modules/.bin` của checkout chính); worktree `agent-ac721bc75c912f491` đang bị khóa.
 
 ## Thử trên giao diện ở local (trưởng nhóm, 01/12/2026 chiều, sau khi user về)
 
