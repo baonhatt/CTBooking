@@ -4,7 +4,7 @@ import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
 import { listAdminMoviesImpl, listDeletedMoviesImpl, getMovieByIdImpl } from './movies';
 import { listDeletedTicketPackagesImpl, listTicketPackagesImpl, getTicketPackageImpl } from './tickets';
-import { listVouchersImpl, listDeletedVouchersImpl, listVoucherPackageOptionsImpl, getVoucherImpl } from './vouchers';
+import { listVouchersImpl, listDeletedVouchersImpl, listVoucherPackageOptionsImpl, getVoucherImpl, restoreVoucherImpl } from './vouchers';
 import {
   listBranchesImpl,
   listAdminBranchOptionsImpl,
@@ -323,6 +323,26 @@ describe('vouchers', () => {
   it('revenue counts only the orders of the staff member branches', async () => {
     const hanoi = await list({ restrictToBranchIds: [1] });
     expect(hanoi.items.find((v: any) => v.id === 1).total_revenue).toBe(100);
+  });
+
+  it('the Sale filter matches the exact staff id: Sale 1 is not Sale 10 or 19', async () => {
+    insertRows(raw, 'vouchers', [
+      { id: 11, code: 'S1', name: 'S1', description: '{"note":"","sale_staff_id":1}', scope: 'all', discount_type: 'fixed', discount_value: 1, used_count: 0, is_active: 1, all_branches: 1, all_packages: 1, created_at: NOW, updated_at: NOW },
+      { id: 12, code: 'S10', name: 'S10', description: '{"note":"","sale_staff_id":10}', scope: 'all', discount_type: 'fixed', discount_value: 1, used_count: 0, is_active: 1, all_branches: 1, all_packages: 1, created_at: NOW, updated_at: NOW },
+      { id: 13, code: 'S19', name: 'S19', description: '{"note":"","sale_staff_id": "19"}', scope: 'all', discount_type: 'fixed', discount_value: 1, used_count: 0, is_active: 1, all_branches: 1, all_packages: 1, created_at: NOW, updated_at: NOW }
+    ]);
+    expect((await list({ sale_staff_id: 1 })).items.map((v: any) => v.id)).toEqual([11]);
+    expect((await list({ sale_staff_id: '10' })).items.map((v: any) => v.id)).toEqual([12]);
+    // a Sale id written as text in the JSON still matches; a plain-text description has no Sale
+    expect((await list({ sale_staff_id: 19 })).items.map((v: any) => v.id)).toEqual([13]);
+    expect((await list({ sale_staff_id: 9 })).items.map((v: any) => v.id)).toEqual([1]);
+    expect((await list({ sale_staff_id: 'abc' })).items).toEqual([]);
+  });
+
+  it('a restored voucher is active again (deleting turned it off), like a restored movie or package', async () => {
+    const result = await restoreVoucherImpl(db, { vouchers: S.vouchers, auditLogs: S.auditLogs }, 5);
+    expect(result).toEqual({ ok: true });
+    expect(raw.prepare('SELECT deleted_at, is_active FROM vouchers WHERE id = 5').get()).toEqual({ deleted_at: null, is_active: 1 });
   });
 
   it('sends the parsed note and Sales person, not the raw description or unused id lists', async () => {

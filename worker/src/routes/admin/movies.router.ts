@@ -277,8 +277,9 @@ moviesRouter.delete('/api/admin/movies/:id', requireStaffAuth, requirePermission
 
     return c.json(r, 200);
   } catch (err: any) {
-    // A refusal (403: a movie of another branch or of every branch) keeps its code and message
-    if (err?.statusCode === 403 || err?.statusCode === 404) {
+    // A refusal keeps its code and message: 400 (a package still uses the movie, with the package names), 403 (a movie
+    // of another branch or of every branch), 404
+    if (err?.statusCode === 400 || err?.statusCode === 403 || err?.statusCode === 404) {
       return c.json({ status: 'error', message: String(err.message) }, err.statusCode);
     }
     return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);

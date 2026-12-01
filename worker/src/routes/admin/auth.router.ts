@@ -191,11 +191,15 @@ authRouter.post('/api/admin/auth/login', async (c) => {
         staffBranches: schema.staffBranches,
         roles: schema.roles,
         rolePermissions: schema.rolePermissions,
-        permissions: schema.permissions
+        permissions: schema.permissions,
+        email_logs: schema.email_logs
       },
       c.env.SETTINGS_KV,
       body,
-      resolveOrderTokenSecret(c.env, c.req.url)
+      resolveOrderTokenSecret(c.env, c.req.url),
+      // the login OTP is emailed (2FA on for staff who are not Super Admin)
+      getMailer(c),
+      c.executionCtx
     );
 
     if (r.status === 'error') {

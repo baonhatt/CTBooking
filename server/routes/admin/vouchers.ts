@@ -209,9 +209,12 @@ export async function listVouchersImpl(
 
   if (sale_staff_id && sale_staff_id !== 'all') {
     const targetStaffId = Number(sale_staff_id);
+    // The Sale is a field of the JSON in description (parseVoucherDescription). Read it as a number, so Sale 1 never
+    // matches 10 or 11; a description that is plain text (not JSON) has no Sale
     conditions.push(
-      // The brackets keep the OR inside this one condition (otherwise it would leak into the other filters)
-      sql`(${tables.vouchers.description} LIKE ${`%"sale_staff_id":${targetStaffId}%`} OR ${tables.vouchers.description} LIKE ${`%"sale_staff_id": ${targetStaffId}%`})`
+      Number.isInteger(targetStaffId)
+        ? sql`(CASE WHEN json_valid(${tables.vouchers.description}) THEN CAST(json_extract(${tables.vouchers.description}, '$.sale_staff_id') AS INTEGER) END) = ${targetStaffId}`
+        : sql`1 = 0`
     );
   }
 
@@ -895,11 +898,12 @@ export async function restoreVoucherImpl(
   }
   await anyDb
     .update(vouchers)
-    .set({ deleted_at: null, deleted_by_staff_id: null, is_active: 0, updated_at: formatDateForDb(new Date()) })
+    // Restored = usable again (deleting turned it off), the same as a restored movie, package or branch
+    .set({ deleted_at: null, deleted_by_staff_id: null, is_active: 1, updated_at: formatDateForDb(new Date()) })
     .where(eq(vouchers.id, id));
 
   const auditOld = buildAuditPayload(existing);
-  const auditNew = buildAuditPayload({ ...existing, deleted_at: null, deleted_by_staff_id: null, is_active: 0 });
+  const auditNew = buildAuditPayload({ ...existing, deleted_at: null, deleted_by_staff_id: null, is_active: 1 });
   if (staffInfo) {
     await logAuditAction(
       anyDb,

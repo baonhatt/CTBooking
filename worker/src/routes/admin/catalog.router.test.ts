@@ -3,7 +3,7 @@ import moviesRouter from './movies.router';
 import vouchersRouter from './vouchers.router';
 import branchesRouter from './branches.router';
 import sitemediaRouter from './site-media.router';
-import { listAdminMoviesImpl, updateMovieStatusImpl } from '../../../../server/routes/admin/movies';
+import { deleteMovieImpl, listAdminMoviesImpl, updateMovieStatusImpl } from '../../../../server/routes/admin/movies';
 import { listVoucherPackageOptionsImpl, getVoucherImpl } from '../../../../server/routes/admin/vouchers';
 import {
   getBranchImpl,
@@ -129,6 +129,15 @@ describe('DELETE /api/admin/movies/:id', () => {
     });
     expect(response.status).toBe(403);
     expect((await response.json()).message).toBe('Bạn không có quyền xóa phim này');
+  });
+
+  it('a movie a ticket package still uses answers 400 with the package names, not 500', async () => {
+    (deleteMovieImpl as any).mockRejectedValueOnce(
+      Object.assign(new Error('Phim đang được gói vé sử dụng: Combo 2 phim'), { statusCode: 400 })
+    );
+    const response = await call(moviesRouter, '/api/admin/movies/1', { method: 'DELETE' });
+    expect(response.status).toBe(400);
+    expect((await response.json()).message).toBe('Phim đang được gói vé sử dụng: Combo 2 phim');
   });
 });
 

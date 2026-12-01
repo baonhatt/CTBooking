@@ -27,6 +27,9 @@ function makeEnv() {
   return { cinema_db: {}, SETTINGS_KV: makeKv(), TURNSTILE_SECRET: 'test-secret' };
 }
 
+/** The worker's execution context (the login passes it on, for the OTP email sent in the background) */
+const executionContext: any = { waitUntil: () => undefined, passThroughOnException: () => undefined };
+
 function loginRequest(env: any, email: string, ip = '1.1.1.1') {
   return authRouter.request(
     '/api/admin/auth/login',
@@ -35,7 +38,8 @@ function loginRequest(env: any, email: string, ip = '1.1.1.1') {
       headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip },
       body: JSON.stringify({ email, password: 'whatever', turnstileToken: 'ok' })
     },
-    env
+    env,
+    executionContext
   );
 }
 

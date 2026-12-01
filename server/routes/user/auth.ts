@@ -13,6 +13,7 @@ import {
   OTP_DEFAULT_MAX_FAILS,
   LOCKED_MESSAGE
 } from '../../lib/login-throttle';
+import { accountEmailIs } from '../../lib/account-email';
 
 // Shown when a staff member has locked the customer account (accounts.is_active = false)
 export const ACCOUNT_LOCKED_MESSAGE = 'Tài khoản đã bị khóa, vui lòng liên hệ hỗ trợ';
@@ -25,7 +26,7 @@ export async function loginImpl(anyDb: any, tables: { accounts: any; users: any 
   const email = payload.email || '';
   const password = payload.password || '';
   const useracc = await anyDb.query.accounts.findFirst({
-    where: eq(tables.accounts.email, email)
+    where: accountEmailIs(tables.accounts.email, email)
   });
   if (!useracc) {
     return { status: 400, message: LOGIN_FAILED_MESSAGE };
@@ -63,7 +64,7 @@ export async function loginWithSessionImpl(
   const days = payload.days || 30;
 
   const useracc = await anyDb.query.accounts.findFirst({
-    where: eq(tables.accounts.email, email)
+    where: accountEmailIs(tables.accounts.email, email)
   });
   if (!useracc) {
     return { status: 400, message: LOGIN_FAILED_MESSAGE };
@@ -308,7 +309,7 @@ export async function checkEmailAvailableImpl(
   tables: { accounts: any },
   email: string
 ): Promise<{ available: true } | { available: false; message: string }> {
-  const existing = await anyDb.query.accounts.findFirst({ where: eq(tables.accounts.email, email) });
+  const existing = await anyDb.query.accounts.findFirst({ where: accountEmailIs(tables.accounts.email, email) });
   if (existing) {
     return { available: false, message: 'Email đã tồn tại' };
   }

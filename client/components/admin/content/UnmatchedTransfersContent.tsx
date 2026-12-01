@@ -357,8 +357,11 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
         />
         <p className="flex gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
           <AlertTriangle className="h-4 w-4 shrink-0" />
-          Đơn sẽ được chuyển sang <b>đã thanh toán</b> và gửi mail vé cho khách, kể cả khi tiền thiếu hoặc dư: hãy ghi rõ lý do.
-          Tìm mã đơn ở trang Hóa đơn &amp; đơn hàng theo SĐT hoặc email khách.
+          {/* one span: in a flex row every loose text and <b> would become its own column */}
+          <span>
+            Đơn sẽ được chuyển sang <b>đã thanh toán</b> và gửi mail vé cho khách, kể cả khi tiền thiếu hoặc dư: hãy ghi rõ lý
+            do. Tìm mã đơn ở trang Hóa đơn &amp; đơn hàng theo SĐT hoặc email khách.
+          </span>
         </p>
       </div>
     </AdminDialog>

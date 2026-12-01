@@ -7,6 +7,7 @@ import { EMAIL_SUBJECTS, getResetPasswordEmailTemplate } from '../../lib/booking
 import { formatDateForDb } from '../../lib/date-utils';
 import { ACCOUNT_LOCKED_MESSAGE } from './auth';
 import { isStrongPassword, PASSWORD_RULE_MESSAGE } from '../../lib/password-rule';
+import { accountEmailIs } from '../../lib/account-email';
 
 // The one answer to a reset request, whether or not the email has an account
 export const FORGET_PASSWORD_MESSAGE = 'Nếu email đã được đăng ký, chúng tôi đã gửi link đặt lại mật khẩu. Vui lòng kiểm tra hộp thư.';
@@ -26,7 +27,7 @@ export async function forgetPassImpl(
   context?: { waitUntil: (promise: Promise<any>) => void }
 ) {
   const useracc = await anyDb.query.accounts.findFirst({
-    where: eq(tables.accounts.email, email)
+    where: accountEmailIs(tables.accounts.email, email)
   });
   // An unknown email gets the same answer as a known one, so this form cannot be used to find out who has an account
   if (!useracc) {

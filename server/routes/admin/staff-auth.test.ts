@@ -5,6 +5,7 @@ import {
   staffChangePasswordWithOTP,
   staffExtendSessionImpl,
   staffForceChangePasswordImpl,
+  staffLoginImpl,
   staffVerifyLoginOtpImpl
 } from './staff-auth';
 import { LOCKED_MESSAGE } from '../../lib/login-throttle';
@@ -306,3 +307,33 @@ describe('staffExtendSessionImpl', () => {
     expect(result.status).toBe('error');
   });
 });
+
+describe('staffLoginImpl with 2FA on', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('emails the login OTP with the mailer it is given (before, the code was stored but never sent)', async () => {
+    const { db, inserted } = makeDb({ staff: { ...activeStaff, password: bcrypt.hashSync('right-pass', 4) } });
+    const mailer = vi.fn(async () => ({ ok: true }));
+    const background: Promise<any>[] = [];
+
+    const result: any = await staffLoginImpl(
+      db,
+      tables,
+      makeKv(twoFactorOn),
+      { email: activeStaff.email, password: 'right-pass' },
+      SECRET,
+      mailer,
+      { waitUntil: (promise) => void background.push(promise) }
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await Promise.all(background);
+
+    expect(result.status).toBe('require_otp');
+    expect(inserted.some((row) => row.type === 'otp')).toBe(true);
+    expect(mailer).toHaveBeenCalledTimes(1);
+    expect((mailer as any).mock.calls[0][0]).toBe(activeStaff.email);
+  });
+});
+

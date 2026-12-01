@@ -20,6 +20,9 @@ export function generateOTP(length: number = 6): string {
   return otp;
 }
 
+/** Why an OTP email failed when no mail sender was passed (shown in the email log) */
+const NO_MAILER_MESSAGE = 'Chưa có cấu hình gửi email cho mã OTP.';
+
 export async function sendOTPEmail(
   anyDb: any,
   tables: { email_logs?: any },
@@ -41,6 +44,7 @@ export async function sendOTPEmail(
     await mailQueue.add(
       async () => {
         try {
+          if (!sendMailFn) throw new Error(NO_MAILER_MESSAGE);
           await sendMailFn(to, EMAIL_SUBJECTS.otp, html);
           console.log(`[OTP] Sent OTP to ${to}`);
         } catch (e) {
@@ -202,12 +206,10 @@ export async function sendStaffPasswordChangeOTP(
       async () => {
         try {
           const mailer = sendMailFn;
-          if (mailer) {
-            const mailRes = await mailer(staffEmail, EMAIL_SUBJECTS.staffPasswordChangeOtp, html);
-            console.log(`[Staff OTP] Sent OTP to ${staffEmail}`, mailRes);
-          } else {
-            console.warn('[Staff OTP] No mailer provided, skipping email (OTP was logged to console)');
-          }
+          // No mailer = the email cannot go out: fail, so the email log says "failed" instead of "sent"
+          if (!mailer) throw new Error(NO_MAILER_MESSAGE);
+          const mailRes = await mailer(staffEmail, EMAIL_SUBJECTS.staffPasswordChangeOtp, html);
+          console.log(`[Staff OTP] Sent OTP to ${staffEmail}`, mailRes);
         } catch (e: any) {
           console.error(`[Staff OTP] Failed to send OTP to ${staffEmail}:`, e?.message || e);
           throw e;
@@ -272,12 +274,10 @@ export async function sendStaffLoginOTP(
       async () => {
         try {
           const mailer = sendMailFn;
-          if (mailer) {
-            const mailRes = await mailer(staffEmail, EMAIL_SUBJECTS.staffLoginOtp, html);
-            console.log(`[Staff Login OTP] Sent to ${staffEmail}`, mailRes);
-          } else {
-            console.warn('[Staff Login OTP] No mailer provided, skipping email');
-          }
+          // No mailer = the email cannot go out: fail, so the email log says "failed" instead of "sent"
+          if (!mailer) throw new Error(NO_MAILER_MESSAGE);
+          const mailRes = await mailer(staffEmail, EMAIL_SUBJECTS.staffLoginOtp, html);
+          console.log(`[Staff Login OTP] Sent to ${staffEmail}`, mailRes);
         } catch (e: any) {
           console.error(`[Staff Login OTP] Failed to send OTP to ${staffEmail}:`, e?.message || e);
           throw e;

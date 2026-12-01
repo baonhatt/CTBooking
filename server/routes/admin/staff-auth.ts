@@ -27,7 +27,9 @@ export async function staffLoginImpl(
   tables: any,
   kv: any,
   body: { email: string; password: string },
-  otpSecret: string = ''
+  otpSecret: string = '',
+  sendMailFn?: (to: string, subject: string, html: string) => Promise<any>,
+  context?: { waitUntil: (promise: Promise<any>) => void }
 ) {
   const { staffs, staffTokens } = tables;
   const { email, password } = body;
@@ -58,14 +60,17 @@ export async function staffLoginImpl(
     const { sendStaffLoginOTP } = await import('../../lib/otp-utils');
     const expiryMins = globalSettings.admin_otp_settings?.otp_expiry_minutes || 5;
     
-    // Generate an OTP and send it via email. Notice sendStaffLoginOTP handles insert token.
+    // Generate an OTP and send it by email (sendStaffLoginOTP stores the token). The mailer must be passed: without it
+    // the code was stored but never emailed, so a staff member with 2FA on could not sign in
     const result = await sendStaffLoginOTP(
       db,
-      { staffTokens: tables.staffTokens, email_logs: tables.emailLogs },
+      { staffTokens: tables.staffTokens, email_logs: tables.email_logs ?? tables.emailLogs },
       staff.id,
       staff.fullname,
       staff.email,
-      expiryMins
+      expiryMins,
+      sendMailFn,
+      context
     );
 
     if (!result.success) {
