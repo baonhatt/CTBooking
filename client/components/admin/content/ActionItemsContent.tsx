@@ -8,6 +8,8 @@ import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState'
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { notify } from '@/components/admin/common/notify';
 import { ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH } from '@/components/admin/common/adminTokens';
+import { RefundFields, RefundSummary, empty_refund, refund_payload, refund_problem, type RefundInput } from '@/components/admin/common/RefundFields';
+import type { RefundPayload } from '@/lib/api/admin';
 import { useStaffPermission } from '@/hooks/useStaffPermission';
 import {
   actOnActionItemApi,
@@ -187,6 +189,7 @@ function ResolvedCell({ resolved }: { resolved: OrderIssue['resolved'] }) {
     <div className="space-y-1 text-xs text-slate-600">
       <StatusBadge tone="success">Đã xử lý</StatusBadge>
       {resolved.note && <p className="text-slate-500">{resolved.note}</p>}
+      <RefundSummary refund={resolved.refund} />
       <p className="text-slate-400">
         {resolved.by || 'Hệ thống'} · {format_time(resolved.at)}
       </p>
@@ -318,9 +321,11 @@ function OrdersPanel() {
         subtitle={note_target ? `${note_target.pay_txt_code} · ${note_target.reason_label}` : ''}
         placeholder="VD: Đã hoàn tiền 200.000 ₫ cho khách ngày … / Đã gọi khách, khách chuyển bù"
         onClose={() => set_note_target(null)}
-        onSubmit={async (note) => {
+        refundMaxAmount={note_target ? note_target.amount_received : null}
+        withRefund
+        onSubmit={async (note, refund) => {
           if (!note_target) return;
-          await actOnActionItemApi('orders', note_target.id, 'resolve', note);
+          await actOnActionItemApi('orders', note_target.id, 'resolve', note, refund);
           notify.success('Đã đánh dấu đã xử lý');
           set_note_target(null);
           after_change();
@@ -465,20 +470,28 @@ function NoteDialog(props: {
   subtitle: string;
   placeholder: string;
   onClose: () => void;
-  onSubmit: (note: string) => Promise<void>;
+  onSubmit: (note: string, refund?: RefundPayload) => Promise<void>;
+  /** Money rows: the refund fields, the refund never above this amount */
+  withRefund?: boolean;
+  refundMaxAmount?: number | null;
 }) {
-  const { open, title, subtitle, placeholder, onClose, onSubmit } = props;
+  const { open, title, subtitle, placeholder, onClose, onSubmit, withRefund = false, refundMaxAmount = null } = props;
   const [note, set_note] = useState('');
+  const [refund, set_refund] = useState<RefundInput>(empty_refund);
   const [busy, set_busy] = useState(false);
+  const refund_error = withRefund ? refund_problem(refund, refundMaxAmount) : '';
 
   useEffect(() => {
-    if (open) set_note('');
+    if (open) {
+      set_note('');
+      set_refund(empty_refund());
+    }
   }, [open]);
 
   const submit = async () => {
     set_busy(true);
     try {
-      await onSubmit(note.trim());
+      await onSubmit(note.trim(), withRefund ? refund_payload(refund) : undefined);
     } catch (error) {
       notify.error(error);
     } finally {
@@ -494,13 +507,20 @@ function NoteDialog(props: {
       subtitle={subtitle}
       size="sm"
       mode="form"
-      dirty={note.trim() !== ''}
+      dirty={note.trim() !== '' || refund.enabled}
       busy={busy}
       footer={
-        <AdminDialogFooter onCancel={onClose} onSubmit={submit} submitText="Lưu" busy={busy} submitDisabled={note.trim().length < 3} />
+        <AdminDialogFooter
+          onCancel={onClose}
+          onSubmit={submit}
+          submitText="Lưu"
+          busy={busy}
+          submitDisabled={note.trim().length < 3 || refund_error !== ''}
+        />
       }
     >
       <div className="space-y-2 text-sm">
+        {withRefund && <RefundFields value={refund} onChange={set_refund} maxAmount={refundMaxAmount} idPrefix="fmi_action_item_refund" />}
         <label htmlFor="fmi_action_item_note" className="block font-semibold text-slate-700">
           Ghi chú cách đã xử lý
         </label>

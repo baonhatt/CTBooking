@@ -3,8 +3,9 @@ import { logAuditAction } from '../../lib/audit-logger';
 import { confirmBookingImpl, type ConfirmStaff } from './confirm-booking';
 import { resendBookingEmailImpl } from './resend-booking-email';
 import { countOpenUnmatchedTransfersImpl } from './unmatched-transfers';
-import { ORDER_MONEY_ISSUES, staffFields } from '../../lib/payment-ledger';
+import { ORDER_MONEY_ISSUES, readRefund, refundText, staffFields } from '../../lib/payment-ledger';
 import { formatDateForDb } from '../../lib/date-utils';
+import { vnTodayDate } from '../../lib/vn-time';
 import { chunk, clampPage, IN_QUERY_CHUNK } from '../../lib/paging';
 
 /**
@@ -59,7 +60,9 @@ function parseJson(text: unknown): any {
   }
 }
 
-type Resolution = { by: string; at: string; note: string; how: string };
+/** The money sent back when the row was closed (money rows only) */
+type Refund = { amount: number; at: string; bank_ref: string | null };
+type Resolution = { by: string; at: string; note: string; how: string; refund?: Refund | null };
 
 /** Runs one select per piece of `ids` and joins the rows. */
 async function selectInChunks<T>(ids: T[], size: number, readPiece: (piece: T[]) => Promise<any[]>) {
@@ -193,6 +196,9 @@ async function readOrderIssues(db: any, tables: Tables, restrictToBranchIds: num
       note: payments.note,
       staff_name: payments.staff_name,
       resolved_at: payments.resolved_at,
+      refund_amount: payments.refund_amount,
+      refunded_at: payments.refunded_at,
+      refund_bank_ref: payments.refund_bank_ref,
       created_at: payments.created_at,
       booking_id: tables.bookings.id,
       payment_status: tables.bookings.payment_status,
@@ -227,7 +233,13 @@ async function readOrderIssues(db: any, tables: Tables, restrictToBranchIds: num
       amount_needed: Number(row.total_price || 0),
       bank_ref: row.bank_ref || '',
       resolved: row.resolved_at
-        ? { by: row.staff_name || '', at: row.resolved_at, note: row.note || '', how: row.result === 'matched' ? 'confirmed' : 'handled' }
+        ? {
+            by: row.staff_name || '',
+            at: row.resolved_at,
+            note: row.note || '',
+            how: row.result === 'matched' ? 'confirmed' : 'handled',
+            refund: row.refund_amount ? { amount: Number(row.refund_amount), at: row.refunded_at, bank_ref: row.refund_bank_ref || null } : null
+          }
         : null
     };
   });
@@ -459,11 +471,11 @@ async function readOpenOrderMoney(db: any, tables: Tables, id: number, restrictT
   return { issue };
 }
 
-/** "Đã xử lý" on an order's money or an email, with the staff member's note */
+/** "Đã xử lý" on an order's money (with the refund, when money went back) or an email, with the staff member's note */
 export async function resolveActionItemImpl(
   db: any,
   tables: Tables,
-  args: { kind: 'order' | 'email'; id: number; note?: unknown },
+  args: { kind: 'order' | 'email'; id: number; note?: unknown; refund?: unknown },
   staff: ConfirmStaff,
   restrictToBranchIds: number[] | null
 ) {
@@ -480,6 +492,9 @@ export async function resolveActionItemImpl(
 
   const found = await readOpenOrderMoney(db, tables, args.id, restrictToBranchIds);
   if (found.error) return found.error;
+  const refund = readRefund(args.refund, found.issue.amount_received, vnTodayDate());
+  if ('error' in refund) return { status: 400, message: refund.error };
+  const refundLine = refundText(refund.fields);
   // The note goes after the reason already there (a late payment keeps why it was late); the result stays: the money
   // was not accepted
   const payments = tables.payments;
@@ -487,6 +502,7 @@ export async function resolveActionItemImpl(
     .update(payments)
     .set({
       note: sql`coalesce(${payments.note} || ' | ', '') || ${note.text}`,
+      ...refund.fields,
       ...staffFields(staff, formatDateForDb(new Date()))
     })
     .where(and(eq(payments.id, found.issue.id), isNull(payments.resolved_at)))
@@ -498,12 +514,12 @@ export async function resolveActionItemImpl(
     RESOLVED_ACTION,
     'payment',
     found.issue.id,
-    `Đã xử lý (${found.issue.reason_label}, đơn ${found.issue.pay_txt_code}): ${note.text}`,
+    `Đã xử lý (${found.issue.reason_label}, đơn ${found.issue.pay_txt_code}): ${note.text}${refundLine ? '; ' + refundLine : ''}`,
     staff.id as number,
     staff.email || '',
     staff.fullname || '',
     undefined,
-    JSON.stringify({ note: note.text, how: 'handled', booking_id: found.issue.booking_id })
+    JSON.stringify({ note: note.text, how: 'handled', booking_id: found.issue.booking_id, ...refund.fields })
   );
   return { status: 200, message: 'Đã đánh dấu đã xử lý.' };
 }

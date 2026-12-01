@@ -327,7 +327,7 @@ paymentsRouter.post(
       const r: any = await ignoreUnmatchedTransferImpl(
         db,
         getD1Tables(schema),
-        { id: Number(c.req.param('id')), note: body?.note },
+        { id: Number(c.req.param('id')), note: body?.note, refund: body?.refund },
         staffOf(c)
       );
       return c.json({ ...r, status: r.status >= 400 ? 'error' : 'success' }, r.status);
@@ -391,7 +391,7 @@ paymentsRouter.post(
       const restrict = getRestrictBranchIds(c);
 
       if ((kind === 'orders' || kind === 'emails') && action === 'resolve') {
-        const r = await resolveActionItemImpl(db, tables, { kind: kind === 'orders' ? 'order' : 'email', id, note: body?.note }, staffOf(c), restrict);
+        const r = await resolveActionItemImpl(db, tables, { kind: kind === 'orders' ? 'order' : 'email', id, note: body?.note, refund: body?.refund }, staffOf(c), restrict);
         return actionItemReply(c, r);
       }
       if (kind === 'orders' && action === 'confirm') {

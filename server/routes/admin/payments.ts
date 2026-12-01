@@ -248,6 +248,9 @@ async function moneyRowsForScreen(anyDb: any, tables: { payments?: any }, bookin
     note: row.note,
     staff_name: row.staff_name,
     resolved_at: row.resolved_at,
+    refund_amount: row.refund_amount === null || row.refund_amount === undefined ? null : Number(row.refund_amount),
+    refunded_at: row.refunded_at || null,
+    refund_bank_ref: row.refund_bank_ref || null,
     created_at: row.created_at
   }));
 }

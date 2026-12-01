@@ -54,6 +54,12 @@ export function vnYmd(instant: Date): { year: number; month: number; day: number
   return { year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1, day: shifted.getUTCDate() };
 }
 
+/** Today's Vietnam calendar date as YYYY-MM-DD. */
+export function vnTodayDate(now: Date = new Date()): string {
+  const { year, month, day } = vnYmd(now);
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
 /** The current year in Vietnam (not the server's). */
 export function currentVnYear(now: Date = new Date()): number {
   return vnYmd(now).year;

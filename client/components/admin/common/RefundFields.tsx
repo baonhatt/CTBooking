@@ -1,0 +1,160 @@
+import React from 'react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { FormField } from '@/components/admin/common/FormField';
+import { ADMIN_INPUT } from '@/components/admin/common/adminTokens';
+
+/*
+  The refund a staff member records when closing a money row: "Đã xử lý" in Đơn cần xử lý and "Bỏ qua" in Chuyển
+  khoản chưa khớp. A "money was sent back" box, then the amount, the day and the bank reference of the refund. The
+  server checks the same rules again (server/lib/payment-ledger.ts readRefund) and stores them on the payments row.
+  In this file, in order: the value and its helpers, the fields, the one-line summary of a stored refund.
+*/
+
+// ============================================================
+// VALUE
+// ============================================================
+
+export type RefundInput = { enabled: boolean; amount: string; date: string; bank_ref: string };
+
+/** A stored refund, as the lists send it */
+export type StoredRefund = { amount: number; at: string | null; bank_ref: string | null };
+
+/** Longest bank reference of a refund (same as the server) */
+const REFUND_REF_MAX_LENGTH = 100;
+
+/** Today's date in Vietnam as YYYY-MM-DD (the date input's value) */
+function today_vn(): string {
+  const shifted = new Date(Date.now() + 7 * 3600 * 1000);
+  return shifted.toISOString().slice(0, 10);
+}
+
+export function empty_refund(): RefundInput {
+  return { enabled: false, amount: '', date: today_vn(), bank_ref: '' };
+}
+
+function amount_of(value: RefundInput): number {
+  return Number(value.amount.replace(/[.,\s]/g, ''));
+}
+
+/** Why the refund cannot be saved yet, or '' when it can (or when no refund is recorded) */
+export function refund_problem(value: RefundInput, max_amount: number | null): string {
+  if (!value.enabled) return '';
+  const amount = amount_of(value);
+  if (!value.amount.trim()) return 'Nhập số tiền đã hoàn.';
+  if (!Number.isInteger(amount) || amount <= 0) return 'Số tiền hoàn phải là số nguyên lớn hơn 0.';
+  if (max_amount !== null && amount > max_amount)
+    return `Không được lớn hơn số tiền đã nhận (${format_money(max_amount)}).`;
+  if (!value.date) return 'Chọn ngày hoàn.';
+  if (value.date > today_vn()) return 'Ngày hoàn không được sau hôm nay.';
+  return '';
+}
+
+/** The fields sent to the server, or undefined when no refund is recorded */
+export function refund_payload(value: RefundInput) {
+  if (!value.enabled) return undefined;
+  return { refund_amount: amount_of(value), refunded_at: value.date, refund_bank_ref: value.bank_ref.trim() };
+}
+
+function format_money(amount: number) {
+  return `${Math.round(Number(amount) || 0).toLocaleString('vi-VN')} ₫`;
+}
+
+function format_day(value: string | null) {
+  if (!value) return '';
+  const [year, month, day] = value.split('-');
+  return `${day}/${month}/${year}`;
+}
+
+// ============================================================
+// FIELDS
+// ============================================================
+
+export function RefundFields(props: {
+  value: RefundInput;
+  onChange: (value: RefundInput) => void;
+  /** The money of the row: the refund is never more */
+  maxAmount: number | null;
+  idPrefix: string;
+}) {
+  const { value, onChange, maxAmount, idPrefix } = props;
+  const problem = refund_problem(value, maxAmount);
+  const set = (patch: Partial<RefundInput>) => onChange({ ...value, ...patch });
+
+  return (
+    <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+      <label
+        htmlFor={`${idPrefix}_enabled`}
+        className="flex cursor-pointer items-center gap-2 font-semibold text-slate-700"
+      >
+        <Checkbox
+          id={`${idPrefix}_enabled`}
+          checked={value.enabled}
+          onCheckedChange={(checked) => set({ enabled: checked === true })}
+        />
+        Đã hoàn tiền cho khách
+      </label>
+      {value.enabled && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <FormField
+            label="Số tiền hoàn (VNĐ)"
+            htmlFor={`${idPrefix}_amount`}
+            required
+            error={problem}
+            helper={maxAmount !== null ? `Tối đa ${format_money(maxAmount)}` : undefined}
+          >
+            <Input
+              id={`${idPrefix}_amount`}
+              inputMode="numeric"
+              value={value.amount}
+              onChange={(event) => set({ amount: event.target.value.replace(/[^\d]/g, '') })}
+              className={ADMIN_INPUT}
+              placeholder="50000"
+            />
+          </FormField>
+          <FormField label="Ngày hoàn" htmlFor={`${idPrefix}_date`} required>
+            <Input
+              id={`${idPrefix}_date`}
+              type="date"
+              max={today_vn()}
+              value={value.date}
+              onChange={(event) => set({ date: event.target.value })}
+              className={ADMIN_INPUT}
+            />
+          </FormField>
+          <FormField
+            label="Mã giao dịch hoàn"
+            htmlFor={`${idPrefix}_bank_ref`}
+            helper="Mã trên sao kê ngân hàng (không bắt buộc)"
+            className="sm:col-span-2"
+          >
+            <Input
+              id={`${idPrefix}_bank_ref`}
+              value={value.bank_ref}
+              onChange={(event) => set({ bank_ref: event.target.value })}
+              className={ADMIN_INPUT}
+              maxLength={REFUND_REF_MAX_LENGTH}
+              placeholder="FT26335XXXXX"
+            />
+          </FormField>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ============================================================
+// SUMMARY
+// ============================================================
+
+/** "Đã hoàn 50.000 ₫ · 01/12/2026 · mã FT…" under a closed row */
+export function RefundSummary({ refund }: { refund: StoredRefund | null | undefined }) {
+  if (!refund || !refund.amount) return null;
+  return (
+    <p className="font-medium text-emerald-700">
+      Đã hoàn {format_money(refund.amount)}
+      {refund.at ? ` · ${format_day(refund.at)}` : ''}
+      {refund.bank_ref ? ` · mã ${refund.bank_ref}` : ''}
+    </p>
+  );
+}

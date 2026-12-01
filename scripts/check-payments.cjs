@@ -118,7 +118,30 @@ const NOTES = [
   }
 ];
 
+// The refund of a closed row (migration 0011); skipped on a database that does not have it yet
+const hasRefunds = Number(select("SELECT count(*) AS n FROM pragma_table_info('payments') WHERE name = 'refund_amount'")[0].n) > 0;
+if (hasRefunds) {
+  ERRORS.push(
+    {
+      label: 'Tiền hoàn lớn hơn số tiền đã nhận, hoặc không dương',
+      query: `SELECT id, booking_id, amount, refund_amount FROM payments
+              WHERE refund_amount IS NOT NULL AND (refund_amount <= 0 OR (amount IS NOT NULL AND refund_amount > amount))`
+    },
+    {
+      label: 'Tiền hoàn trên khoản chưa xử lý, hoặc thiếu ngày hoàn',
+      query: `SELECT id, booking_id, refund_amount, refunded_at, resolved_at FROM payments
+              WHERE refund_amount IS NOT NULL AND (resolved_at IS NULL OR refunded_at IS NULL)`
+    }
+  );
+  NOTES.push({
+    label: 'Tiền hoàn theo tháng (ngày hoàn, giờ Việt Nam)',
+    query: `SELECT substr(refunded_at, 1, 7) AS month, count(*) AS rows_count, sum(refund_amount) AS refunded
+            FROM payments WHERE refund_amount IS NOT NULL GROUP BY month ORDER BY month`
+  });
+}
+
 console.log(`Sổ tiền — ${databaseName} (${placeArgs().join(' ')})`);
+if (!hasRefunds) console.log('(chưa có cột tiền hoàn: migration 0011 chưa chạy, bỏ qua phần tiền hoàn)');
 let errorCount = 0;
 for (const check of ERRORS) {
   const rows = select(check.query);

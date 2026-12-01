@@ -1,7 +1,8 @@
 import { and, count, desc, eq, like, or, sql } from 'drizzle-orm';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
-import { staffFields } from '../../lib/payment-ledger';
+import { readRefund, refundText, staffFields } from '../../lib/payment-ledger';
+import { vnTodayDate } from '../../lib/vn-time';
 import { confirmBookingImpl, type ConfirmStaff } from './confirm-booking';
 
 /**
@@ -56,6 +57,9 @@ export async function listUnmatchedTransfersImpl(
       note: payments.note,
       resolved_by_name: payments.staff_name,
       resolved_at: payments.resolved_at,
+      refund_amount: payments.refund_amount,
+      refunded_at: payments.refunded_at,
+      refund_bank_ref: payments.refund_bank_ref,
       created_at: payments.created_at
     })
     .from(payments)
@@ -157,11 +161,14 @@ export async function assignUnmatchedTransferImpl(
   };
 }
 
-/** Sets the transfer aside (not ticket money, or refunded outside the system). A note is required. */
+/**
+ * Sets the transfer aside (not ticket money, or refunded to the customer). A note is required; the refund (amount,
+ * day, bank reference) is recorded when money went back.
+ */
 export async function ignoreUnmatchedTransferImpl(
   db: any,
   tables: Tables,
-  args: { id: number; note?: unknown },
+  args: { id: number; note?: unknown; refund?: unknown },
   staff: ConfirmStaff
 ) {
   const payments = tables.payments;
@@ -169,17 +176,28 @@ export async function ignoreUnmatchedTransferImpl(
   if (note.length < NOTE_MIN_LENGTH) return { status: 400, message: 'Vui lòng ghi lý do (ít nhất 3 ký tự).' };
   if (note.length > NOTE_MAX_LENGTH) return { status: 400, message: 'Lý do tối đa 300 ký tự.' };
 
+  const [row] = await db
+    .select({ amount: payments.amount })
+    .from(payments)
+    .where(and(eq(payments.id, args.id), unmatchedRows(payments)))
+    .limit(1);
+  const rowAmount = row && row.amount !== null && row.amount !== undefined ? Number(row.amount) : null;
+  const refund = readRefund(args.refund, rowAmount, vnTodayDate());
+  if ('error' in refund) return { status: 400, message: refund.error };
+  const refundLine = refundText(refund.fields);
+
   const now = formatDateForDb(new Date());
   const changed = await db
     .update(payments)
-    .set({ result: 'ignored', note, ...staffFields(staff, now) })
+    .set({ result: 'ignored', note, ...refund.fields, ...staffFields(staff, now) })
     .where(and(eq(payments.id, args.id), unmatchedRows(payments), eq(payments.result, 'unmatched')))
     .returning({ id: payments.id, sepay_id: payments.sepay_id });
   if (!Array.isArray(changed) || changed.length === 0) {
     return { status: 409, message: 'Giao dịch không còn ở trạng thái chưa xử lý.' };
   }
-  await writeAudit(db, tables, 'unmatched_transfer_ignored', args.id, `Bỏ qua chuyển khoản #${args.id}: ${note}`, staff, {
-    note
+  await writeAudit(db, tables, 'unmatched_transfer_ignored', args.id, `Bỏ qua chuyển khoản #${args.id}: ${note}${refundLine ? '; ' + refundLine : ''}`, staff, {
+    note,
+    ...refund.fields
   });
   return { status: 200, message: 'Đã bỏ qua giao dịch.' };
 }

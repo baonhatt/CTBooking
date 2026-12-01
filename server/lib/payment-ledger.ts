@@ -18,7 +18,7 @@ import { formatDateForDb } from './date-utils';
  * action-items.ts). When the payments table is not passed (old tests) nothing is written.
  *
  * In this file, in order: types and constants, the fields of a SePay report, the batch statements for a paid order,
- * the rows of the other SePay reports, reading an order's money.
+ * the rows of the other SePay reports, refunds, reading an order's money.
  */
 
 // ==================== TYPES AND CONSTANTS ====================
@@ -246,6 +246,51 @@ export async function recordSePayTransfer(
   }
 }
 
+// ==================== REFUNDS ====================
+
+/** Longest bank reference of a refund */
+const REFUND_REF_MAX_LENGTH = 100;
+
+export type RefundFields = { refund_amount: number; refunded_at: string; refund_bank_ref: string | null };
+
+const isCalendarDate = (text: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const [year, month, day] = text.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+};
+
+/**
+ * The refund a staff member records when closing a money row ("Đã xử lý", "Bỏ qua"), from the form fields
+ * refund_amount, refunded_at (Vietnam date yyyy-mm-dd, default today) and refund_bank_ref. No amount and no other
+ * field = no refund (empty fields). The refund is a whole positive amount, never more than the money of the row (when
+ * its amount is known), and never dated after today.
+ */
+export function readRefund(input: any, rowAmount: number | null, today: string): { fields: Partial<RefundFields> } | { error: string } {
+  const rawAmount = String(input?.refund_amount ?? '').replace(/[.,\s]/g, '');
+  const rawDate = String(input?.refunded_at ?? '').trim();
+  const rawRef = String(input?.refund_bank_ref ?? '').trim();
+  if (!rawAmount) return rawDate || rawRef ? { error: 'Vui lòng nhập số tiền đã hoàn.' } : { fields: {} };
+
+  const amount = Number(rawAmount);
+  if (!Number.isInteger(amount) || amount <= 0) return { error: 'Số tiền hoàn phải là số nguyên lớn hơn 0.' };
+  if (rowAmount !== null && amount > rowAmount) {
+    return { error: `Số tiền hoàn không được lớn hơn số tiền đã nhận (${rowAmount.toLocaleString('vi-VN')} ₫).` };
+  }
+  const refundedAt = rawDate || today;
+  if (!isCalendarDate(refundedAt)) return { error: 'Ngày hoàn không hợp lệ.' };
+  if (refundedAt > today) return { error: 'Ngày hoàn không được sau hôm nay.' };
+  if (rawRef.length > REFUND_REF_MAX_LENGTH) return { error: `Mã giao dịch hoàn tối đa ${REFUND_REF_MAX_LENGTH} ký tự.` };
+  return { fields: { refund_amount: amount, refunded_at: refundedAt, refund_bank_ref: rawRef || null } };
+}
+
+/** One line for audit logs and notes: "hoàn 50.000 ₫ ngày 2026-12-01 (mã FT123)", or '' without a refund */
+export function refundText(fields: Partial<RefundFields>): string {
+  if (!fields.refund_amount) return '';
+  const ref = fields.refund_bank_ref ? ` (mã ${fields.refund_bank_ref})` : '';
+  return `hoàn ${fields.refund_amount.toLocaleString('vi-VN')} ₫ ngày ${fields.refunded_at}${ref}`;
+}
+
 // ==================== READING AN ORDER'S MONEY ====================
 
 /**
@@ -304,6 +349,9 @@ export async function loadOrderPayments(db: any, tables: { payments?: any }, boo
       note: payments.note,
       staff_name: payments.staff_name,
       resolved_at: payments.resolved_at,
+      refund_amount: payments.refund_amount,
+      refunded_at: payments.refunded_at,
+      refund_bank_ref: payments.refund_bank_ref,
       created_at: payments.created_at
     })
     .from(payments)

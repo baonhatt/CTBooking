@@ -14,6 +14,7 @@ import {
   ADMIN_TH
 } from '@/components/admin/common/adminTokens';
 import { useStaffPermission } from '@/hooks/useStaffPermission';
+import { RefundFields, RefundSummary, empty_refund, refund_payload, refund_problem, type RefundInput } from '@/components/admin/common/RefundFields';
 import {
   assignUnmatchedTransferApi,
   getUnmatchedTransfersApi,
@@ -193,6 +194,9 @@ export default function UnmatchedTransfersContent() {
                           <>
                             <StatusBadge tone="neutral">Đã bỏ qua</StatusBadge>
                             <p className="text-slate-500">{item.note}</p>
+                            <RefundSummary
+                              refund={item.refund_amount ? { amount: item.refund_amount, at: item.refunded_at, bank_ref: item.refund_bank_ref } : null}
+                            />
                           </>
                         )}
                         <p className="text-slate-400">
@@ -302,17 +306,20 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
 function IgnoreDialog(props: { transfer: UnmatchedTransfer | null; onClose: () => void; onDone: () => void }) {
   const { transfer, onClose, onDone } = props;
   const [note, set_note] = useState('');
+  const [refund, set_refund] = useState<RefundInput>(empty_refund);
   const [busy, set_busy] = useState(false);
+  const refund_error = transfer ? refund_problem(refund, transfer.amount ?? null) : '';
 
   useEffect(() => {
     set_note('');
+    set_refund(empty_refund());
   }, [transfer?.id]);
 
   const submit = async () => {
     if (!transfer) return;
     set_busy(true);
     try {
-      await ignoreUnmatchedTransferApi(transfer.id, note.trim());
+      await ignoreUnmatchedTransferApi(transfer.id, note.trim(), refund_payload(refund));
       notify.success('Đã bỏ qua giao dịch');
       onClose();
       onDone();
@@ -331,7 +338,7 @@ function IgnoreDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
       subtitle={transfer ? `${format_money(transfer.amount)} · ${transfer.content || 'không có nội dung'}` : ''}
       size="sm"
       mode="form"
-      dirty={note.trim() !== ''}
+      dirty={note.trim() !== '' || refund.enabled}
       busy={busy}
       footer={
         <AdminDialogFooter
@@ -339,12 +346,13 @@ function IgnoreDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
           onSubmit={submit}
           submitText="Bỏ qua"
           busy={busy}
-          submitDisabled={note.trim().length < 3}
+          submitDisabled={note.trim().length < 3 || refund_error !== ''}
           tone="danger"
         />
       }
     >
       <div className="space-y-2 text-sm">
+        <RefundFields value={refund} onChange={set_refund} maxAmount={transfer?.amount ?? null} idPrefix="fmi_ignore_refund" />
         <label htmlFor="fmi_ignore_note" className="block font-semibold text-slate-700">
           Lý do
         </label>

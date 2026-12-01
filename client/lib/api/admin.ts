@@ -337,6 +337,10 @@ export interface UnmatchedTransfer {
   note: string | null;
   resolved_by_name: string | null;
   resolved_at: string | null;
+  /** The money sent back when the transfer was set aside (empty = no refund) */
+  refund_amount: number | null;
+  refunded_at: string | null;
+  refund_bank_ref: string | null;
   created_at: string;
 }
 
@@ -362,10 +366,13 @@ export async function assignUnmatchedTransferApi(id: number, payCode: string) {
   );
 }
 
-export async function ignoreUnmatchedTransferApi(id: number, note: string) {
+/** The refund recorded with a closed money row (RefundFields) */
+export type RefundPayload = { refund_amount: number; refunded_at: string; refund_bank_ref: string };
+
+export async function ignoreUnmatchedTransferApi(id: number, note: string, refund?: RefundPayload) {
   return request<{ message: string }>(`/api/admin/unmatched-transfers/${id}/ignore`, {
     method: 'POST',
-    body: JSON.stringify({ note })
+    body: JSON.stringify(refund ? { note, refund } : { note })
   });
 }
 
@@ -378,6 +385,8 @@ export interface ActionItemResolution {
   at: string;
   note: string;
   how: string;
+  /** Money rows only: the money sent back when the row was closed */
+  refund?: { amount: number; at: string | null; bank_ref: string | null } | null;
 }
 
 export interface OrderIssue {
@@ -420,10 +429,11 @@ export async function actOnActionItemApi(
   kind: 'orders' | 'emails',
   id: number,
   action: 'resolve' | 'confirm' | 'resend',
-  note?: string
+  note?: string,
+  refund?: RefundPayload
 ) {
   return request<{ message: string; voucher_slot_unavailable?: boolean }>(`/api/admin/action-items/${kind}/${id}/${action}`, {
     method: 'POST',
-    body: JSON.stringify(note ? { note } : {})
+    body: JSON.stringify({ ...(note ? { note } : {}), ...(refund ? { refund } : {}) })
   });
 }

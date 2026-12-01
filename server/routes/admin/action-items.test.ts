@@ -162,6 +162,53 @@ describe('order money rows', () => {
     expect(done[0].resolved).toMatchObject({ by: 'Nhân viên A', how: 'handled' });
   });
 
+  it('"Đã xử lý" with a refund stores amount, day and bank reference, and the done tab shows them', async () => {
+    insertRows(raw, 'payments', [moneyRow(11, 1, 'overpaid')]);
+
+    const result = await resolveActionItemImpl(
+      db,
+      tables,
+      { kind: 'order', id: 11, note: 'Hoàn phần chuyển dư', refund: { refund_amount: '50.000', refunded_at: '2026-11-30', refund_bank_ref: ' FT-HOAN-1 ' } },
+      STAFF,
+      null
+    );
+
+    expect(result.status).toBe(200);
+    const row = raw.prepare('SELECT result, refund_amount, refunded_at, refund_bank_ref FROM payments WHERE id = 11').get();
+    expect({ ...row }).toEqual({ result: 'overpaid', refund_amount: 50000, refunded_at: '2026-11-30', refund_bank_ref: 'FT-HOAN-1' });
+    const done: any[] = (await listOrderIssuesImpl(db, tables, { status: 'done' }, null)).items;
+    expect(done[0].resolved.refund).toEqual({ amount: 50000, at: '2026-11-30', bank_ref: 'FT-HOAN-1' });
+    const audit = raw.prepare('SELECT old_values FROM audit_logs').get();
+    expect(audit.old_values).toContain('hoàn 50.000 ₫ ngày 2026-11-30 (mã FT-HOAN-1)');
+  });
+
+  it('a refund above the money received, in the future or without an amount is refused and the row stays open', async () => {
+    insertRows(raw, 'payments', [moneyRow(11, 1)]);
+    const resolve = (refund: unknown) => resolveActionItemImpl(db, tables, { kind: 'order', id: 11, note: 'Đã hoàn tiền', refund }, STAFF, null);
+
+    expect(await resolve({ refund_amount: 100001 })).toMatchObject({ status: 400 });
+    expect(await resolve({ refund_amount: 1000, refunded_at: '2999-01-01' })).toMatchObject({ status: 400 });
+    expect(await resolve({ refund_amount: 1000, refunded_at: '2026-02-30' })).toMatchObject({ status: 400 });
+    expect(await resolve({ refund_amount: 0 })).toMatchObject({ status: 400 });
+    expect(await resolve({ refund_bank_ref: 'FT1' })).toMatchObject({ status: 400 });
+    expect(raw.prepare('SELECT resolved_at, refund_amount FROM payments WHERE id = 11').get()).toMatchObject({ resolved_at: null, refund_amount: null });
+  });
+
+  it('a refund without a day is dated today (Vietnam); no refund fields leaves the refund empty', async () => {
+    insertRows(raw, 'payments', [moneyRow(11, 1), moneyRow(12, 1, 'insufficient')]);
+    const today = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+
+    await resolveActionItemImpl(db, tables, { kind: 'order', id: 11, note: 'Đã hoàn tiền', refund: { refund_amount: 100000 } }, STAFF, null);
+    await resolveActionItemImpl(db, tables, { kind: 'order', id: 12, note: 'Khách bù tiền mặt' }, STAFF, null);
+
+    expect({ ...raw.prepare('SELECT refund_amount, refunded_at, refund_bank_ref FROM payments WHERE id = 11').get() }).toEqual({
+      refund_amount: 100000,
+      refunded_at: today,
+      refund_bank_ref: null
+    });
+    expect({ ...raw.prepare('SELECT refund_amount, refunded_at FROM payments WHERE id = 12').get() }).toEqual({ refund_amount: null, refunded_at: null });
+  });
+
   it('branch staff cannot act on another branch', async () => {
     insertRows(raw, 'payments', [moneyRow(11, 1)]);
     const result = await resolveActionItemImpl(db, tables, { kind: 'order', id: 11, note: 'Đã hoàn tiền' }, STAFF, [2]);

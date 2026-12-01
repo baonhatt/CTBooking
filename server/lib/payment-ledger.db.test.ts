@@ -266,6 +266,25 @@ describe('payment ledger: staff decisions', () => {
     expect(ledgerRows()).toMatchObject([{ result: 'ignored', issue: 'unmatched', note: 'Không phải tiền vé', staff_id: 7 }]);
   });
 
+  it('sets a transfer aside with its refund; a refund above the transfer is refused', async () => {
+    await webhook(transfer(noPayCode));
+    const id = rowIdOf(9001);
+    const tooMuch: any = await ignoreUnmatchedTransferImpl(db, tables, { id, note: 'Hoàn khách', refund: { refund_amount: 200001 } }, STAFF);
+    expect(tooMuch.status).toBe(400);
+
+    const result: any = await ignoreUnmatchedTransferImpl(
+      db,
+      tables,
+      { id, note: 'Khách chuyển nhầm, đã hoàn', refund: { refund_amount: 200000, refunded_at: '2026-11-30', refund_bank_ref: 'FT-HOAN-9' } },
+      STAFF
+    );
+
+    expect(result.status).toBe(200);
+    expect(ledgerRows()).toMatchObject([{ result: 'ignored', refund_amount: 200000, refunded_at: '2026-11-30', refund_bank_ref: 'FT-HOAN-9' }]);
+    const ignored = await listUnmatchedTransfersImpl(db, tables, { status: 'ignored' });
+    expect(ignored.items).toMatchObject([{ refund_amount: 200000, refunded_at: '2026-11-30', refund_bank_ref: 'FT-HOAN-9' }]);
+  });
+
   it('confirming by hand accepts only the chosen money; the other money stays for staff', async () => {
     addOrder({ payment_status: 'expired' });
     await webhook(transfer({ id: 9101, transferAmount: 150000, referenceCode: 'FT-SHORT' }));

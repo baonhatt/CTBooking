@@ -52,6 +52,7 @@ import {
 } from '@/components/admin/common/adminTokens';
 import { voucherScopeLabel } from '@shared/booking-invoice';
 import { OrderItemsTable } from '@/components/admin/common/OrderItemsTable';
+import { RefundSummary } from '@/components/admin/common/RefundFields';
 import {
   type OrderItem,
   discountKindOfItems,
@@ -193,6 +194,9 @@ interface OrderMoneyRow {
   note: string | null;
   staff_name: string | null;
   resolved_at: string | null;
+  refund_amount?: number | null;
+  refunded_at?: string | null;
+  refund_bank_ref?: string | null;
   created_at: string;
 }
 
@@ -235,6 +239,11 @@ function OrderMoneyRows({ rows }: { rows: OrderMoneyRow[] }) {
               </span>
               <StatusBadge tone={state.tone}>{state.text}</StatusBadge>
               {row.note && <span className="w-full text-xs text-slate-500">{row.note}</span>}
+              {row.refund_amount ? (
+                <span className="w-full text-xs">
+                  <RefundSummary refund={{ amount: row.refund_amount, at: row.refunded_at || null, bank_ref: row.refund_bank_ref || null }} />
+                </span>
+              ) : null}
             </div>
           );
         })}

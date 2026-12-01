@@ -626,6 +626,11 @@ export const payments = sqliteTable('payments', {
   staff_id: integer('staff_id').references(() => staffs.id, { onDelete: 'set null' }),
   staff_name: text('staff_name'),
   resolved_at: text('resolved_at'),
+  // The money staff sent back when they closed the row (migration 0011): amount (whole đồng), the day (Vietnam date,
+  // yyyy-mm-dd) and the bank reference of the refund. Empty = no refund.
+  refund_amount: integer('refund_amount'),
+  refunded_at: text('refunded_at'),
+  refund_bank_ref: text('refund_bank_ref'),
   created_at: text('created_at').notNull()
 });
 
