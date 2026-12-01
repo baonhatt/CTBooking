@@ -113,6 +113,16 @@ Lặt vặt:
 - B29. Ô mô tả vai trò không xóa trắng được (`RoleDetailPage.tsx:148`).
 - B30. Phản hồi API áp mã chứa tên Sale (`server/routes/user/vouchers.ts:374`) — nằm trong file của Trang HTML.
 
+## Việc còn lại — làm tiếp 02/12/2026 (user dặn 01/12 tối: ghi lại, hôm nay ưu tiên đưa code lên preview)
+
+1. Preview đợt 3 tại `279a2b4` (gồm `67c89ce` N1–N3): phiên Bàn giao đưa lên; trưởng nhóm review toàn bộ trên preview, điền dòng "Preview" của báo cáo cuối.
+2. `docs/luong-du-lieu.html` chưa theo `67c89ce` (câu giới hạn tiền hoàn "phần tiền dư"; "Cập nhật bởi" đọc cả thao tác trên dòng tiền của đơn; hộp tạo nhân viên / OTP hiện email chuẩn hóa) — phiên Trang HTML làm, đã tạm hoãn theo user.
+3. Biên bản 12.20 trong `docs/ke-hoach-tai-cau-truc-chi-nhanh.md` cho đợt sửa lỗi A / B (các commit, preview, kết quả thử giao diện local) — chưa viết.
+4. Chưa thử trên giao diện: A1, B27 (local tắt Cloudinary; A1 đã kiểm trên preview), A9 (mail gắn đơn gửi lỗi), B13 (tải tệp xuất), B18, B23 (cần chi nhánh đã xóa).
+5. Chờ user quyết: mục 4, 6, 7, 8 ở "Quyết định chờ user" (Bỏ qua chuyển khoản chưa khớp theo chi nhánh; cột mô tả nhật ký; kiểm thể loại trùng trên live; các mục cần đăng nhập trên preview).
+6. Lên live: user chốt, theo "Các bước lên live đề xuất" ở báo cáo cuối.
+7. Dọn: dữ liệu thử trong DB local (chỉ local); các nhánh cục bộ `worktree-agent-*`; cây `.claude/worktrees/preview-deploy` (gỡ junction `node_modules` trước khi xóa).
+
 ## Thử trên giao diện ở local (trưởng nhóm, 01/12/2026 chiều, sau khi user về)
 
 User giao: thử kỹ trên trình duyệt ở local trước, xong hết mới đưa preview và review lại toàn bộ. Cách làm: DB local dựng lại từ bản sao preview `db_backup/preview-20261201-1625-before-batch2.sql` (đã có 0013; DB local cũ để ở `worker/.wrangler/state-backup-2026-12-01T09-40-08-018Z`); code `main` = `7becff3`; worker / admin / web khách local; thao tác trên Chrome của user (cửa sổ admin local đăng nhập Super Admin local, các cửa sổ khách / nhân viên thử tách riêng). Dữ liệu thử đều `ZZ…` / `@example.com` (mail local gửi thật, chỉ tới `example.com`). Mã OTP thử đọc / dò từ DB local. Không đụng preview / live.
