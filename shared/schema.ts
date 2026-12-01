@@ -603,6 +603,15 @@ export const register_pending = sqliteTable('register_pending', {
   expires_at: integer('expires_at').notNull()
 });
 
+// Settings changed on the admin settings screen (migration 0013): one row per group of settings, the value as JSON.
+// Today one row, 'global_settings' (OTP for customers and staff, 2FA). Read and written by server/lib/global-settings.ts.
+export const app_settings = sqliteTable('app_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(), // JSON object
+  updated_at: text('updated_at').notNull(),
+  updated_by_staff_id: integer('updated_by_staff_id').references(() => staffs.id, { onDelete: 'set null' })
+});
+
 // The money ledger (migration 0007): every transfer SePay reports and every manual confirmation, one row each.
 // Written by server/lib/payment-ledger.ts.
 // result: matched | insufficient | overpaid | late | duplicate | unmatched | ignored.

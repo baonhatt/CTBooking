@@ -313,6 +313,28 @@ describe('staffLoginImpl with 2FA on', () => {
     vi.clearAllMocks();
   });
 
+  it('the emailed code has the length of the staff OTP settings', async () => {
+    const { db } = makeDb({ staff: { ...activeStaff, password: bcrypt.hashSync('right-pass', 4) } });
+    const mailer = vi.fn(async () => ({ ok: true }));
+    const background: Promise<any>[] = [];
+
+    await staffLoginImpl(
+      db,
+      tables,
+      makeKv({ admin_otp_settings: { enable_2fa: true, otp_length: 8 } }),
+      { email: activeStaff.email, password: 'right-pass' },
+      SECRET,
+      mailer,
+      { waitUntil: (promise) => void background.push(promise) }
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await Promise.all(background);
+
+    const html = String((mailer as any).mock.calls[0][2]);
+    // the email preheader names the code: 'Mã đăng nhập của bạn là 12345678.'
+    expect(html.match(/Mã đăng nhập của bạn là (\d+)\./)?.[1]).toHaveLength(8);
+  });
+
   it('emails the login OTP with the mailer it is given (before, the code was stored but never sent)', async () => {
     const { db, inserted } = makeDb({ staff: { ...activeStaff, password: bcrypt.hashSync('right-pass', 4) } });
     const mailer = vi.fn(async () => ({ ok: true }));

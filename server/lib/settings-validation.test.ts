@@ -98,6 +98,7 @@ describe('updateGlobalSettingsImpl merges key by key', () => {
   });
 });
 
+// Saving with a database (D1 row, KV copy, audit line) is tested on SQLite in global-settings.db.test.ts
 describe('updateAdminSettingsImpl', () => {
   const staff = { id: 1, email: 'root@example.com', fullname: 'Root' };
   const makeAudit = () => {
@@ -108,27 +109,6 @@ describe('updateAdminSettingsImpl', () => {
 
   it('refuses to "succeed" when there is no KV store', async () => {
     await expect(updateAdminSettingsImpl(undefined, { otp_settings: { otp_length: 6 } })).rejects.toMatchObject({ statusCode: 503 });
-  });
-
-  it('saves a valid change and writes one audit line with old and new values', async () => {
-    const kv = fakeKv();
-    const { lines, audit } = makeAudit();
-
-    const result: any = await updateAdminSettingsImpl(kv, { admin_otp_settings: { enable_2fa: false, max_otp_attempts: 8 } }, audit);
-
-    expect(result.success).toBe(true);
-    expect(result.changed).toBe(2);
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatchObject({ action: 'update', entityType: 'settings', staffId: 1 });
-    expect(JSON.parse(lines[0].oldValues).admin_otp_settings).toMatchObject({ enable_2fa: true, max_otp_attempts: 5 });
-    expect(JSON.parse(lines[0].newValues).admin_otp_settings).toMatchObject({ enable_2fa: false, max_otp_attempts: 8 });
-  });
-
-  it('writes no audit line when nothing changed', async () => {
-    const kv = fakeKv();
-    const { lines, audit } = makeAudit();
-    await updateAdminSettingsImpl(kv, { otp_settings: { otp_length: 6 } }, audit);
-    expect(lines).toHaveLength(0);
   });
 
   it('refuses a bad value and leaves the saved settings alone', async () => {

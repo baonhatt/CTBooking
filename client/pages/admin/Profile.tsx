@@ -224,11 +224,11 @@ export default function ProfilePage() {
                       value={otp}
                       onChange={(e) => setOtp(e.target.value)}
                       placeholder="Nhập mã OTP từ email"
-                      maxLength={6}
+                      maxLength={8}
                       className={`${ADMIN_INPUT} text-center text-lg tracking-widest`}
                     />
                     <p className="text-xs text-slate-500 mt-1">
-                      OTP đã được gửi đến email của bạn. Mã có hiệu lực trong 5 phút.
+                      OTP đã được gửi đến email của bạn (độ dài và thời hạn theo cài đặt OTP nhân viên, ghi trong email).
                     </p>
                   </div>
 

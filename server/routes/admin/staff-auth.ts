@@ -11,7 +11,7 @@ import {
 } from '../../lib/staff-auth';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
-import { sendStaffPasswordChangeOTP, validateStaffOTP, deleteStaffOTP } from '../../lib/otp-utils';
+import { sendStaffPasswordChangeOTP, validateStaffOTP, deleteStaffOTP, staffOtpCodeOf } from '../../lib/otp-utils';
 import { getGlobalSettingsImpl } from '../../lib/global-settings';
 import { makeStaffOtpChallenge, readStaffOtpChallenge } from '../../lib/otp-challenge';
 import {
@@ -53,12 +53,11 @@ export async function staffLoginImpl(
 
   // Fetch global settings to check if Admin 2FA is enabled
   const { getGlobalSettingsImpl } = await import('../../lib/global-settings');
-  const globalSettings = await getGlobalSettingsImpl(kv);
+  const globalSettings = await getGlobalSettingsImpl(kv, db);
   const is2FAEnabled = globalSettings.admin_otp_settings?.enable_2fa ?? true;
   
   if (is2FAEnabled && !staff.isSuperAdmin) {
-    const { sendStaffLoginOTP } = await import('../../lib/otp-utils');
-    const expiryMins = globalSettings.admin_otp_settings?.otp_expiry_minutes || 5;
+    const { sendStaffLoginOTP, staffOtpCodeOf } = await import('../../lib/otp-utils');
     
     // Generate an OTP and send it by email (sendStaffLoginOTP stores the token). The mailer must be passed: without it
     // the code was stored but never emailed, so a staff member with 2FA on could not sign in
@@ -68,7 +67,7 @@ export async function staffLoginImpl(
       staff.id,
       staff.fullname,
       staff.email,
-      expiryMins,
+      staffOtpCodeOf(globalSettings),
       sendMailFn,
       context
     );
@@ -165,7 +164,7 @@ export async function staffVerifyLoginOtpImpl(
 
   // This step only exists for staff who were sent an OTP after a correct password.
   // With 2FA off, or for the Super Admin (who skips 2FA), there is nothing to verify.
-  const globalSettings = await getGlobalSettingsImpl(kv);
+  const globalSettings = await getGlobalSettingsImpl(kv, db);
   const adminOtpSettings = globalSettings.admin_otp_settings;
   const is2FAEnabled = adminOtpSettings?.enable_2fa ?? true;
   if (!is2FAEnabled || staff.isSuperAdmin) {
@@ -532,7 +531,8 @@ export async function staffRequestPasswordChangeOTP(
   staffId: number,
   body: { oldPassword: string },
   sendMailFn?: (to: string, subject: string, html: string) => Promise<any>,
-  context?: { waitUntil: (promise: Promise<any>) => void }
+  context?: { waitUntil: (promise: Promise<any>) => void },
+  kv?: any
 ) {
   const { staffs } = tables;
   const { oldPassword } = body;
@@ -556,7 +556,8 @@ export async function staffRequestPasswordChangeOTP(
     staffId,
     staff.fullname,
     staff.email,
-    5, // 5 minutes expiry
+    // the same code length and lifetime as the sign-in OTP (staff OTP settings)
+    staffOtpCodeOf(await getGlobalSettingsImpl(kv, db)),
     sendMailFn,
     context
   );

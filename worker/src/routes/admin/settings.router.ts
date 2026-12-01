@@ -12,7 +12,7 @@ const settingsRouter = new Hono<{ Bindings: any; Variables: Variables }>();
 
 settingsRouter.get('/api/admin/settings', requireStaffAuth, requirePermission('settings', 'view'), async (c) => {
   try {
-    const r = await getAdminSettingsImpl(c.env.SETTINGS_KV);
+    const r = await getAdminSettingsImpl(c.env.SETTINGS_KV, drizzle(c.env.cinema_db, { schema }));
 
     return c.json(r);
   } catch (err: any) {

@@ -216,7 +216,7 @@ const AdminLoginView = () => {
           <AuthField label="Mã xác thực (OTP)" icon={ShieldCheck}>
             <Input
               type="text"
-              placeholder="Nhập mã 6 số"
+              placeholder="Nhập mã trong email"
               className={`${AUTH_INPUT} text-center font-mono text-xl font-bold tracking-[0.5em]`}
               value={otpCode}
               onChange={(e) => setOtpCode(e.target.value)}

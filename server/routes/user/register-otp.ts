@@ -44,8 +44,8 @@ async function hashCode(email: string, registrationId: string, code: string): Pr
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function codeSettings(kv: any) {
-  const settings: any = (await getGlobalSettingsImpl(kv)) || {};
+async function codeSettings(kv: any, db: any) {
+  const settings: any = (await getGlobalSettingsImpl(kv, db)) || {};
   return {
     length: Number(settings.otp_settings?.otp_length) || 6,
     expiryMinutes: Number(settings.otp_settings?.otp_expiry_minutes) || 5,
@@ -83,7 +83,7 @@ export async function startRegistrationImpl(
   // Old rows of anyone are useless once expired
   await db.delete(tables.register_pending).where(lt(tables.register_pending.expires_at, Date.now()));
 
-  const { length, expiryMinutes } = await codeSettings(kv);
+  const { length, expiryMinutes } = await codeSettings(kv, db);
   const registrationId = randomId();
   const code = generateOTP(length);
   const now = Date.now();
@@ -129,7 +129,7 @@ export async function verifyRegistrationImpl(
   }
 
   // Count this attempt first, in one statement: only while under the limit and for this very registration
-  const { maxFails } = await codeSettings(kv);
+  const { maxFails } = await codeSettings(kv, db);
   const counted = await db
     .update(tables.register_pending)
     .set({ fails: sql`${tables.register_pending.fails} + 1` })
@@ -213,7 +213,7 @@ export async function resendRegistrationImpl(
   if (waitSeconds > 0) {
     return { status: 429, message: `Vui lòng đợi ${waitSeconds} giây trước khi gửi lại mã`, seconds_remaining: waitSeconds };
   }
-  const { length, expiryMinutes } = await codeSettings(kv);
+  const { length, expiryMinutes } = await codeSettings(kv, db);
   const code = generateOTP(length);
   const now = Date.now();
   // Same registration, new code; the attempt count starts again for the new code

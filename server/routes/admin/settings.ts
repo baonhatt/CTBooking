@@ -2,15 +2,16 @@ import { getGlobalSettingsImpl, updateGlobalSettingsImpl } from '../../lib/globa
 import { validateSettingsPatch, describeSettingsChange } from '../../lib/settings-validation';
 import { logAuditAction } from '../../lib/audit-logger';
 
-export async function getAdminSettingsImpl(kv?: any) {
-  const globalSet = await getGlobalSettingsImpl(kv);
+export async function getAdminSettingsImpl(kv?: any, db?: any) {
+  const globalSet = await getGlobalSettingsImpl(kv, db);
   return { settings: globalSet };
 }
 
 /**
  * Saves a change of the OTP settings.
  *  - Only known keys with values in their allowed range are accepted (see settings-validation.ts).
- *  - Without the KV store nothing can be saved, and the answer says so instead of "success".
+ *  - Saved in D1 (app_settings, migration 0013) with a copy in KV; without either store nothing can be saved, and the
+ *    answer says so instead of "success". The database is audit.db.
  *  - Every change is written to the audit log with the old and the new values.
  */
 export async function updateAdminSettingsImpl(
@@ -18,13 +19,14 @@ export async function updateAdminSettingsImpl(
   settings?: any,
   audit?: { db: any; auditLogs: any; staff: { id: number; email: string; fullname: string } }
 ) {
-  if (!kv) {
+  const db = audit?.db;
+  if (!kv && !db) {
     throw Object.assign(new Error('Chưa cấu hình nơi lưu cài đặt nên chưa thể lưu thay đổi'), { statusCode: 503 });
   }
 
   const patch = validateSettingsPatch(settings);
-  const before = await getGlobalSettingsImpl(kv);
-  const after = await updateGlobalSettingsImpl(kv, patch);
+  const before = await getGlobalSettingsImpl(kv, db);
+  const after = await updateGlobalSettingsImpl(kv, patch, db, audit?.staff?.id ?? null);
 
   const changes = describeSettingsChange(before, after);
   if (audit && changes.length > 0) {

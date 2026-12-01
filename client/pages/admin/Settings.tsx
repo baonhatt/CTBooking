@@ -34,7 +34,7 @@ type OtpNumberKey = 'otp_expiry_minutes' | 'otp_length' | 'otp_resend_cooldown_s
 
 // The four number fields of an OTP config. The ranges are the same ones the server accepts.
 const OTP_FIELDS: Array<{ key: OtpNumberKey; label: string; unit: string; min: number; max: number }> = [
-  { key: 'otp_expiry_minutes', label: 'Hết hạn sau', unit: 'phút', min: 1, max: 60 },
+  { key: 'otp_expiry_minutes', label: 'Hết hạn sau', unit: 'phút', min: 1, max: 30 },
   { key: 'otp_length', label: 'Độ dài mã', unit: 'ký tự', min: 4, max: 8 },
   { key: 'otp_resend_cooldown_seconds', label: 'Chờ giữa 2 lần gửi', unit: 'giây', min: 10, max: 300 },
   { key: 'max_otp_attempts', label: 'Số lần nhập sai tối đa', unit: 'lần', min: 3, max: 10 }
@@ -58,6 +58,8 @@ interface OtpCardProps {
   canEdit: boolean;
   isSaving: boolean;
   onSave: (config: OtpConfig) => void;
+  /** Fields with no effect for this audience (not shown; their saved value is kept) */
+  hiddenFields?: OtpNumberKey[];
 }
 
 function config_to_draft(config: OtpConfig) {
@@ -66,7 +68,8 @@ function config_to_draft(config: OtpConfig) {
   return draft;
 }
 
-function OtpCard({ title, description, savedConfig, canEdit, isSaving, onSave }: OtpCardProps) {
+function OtpCard({ title, description, savedConfig, canEdit, isSaving, onSave, hiddenFields = [] }: OtpCardProps) {
+  const fields = OTP_FIELDS.filter((field) => !hiddenFields.includes(field.key));
   const [isEnabled, setIsEnabled] = useState(savedConfig.enable_2fa);
   // Numbers are kept as text while typing, so a field can be cleared and retyped
   const [draft, setDraft] = useState(config_to_draft(savedConfig));
@@ -80,12 +83,12 @@ function OtpCard({ title, description, savedConfig, canEdit, isSaving, onSave }:
   }, [savedConfig]);
 
   const isDirty =
-    isEnabled !== savedConfig.enable_2fa || OTP_FIELDS.some((field) => draft[field.key] !== String(savedConfig[field.key]));
+    isEnabled !== savedConfig.enable_2fa || fields.some((field) => draft[field.key] !== String(savedConfig[field.key]));
 
   const handleSave = () => {
     const nextErrors: Record<string, string> = {};
     const nextConfig: OtpConfig = { ...savedConfig, enable_2fa: isEnabled };
-    for (const field of OTP_FIELDS) {
+    for (const field of fields) {
       const value = Number(draft[field.key]);
       if (draft[field.key].trim() === '' || !Number.isInteger(value) || value < field.min || value > field.max) {
         nextErrors[field.key] = `Nhập số nguyên từ ${field.min} đến ${field.max}`;
@@ -121,7 +124,7 @@ function OtpCard({ title, description, savedConfig, canEdit, isSaving, onSave }:
       </div>
 
       <div className={`p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 transition-opacity ${isEnabled ? '' : 'opacity-50'}`}>
-        {OTP_FIELDS.map((field) => (
+        {fields.map((field) => (
           <div key={field.key}>
             <Label htmlFor={fieldPrefix + field.key} className="text-sm text-slate-700">
               {field.label}
@@ -271,8 +274,9 @@ export default function SettingsPage() {
 
         <OtpCard
           title="Đăng nhập nhân viên (Admin)"
-          description="Nhân viên nhập mật khẩu rồi nhập mã OTP gửi qua email. Super Admin không bị yêu cầu mã."
+          description="Nhân viên nhập mật khẩu rồi nhập mã OTP gửi qua email; mã đổi mật khẩu dùng cùng độ dài và thời hạn. Super Admin không bị yêu cầu mã."
           savedConfig={staffConfig}
+          hiddenFields={['otp_resend_cooldown_seconds']}
           canEdit={canManageSettings && isLoaded}
           isSaving={savingKey === 'staff'}
           onSave={(config) => requestSave('staff', config)}

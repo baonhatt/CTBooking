@@ -430,7 +430,8 @@ authRouter.post('/api/admin/auth/request-password-change-otp', requireStaffAuth,
       staffId,
       body,
       getMailer(c),
-      c.executionCtx
+      c.executionCtx,
+      c.env.SETTINGS_KV
     );
 
     if (r.status === 'error') return c.json(r, 400);

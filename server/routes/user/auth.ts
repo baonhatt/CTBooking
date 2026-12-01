@@ -82,7 +82,7 @@ export async function loginWithSessionImpl(
   });
 
   // Check 2FA settings
-  const settingsResult = await getGlobalSettingsImpl(kv);
+  const settingsResult = await getGlobalSettingsImpl(kv, anyDb);
   const settings = (settingsResult as any) || {};
   const enable2FA = settings.otp_settings?.enable_2fa === true;
   const otpExpiryMinutes = settings.otp_settings?.otp_expiry_minutes || 5;
@@ -191,7 +191,7 @@ export async function validateOTPImpl(
   }
 
   // Wrong codes are limited per account (max_otp_attempts from the settings), so a 6-digit code cannot be guessed
-  const settingsForOtp = await getGlobalSettingsImpl(kv);
+  const settingsForOtp = await getGlobalSettingsImpl(kv, anyDb);
   const maxFails = Number(settingsForOtp.otp_settings?.max_otp_attempts) || OTP_DEFAULT_MAX_FAILS;
   if (await isCustomerOtpLocked(kv, temp_account_id, maxFails)) {
     return { status: 429, message: LOCKED_MESSAGE };
@@ -262,7 +262,7 @@ export async function resendOTPImpl(
   }
 
   // Get settings for cooldown
-  const settingsResult = await getGlobalSettingsImpl(kv);
+  const settingsResult = await getGlobalSettingsImpl(kv, anyDb);
   const settings = (settingsResult as any) || {};
   console.log('[RESEND OTP] Settings loaded:', JSON.stringify(settings));
   const cooldownSeconds = settings.otp_settings?.otp_resend_cooldown_seconds || 30;

@@ -20,6 +20,19 @@ export function generateOTP(length: number = 6): string {
   return otp;
 }
 
+/** The length and lifetime of a staff OTP: from the staff OTP settings (admin_otp_settings, staffOtpCodeOf) */
+export type StaffOtpCode = { expiryMinutes: number; length: number };
+export const DEFAULT_STAFF_OTP_CODE: StaffOtpCode = { expiryMinutes: 5, length: 6 };
+
+/** The staff OTP code settings out of the global settings (admin_otp_settings); a missing value keeps its default */
+export function staffOtpCodeOf(settings: any): StaffOtpCode {
+  const admin = settings?.admin_otp_settings || {};
+  return {
+    expiryMinutes: Number(admin.otp_expiry_minutes) || DEFAULT_STAFF_OTP_CODE.expiryMinutes,
+    length: Number(admin.otp_length) || DEFAULT_STAFF_OTP_CODE.length
+  };
+}
+
 /** Why an OTP email failed when no mail sender was passed (shown in the email log) */
 const NO_MAILER_MESSAGE = 'Chưa có cấu hình gửi email cho mã OTP.';
 
@@ -171,11 +184,12 @@ export async function sendStaffPasswordChangeOTP(
   staffId: number,
   staffName: string,
   staffEmail: string,
-  expiryMinutes: number = 5,
+  code: StaffOtpCode = DEFAULT_STAFF_OTP_CODE,
   sendMailFn?: (to: string, subject: string, html: string) => Promise<any>,
   context?: { waitUntil: (promise: Promise<any>) => void }
 ) {
-  const otp = generateOTP();
+  const { expiryMinutes, length } = code;
+  const otp = generateOTP(length);
   const expiredAt = new Date();
   expiredAt.setMinutes(expiredAt.getMinutes() + expiryMinutes);
 
@@ -239,11 +253,12 @@ export async function sendStaffLoginOTP(
   staffId: number,
   staffName: string,
   staffEmail: string,
-  expiryMinutes: number = 5,
+  code: StaffOtpCode = DEFAULT_STAFF_OTP_CODE,
   sendMailFn?: (to: string, subject: string, html: string) => Promise<any>,
   context?: { waitUntil: (promise: Promise<any>) => void }
 ) {
-  const otp = generateOTP();
+  const { expiryMinutes, length } = code;
+  const otp = generateOTP(length);
   const expiredAt = new Date();
   expiredAt.setMinutes(expiredAt.getMinutes() + expiryMinutes);
 
