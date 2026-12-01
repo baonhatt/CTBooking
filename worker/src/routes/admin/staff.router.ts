@@ -155,6 +155,8 @@ staffRouter.post('/api/admin/staff', requireStaffAuth, requirePermission('staff'
       {
         staffs: schema.staffs,
         staffRoles: schema.staffRoles,
+        // role ids are checked: an unknown or deleted role is refused
+        roles: schema.roles,
         staffBranches: schema.staffBranches,
         // Open sessions are revoked when a staff member is locked or an account is reactivated
         staffTokens: schema.staffTokens,
@@ -195,6 +197,8 @@ staffRouter.put('/api/admin/staff/:id', requireStaffAuth, requirePermission('sta
       {
         staffs: schema.staffs,
         staffRoles: schema.staffRoles,
+        // role ids are checked: an unknown or deleted role is refused
+        roles: schema.roles,
         staffBranches: schema.staffBranches,
         // Open sessions are revoked when a staff member is locked or an account is reactivated
         staffTokens: schema.staffTokens,

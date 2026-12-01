@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
 import { deleteRoleImpl, updateRoleImpl } from './roles';
+import { loadStaffPermissions } from '../../lib/staff-auth';
 import {
   createStaffImpl,
   deleteStaffImpl,
@@ -254,5 +255,34 @@ describe('sessions end whenever a password change is forced', () => {
     await deleteStaffImpl(db, tables, 30, ROOT);
     await restoreStaffImpl(db, tables, 30, ROOT);
     expect(openTokens(30)).toEqual([]);
+  });
+});
+
+describe('deleted or unknown roles (B35)', () => {
+  it('a deleted role gives no permission to the staff who still hold it', async () => {
+    insertRows(raw, 'permissions', [{ id: 1, module: 'tickets', action: 'view', description: 'x' }]);
+    insertRows(raw, 'rolePermissions', [
+      { role_id: 1, permission_id: 1 },
+      { role_id: 2, permission_id: 1 }
+    ]);
+    insertRows(raw, 'staffRoles', [{ staff_id: 30, role_id: 1 }]);
+
+    expect((await loadStaffPermissions(db, tables, 30)).permissions).toEqual([{ module: 'tickets', action: 'view' }]);
+    raw.exec("UPDATE roles SET deleted_at = '2026-12-01' WHERE id = 1");
+    expect((await loadStaffPermissions(db, tables, 30)).permissions).toEqual([]);
+  });
+
+  it('creating or editing a staff member refuses a deleted or unknown role id, and changes nothing', async () => {
+    raw.exec("UPDATE roles SET deleted_at = '2026-12-01' WHERE id = 2");
+    const created: any = await createStaffImpl(db, tables, null, { email: 'new@example.com', fullname: 'New', roleIds: [2], branchIds: [1] }, ROOT);
+    expect(created).toMatchObject({ status: 'error', message: 'Có vai trò không tồn tại hoặc đã bị xóa' });
+    expect(raw.prepare("SELECT COUNT(*) AS n FROM staffs WHERE email = 'new@example.com'").get()).toEqual({ n: 0 });
+
+    insertRows(raw, 'staffRoles', [{ staff_id: 30, role_id: 1 }]);
+    expect(await updateStaffImpl(db, tables, null, 30, { roleIds: [1, 99] }, ROOT)).toMatchObject({ status: 'error' });
+    expect(await updateStaffImpl(db, tables, null, 30, { roleIds: [0] }, ROOT)).toMatchObject({ status: 'error', message: 'Vai trò không hợp lệ' });
+    expect(roleIdsOf(30)).toEqual([1]);
+
+    expect(await updateStaffImpl(db, tables, null, 30, { roleIds: [1] }, ROOT)).toMatchObject({ status: 'success' });
   });
 });

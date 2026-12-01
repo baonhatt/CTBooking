@@ -7,6 +7,22 @@ import { buildAuditPayload } from '../../lib/audit-utils';
 import { accountEmailIs, normalizeStaffEmail, staffEmailIs } from '../../lib/account-email';
 
 /**
+ * Why a list of role ids cannot be given to a staff member (a role that does not exist or is deleted), or null.
+ * Without the roles table (old callers) nothing is checked.
+ */
+async function roleIdsProblem(db: any, roles: any, roleIds: unknown): Promise<string | null> {
+  if (!roles || !Array.isArray(roleIds) || roleIds.length === 0) return null;
+  const ids = roleIds.map(Number);
+  if (ids.some((id) => !Number.isInteger(id) || id <= 0)) return 'Vai trò không hợp lệ';
+  const unique = [...new Set(ids)];
+  const found = await db
+    .select({ id: roles.id })
+    .from(roles)
+    .where(and(inArray(roles.id, unique), isNull(roles.deleted_at)));
+  return found.length === unique.length ? null : 'Có vai trò không tồn tại hoặc đã bị xóa';
+}
+
+/**
  * Revokes every open session of a staff member, so a token issued before a lock or a delete does not work again
  * after an unlock or a restore. The staff member signs in again.
  */
@@ -223,6 +239,8 @@ export async function createStaffImpl(
 ) {
   const { staffs, staffRoles, staffBranches } = tables;
   const { fullname, phone, roleIds = [], branchIds = [] } = body;
+  const rolesProblem = await roleIdsProblem(db, tables.roles, roleIds);
+  if (rolesProblem) return { status: 'error', message: rolesProblem };
   // Stored trimmed and in lower case, so the same person cannot get a second account by typing capitals
   const email = normalizeStaffEmail(body.email);
   const callerBranchIds = caller?.branchIds || [];
@@ -466,6 +484,8 @@ export async function updateStaffImpl(
 ) {
   const { staffs, staffRoles, staffBranches, staffTokens } = tables;
   const { fullname, phone, isActive, roleIds, branchIds, forcePasswordChange } = body;
+  const rolesProblem = await roleIdsProblem(db, tables.roles, roleIds);
+  if (rolesProblem) return { status: 'error', message: rolesProblem };
   // Stored trimmed and in lower case. The edit form always sends the email, so only a different address is a change.
   const email = body.email === undefined ? undefined : normalizeStaffEmail(body.email);
   const callerBranchIds = caller?.branchIds || [];

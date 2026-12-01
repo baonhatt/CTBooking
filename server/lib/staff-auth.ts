@@ -127,7 +127,8 @@ export async function loadStaffPermissions(
     .innerJoin(roles, eq(staffRoles.roleId, roles.id))
     .innerJoin(rolePermissions, eq(rolePermissions.roleId, roles.id))
     .innerJoin(permissions, eq(rolePermissions.permissionId, permissions.id))
-    .where(eq(staffRoles.staffId, staffId));
+    // A deleted role gives nothing, even while staff still hold it (deleting keeps the links for a restore)
+    .where(and(eq(staffRoles.staffId, staffId), isNull(roles.deleted_at)));
 
   // Get branch assignments
   const branchAssignments = await db
