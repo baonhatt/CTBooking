@@ -582,3 +582,18 @@ User giao (01/12): rà toàn bộ cột, cột nào thừa thì dọn, xong loca
 | Còn chờ user | xem admin preview sau khi đăng nhập (form chi nhánh, chi tiết email, chi tiết giao dịch, form gói vé, thêm / sửa nhân viên, nhật ký có IP); quyết định lên live |
 
 Lên live (khi user đồng ý, mỗi bước hỏi trước): sao lưu → migration 0011 (chỉ thêm cột; code mới đọc 3 cột này nên phải chạy trước backend) → deploy backend (đọc / ghi được cả bảng cũ lẫn mới của 0010) → migration 0010 → admin → push `main` (web khách) → 2 `check` + đếm dòng trước / sau → dựng lại sơ đồ từ live.
+
+### 12.17 Lên LIVE: migration 0011 + 0010 (01/12/2026)
+User xem admin preview rồi duyệt lên live; mỗi bước ghi / đẩy lên live đã hỏi user. Thứ tự theo 12.16.
+
+| Bước | Kết quả |
+|---|---|
+| Sao lưu (chỉ đọc) 12:16 | `db_backup/live-20261201-1216-before-0010-0011.sql`; bookmark `0000abaa-00000000-00005134-91a568545e02cf2dcd4053979dd25132` (`db_backup/live-20261201-1216-bookmark.txt`); nạp vào DB local trống: 37/38 bảng khớp (`audit_logs` thiếu 4 dòng quá dài cho D1 local, có đủ trong file), tiền theo trạng thái khớp; 0 đơn pending; chỉ còn 0010, 0011 chờ |
+| Migration 0011 | `d1 execute --file worker/migrations/0011_payments_refund.sql` (3 câu, ghi 3) + ghi `0011_payments_refund.sql` vào `d1_migrations` → `migrations list` chỉ còn 0010; `check-payments` 0 lỗi |
+| Backend | `npm run deploy:prod` → bản `0e99d714-874d-4582-b39a-5e0703366836` (commit `5043af2`); API khách 200; webhook không khóa → 401; tài khoản ngân hàng chi nhánh không còn `qr_code_url` |
+| Migration 0010 | `migrations apply` ✅; trước = sau: 212 đơn / 215 dòng / 541 phim dòng / 54 dòng tiền / 120 email / 380 nhật ký / 3 bài viết; tổng dòng = tổng đơn = 98.464.500, paid 26.464.500; 0 lỗi khóa ngoại; không còn bảng tạm; `check` đơn 212/212, `check-payments` 0 lỗi; API khách + trang chủ 200 |
+| Admin | `npm run pages:deploy:prod` → `53849cbe`; `admin.cinesphere.com.vn` trả file có phần tiền hoàn (kèm phần danh sách phim của đơn `43527ce`, `61e1841`) |
+| Push | `main` `9f2ca8b..5043af2` (fast-forward, không force); web khách bản `25a82ebd` (`5043af2`) chạy, trang chủ + `/qr-payment` 200 |
+| Sơ đồ | `docs/so-do-database-live.html` đọc lại từ live 13:19: 38 bảng, 350 cột, 54 liên kết; bỏ 23 cột + 2 khóa ngoại (`posts.author_id`, `booking_items.branch_id`), thêm 3 cột tiền hoàn; còn 2 cột đỏ (`movies.branch_id`, `ticket_packages.branch_id`) |
+
+Khôi phục nếu cần (chỉ khi user đồng ý): Time Travel về bookmark 12:16 + deploy lại backend / admin của commit `9f2ca8b` (code cũ cần các cột đã bỏ). Còn theo dõi: giao dịch SePay thật đầu tiên; lần hoàn tiền đầu tiên ghi qua màn mới (`check-payments` có tổng hoàn theo tháng).
