@@ -158,9 +158,8 @@ describe('priceOrderLines', () => {
     }
   });
 
-  // KNOWN BUG (reported, not fixed here): the earlier covered lines round up (2 + 2 + 2 = 6 for a discount of 5), the
-  // last covered line would get -1, is kept at 0, and the extra 1 is never taken back: the shares add up to 6.
-  // The same happens when the last covered line is priced 0. Remove .fails once priceOrderLines corrects it.
+  // The earlier covered lines round up (2 + 2 + 2 = 6 for a discount of 5); no share is ever more than what is left to
+  // place, so the last covered line gets 0 and the shares add up to exactly 5 (priceOrderLines, step 1).
   it('rounding up on the earlier lines is taken back when the last covered line cannot absorb it', () => {
     const lines = [line(1, 'vr', 3), line(2, 'vr', 3), line(3, 'vr', 3), line(4, 'vr', 1)];
 

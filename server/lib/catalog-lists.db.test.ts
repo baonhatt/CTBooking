@@ -92,10 +92,9 @@ describe('movie genres', () => {
     expect((await loadMovieGenres(db, [1])).has(1)).toBe(false);
   });
 
-  // KNOWN BUG (reported, not fixed here): two names with the same slug in one list ("Hành động", "HÀNH ĐỘNG") give
-  // two movie_genres rows for one genre. D1 refuses the second (PRIMARY KEY (movie_id, genre_id) in migration 0006),
-  // so the movie cannot be saved. The schema in shared/schema.ts has no such key, so the table is made by hand here.
-  // Remove .fails once movieGenresStatements keeps one name per slug.
+  // Two names with the same slug in one list ("Hành động", "HÀNH ĐỘNG") are one genre: movieGenresStatements keeps one
+  // name per slug, so D1's PRIMARY KEY (movie_id, genre_id) of migration 0006 is never broken. The schema in
+  // shared/schema.ts has no such key, so the table is made by hand here.
   it('two names of the same genre in one list are saved once', async () => {
     const { db, raw } = listsDb();
     raw.exec('DROP TABLE movie_genres');

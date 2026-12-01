@@ -44,7 +44,7 @@ function voucherRow(overrides: Record<string, any> = {}) {
     all_packages: 1,
     created_at: NOW,
     updated_at: NOW,
-    deleted_at: '2026-11-01T00:00:00Z',
+    deleted_at: null,
     ...overrides
   };
 }
@@ -142,7 +142,8 @@ describe('voucher change rights: staff x voucher kind x operation', () => {
       for (const [kindName, kind] of Object.entries(KINDS)) {
         const allowed = CAN_CHANGE[staffName][kindName];
         it(`${operation}: ${staffName} ${allowed ? 'can' : 'cannot'} change a voucher for ${kindName}`, async () => {
-          const { db, state } = makeDb(voucherRow(), kind);
+          // restore acts on a deleted voucher; the other operations on a voucher in use
+          const { db, state } = makeDb(voucherRow(operation === 'restore' ? { deleted_at: '2026-11-01T00:00:00Z' } : {}), kind);
           const before = state();
 
           const attempt = run(db, scope);
@@ -158,6 +159,24 @@ describe('voucher change rights: staff x voucher kind x operation', () => {
       }
     }
   }
+});
+
+describe('a deleted voucher (B21) and an empty per-customer limit (B22)', () => {
+  const deleted = () => voucherRow({ deleted_at: '2026-11-01T00:00:00Z' });
+
+  it('editing or switching a deleted voucher is refused (404) and nothing changes', async () => {
+    const { db, state } = makeDb(deleted());
+    const before = state();
+    await expect(updateVoucherImpl(db, tables, 7, { name: 'New name' }, staffInfo, null)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(toggleVoucherStatusImpl(db, tables, 7, staffInfo, null)).rejects.toMatchObject({ statusCode: 404 });
+    expect(state()).toEqual(before);
+  });
+
+  it('an empty per-customer limit on edit means 1 use per customer, as on create', async () => {
+    const { db, raw } = makeDb(voucherRow({ per_user_limit: 3 }));
+    await updateVoucherImpl(db, tables, 7, { per_user_limit: null } as any, staffInfo, null);
+    expect(raw.prepare('SELECT per_user_limit FROM vouchers WHERE id = 7').get().per_user_limit).toBe(1);
+  });
 });
 
 const NEW_VOUCHER = { code: 'new10', name: 'New', discount_type: 'percent', discount_value: 10, scope: 'all', all_branches: true };

@@ -371,9 +371,8 @@ export async function validateVoucherForVRImpl(
 
   return {
     valid: true,
-    message: meta.sale_name
-      ? `Áp dụng mã của Sale ${meta.sale_name} thành công: Tiết kiệm ${discount_amount.toLocaleString('vi-VN')}đ`
-      : `Áp dụng thành công: Tiết kiệm ${discount_amount.toLocaleString('vi-VN')}đ`,
+    // The Sales person stays on the server: this message goes to the customer's browser
+    message: `Áp dụng thành công: Tiết kiệm ${discount_amount.toLocaleString('vi-VN')}đ`,
     discount_amount,
     discount_type: dType as 'percent' | 'fixed',
     order_total_before: order_total,

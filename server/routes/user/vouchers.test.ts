@@ -138,7 +138,9 @@ describe('vouchers that take the whole price off', () => {
 
     expect(result.valid).toBe(true);
     expect(result.voucher_details.description).toBe('');
-    expect(result.message).toContain('Sale Lan');
+    // the message reaches the browser too: no Sales person in it
+    expect(result.message).not.toContain('Lan');
+    expect(result.message).toBe('Áp dụng thành công: Tiết kiệm 10đ');
   });
 
   it('a plain-text description is still shown as the note', async () => {

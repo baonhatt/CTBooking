@@ -93,11 +93,13 @@ export async function loginWithSessionImpl(
     // Generate OTP
     const otp = generateOTP(otpLength);
     await createOTPRecord(anyDb, { tokens: tables.tokens }, useracc.id, otp, otpExpiryMinutes);
+    // To the address stored on the account (the typed one may differ in case or spaces)
+    const accountEmail = useracc.email || email;
     await sendOTPEmail(
       anyDb,
       { email_logs: tables.email_logs },
-      email,
-      user?.fullname || email.split('@')[0],
+      accountEmail,
+      user?.fullname || accountEmail.split('@')[0],
       otp,
       otpExpiryMinutes,
       sendMailFn,

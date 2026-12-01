@@ -81,6 +81,15 @@ export async function sendOTPEmail(
   }
 }
 
+/**
+ * How a customer OTP is stored in tokens.token. The column is UNIQUE over the whole table (sessions, reset links,
+ * codes), so the bare 6 digits of two customers could collide and the second insert failed (500). With the account
+ * id in front the value is unique per account; a code is still looked up by account and code.
+ */
+export function customerOtpKey(accountId: number, otp: string): string {
+  return `customer-otp:${accountId}:${String(otp).trim()}`;
+}
+
 export async function createOTPRecord(
   anyDb: any,
   tables: { tokens: any },
@@ -100,7 +109,7 @@ export async function createOTPRecord(
     .values({
       account_id: accountId,
       type: 'otp',
-      token: otp,
+      token: customerOtpKey(accountId, otp),
       expired_at: formatDateForDb(expiredAt),
       created_at: formatDateForDb(new Date())
     })
@@ -116,7 +125,11 @@ export async function validateOTP(
   otp: string
 ): Promise<{ valid: boolean; attempts?: number; error?: string }> {
   const tokenRecord = await anyDb.query.tokens.findFirst({
-    where: and(eq(tables.tokens.account_id, accountId), eq(tables.tokens.type, 'otp'), eq(tables.tokens.token, otp))
+    where: and(
+      eq(tables.tokens.account_id, accountId),
+      eq(tables.tokens.type, 'otp'),
+      eq(tables.tokens.token, customerOtpKey(accountId, otp))
+    )
   });
 
   if (!tokenRecord) {

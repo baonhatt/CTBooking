@@ -662,8 +662,9 @@ export async function updateVoucherImpl(
   restrictToBranchIds?: number[] | null
 ) {
   const existing = await anyDb.query.vouchers.findFirst({ where: eq(tables.vouchers.id, id) });
-  if (!existing) {
-    const err: any = new Error('Voucher không tồn tại');
+  // A deleted voucher is edited only after it is restored (the screen hides the button; the API refuses too)
+  if (!existing || existing.deleted_at) {
+    const err: any = new Error('Voucher không tồn tại hoặc đã bị xóa');
     err.statusCode = 404;
     throw err;
   }
@@ -728,8 +729,9 @@ export async function updateVoucherImpl(
   if (args.max_discount !== undefined)
     data.max_discount = isEmptyNumber(args.max_discount) ? null : String(Number(args.max_discount));
   if (args.usage_limit !== undefined) data.usage_limit = args.usage_limit !== null ? Number(args.usage_limit) : null;
+  // Empty means 1 use per customer, as when the voucher is created (null used to mean "no limit" here only)
   if (args.per_user_limit !== undefined)
-    data.per_user_limit = args.per_user_limit !== null ? Number(args.per_user_limit) : null;
+    data.per_user_limit = args.per_user_limit !== null && args.per_user_limit !== ('' as any) ? Number(args.per_user_limit) : 1;
   if (args.is_active !== undefined) data.is_active = args.is_active ? 1 : 0;
   if (args.valid_from !== undefined) data.valid_from = args.valid_from || null;
   if (args.valid_until !== undefined) data.valid_until = args.valid_until || null;
@@ -781,8 +783,9 @@ export async function toggleVoucherStatusImpl(
   restrictToBranchIds?: number[] | null
 ) {
   const existing = await anyDb.query.vouchers.findFirst({ where: eq(tables.vouchers.id, id) });
-  if (!existing) {
-    const err: any = new Error('Voucher không tồn tại');
+  // A deleted voucher is switched on or off only after it is restored
+  if (!existing || existing.deleted_at) {
+    const err: any = new Error('Voucher không tồn tại hoặc đã bị xóa');
     err.statusCode = 404;
     throw err;
   }
