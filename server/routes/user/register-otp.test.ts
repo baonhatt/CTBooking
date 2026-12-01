@@ -142,6 +142,43 @@ describe('registration with an email code', () => {
   });
 });
 
+describe('registration follows the customer OTP settings (B5)', () => {
+  /** The settings as the old KV entry holds them (no app_settings table in this database) */
+  const settingsKv = (otpSettings: Record<string, unknown>) => ({ get: async () => JSON.stringify({ otp_settings: otpSettings }) });
+
+  for (const length of [4, 8]) {
+    it(`a ${length}-digit code is mailed and accepted`, async () => {
+      const { db } = makeDb();
+      const kv = settingsKv({ otp_length: length });
+      const started: any = await startRegistrationImpl(db, tables, kv, form);
+      expect(lastCode).toMatch(new RegExp(`^\\d{${length}}$`));
+
+      const right: any = await verifyRegistrationImpl(
+        db,
+        tables,
+        kv,
+        { email: form.email, registration_id: started.registration_id, otp: lastCode },
+        async () => 'session-token',
+        () => '2099-01-01'
+      );
+      expect(right).toMatchObject({ status: 200, token: 'session-token' });
+    });
+  }
+
+  it('the wait before another code comes from the settings, not a fixed 30 seconds', async () => {
+    const { db, sqlite } = makeDb();
+    const kv = settingsKv({ otp_resend_cooldown_seconds: 60 });
+    const started: any = await startRegistrationImpl(db, tables, kv, form);
+    // 40 seconds later: past the old fixed 30, still inside the 60 of the settings
+    sqlite.prepare('update register_pending set sent_at = ?').run(Date.now() - 40 * 1000);
+
+    const early: any = await resendRegistrationImpl(db, tables, kv, { email: form.email, registration_id: started.registration_id });
+    expect(early).toMatchObject({ status: 429, seconds_remaining: 20 });
+    sqlite.prepare('update register_pending set sent_at = ?').run(Date.now() - 61 * 1000);
+    expect(((await resendRegistrationImpl(db, tables, kv, { email: form.email, registration_id: started.registration_id })) as any).status).toBe(200);
+  });
+});
+
 describe('registration challenge', () => {
   it('carries email + registration id, and cannot be swapped with a login challenge', async () => {
     const id = 'a'.repeat(32);

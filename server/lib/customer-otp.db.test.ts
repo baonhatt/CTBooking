@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import * as schema from '../../shared/schema';
 import { makeSqliteDb, insertRows } from '../test-utils/sqlite-db';
 import { createOTPRecord, validateOTP } from './otp-utils';
-import { loginWithSessionImpl } from '../routes/user/auth';
+import { loginWithSessionImpl, validateOTPImpl } from '../routes/user/auth';
 
 // Customer OTP codes on a real SQLite database (tokens.token is UNIQUE over the whole table, as in D1).
 
@@ -58,4 +58,46 @@ describe('2FA login code goes to the email stored on the account', () => {
     expect(result).toMatchObject({ status: 200, requires_otp: true });
     expect(sent).toEqual(['an@example.com']);
   });
+});
+
+describe('2FA login code follows the customer OTP length (B5)', () => {
+  for (const length of [4, 8]) {
+    it(`a ${length}-digit code is made and accepted`, async () => {
+      // the settings entry, and the sign-in throttle counters (nothing stored)
+      const settings = JSON.stringify({ otp_settings: { enable_2fa: true, otp_length: length } });
+      const kv = {
+        get: async (key: string) => (key === 'global_settings' ? settings : null),
+        put: async () => undefined,
+        delete: async () => undefined
+      };
+      const background: Promise<any>[] = [];
+      const login: any = await loginWithSessionImpl(
+        db,
+        { accounts: S.accounts, users: S.users, tokens: S.tokens, email_logs: S.email_logs },
+        { email: 'an@example.com', password: 'right-pass' },
+        async () => 'session-token',
+        () => NOW,
+        kv,
+        async () => undefined,
+        { waitUntil: (promise) => void background.push(promise) }
+      );
+      await Promise.all(background);
+      expect(login).toMatchObject({ status: 200, requires_otp: true });
+
+      // the code as the email carries it: the stored token is customer-otp:<account>:<code>
+      const stored = raw.prepare("SELECT token FROM tokens WHERE type = 'otp' AND account_id = 11").get().token as string;
+      const code = stored.split(':')[2];
+      expect(code).toMatch(new RegExp(`^\\d{${length}}$`));
+
+      const result: any = await validateOTPImpl(
+        db,
+        { accounts: S.accounts, users: S.users, tokens: S.tokens, email_logs: S.email_logs },
+        { temp_account_id: 11, otp: code },
+        async () => 'session-token',
+        () => '2099-01-01 00:00:00',
+        kv
+      );
+      expect(result).toMatchObject({ status: 200, token: 'session-token' });
+    });
+  }
 });

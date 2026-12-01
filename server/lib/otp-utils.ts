@@ -20,6 +20,29 @@ export function generateOTP(length: number = 6): string {
   return otp;
 }
 
+/** The customer OTP numbers when a setting is missing or out of range (the settings screen allows the same ranges) */
+export const DEFAULT_CUSTOMER_OTP_CODE = { otp_length: 6, otp_expiry_minutes: 5, otp_resend_cooldown_seconds: 30 };
+
+/** A whole number from min to max, else the fallback */
+function wholeIn(value: unknown, min: number, max: number, fallback: number): number {
+  const number = Number(value);
+  return Number.isInteger(number) && number >= min && number <= max ? number : fallback;
+}
+
+/**
+ * The customer OTP numbers out of the global settings (otp_settings): code length 4 to 8 digits, lifetime 1 to 30
+ * minutes, wait 10 to 300 seconds between two code emails. Used by sign-in 2FA, registration and GET /api/otp/settings
+ * (the only part of the settings the customer site may read: nothing of the staff settings).
+ */
+export function customerOtpCodeOf(settings: any): typeof DEFAULT_CUSTOMER_OTP_CODE {
+  const otp = settings?.otp_settings || {};
+  return {
+    otp_length: wholeIn(otp.otp_length, 4, 8, DEFAULT_CUSTOMER_OTP_CODE.otp_length),
+    otp_expiry_minutes: wholeIn(otp.otp_expiry_minutes, 1, 30, DEFAULT_CUSTOMER_OTP_CODE.otp_expiry_minutes),
+    otp_resend_cooldown_seconds: wholeIn(otp.otp_resend_cooldown_seconds, 10, 300, DEFAULT_CUSTOMER_OTP_CODE.otp_resend_cooldown_seconds)
+  };
+}
+
 /** The length and lifetime of a staff OTP: from the staff OTP settings (admin_otp_settings, staffOtpCodeOf) */
 export type StaffOtpCode = { expiryMinutes: number; length: number };
 export const DEFAULT_STAFF_OTP_CODE: StaffOtpCode = { expiryMinutes: 5, length: 6 };

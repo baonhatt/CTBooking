@@ -27,15 +27,46 @@ const OTP_ENDPOINTS = {
   register: { verify: '/api/register/verify', resend: '/api/register/resend' }
 };
 
+// The customer OTP settings (GET /api/otp/settings); these defaults are used until they arrive, or when the call fails
+type OtpCodeSettings = { length: number; lifetimeSeconds: number; resendSeconds: number };
+const DEFAULT_OTP_CODE: OtpCodeSettings = { length: 6, lifetimeSeconds: 300, resendSeconds: 30 };
+const OTP_MIN_LENGTH = 4;
+const OTP_MAX_LENGTH = 8;
+
+/** A whole number from min to max, else the fallback */
+const wholeIn = (value: unknown, min: number, max: number, fallback: number) => {
+  const number = Number(value);
+  return Number.isInteger(number) && number >= min && number <= max ? number : fallback;
+};
+
+async function fetchOtpCodeSettings(): Promise<OtpCodeSettings> {
+  try {
+    const response = await fetch(buildUrl('/api/otp/settings'), { credentials: 'include' });
+    const data = await response.json();
+    if (!response.ok) return DEFAULT_OTP_CODE;
+    return {
+      length: wholeIn(data.otp_length, OTP_MIN_LENGTH, OTP_MAX_LENGTH, DEFAULT_OTP_CODE.length),
+      lifetimeSeconds: wholeIn(data.otp_expiry_minutes, 1, 30, DEFAULT_OTP_CODE.lifetimeSeconds / 60) * 60,
+      resendSeconds: wholeIn(data.otp_resend_cooldown_seconds, 10, 300, DEFAULT_OTP_CODE.resendSeconds)
+    };
+  } catch {
+    return DEFAULT_OTP_CODE;
+  }
+}
+
+const emptyBoxes = (length: number) => Array.from({ length }, () => '');
+
 export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess, auth, purpose = 'login' }: OTPDialogProps) {
   const endpoints = OTP_ENDPOINTS[purpose];
-  const [otp, setOtp] = useState(['', '', '', '', '', '']);
+  const [codeSettings, setCodeSettings] = useState<OtpCodeSettings>(DEFAULT_OTP_CODE);
+  const codeLength = codeSettings.length;
+  const [otp, setOtp] = useState(emptyBoxes(DEFAULT_OTP_CODE.length));
   const [isLoading, setIsLoading] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [error, setError] = useState('');
-  const [timeLeft, setTimeLeft] = useState(300); // 5 minutes
+  const [timeLeft, setTimeLeft] = useState(DEFAULT_OTP_CODE.lifetimeSeconds);
   const [canResend, setCanResend] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(30);
+  const [resendCooldown, setResendCooldown] = useState(DEFAULT_OTP_CODE.resendSeconds);
   
   const turnstile = useTurnstile('user_otp', isOpen);
 
@@ -43,19 +74,31 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
   // The code already sent for checking, so a complete code is submitted once, not on every render
   const autoSubmitCodeRef = useRef('');
 
-  // Reset state when dialog opens
+  // Starts the boxes and both timers again for a code just sent
+  const startCode = (settings: OtpCodeSettings) => {
+    setOtp(emptyBoxes(settings.length));
+    setTimeLeft(settings.lifetimeSeconds);
+    setCanResend(false);
+    setResendCooldown(settings.resendSeconds);
+  };
+
+  // Reset state when dialog opens; the settings arrive a moment later and set the boxes and timers they give
   useEffect(() => {
-    if (isOpen) {
-      setOtp(['', '', '', '', '', '']);
-      setError('');
-      setTimeLeft(300);
-      setCanResend(false);
-      setResendCooldown(30);
-      // Focus first input
-      setTimeout(() => {
-        inputRefs.current[0]?.focus();
-      }, 100);
-    }
+    if (!isOpen) return;
+    let cancelled = false;
+    setError('');
+    startCode(codeSettings);
+    setTimeout(() => {
+      inputRefs.current[0]?.focus();
+    }, 100);
+    fetchOtpCodeSettings().then((settings) => {
+      if (cancelled) return;
+      setCodeSettings(settings);
+      startCode(settings);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen]);
 
   // Countdown timer for OTP expiry
@@ -99,12 +142,12 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
   // Puts digits into the boxes from startIndex on, and moves the focus after the last one
   const fillBoxes = (startIndex: number, digits: string) => {
     const newOtp = [...otp];
-    for (let offset = 0; offset < digits.length && startIndex + offset < 6; offset++) {
+    for (let offset = 0; offset < digits.length && startIndex + offset < codeLength; offset++) {
       newOtp[startIndex + offset] = digits[offset];
     }
     setOtp(newOtp);
     setError('');
-    inputRefs.current[Math.min(startIndex + digits.length, 5)]?.focus();
+    inputRefs.current[Math.min(startIndex + digits.length, codeLength - 1)]?.focus();
   };
 
   const handleOtpChange = (index: number, value: string) => {
@@ -112,7 +155,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
 
     // The phone's SMS suggestion puts the whole code into one box
     if (digits.length > 1) {
-      fillBoxes(digits.length >= 6 ? 0 : index, digits.slice(0, 6));
+      fillBoxes(digits.length >= codeLength ? 0 : index, digits.slice(0, codeLength));
       return;
     }
 
@@ -122,7 +165,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
     setError('');
 
     // Auto-focus next input
-    if (digits && index < 5) {
+    if (digits && index < codeLength - 1) {
       inputRefs.current[index + 1]?.focus();
     }
   };
@@ -135,7 +178,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
 
   const handlePaste = (e: React.ClipboardEvent) => {
     e.preventDefault();
-    const pastedDigits = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    const pastedDigits = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, codeLength);
     if (!pastedDigits) return;
     fillBoxes(0, pastedDigits);
   };
@@ -144,8 +187,8 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
   const submitOtp = async () => {
     const otpValue = otp.join('');
 
-    if (otpValue.length !== 6) {
-      setError('Vui lòng nhập đầy đủ 6 số OTP');
+    if (otpValue.length !== codeLength) {
+      setError(`Vui lòng nhập đầy đủ ${codeLength} số OTP`);
       return;
     }
 
@@ -174,7 +217,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
         onOpenChange(false);
       } else {
         setError(data.message || 'OTP không hợp lệ');
-        setOtp(['', '', '', '', '', '']);
+        setOtp(emptyBoxes(codeLength));
         inputRefs.current[0]?.focus();
       }
     } catch (err: any) {
@@ -193,7 +236,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
   // A complete code is checked at once, so the customer does not need to find the button
   useEffect(() => {
     const code = otp.join('');
-    if (code.length !== 6) {
+    if (code.length !== codeLength) {
       autoSubmitCodeRef.current = '';
       return;
     }
@@ -231,10 +274,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
 
       if (data.status === 'success' || data.status === 200) {
         toast.success('OTP mới đã được gửi đến email của bạn');
-        setTimeLeft(300);
-        setCanResend(false);
-        setResendCooldown(30);
-        setOtp(['', '', '', '', '', '']);
+        startCode(codeSettings);
         inputRefs.current[0]?.focus();
       } else {
         setError(data.message || 'Không thể gửi lại OTP');
@@ -264,8 +304,8 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
       asideTitle={purpose === 'register' ? 'Xác minh email của bạn' : 'Thêm một lớp bảo vệ'}
       asideText={
         purpose === 'register'
-          ? 'Nhập mã 6 số vừa gửi tới email để hoàn tất đăng ký. Bước này giúp chắc chắn email là của bạn.'
-          : 'Mã gồm 6 số được gửi tới email của bạn, giúp chỉ bạn mới đăng nhập được tài khoản.'
+          ? `Nhập mã ${codeLength} số vừa gửi tới email để hoàn tất đăng ký. Bước này giúp chắc chắn email là của bạn.`
+          : `Mã gồm ${codeLength} số được gửi tới email của bạn, giúp chỉ bạn mới đăng nhập được tài khoản.`
       }
     >
       <form onSubmit={handleSubmit} className="space-y-5">
@@ -311,7 +351,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
           label="XÁC THỰC"
           loadingLabel="Đang xác thực..."
           isLoading={isLoading}
-          disabled={timeLeft === 0 || otp.join('').length !== 6}
+          disabled={timeLeft === 0 || otp.join('').length !== codeLength}
         />
 
         <div className="flex flex-col items-center border-t border-white/10 pt-2 md:flex-row md:justify-between">

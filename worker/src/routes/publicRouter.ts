@@ -28,6 +28,8 @@ import { hasWaitingMoney } from '../../../server/lib/payment-ledger';
 import { expireBookingIfOverdue, isOverduePending } from '../../../server/routes/scheduled/booking-expiry';
 import { resolveOrderTokenSecret, makeOrderToken, ORDER_TOKEN_HEADER } from '../../../server/lib/order-token';
 import { validateSessionTokenImpl } from '../../../server/routes/user/auth';
+import { getGlobalSettingsImpl } from '../../../server/lib/global-settings';
+import { customerOtpCodeOf } from '../../../server/lib/otp-utils';
 import { formatDateForDb } from '../../../server/lib/date-utils';
 import { sanitizePostHtml } from '../../../server/lib/sanitize-html';
 
@@ -569,6 +571,24 @@ publicRouter.get('/api/debug/mail', async (_c) => {
   );
 });
 
+
+// Public: the customer OTP numbers the code dialog needs (B5): code length, lifetime and the wait before another code.
+// Only these three numbers of the customer settings; nothing of the staff settings or of 2FA.
+publicRouter.get('/api/otp/settings', async (c) => {
+  try {
+    const db = drizzle(c.env.cinema_db, { schema });
+    const code = customerOtpCodeOf(await getGlobalSettingsImpl(c.env.SETTINGS_KV, db));
+    return c.json({
+      status: 'success',
+      otp_length: code.otp_length,
+      otp_expiry_minutes: code.otp_expiry_minutes,
+      otp_resend_cooldown_seconds: code.otp_resend_cooldown_seconds
+    });
+  } catch (err: any) {
+    logSystemError('otp-settings', err);
+    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+  }
+});
 
 publicRouter.get('/api/posts', async (c) => {
   try {

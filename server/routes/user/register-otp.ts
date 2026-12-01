@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import { and, eq, lt, sql } from 'drizzle-orm';
-import { generateOTP, sendOTPEmail } from '../../lib/otp-utils';
+import { customerOtpCodeOf, generateOTP, sendOTPEmail } from '../../lib/otp-utils';
 import { getGlobalSettingsImpl } from '../../lib/global-settings';
 import { formatDateForDb } from '../../lib/date-utils';
 import { LOCKED_MESSAGE, OTP_DEFAULT_MAX_FAILS } from '../../lib/login-throttle';
@@ -15,7 +15,8 @@ import { checkEmailAvailableImpl, registerImpl } from './auth';
  *  2. verifyRegistrationImpl: the challenge must name the CURRENT registration_id of that email. One attempt is
  *     counted in a single UPDATE ... RETURNING before the code is compared, so parallel guesses cannot share a count.
  *     The right code creates the account (registerImpl) and signs the customer in.
- *  3. resendRegistrationImpl: a new code for the same registration_id, at most once per RESEND_COOLDOWN_SECONDS.
+ *  3. resendRegistrationImpl: a new code for the same registration_id, at most once per resend wait (the customer
+ *     OTP setting "Thời gian chờ gửi lại OTP", 30 seconds by default).
  *
  * Why the registration_id: if someone else starts a registration for the same email, the row gets a new id and the
  * first challenge stops working. The newcomer never sees the code (it goes to the email), and the email's owner can
@@ -24,8 +25,6 @@ import { checkEmailAvailableImpl, registerImpl } from './auth';
 
 /** How long a started registration waits for its code. */
 const PENDING_LIFETIME_MS = 15 * 60 * 1000;
-/** Wait between two code emails for the same email address (also between two starts). */
-const RESEND_COOLDOWN_SECONDS = 30;
 
 type Mailer = (to: string, subject: string, html: string) => Promise<any>;
 type Context = { waitUntil: (promise: Promise<any>) => void };
@@ -44,14 +43,21 @@ async function hashCode(email: string, registrationId: string, code: string): Pr
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/** The customer OTP settings; resendSeconds is the wait between two code emails (also between two starts) */
 async function codeSettings(kv: any, db: any) {
   const settings: any = (await getGlobalSettingsImpl(kv, db)) || {};
+  const code = customerOtpCodeOf(settings);
   return {
-    length: Number(settings.otp_settings?.otp_length) || 6,
-    expiryMinutes: Number(settings.otp_settings?.otp_expiry_minutes) || 5,
+    length: code.otp_length,
+    expiryMinutes: code.otp_expiry_minutes,
+    resendSeconds: code.otp_resend_cooldown_seconds,
     maxFails: Number(settings.otp_settings?.max_otp_attempts) || OTP_DEFAULT_MAX_FAILS
   };
 }
+
+/** Seconds left before another code email may go to this registration (0 = now) */
+const secondsToWait = (sentAt: unknown, resendSeconds: number) =>
+  Math.max(0, Math.ceil((Number(sentAt) + resendSeconds * 1000 - Date.now()) / 1000));
 
 async function readPending(db: any, tables: Tables, email: string) {
   const row = await db.query.register_pending.findFirst({ where: eq(tables.register_pending.email, email) });
@@ -75,7 +81,8 @@ export async function startRegistrationImpl(
 
   // One code email per address per cooldown. The newer form is NOT silently dropped: the customer is told to wait.
   const existing = await readPending(db, tables, email);
-  const waitSeconds = existing ? Math.ceil((Number(existing.sent_at) + RESEND_COOLDOWN_SECONDS * 1000 - Date.now()) / 1000) : 0;
+  const { length, expiryMinutes, resendSeconds } = await codeSettings(kv, db);
+  const waitSeconds = existing ? secondsToWait(existing.sent_at, resendSeconds) : 0;
   if (waitSeconds > 0) {
     return { status: 429, message: `Vui lòng đợi ${waitSeconds} giây rồi bấm Đăng ký lại`, seconds_remaining: waitSeconds };
   }
@@ -83,7 +90,6 @@ export async function startRegistrationImpl(
   // Old rows of anyone are useless once expired
   await db.delete(tables.register_pending).where(lt(tables.register_pending.expires_at, Date.now()));
 
-  const { length, expiryMinutes } = await codeSettings(kv, db);
   const registrationId = randomId();
   const code = generateOTP(length);
   const now = Date.now();
@@ -209,11 +215,11 @@ export async function resendRegistrationImpl(
   if (!pending || pending.registration_id !== payload.registration_id) {
     return { status: 410, message: 'Phiên đăng ký đã hết hạn, vui lòng đăng ký lại' };
   }
-  const waitSeconds = Math.ceil((Number(pending.sent_at) + RESEND_COOLDOWN_SECONDS * 1000 - Date.now()) / 1000);
+  const { length, expiryMinutes, resendSeconds } = await codeSettings(kv, db);
+  const waitSeconds = secondsToWait(pending.sent_at, resendSeconds);
   if (waitSeconds > 0) {
     return { status: 429, message: `Vui lòng đợi ${waitSeconds} giây trước khi gửi lại mã`, seconds_remaining: waitSeconds };
   }
-  const { length, expiryMinutes } = await codeSettings(kv, db);
   const code = generateOTP(length);
   const now = Date.now();
   // Same registration, new code; the attempt count starts again for the new code

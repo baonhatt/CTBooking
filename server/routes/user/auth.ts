@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import { mailQueue } from '../../lib/mail-queue';
 import { EMAIL_SUBJECTS, getWelcomeEmailTemplate } from '../../lib/booking-utils';
 import { formatDateForDb } from '../../lib/date-utils';
-import { generateOTP, sendOTPEmail, createOTPRecord, validateOTP, deleteOTP, canResendOTP } from '../../lib/otp-utils';
+import { generateOTP, sendOTPEmail, createOTPRecord, validateOTP, deleteOTP, canResendOTP, customerOtpCodeOf } from '../../lib/otp-utils';
 import { getGlobalSettingsImpl } from '../../lib/global-settings';
 import {
   isCustomerOtpLocked,
@@ -86,8 +86,7 @@ export async function loginWithSessionImpl(
   const settingsResult = await getGlobalSettingsImpl(kv, anyDb);
   const settings = (settingsResult as any) || {};
   const enable2FA = settings.otp_settings?.enable_2fa === true;
-  const otpExpiryMinutes = settings.otp_settings?.otp_expiry_minutes || 5;
-  const otpLength = settings.otp_settings?.otp_length || 6;
+  const { otp_expiry_minutes: otpExpiryMinutes, otp_length: otpLength } = customerOtpCodeOf(settings);
 
   if (enable2FA) {
     // Generate OTP
@@ -268,9 +267,11 @@ export async function resendOTPImpl(
   const settingsResult = await getGlobalSettingsImpl(kv, anyDb);
   const settings = (settingsResult as any) || {};
   console.log('[RESEND OTP] Settings loaded:', JSON.stringify(settings));
-  const cooldownSeconds = settings.otp_settings?.otp_resend_cooldown_seconds || 30;
-  const otpExpiryMinutes = settings.otp_settings?.otp_expiry_minutes || 5;
-  const otpLength = settings.otp_settings?.otp_length || 6;
+  const {
+    otp_resend_cooldown_seconds: cooldownSeconds,
+    otp_expiry_minutes: otpExpiryMinutes,
+    otp_length: otpLength
+  } = customerOtpCodeOf(settings);
 
   // Check cooldown
   const cooldownCheck = await canResendOTP(anyDb, { tokens: tables.tokens }, temp_account_id, cooldownSeconds);
