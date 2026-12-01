@@ -16,6 +16,8 @@ import { chunk, clampPage, IN_QUERY_CHUNK } from '../../lib/paging';
  *    already paid). One item per row; it is handled when the row has resolved_at: staff accepted it when confirming
  *    the order, or marked it "Đã xử lý" (for example after a refund). An order that became paid some other way does
  *    NOT settle it: that money still needs a decision (docs/thiet-ke-database-dat-ve.md, D2).
+ *    Also wrong_account (migration 0012): the exact price paid the order automatically but went into another account
+ *    than the branch's; the row is already matched and only needs "Đã xử lý" with a note.
  *  - Emails that failed: the email_logs rows with status 'failed'; handled when an audit line
  *    'action_item_resolved' points at it, or a later email of the same kind went out.
  *
@@ -163,14 +165,16 @@ const REASON_OF_ISSUE: Record<string, string> = {
   late: 'sepay_late_payment',
   insufficient: 'sepay_insufficient',
   overpaid: 'sepay_overpaid',
-  duplicate: 'sepay_duplicate'
+  duplicate: 'sepay_duplicate',
+  wrong_account: 'sepay_wrong_account'
 };
 
 const REASON_LABELS: Record<string, string> = {
   sepay_late_payment: 'Tiền về sau hạn',
   sepay_insufficient: 'Chuyển thiếu tiền',
   sepay_overpaid: 'Chuyển dư tiền',
-  sepay_duplicate: 'Chuyển trùng (đơn đã thanh toán)'
+  sepay_duplicate: 'Chuyển trùng (đơn đã thanh toán)',
+  sepay_wrong_account: 'Sai tài khoản chi nhánh'
 };
 
 const money = (value: unknown) => `${Math.round(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
@@ -237,7 +241,8 @@ async function readOrderIssues(db: any, tables: Tables, restrictToBranchIds: num
             by: row.staff_name || '',
             at: row.resolved_at,
             note: row.note || '',
-            how: row.result === 'matched' ? 'confirmed' : 'handled',
+            // a wrong-account row is matched from the start: closing it is always "handled"
+            how: row.result === 'matched' && row.issue !== 'wrong_account' ? 'confirmed' : 'handled',
             refund: row.refund_amount ? { amount: Number(row.refund_amount), at: row.refunded_at, bank_ref: row.refund_bank_ref || null } : null
           }
         : null
@@ -494,6 +499,10 @@ export async function resolveActionItemImpl(
   if (found.error) return found.error;
   const refund = readRefund(args.refund, found.issue.amount_received, vnTodayDate());
   if ('error' in refund) return { status: 400, message: refund.error };
+  // Money into another account than the branch's already paid the order in full: a refund would unbalance the books
+  if (found.issue.reason === REASON_OF_ISSUE.wrong_account && refund.fields.refund_amount) {
+    return { status: 400, message: 'Khoản này đã nhận cho đơn, không ghi tiền hoàn.' };
+  }
   const refundLine = refundText(refund.fields);
   // The note goes after the reason already there (a late payment keeps why it was late); the result stays: the money
   // was not accepted
@@ -526,12 +535,13 @@ export async function resolveActionItemImpl(
 
 /**
  * "Xác nhận vé" on an order's money: the manual confirmation that accepts exactly this money row (not the order's
- * other money, which stays for its own decision).
+ * other money, which stays for its own decision), with the staff member's note (required) and, for a transfer of too
+ * much, the part sent back (checked by confirmBookingImpl).
  */
 export async function confirmOrderIssueImpl(
   db: any,
   tables: Tables,
-  args: { id: number },
+  args: { id: number; note?: unknown; refund?: unknown },
   staff: ConfirmStaff,
   restrictToBranchIds: number[] | null,
   sendMailFn?: (to: string, subject: string, html: string) => Promise<any>,
@@ -547,7 +557,14 @@ export async function confirmOrderIssueImpl(
   const confirmed: any = await confirmBookingImpl(
     db,
     tables,
-    { payment_id: issue.booking_id, payment_status: 'paid', transaction_id: issue.bank_ref || undefined, payment_ids: [issue.id] },
+    {
+      payment_id: issue.booking_id,
+      payment_status: 'paid',
+      transaction_id: issue.bank_ref || undefined,
+      payment_ids: [issue.id],
+      note: args.note,
+      refund: args.refund
+    },
     staff,
     restrictToBranchIds,
     sendMailFn,

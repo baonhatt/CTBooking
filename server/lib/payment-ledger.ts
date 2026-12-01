@@ -9,6 +9,8 @@ import { formatDateForDb } from './date-utils';
  * time). Short (insufficient), too much (overpaid), late, or for an order already paid (duplicate): never paid
  * automatically and never added up; the row waits for staff, who confirm by hand or refund. `issue` keeps why a row
  * needed staff and never changes; `result` is where it stands now (it becomes 'matched' when staff accept it).
+ * The exact price into another account than the branch's still pays the order, but its row (issue wrong_account)
+ * waits in "Đơn cần xử lý" until marked handled. Every staff decision on money carries a note (readStaffNote).
  *
  * The row of a payment that makes an order paid is written IN THE SAME BATCH as the order's status change
  * (ledgerStatementsOnPaid, used by updatePaymentImpl): an order is never paid without its row, and a row is never
@@ -25,13 +27,20 @@ import { formatDateForDb } from './date-utils';
 
 /** Where a row stands now (the CHECK of the table) */
 export type PaymentResult = 'matched' | 'insufficient' | 'overpaid' | 'late' | 'duplicate' | 'unmatched' | 'ignored';
-/** Why a row needed staff (payments.issue); never changed after the row is written */
-export type PaymentIssue = 'insufficient' | 'overpaid' | 'late' | 'duplicate' | 'unmatched';
+/**
+ * Why a row needed staff (payments.issue); never changed after the row is written. wrong_account (migration 0012):
+ * the transfer paid the order automatically (result matched) but went into another account than the branch's.
+ */
+export type PaymentIssue = 'insufficient' | 'overpaid' | 'late' | 'duplicate' | 'unmatched' | 'wrong_account';
 
 /** Money of an order that did not pay it automatically and that staff may accept when they confirm the order */
 export const ACCEPTABLE_RESULTS: PaymentResult[] = ['late', 'insufficient', 'overpaid'];
 /** The issues listed in "Đơn cần xử lý" (one item per row) */
-export const ORDER_MONEY_ISSUES: PaymentIssue[] = ['late', 'insufficient', 'overpaid', 'duplicate'];
+export const ORDER_MONEY_ISSUES: PaymentIssue[] = ['late', 'insufficient', 'overpaid', 'duplicate', 'wrong_account'];
+
+/** The note every staff decision on money must carry (confirm, cancel, assign, set aside, handled) */
+export const STAFF_NOTE_MIN_LENGTH = 3;
+export const STAFF_NOTE_MAX_LENGTH = 300;
 
 /** The note on the row of a 0đ order */
 export const FREE_ORDER_NOTE = 'Đơn 0đ (voucher 100%)';
@@ -49,12 +58,23 @@ export interface LedgerStaff {
 
 /**
  * How the money of an order that becomes paid is written (passed to updatePaymentImpl).
+ * sepay.issue: 'wrong_account' when the money went into another account than the branch's (the row then also waits
+ * in "Đơn cần xử lý"), else none.
  * staff.accept: the ids of the rows the staff member accepts. Missing = every acceptable row of the order not yet
  * handled (the admin before step 2); [] = none (the confirmation itself becomes a 'manual' row).
+ * staff.note: the staff member's note, added after the note already on each accepted row (or the note of the manual
+ * row). staff.refund: the part of a too-much transfer sent back, stored on the accepted row.
  */
 export type LedgerOnPaid =
-  | { kind: 'sepay'; body: any; note?: string | null }
-  | { kind: 'staff'; staff: LedgerStaff; transaction_ref?: string | null; accept?: number[] }
+  | { kind: 'sepay'; body: any; note?: string | null; issue?: PaymentIssue | null }
+  | {
+      kind: 'staff';
+      staff: LedgerStaff;
+      transaction_ref?: string | null;
+      accept?: number[];
+      note?: string | null;
+      refund?: Partial<RefundFields>;
+    }
   | { kind: 'free' };
 
 // ==================== TRANSFER FIELDS ====================
@@ -93,6 +113,14 @@ export const staffFields = (staff: LedgerStaff, now: string) => ({
   staff_name: staff.fullname || staff.email || null,
   resolved_at: now
 });
+
+/** The note of a staff decision on money, trimmed, or the error shown when it is too short or too long */
+export function readStaffNote(value: unknown): { text: string } | { error: string } {
+  const text = String(value ?? '').trim();
+  if (text.length < STAFF_NOTE_MIN_LENGTH) return { error: `Vui lòng ghi chú lý do (ít nhất ${STAFF_NOTE_MIN_LENGTH} ký tự).` };
+  if (text.length > STAFF_NOTE_MAX_LENGTH) return { error: `Ghi chú tối đa ${STAFF_NOTE_MAX_LENGTH} ký tự.` };
+  return { text };
+}
 
 const wholeDong = (value: unknown) => Math.round(Number(value) || 0);
 
@@ -172,6 +200,7 @@ export function ledgerStatementsOnPaid(
       booking_id: order.id,
       source: 'sepay',
       result: 'matched',
+      issue: ledger.issue ?? null,
       note: ledger.note ? String(ledger.note).slice(0, CONTENT_MAX_LENGTH) : null,
       created_at: now
     };
@@ -184,6 +213,7 @@ export function ledgerStatementsOnPaid(
   }
 
   const accepted = { booking_id: order.id, result: 'matched', ...staffFields(ledger.staff, now) };
+  const staffNote = ledger.note ? String(ledger.note).slice(0, CONTENT_MAX_LENGTH) : null;
   const statements: any[] = [];
   const which =
     ledger.accept === undefined
@@ -191,11 +221,20 @@ export function ledgerStatementsOnPaid(
       : ledger.accept.length > 0
         ? and(inArray(payments.id, ledger.accept), acceptableRowsCondition(payments, order.id))
         : null;
-  if (which) statements.push(db.update(payments).set(accepted).where(and(which, paid)));
+  if (which) {
+    // The staff note goes after the reason already on the row (a late payment keeps why it was late)
+    const changes = {
+      ...accepted,
+      ...(staffNote ? { note: sql`coalesce(${payments.note} || ' | ', '') || ${staffNote}` } : {}),
+      ...(ledger.refund || {})
+    };
+    statements.push(db.update(payments).set(changes).where(and(which, paid)));
+  }
 
   const noMatchedRowYet = sql`not exists (select 1 from ${payments} where ${payments.booking_id} = ${order.id} and ${payments.result} = 'matched')`;
   const manual = {
     ...accepted,
+    note: staffNote,
     source: 'manual',
     bank_ref: textOrNull(ledger.transaction_ref, BANK_REF_MAX_LENGTH),
     amount: wholeDong(order.total_price),

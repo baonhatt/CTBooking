@@ -11,6 +11,8 @@ import {
 import { confirmBookingImpl } from '../routes/admin/confirm-booking';
 import { expireStaleBookingsImpl } from '../routes/scheduled/booking-expiry';
 import { updatePaymentImpl } from '../routes/user/booking/update';
+import { listOrderIssuesImpl, resolveActionItemImpl } from '../routes/admin/action-items';
+import { hasWaitingMoney } from './payment-ledger';
 
 // The money ledger (payments, migration 0007) on a real in-memory SQLite database: every SePay report and every
 // staff decision leaves one row, a report sent twice is stored once, and the order's closing time is kept.
@@ -200,10 +202,67 @@ describe('payment ledger: SePay reports', () => {
   });
 });
 
+describe('payment ledger: money into another account than the branch account', () => {
+  const NOW = minutesFromNow(0);
+  /** The order at branch 1, whose account is 0071000123 */
+  function addBranchOrder() {
+    insertRows(raw, 'branches', [{ id: 1, name: 'Chi nhánh 1', code: 'CN1', created_at: NOW, updated_at: NOW }]);
+    insertRows(raw, 'branch_payment_accounts', [{ branch_id: 1, bank_code: 'MB', account_number: '0071000123', created_at: NOW, updated_at: NOW }]);
+    addOrder({ branch_id: 1 });
+  }
+
+  it('the branch account: paid, a matched row with no issue, nothing for staff', async () => {
+    addBranchOrder();
+    await webhook(transfer());
+    expect(order().payment_status).toBe('paid');
+    expect(ledgerRows()).toMatchObject([{ result: 'matched', issue: null, note: null }]);
+    expect((await listOrderIssuesImpl(db, tables, { status: 'open' }, null)).items).toHaveLength(0);
+  });
+
+  it('another account: still paid, but the row waits in "Đơn cần xử lý" until marked handled with a note', async () => {
+    addBranchOrder();
+    await webhook(transfer({ accountNumber: '9999999999' }));
+
+    expect(order().payment_status).toBe('paid');
+    expect(ledgerRows()).toMatchObject([{ result: 'matched', issue: 'wrong_account', resolved_at: null }]);
+    expect(ledgerRows()[0].note).toContain('9999999999');
+    // paid money, not money waiting for a decision on the order
+    expect(await hasWaitingMoney(db, tables, 1)).toBe(0);
+
+    const open = await listOrderIssuesImpl(db, tables, { status: 'open' }, null);
+    expect(open.items).toMatchObject([{ reason: 'sepay_wrong_account', reason_label: 'Sai tài khoản chi nhánh', payment_status: 'paid' }]);
+
+    const noNote: any = await resolveActionItemImpl(db, tables, { kind: 'order', id: open.items[0].id, note: '' }, STAFF, null);
+    expect(noNote.status).toBe(400);
+    // the order is paid in full with this money: no refund may be recorded on it
+    const withRefund: any = await resolveActionItemImpl(
+      db,
+      tables,
+      { kind: 'order', id: open.items[0].id, note: 'Hoàn khách', refund: { refund_amount: 100000 } },
+      STAFF,
+      null
+    );
+    expect(withRefund).toMatchObject({ status: 400, message: 'Khoản này đã nhận cho đơn, không ghi tiền hoàn.' });
+    expect(ledgerRows()[0]).toMatchObject({ resolved_at: null, refund_amount: null });
+    const done: any = await resolveActionItemImpl(db, tables, { kind: 'order', id: open.items[0].id, note: 'Đã chuyển nội bộ' }, STAFF, null);
+    expect(done.status).toBe(200);
+
+    expect(ledgerRows()[0]).toMatchObject({ result: 'matched', issue: 'wrong_account', staff_id: 7 });
+    expect(ledgerRows()[0].resolved_at).toBeTruthy();
+    expect((await listOrderIssuesImpl(db, tables, { status: 'open' }, null)).items).toHaveLength(0);
+    const handled = await listOrderIssuesImpl(db, tables, { status: 'done' }, null);
+    expect(handled.items).toMatchObject([{ resolved: { how: 'handled' } }]);
+  });
+});
+
 describe('payment ledger: staff decisions', () => {
   /** The id of the payments row a webhook wrote (by its SePay id) */
   const rowIdOf = (sepayId: number) => raw.prepare('SELECT id FROM payments WHERE sepay_id = ?').get(String(sepayId)).id;
-  const confirm = (body: Record<string, unknown>) => confirmBookingImpl(db, tables, { payment_id: 1, payment_status: 'paid', ...body }, STAFF, null);
+  const NOTE = 'Đã đối chiếu sao kê';
+  const confirm = (body: Record<string, unknown>) =>
+    confirmBookingImpl(db, tables, { payment_id: 1, payment_status: 'paid', note: NOTE, ...body }, STAFF, null);
+  const assign = (id: number, payCode: string, extra: Record<string, unknown> = {}) =>
+    assignUnmatchedTransferImpl(db, tables, { id, pay_code: payCode, note: NOTE, ...extra }, STAFF, null);
   const noPayCode = { content: 'chuyen tien ve phim' };
 
   it('lists an unmatched transfer, assigns it: its row becomes the order, matched, with the staff member', async () => {
@@ -212,33 +271,61 @@ describe('payment ledger: staff decisions', () => {
     const open = await listUnmatchedTransfersImpl(db, tables, { status: 'open' });
     expect(open.items).toMatchObject([{ id: rowIdOf(9001), amount: 200000, status: 'open', pay_txt_code: null }]);
 
-    const result: any = await assignUnmatchedTransferImpl(db, tables, { id: rowIdOf(9001), pay_code: PAY_CODE }, STAFF, null);
+    const result: any = await assign(rowIdOf(9001), PAY_CODE);
 
     expect(result.status).toBe(200);
-    expect(ledgerRows()).toMatchObject([{ booking_id: 1, result: 'matched', issue: 'unmatched', staff_id: 7, staff_name: 'Nhân viên A' }]);
+    expect(ledgerRows()).toMatchObject([
+      { booking_id: 1, result: 'matched', issue: 'unmatched', staff_id: 7, staff_name: 'Nhân viên A', note: NOTE }
+    ]);
     // paid again: the order is no longer closed
     expect(order()).toMatchObject({ payment_status: 'paid', closed_at: null });
     const matched = await listUnmatchedTransfersImpl(db, tables, { status: 'matched' });
     expect(matched.items).toMatchObject([{ status: 'matched', pay_txt_code: PAY_CODE, resolved_by_name: 'Nhân viên A' }]);
   });
 
-  it('refuses an amount below the price, and an order that is already paid', async () => {
+  it('refuses an assignment without a note, and an order that is already paid', async () => {
     addOrder();
     await webhook(transfer({ ...noPayCode, transferAmount: 150000 }));
-    const short: any = await assignUnmatchedTransferImpl(db, tables, { id: rowIdOf(9001), pay_code: PAY_CODE }, STAFF, null);
-    expect(short.status).toBe(400);
+    const noNote: any = await assign(rowIdOf(9001), PAY_CODE, { note: ' ' });
+    expect(noNote.status).toBe(400);
     raw.exec("UPDATE bookings SET payment_status = 'paid'");
-    const paid: any = await assignUnmatchedTransferImpl(db, tables, { id: rowIdOf(9001), pay_code: PAY_CODE }, STAFF, null);
+    const paid: any = await assign(rowIdOf(9001), PAY_CODE);
     expect(paid.status).toBe(409);
     expect(ledgerRows()).toMatchObject([{ result: 'unmatched', booking_id: null }]);
+  });
+
+  it('assigns short money when the staff member writes why', async () => {
+    addOrder();
+    await webhook(transfer({ ...noPayCode, transferAmount: 150000 }));
+    const result: any = await assign(rowIdOf(9001), PAY_CODE, { note: 'Thiếu 50.000 ₫, khách trả tiền mặt' });
+    expect(result.status).toBe(200);
+    expect(order().payment_status).toBe('paid');
+    expect(ledgerRows()).toMatchObject([{ booking_id: 1, amount: 150000, result: 'matched', note: 'Thiếu 50.000 ₫, khách trả tiền mặt' }]);
+  });
+
+  it('assigns too much money with the refund of the extra part; a refund above the extra part is refused', async () => {
+    addOrder();
+    await webhook(transfer({ ...noPayCode, transferAmount: 250000 }));
+    const above: any = await assign(rowIdOf(9001), PAY_CODE, { refund: { refund_amount: 50001 } });
+    expect(above.status).toBe(400);
+    expect(order().payment_status).toBe('pending');
+
+    const result: any = await assign(rowIdOf(9001), PAY_CODE, {
+      note: 'Dư 50.000 ₫, đã hoàn',
+      refund: { refund_amount: 50000, refunded_at: '2026-11-30', refund_bank_ref: 'FT-HOAN-1' }
+    });
+    expect(result.status).toBe(200);
+    expect(ledgerRows()).toMatchObject([
+      { amount: 250000, result: 'matched', note: 'Dư 50.000 ₫, đã hoàn', refund_amount: 50000, refunded_at: '2026-11-30', refund_bank_ref: 'FT-HOAN-1' }
+    ]);
   });
 
   it('a transfer cannot be assigned to two orders', async () => {
     addOrder();
     insertRows(raw, 'bookings', [{ ...ORDER_ROW, id: 2, pay_txt_code: 'CS999999999999' }]);
     await webhook(transfer(noPayCode));
-    const first: any = await assignUnmatchedTransferImpl(db, tables, { id: rowIdOf(9001), pay_code: PAY_CODE }, STAFF, null);
-    const second: any = await assignUnmatchedTransferImpl(db, tables, { id: rowIdOf(9001), pay_code: 'CS999999999999' }, STAFF, null);
+    const first: any = await assign(rowIdOf(9001), PAY_CODE);
+    const second: any = await assign(rowIdOf(9001), 'CS999999999999');
     expect(first.status).toBe(200);
     expect(second.status).toBe(409);
     expect(raw.prepare('SELECT payment_status FROM bookings WHERE id = 2').get().payment_status).toBe('pending');
@@ -294,9 +381,33 @@ describe('payment ledger: staff decisions', () => {
 
     expect(result.status).toBe(200);
     expect(ledgerRows()).toMatchObject([
-      { amount: 150000, result: 'insufficient', resolved_at: null },
-      { amount: 250000, result: 'matched', issue: 'overpaid', staff_id: 7 }
+      { amount: 150000, result: 'insufficient', resolved_at: null, note: null },
+      { amount: 250000, result: 'matched', issue: 'overpaid', staff_id: 7, note: NOTE }
     ]);
+  });
+
+  it('a late payment keeps why it was late; the staff note goes after it', async () => {
+    addOrder({ payment_status: 'expired', payment_expires_at: minutesFromNow(-5), created_at: minutesFromNow(-15) });
+    await webhook(transfer());
+    const lateNote = ledgerRows()[0].note;
+    expect(lateNote).toBeTruthy();
+
+    expect(((await confirm({ payment_ids: [rowIdOf(9001)] })) as any).status).toBe(200);
+
+    expect(ledgerRows()[0]).toMatchObject({ result: 'matched', issue: 'late', note: `${lateNote} | ${NOTE}` });
+  });
+
+  it('confirming too much money records the refund of the extra part on that row', async () => {
+    addOrder({ payment_status: 'expired' });
+    await webhook(transfer({ transferAmount: 230000 }));
+
+    const above: any = await confirm({ payment_ids: [rowIdOf(9001)], refund: { refund_amount: 30001 } });
+    expect(above.status).toBe(400);
+
+    const result: any = await confirm({ payment_ids: [rowIdOf(9001)], refund: { refund_amount: 30000, refund_bank_ref: 'FT-HOAN-2' } });
+    expect(result.status).toBe(200);
+    expect(ledgerRows()).toMatchObject([{ result: 'matched', issue: 'overpaid', refund_amount: 30000, refund_bank_ref: 'FT-HOAN-2' }]);
+    expect(ledgerRows()[0].refunded_at).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it('confirming by hand with nothing chosen writes a manual row of the order price', async () => {
@@ -305,7 +416,7 @@ describe('payment ledger: staff decisions', () => {
     await confirm({ payment_ids: [], transaction_id: 'CASH-01' });
     expect(ledgerRows()).toMatchObject([
       { amount: 150000, result: 'insufficient', resolved_at: null },
-      { source: 'manual', amount: 200000, bank_ref: 'CASH-01', result: 'matched' }
+      { source: 'manual', amount: 200000, bank_ref: 'CASH-01', result: 'matched', note: NOTE }
     ]);
   });
 

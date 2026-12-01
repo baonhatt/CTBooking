@@ -14,7 +14,17 @@ import {
   ADMIN_TH
 } from '@/components/admin/common/adminTokens';
 import { useStaffPermission } from '@/hooks/useStaffPermission';
-import { RefundFields, RefundSummary, empty_refund, refund_payload, refund_problem, type RefundInput } from '@/components/admin/common/RefundFields';
+import {
+  AmountCheck,
+  RefundFields,
+  RefundSummary,
+  empty_refund,
+  extra_of,
+  refund_payload,
+  refund_problem,
+  type RefundInput
+} from '@/components/admin/common/RefundFields';
+import { getBookingByCodeApi } from '@/lib/api/booking';
 import {
   assignUnmatchedTransferApi,
   getUnmatchedTransfersApi,
@@ -24,7 +34,8 @@ import {
 
 /*
   "Chuyển khoản chưa khớp": money SePay reported that matched no order (customer wrote a wrong transfer text,
-  or the money is not ticket money). Staff assign it to an order (the order becomes paid) or set it aside.
+  or the money is not ticket money). Staff assign it to an order (the order becomes paid) or set it aside; both need
+  a note. Assigning shows the order's price against the money (short / too much) and records the refund of the extra.
   In this file, in order: constants, helpers, the page, the assign dialog, the set-aside dialog.
 */
 
@@ -230,20 +241,58 @@ export default function UnmatchedTransfersContent() {
 // ASSIGN DIALOG
 // ============================================================
 
+/** A complete order transfer code: CS + 12 digits */
+const PAY_CODE_PATTERN = /^CS\d{12}$/;
+
+type AssignOrder = { pay_code: string; total_price: number; payment_status: string } | null;
+
+/** The order a complete transfer code points to (price and status), looked up while the staff member types */
+function useAssignOrder(pay_code: string) {
+  const [order, set_order] = useState<AssignOrder>(null);
+  const [lookup_error, set_lookup_error] = useState('');
+
+  useEffect(() => {
+    set_order(null);
+    set_lookup_error('');
+    const code = pay_code.trim();
+    if (!PAY_CODE_PATTERN.test(code)) return;
+    let cancelled = false;
+    getBookingByCodeApi(code)
+      .then((oData) => {
+        if (!cancelled) set_order({ pay_code: code, total_price: Number(oData.total_price || 0), payment_status: String(oData.payment_status || '') });
+      })
+      .catch((error) => {
+        if (!cancelled) set_lookup_error(error?.message || 'Không tìm thấy đơn.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pay_code]);
+
+  return { order, lookup_error };
+}
+
 function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () => void; onDone: () => void }) {
   const { transfer, onClose, onDone } = props;
   const [pay_code, set_pay_code] = useState('');
+  const [note, set_note] = useState('');
+  const [refund, set_refund] = useState<RefundInput>(empty_refund);
   const [busy, set_busy] = useState(false);
+  const { order, lookup_error } = useAssignOrder(pay_code);
+  const extra = order && transfer ? extra_of(transfer.amount, order.total_price) : 0;
+  const refund_error = extra > 0 ? refund_problem(refund, extra) : '';
 
   useEffect(() => {
     set_pay_code('');
+    set_note('');
+    set_refund(empty_refund());
   }, [transfer?.id]);
 
   const submit = async () => {
     if (!transfer) return;
     set_busy(true);
     try {
-      const oData = await assignUnmatchedTransferApi(transfer.id, pay_code.trim());
+      const oData = await assignUnmatchedTransferApi(transfer.id, pay_code.trim(), note.trim(), extra > 0 ? refund_payload(refund) : undefined);
       notify.success('Đã gán và xác nhận thanh toán', oData.message);
       if (oData.voucher_slot_unavailable) {
         notify.warning('Mã giảm giá của đơn đã hết lượt', 'Đơn vẫn được xác nhận vì tiền đã nhận.');
@@ -265,7 +314,7 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
       subtitle={transfer ? `${format_money(transfer.amount)} · ${transfer.content || 'không có nội dung'}` : ''}
       size="sm"
       mode="form"
-      dirty={pay_code.trim() !== ''}
+      dirty={pay_code.trim() !== '' || note.trim() !== '' || refund.enabled}
       busy={busy}
       footer={
         <AdminDialogFooter
@@ -273,7 +322,7 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
           onSubmit={submit}
           submitText="Gán & xác nhận"
           busy={busy}
-          submitDisabled={pay_code.trim() === ''}
+          submitDisabled={pay_code.trim() === '' || note.trim().length < 3 || refund_error !== ''}
         />
       }
     >
@@ -289,9 +338,26 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
           className={`${ADMIN_INPUT} font-mono`}
           autoFocus
         />
+        {lookup_error && <p className="text-xs text-red-600">{lookup_error}</p>}
+        {order && order.payment_status.toLowerCase() === 'paid' && (
+          <p className="text-xs font-semibold text-red-600">Đơn {order.pay_code} đã thanh toán rồi.</p>
+        )}
+        {order && transfer && <AmountCheck received={transfer.amount} needed={order.total_price} />}
+        {extra > 0 && <RefundFields value={refund} onChange={set_refund} maxAmount={extra} idPrefix="fmi_assign_refund" />}
+        <label htmlFor="fmi_assign_note" className="block font-semibold text-slate-700">
+          Ghi chú lý do gán
+        </label>
+        <Textarea
+          id="fmi_assign_note"
+          value={note}
+          onChange={(event) => set_note(event.target.value)}
+          placeholder="VD: Khách ghi sai nội dung, đã gọi xác nhận SĐT / Thiếu 5.000 ₫, khách trả tiền mặt"
+          rows={3}
+          maxLength={300}
+        />
         <p className="flex gap-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-800">
           <AlertTriangle className="h-4 w-4 shrink-0" />
-          Đơn sẽ được chuyển sang <b>đã thanh toán</b> và gửi mail vé cho khách. Số tiền chuyển phải bằng hoặc lớn hơn giá đơn.
+          Đơn sẽ được chuyển sang <b>đã thanh toán</b> và gửi mail vé cho khách, kể cả khi tiền thiếu hoặc dư: hãy ghi rõ lý do.
           Tìm mã đơn ở trang Hóa đơn &amp; đơn hàng theo SĐT hoặc email khách.
         </p>
       </div>

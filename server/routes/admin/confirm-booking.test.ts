@@ -22,8 +22,11 @@ function pendingBooking(overrides: Record<string, any> = {}) {
   return { id: 55, payment_status: 'pending', branch_id: 1, ...overrides };
 }
 
+/** The note every manual confirmation / cancellation carries (tests that are not about it send this one) */
+const NOTE = 'Khách chuyển khoản, đã đối chiếu sao kê';
+
 function confirm(booking: any, body: any, restrictToBranchIds: number[] | null = null) {
-  return confirmBookingImpl(makeDb(booking), tables, body, STAFF, restrictToBranchIds) as Promise<any>;
+  return confirmBookingImpl(makeDb(booking), tables, { note: NOTE, ...body }, STAFF, restrictToBranchIds) as Promise<any>;
 }
 
 beforeEach(() => {
@@ -142,7 +145,8 @@ describe('confirmBookingImpl: audit', () => {
     expect(call[4]).toBe(55);
     expect(call[6]).toBe(STAFF.id);
     expect(JSON.parse(call[9])).toEqual({ payment_status: 'failed' });
-    expect(JSON.parse(call[10])).toEqual({ payment_status: 'paid', confirmed_by_staff_id: STAFF.id });
+    expect(JSON.parse(call[10])).toEqual({ payment_status: 'paid', confirmed_by_staff_id: STAFF.id, note: NOTE });
+    expect(call[5]).toContain(`Ghi chú: ${NOTE}`);
   });
 
   it('mentions in the audit entry when the voucher had no slot left', async () => {
@@ -163,3 +167,35 @@ describe('confirmBookingImpl: audit', () => {
     expect(logAuditAction).not.toHaveBeenCalled();
   });
 });
+
+describe('confirmBookingImpl: the note', () => {
+  it.each([undefined, '', '  ', 'ab', 'x'.repeat(301)])('refuses a confirmation without a proper note (%s)', async (note) => {
+    const result = await confirm(pendingBooking(), { payment_id: 55, payment_status: 'paid', note });
+    expect(result.status).toBe(400);
+    expect(updatePaymentImpl).not.toHaveBeenCalled();
+    expect(logAuditAction).not.toHaveBeenCalled();
+  });
+
+  it('also refuses a cancellation without a reason', async () => {
+    const result = await confirm(pendingBooking(), { payment_id: 55, payment_status: 'failed', note: '' });
+    expect(result.status).toBe(400);
+    expect(updatePaymentImpl).not.toHaveBeenCalled();
+  });
+
+  it('passes the trimmed note to the money row', async () => {
+    await confirm(pendingBooking(), { payment_id: 55, payment_status: 'paid', note: '  Khách trả tiền mặt  ' });
+    expect((updatePaymentImpl as any).mock.calls[0][1].ledger).toMatchObject({ kind: 'staff', note: 'Khách trả tiền mặt', refund: {} });
+  });
+
+  it('refuses a refund when no single transfer of too much money is accepted', async () => {
+    const result = await confirm(pendingBooking(), {
+      payment_id: 55,
+      payment_status: 'paid',
+      refund: { refund_amount: 10000, refunded_at: '2026-11-30' }
+    });
+    expect(result.status).toBe(400);
+    expect(result.message).toContain('chuyển dư');
+    expect(updatePaymentImpl).not.toHaveBeenCalled();
+  });
+});
+

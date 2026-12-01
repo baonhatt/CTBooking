@@ -8,7 +8,16 @@ import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState'
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { notify } from '@/components/admin/common/notify';
 import { ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH } from '@/components/admin/common/adminTokens';
-import { RefundFields, RefundSummary, empty_refund, refund_payload, refund_problem, type RefundInput } from '@/components/admin/common/RefundFields';
+import {
+  AmountCheck,
+  RefundFields,
+  RefundSummary,
+  empty_refund,
+  extra_of,
+  refund_payload,
+  refund_problem,
+  type RefundInput
+} from '@/components/admin/common/RefundFields';
 import type { RefundPayload } from '@/lib/api/admin';
 import { useStaffPermission } from '@/hooks/useStaffPermission';
 import {
@@ -205,32 +214,29 @@ function OrdersPanel() {
   const can_act = useStaffPermission('ticket_check', 'validate');
   const list = useIssueList<OrderIssue>('orders');
   const [note_target, set_note_target] = useState<OrderIssue | null>(null);
-  const [busy_id, set_busy_id] = useState<number | null>(null);
+  const [confirm_target, set_confirm_target] = useState<OrderIssue | null>(null);
 
   const after_change = () => {
     notify_changed();
     void list.load();
   };
 
-  const confirm_ticket = async (issue: OrderIssue) => {
-    set_busy_id(issue.id);
-    try {
-      const oData = await actOnActionItemApi('orders', issue.id, 'confirm');
-      notify.success('Đã xác nhận vé', oData.message);
-      if (oData.voucher_slot_unavailable) notify.warning('Mã giảm giá của đơn đã hết lượt', 'Đơn vẫn được xác nhận vì tiền đã nhận.');
-      after_change();
-    } catch (error) {
-      notify.error(error);
-    } finally {
-      set_busy_id(null);
-    }
+  // "Xác nhận vé": the money of this row becomes the order's payment, with the staff member's note (and the part of
+  // too much money sent back, when there is one)
+  const confirm_ticket = async (issue: OrderIssue, note: string, refund?: RefundPayload) => {
+    const oData = await actOnActionItemApi('orders', issue.id, 'confirm', note, refund);
+    notify.success('Đã xác nhận vé', oData.message);
+    if (oData.voucher_slot_unavailable) notify.warning('Mã giảm giá của đơn đã hết lượt', 'Đơn vẫn được xác nhận vì tiền đã nhận.');
+    set_confirm_target(null);
+    after_change();
   };
 
   return (
     <div>
       <p className="mb-4 text-sm text-slate-500">
-        Tiền đã về cho đơn nhưng hệ thống không tự xác nhận: về sau 10 phút thanh toán, đơn đã bị hủy / hết hạn, chuyển thiếu, hoặc
-        đơn đã thanh toán mà tiền về thêm. Xác nhận vé nếu hợp lệ, hoặc đánh dấu đã xử lý kèm ghi chú (ví dụ đã hoàn tiền cho khách).
+        Tiền đã về cho đơn nhưng hệ thống không tự xác nhận: về sau 10 phút thanh toán, đơn đã bị hủy / hết hạn, chuyển thiếu / dư,
+        đơn đã thanh toán mà tiền về thêm, hoặc tiền vào tài khoản khác tài khoản của chi nhánh. Xác nhận vé nếu hợp lệ, hoặc đánh
+        dấu đã xử lý; cả hai đều phải ghi chú lý do.
       </p>
       <StatusFilter value={list.status} onChange={list.change_status} />
 
@@ -258,7 +264,9 @@ function OrdersPanel() {
                 <tr key={issue.id} className="align-top">
                   <td className="whitespace-nowrap px-4 py-3 text-slate-600">{format_time(issue.created_at)}</td>
                   <td className="max-w-[260px] px-4 py-3">
-                    <StatusBadge tone={issue.reason === 'sepay_duplicate' ? 'info' : 'warning'}>{issue.reason_label}</StatusBadge>
+                    <StatusBadge tone={issue.reason === 'sepay_duplicate' || issue.reason === 'sepay_wrong_account' ? 'info' : 'warning'}>
+                      {issue.reason_label}
+                    </StatusBadge>
                     <p className="mt-1 text-xs text-slate-500">{issue.details}</p>
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-700">
@@ -281,8 +289,7 @@ function OrdersPanel() {
                         {issue.payment_status.toLowerCase() !== 'paid' && (
                           <button
                             type="button"
-                            disabled={busy_id === issue.id}
-                            onClick={() => void confirm_ticket(issue)}
+                            onClick={() => set_confirm_target(issue)}
                             className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                           >
                             <Ticket className="h-4 w-4" /> Xác nhận vé
@@ -316,13 +323,33 @@ function OrdersPanel() {
       />
 
       <NoteDialog
+        open={!!confirm_target}
+        title="Xác nhận vé"
+        subtitle={confirm_target ? `${confirm_target.pay_txt_code} · ${confirm_target.reason_label}` : ''}
+        summary={confirm_target ? <AmountCheck received={confirm_target.amount_received} needed={confirm_target.amount_needed} /> : null}
+        noteLabel="Ghi chú lý do xác nhận"
+        placeholder="VD: Khách chuyển sau hạn, đã gọi xác nhận / Thiếu 5.000 ₫, khách trả tiền mặt tại quầy"
+        submitText="Xác nhận vé"
+        onClose={() => set_confirm_target(null)}
+        withRefund={!!confirm_target && extra_of(confirm_target.amount_received, confirm_target.amount_needed) > 0}
+        refundMaxAmount={confirm_target ? extra_of(confirm_target.amount_received, confirm_target.amount_needed) : null}
+        onSubmit={async (note, refund) => {
+          if (confirm_target) await confirm_ticket(confirm_target, note, refund);
+        }}
+      />
+
+      <NoteDialog
         open={!!note_target}
         title="Đánh dấu đã xử lý"
         subtitle={note_target ? `${note_target.pay_txt_code} · ${note_target.reason_label}` : ''}
-        placeholder="VD: Đã hoàn tiền 200.000 ₫ cho khách ngày … / Đã gọi khách, khách chuyển bù"
+        placeholder={
+          note_target?.reason === 'sepay_wrong_account'
+            ? 'VD: Đã chuyển nội bộ về tài khoản chi nhánh ngày …'
+            : 'VD: Đã hoàn tiền 200.000 ₫ cho khách ngày … / Đã gọi khách, khách chuyển bù'
+        }
         onClose={() => set_note_target(null)}
         refundMaxAmount={note_target ? note_target.amount_received : null}
-        withRefund
+        withRefund={note_target?.reason !== 'sepay_wrong_account'}
         onSubmit={async (note, refund) => {
           if (!note_target) return;
           await actOnActionItemApi('orders', note_target.id, 'resolve', note, refund);
@@ -474,8 +501,13 @@ function NoteDialog(props: {
   /** Money rows: the refund fields, the refund never above this amount */
   withRefund?: boolean;
   refundMaxAmount?: number | null;
+  /** Shown above the fields (for example the amount received against the price) */
+  summary?: React.ReactNode;
+  noteLabel?: string;
+  submitText?: string;
 }) {
   const { open, title, subtitle, placeholder, onClose, onSubmit, withRefund = false, refundMaxAmount = null } = props;
+  const { summary = null, noteLabel = 'Ghi chú cách đã xử lý', submitText = 'Lưu' } = props;
   const [note, set_note] = useState('');
   const [refund, set_refund] = useState<RefundInput>(empty_refund);
   const [busy, set_busy] = useState(false);
@@ -513,16 +545,17 @@ function NoteDialog(props: {
         <AdminDialogFooter
           onCancel={onClose}
           onSubmit={submit}
-          submitText="Lưu"
+          submitText={submitText}
           busy={busy}
           submitDisabled={note.trim().length < 3 || refund_error !== ''}
         />
       }
     >
       <div className="space-y-2 text-sm">
+        {summary}
         {withRefund && <RefundFields value={refund} onChange={set_refund} maxAmount={refundMaxAmount} idPrefix="fmi_action_item_refund" />}
         <label htmlFor="fmi_action_item_note" className="block font-semibold text-slate-700">
-          Ghi chú cách đã xử lý
+          {noteLabel}
         </label>
         <Textarea
           id="fmi_action_item_note"

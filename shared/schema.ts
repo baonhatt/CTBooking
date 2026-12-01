@@ -621,6 +621,8 @@ export const payments = sqliteTable('payments', {
   result: text('result').notNull(),
   // Why the money needed staff (migration 0008), never changed after the row is written:
   // insufficient | overpaid | late | duplicate ("Đơn cần xử lý") | unmatched ("Chuyển khoản chưa khớp") | null
+  // | wrong_account (migration 0012: paid automatically, result matched, but into another account than the branch's;
+  // listed in "Đơn cần xử lý" until marked handled)
   issue: text('issue'),
   note: text('note'),
   staff_id: integer('staff_id').references(() => staffs.id, { onDelete: 'set null' }),

@@ -270,7 +270,8 @@ export async function handleSePayWebhookImpl(
       return leaveForStaff('ngân hàng ghi nhận chuyển khoản sau 10 phút thanh toán');
     }
 
-    // The receiving account: a warning on the money row when it is not the branch's account (the order is still paid)
+    // The receiving account: when it is not the branch's account the order is still paid, but the money row carries the
+    // warning and the issue wrong_account, so it also waits in "Đơn cần xử lý" until staff mark it handled
     let mismatch: string | null = null;
     try {
       mismatch = receivingAccountMismatch(receiving, await branchAccountNumber(db, booking.branch_id));
@@ -291,7 +292,7 @@ export async function handleSePayWebhookImpl(
         only_open_pending: true,
         paid_in_time_at: paidAt,
         allow_system_expired: systemExpiredButPaidInTime,
-        ledger: { kind: 'sepay', body, note: mismatch }
+        ledger: { kind: 'sepay', body, note: mismatch, issue: mismatch ? 'wrong_account' : null }
       },
       sendMailFn,
       getBookingEmailHtml,

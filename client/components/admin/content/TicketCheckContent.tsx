@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
   confirmBookingApi,
@@ -217,6 +218,12 @@ export default function TicketCheckContent() {
   useEffect(() => {
     setAcceptedPaymentIds((ticketInfo?.waiting_payments || []).map((row) => row.id));
   }, [ticketInfo?.id, ticketInfo?.waiting_payments]);
+  // Why the staff member confirms the payment by hand (required by the server, 3 to 300 characters)
+  const [paymentNote, setPaymentNote] = useState('');
+  const isPaymentConfirm = confirmType === 'payment' || (confirmType as string) === 'force_payment';
+  useEffect(() => {
+    if (confirmOpen && confirmType === 'payment') setPaymentNote('');
+  }, [confirmOpen, confirmType]);
 
   const isSuperAdmin = useIsSuperAdmin();
   const permissions = useStaffPermissions();
@@ -347,7 +354,8 @@ export default function TicketCheckContent() {
           transaction_id: null,
           paid_at: new Date().toISOString(),
           // the waiting money the staff member accepts (none ticked = the confirmation itself is the money row)
-          ...(ticketInfo.waiting_payments ? { payment_ids: acceptedPaymentIds } : {})
+          ...(ticketInfo.waiting_payments ? { payment_ids: acceptedPaymentIds } : {}),
+          note: paymentNote.trim()
         };
         const res = await confirmBookingApi(payload);
         notify.success('Thành công', res.message);
@@ -993,7 +1001,24 @@ export default function TicketCheckContent() {
         confirmText={confirmType === 'checkin' ? 'Xác nhận soát vé' : 'Xác nhận ngay'}
         onConfirm={executeAction}
         busy={useLoading}
-      />
+        confirmDisabled={isPaymentConfirm && paymentNote.trim().length < 3}
+      >
+        {isPaymentConfirm && (
+          <div className="space-y-1.5 text-sm">
+            <label htmlFor="fmi_payment_note" className="block font-semibold text-slate-700">
+              Ghi chú lý do xác nhận tay
+            </label>
+            <Textarea
+              id="fmi_payment_note"
+              value={paymentNote}
+              onChange={(event) => setPaymentNote(event.target.value)}
+              placeholder="VD: Khách trả tiền mặt tại quầy / Tiền về sau hạn, đã đối chiếu sao kê"
+              rows={3}
+              maxLength={300}
+            />
+          </div>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

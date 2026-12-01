@@ -6,9 +6,11 @@ import { ADMIN_INPUT } from '@/components/admin/common/adminTokens';
 
 /*
   The refund a staff member records when closing a money row: "Đã xử lý" in Đơn cần xử lý and "Bỏ qua" in Chuyển
-  khoản chưa khớp. A "money was sent back" box, then the amount, the day and the bank reference of the refund. The
-  server checks the same rules again (server/lib/payment-ledger.ts readRefund) and stores them on the payments row.
-  In this file, in order: the value and its helpers, the fields, the one-line summary of a stored refund.
+  khoản chưa khớp, and the extra part of too much money accepted by "Xác nhận vé" / "Gán vào đơn". A "money was sent
+  back" box, then the amount, the day and the bank reference of the refund. The server checks the same rules again
+  (server/lib/payment-ledger.ts readRefund, server/routes/admin/confirm-booking.ts) and stores them on the payments row.
+  In this file, in order: the value and its helpers, the fields, the one-line summary of a stored refund, the check of
+  the amount before money is accepted by hand.
 */
 
 // ============================================================
@@ -158,3 +160,27 @@ export function RefundSummary({ refund }: { refund: StoredRefund | null | undefi
     </p>
   );
 }
+
+// ============================================================
+// AMOUNT CHECK
+// ============================================================
+
+/** The part of the money above the price (0 when short, equal or unknown): the most that can be refunded */
+export function extra_of(received: number | null, needed: number | null): number {
+  if (received === null || needed === null) return 0;
+  return Math.max(0, Math.round(Number(received)) - Math.round(Number(needed)));
+}
+
+/** "Nhận 210.000 ₫ · giá đơn 200.000 ₫ → dư 10.000 ₫", shown before a staff member accepts money by hand */
+export function AmountCheck({ received, needed }: { received: number | null; needed: number | null }) {
+  if (received === null || needed === null) return null;
+  const difference = Math.round(Number(received)) - Math.round(Number(needed));
+  const verdict = difference === 0 ? 'đủ tiền' : difference < 0 ? `thiếu ${format_money(-difference)}` : `dư ${format_money(difference)}`;
+  const tone = difference === 0 ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-900';
+  return (
+    <p className={`rounded-xl border p-3 text-sm ${tone}`}>
+      Nhận <b>{format_money(received)}</b> · giá đơn <b>{format_money(needed)}</b> → <b>{verdict}</b>
+    </p>
+  );
+}
+

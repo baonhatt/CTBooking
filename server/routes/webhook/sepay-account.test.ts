@@ -96,11 +96,11 @@ describe('SePay webhook: receiving account on the order', () => {
 
     expect(result.message).toBe('Payment updated');
     expect((updatePaymentImpl as any).mock.calls[0][1]).toMatchObject({ payment_id: 55, payment_status: 'paid' });
-    expect(paidLedger()).toMatchObject({ kind: 'sepay', note: null });
+    expect(paidLedger()).toMatchObject({ kind: 'sepay', note: null, issue: null });
     expect(transferFieldsOf(paidLedger().body)).toMatchObject({ gateway: 'OCB', account_number: 'VRVPTH65408', amount: 100000 });
   });
 
-  it('another account: the order is STILL paid, with the warning in the note of its money row', async () => {
+  it('another account: the order is STILL paid, with the warning in the note and the issue wrong_account', async () => {
     const { db } = makeWebhookDb();
 
     const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer({ accountNumber: '1071994439' }));
@@ -109,6 +109,7 @@ describe('SePay webhook: receiving account on the order', () => {
     expect((updatePaymentImpl as any).mock.calls[0][1].payment_status).toBe('paid');
     expect(transferFieldsOf(paidLedger().body)).toMatchObject({ gateway: 'OCB', account_number: '1071994439' });
     expect(paidLedger().note).toContain('1071994439');
+    expect(paidLedger().issue).toBe('wrong_account');
   });
 
   it('SePay sends no account number: paid, no warning', async () => {

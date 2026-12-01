@@ -8,6 +8,8 @@ export async function confirmBookingApi(body: {
   paid_at?: string;
   /** The waiting money rows (payments) the staff member accepts; [] = none */
   payment_ids?: number[];
+  /** Why the staff member confirms by hand (required, 3 to 300 characters) */
+  note: string;
 }) {
   return request<{ message: string; voucher_slot_unavailable?: boolean }>('/api/admin/confirm-booking', {
     method: 'POST',

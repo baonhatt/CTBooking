@@ -1,7 +1,8 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { updatePaymentImpl } from '../user/booking/update';
 import { logAuditAction } from '../../lib/audit-logger';
-import { acceptableRowsCondition } from '../../lib/payment-ledger';
+import { acceptableRowsCondition, readRefund, readStaffNote, refundText, type RefundFields } from '../../lib/payment-ledger';
+import { vnTodayDate } from '../../lib/vn-time';
 
 /** The only statuses a staff member can set through the confirm-booking screen. */
 export const CONFIRMABLE_STATUSES = ['paid', 'failed'];
@@ -41,11 +42,22 @@ function readChosenRows(value: unknown): { ids?: number[]; error?: string } {
  *  5. `payment_ids`: the money rows (payments) the staff member accepts for this order: its own late / short / too
  *     much money, or a transfer that matched no order (assigning). Each must still be open; when one was taken
  *     meanwhile nothing is paid (409). [] = none accepted: the confirmation itself is the money row.
+ *  6. `note`: required (3 to 300 characters) for a confirmation and for a cancellation; added to the note of the
+ *     accepted money rows (or of the manual row) and to the audit line.
+ *  7. `refund`: the part of a too-much transfer sent back to the customer (RefundFields). Only when exactly one row is
+ *     accepted and it is more than the price; never more than that extra part. Stored on that row.
  */
 export async function confirmBookingImpl(
   db: any,
   tables: any,
-  body: { payment_id?: unknown; payment_status?: unknown; transaction_id?: unknown; payment_ids?: unknown },
+  body: {
+    payment_id?: unknown;
+    payment_status?: unknown;
+    transaction_id?: unknown;
+    payment_ids?: unknown;
+    note?: unknown;
+    refund?: unknown;
+  },
   staff: ConfirmStaff,
   restrictToBranchIds: number[] | null,
   sendMailFn?: (to: string, subject: string, html: string) => Promise<any>,
@@ -67,6 +79,14 @@ export async function confirmBookingImpl(
   const chosen = readChosenRows(body.payment_ids);
   if (chosen.error) return { status: 400, message: chosen.error };
 
+  const note = readStaffNote(body.note);
+  if ('error' in note) return { status: 400, message: note.error };
+
+  // The refund as typed (checked against the extra part of the accepted row below)
+  const refundInput = readRefund(body.refund, null, vnTodayDate());
+  if ('error' in refundInput) return { status: 400, message: refundInput.error };
+  const refund: Partial<RefundFields> = requestedStatus === 'paid' ? refundInput.fields : {};
+
   const booking = await db.query.bookings.findFirst({ where: eq(tables.bookings.id, paymentId) });
   if (!booking) {
     return { status: 404, message: 'Không tìm thấy đặt vé.' };
@@ -87,15 +107,27 @@ export async function confirmBookingImpl(
   }
 
   // Every chosen row must be money this order may accept, still open
+  let chosenAmounts: number[] = [];
   if (requestedStatus === 'paid' && chosen.ids && chosen.ids.length > 0 && tables.payments) {
     const open = await db
-      .select({ id: tables.payments.id })
+      .select({ id: tables.payments.id, amount: tables.payments.amount })
       .from(tables.payments)
       .where(and(inArray(tables.payments.id, chosen.ids), acceptableRowsCondition(tables.payments, booking.id)));
     if (!Array.isArray(open) || open.length !== chosen.ids.length) {
       return { status: 409, message: 'Có khoản tiền đã được xử lý hoặc không thuộc đơn này. Vui lòng tải lại.' };
     }
+    chosenAmounts = open.map((row: any) => Number(row.amount || 0));
   }
+
+  // A refund only for the extra part of ONE accepted transfer that is more than the price
+  if (refund.refund_amount) {
+    const extra = chosenAmounts.length === 1 ? chosenAmounts[0] - Math.round(Number(booking.total_price || 0)) : 0;
+    if (extra <= 0) return { status: 400, message: 'Chỉ ghi tiền hoàn khi nhận một khoản chuyển dư.' };
+    if (refund.refund_amount > extra) {
+      return { status: 400, message: `Số tiền hoàn không được lớn hơn phần chuyển dư (${extra.toLocaleString('vi-VN')} ₫).` };
+    }
+  }
+  const refundLine = refundText(refund);
 
   const rawTransactionId = typeof body.transaction_id === 'string' ? body.transaction_id.trim() : '';
   const transactionId =
@@ -108,7 +140,7 @@ export async function confirmBookingImpl(
       payment_status: requestedStatus,
       confirmed_by_staff_id: staff.id,
       // the money row(s), written with the status change (payment-ledger.ts)
-      ledger: { kind: 'staff', staff, transaction_ref: transactionId, accept: chosen.ids }
+      ledger: { kind: 'staff', staff, transaction_ref: transactionId, accept: chosen.ids, note: note.text, refund }
     },
     sendMailFn,
     getBookingEmailHtml,
@@ -131,7 +163,7 @@ export async function confirmBookingImpl(
       requestedStatus === 'paid' ? 'confirm_payment' : 'cancel_payment',
       'booking',
       paymentId,
-      `Nhân viên ${requestedStatus === 'paid' ? 'xác nhận thanh toán' : 'huỷ thanh toán'} đơn #${paymentId} (trạng thái trước: ${previousStatus || 'rỗng'}).${warnings}`,
+      `Nhân viên ${requestedStatus === 'paid' ? 'xác nhận thanh toán' : 'huỷ thanh toán'} đơn #${paymentId} (trạng thái trước: ${previousStatus || 'rỗng'}). Ghi chú: ${note.text}${refundLine ? '; ' + refundLine : ''}.${warnings}`,
       staff.id || null,
       staff.email,
       staff.fullname,
@@ -139,7 +171,9 @@ export async function confirmBookingImpl(
       JSON.stringify({
         payment_status: requestedStatus,
         confirmed_by_staff_id: staff.id || null,
-        ...(chosen.ids ? { accepted_payment_ids: chosen.ids } : {})
+        note: note.text,
+        ...(chosen.ids ? { accepted_payment_ids: chosen.ids } : {}),
+        ...refund
       })
     );
   }

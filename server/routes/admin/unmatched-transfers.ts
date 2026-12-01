@@ -1,7 +1,7 @@
 import { and, count, desc, eq, like, or, sql } from 'drizzle-orm';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
-import { readRefund, refundText, staffFields } from '../../lib/payment-ledger';
+import { readRefund, readStaffNote, refundText, staffFields } from '../../lib/payment-ledger';
 import { vnTodayDate } from '../../lib/vn-time';
 import { confirmBookingImpl, type ConfirmStaff } from './confirm-booking';
 
@@ -93,15 +93,16 @@ async function readTransfer(db: any, tables: Tables, id: number) {
 }
 
 /**
- * Assigns the transfer to the order with the given transfer code (CS...). The order must be unpaid and the amount
- * must cover its price; then it is confirmed exactly like the manual confirmation that accepts this money (ticket
- * code, ticket email, voucher use, branch check). The money row and the order change in one batch, and the row must
+ * Assigns the transfer to the order with the given transfer code (CS...). The order must be unpaid; short or too much
+ * money is accepted when the staff member writes why (note required, like "Xác nhận vé"), and the part of too much
+ * money sent back may be recorded (refund). Then the order is confirmed exactly like the manual confirmation that
+ * accepts this money (ticket code, ticket email, voucher use, branch check). The money row and the order change in one batch, and the row must
  * still be open: two staff members can never assign it twice.
  */
 export async function assignUnmatchedTransferImpl(
   db: any,
   tables: Tables,
-  args: { id: number; pay_code?: unknown },
+  args: { id: number; pay_code?: unknown; note?: unknown; refund?: unknown },
   staff: ConfirmStaff,
   restrictToBranchIds: number[] | null,
   sendMailFn?: (to: string, subject: string, html: string) => Promise<any>,
@@ -122,18 +123,22 @@ export async function assignUnmatchedTransferImpl(
   if (String(booking.payment_status || '').toLowerCase() === 'paid') {
     return { status: 409, message: `Đơn ${payCode} đã thanh toán rồi.` };
   }
-  const needed = Number(booking.total_price || 0);
-  if (Number(transfer.amount) < needed) {
-    return {
-      status: 400,
-      message: `Số tiền chuyển (${Number(transfer.amount).toLocaleString('vi-VN')} ₫) thấp hơn giá đơn (${needed.toLocaleString('vi-VN')} ₫).`
-    };
-  }
+  // Short or too much money is accepted like "Xác nhận vé": the staff member decides and writes why (the note is
+  // checked by confirmBookingImpl, which also checks a refund of the extra part)
+  const note = readStaffNote(args.note);
+  if ('error' in note) return { status: 400, message: note.error };
 
   const confirmed: any = await confirmBookingImpl(
     db,
     tables,
-    { payment_id: booking.id, payment_status: 'paid', transaction_id: transfer.bank_ref || transfer.sepay_id || undefined, payment_ids: [transfer.id] },
+    {
+      payment_id: booking.id,
+      payment_status: 'paid',
+      transaction_id: transfer.bank_ref || transfer.sepay_id || undefined,
+      payment_ids: [transfer.id],
+      note: note.text,
+      refund: args.refund
+    },
     staff,
     restrictToBranchIds,
     sendMailFn,
@@ -149,9 +154,9 @@ export async function assignUnmatchedTransferImpl(
     tables,
     'unmatched_transfer_matched',
     transfer.id,
-    `Gán chuyển khoản ${Number(transfer.amount).toLocaleString('vi-VN')} ₫ (mã GD ${transfer.bank_ref || transfer.sepay_id || 'không có'}) vào đơn ${payCode}.`,
+    `Gán chuyển khoản ${Number(transfer.amount).toLocaleString('vi-VN')} ₫ (mã GD ${transfer.bank_ref || transfer.sepay_id || 'không có'}) vào đơn ${payCode} (giá ${Number(booking.total_price || 0).toLocaleString('vi-VN')} ₫). Ghi chú: ${note.text}`,
     staff,
-    { booking_id: booking.id, pay_txt_code: payCode, amount: transfer.amount, content: transfer.content }
+    { booking_id: booking.id, pay_txt_code: payCode, amount: transfer.amount, price: booking.total_price, content: transfer.content, note: note.text }
   );
   return {
     status: 200,

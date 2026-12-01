@@ -57,6 +57,8 @@ export interface ConfirmDialogProps {
   cancelText?: string;
   busy?: boolean;
   confirmDisabled?: boolean;
+  /** Fields under the text (for example a required note); kept out of the description, which is a paragraph */
+  children?: React.ReactNode;
 }
 
 // The single confirmation dialog for the whole admin: delete, restore, lock account, discard changes...
@@ -71,6 +73,7 @@ export function ConfirmDialog({
   cancelText = ADMIN_TEXT.cancel,
   busy = false,
   confirmDisabled = false,
+  children,
 }: ConfirmDialogProps) {
   const style = VARIANT_STYLE[variant];
   const Icon = style.icon;
@@ -88,6 +91,7 @@ export function ConfirmDialog({
             </div>
           </div>
         </AlertDialogHeader>
+        {children}
         <AlertDialogFooter className="mt-2 gap-2 sm:space-x-0">
           <AlertDialogCancel
             disabled={busy}

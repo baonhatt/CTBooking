@@ -300,7 +300,7 @@ paymentsRouter.post(
       const r: any = await assignUnmatchedTransferImpl(
         db,
         getD1Tables(schema),
-        { id: Number(c.req.param('id')), pay_code: body?.pay_code },
+        { id: Number(c.req.param('id')), pay_code: body?.pay_code, note: body?.note, refund: body?.refund },
         staffOf(c),
         getRestrictBranchIds(c),
         getMailer(c),
@@ -395,7 +395,16 @@ paymentsRouter.post(
         return actionItemReply(c, r);
       }
       if (kind === 'orders' && action === 'confirm') {
-        const r = await confirmOrderIssueImpl(db, tables, { id }, staffOf(c), restrict, getMailer(c), renderBooking, c.executionCtx);
+        const r = await confirmOrderIssueImpl(
+          db,
+          tables,
+          { id, note: body?.note, refund: body?.refund },
+          staffOf(c),
+          restrict,
+          getMailer(c),
+          renderBooking,
+          c.executionCtx
+        );
         return actionItemReply(c, r);
       }
       if (kind === 'emails' && action === 'resend') {

@@ -209,6 +209,12 @@ const MONEY_SOURCE_LABEL: Record<string, string> = {
 
 /** What became of a money row: accepted, or why it waits / was set aside */
 const moneyRowState = (row: OrderMoneyRow): { text: string; tone: StatusTone } => {
+  // Paid automatically, but into another account than the branch's: waits for staff until marked handled
+  if (row.result === 'matched' && row.issue === 'wrong_account') {
+    return row.resolved_at
+      ? { text: 'Đã nhận · sai tài khoản chi nhánh, đã xử lý', tone: 'success' }
+      : { text: 'Đã nhận · sai tài khoản chi nhánh, chờ xử lý', tone: 'warning' };
+  }
   if (row.result === 'matched') return { text: row.staff_name ? `Đã nhận (${row.staff_name})` : 'Đã nhận', tone: 'success' };
   const reason: Record<string, string> = {
     insufficient: 'Chuyển thiếu',

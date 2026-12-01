@@ -359,15 +359,16 @@ export async function getUnmatchedTransfersApi(options: {
   );
 }
 
-export async function assignUnmatchedTransferApi(id: number, payCode: string) {
-  return request<{ message: string; booking_id: number; voucher_slot_unavailable?: boolean }>(
-    `/api/admin/unmatched-transfers/${id}/assign`,
-    { method: 'POST', body: JSON.stringify({ pay_code: payCode }) }
-  );
-}
-
 /** The refund recorded with a closed money row (RefundFields) */
 export type RefundPayload = { refund_amount: number; refunded_at: string; refund_bank_ref: string };
+
+/** Assigns the transfer to an order: the note is required; refund = the part of too much money sent back */
+export async function assignUnmatchedTransferApi(id: number, payCode: string, note: string, refund?: RefundPayload) {
+  return request<{ message: string; booking_id: number; voucher_slot_unavailable?: boolean }>(
+    `/api/admin/unmatched-transfers/${id}/assign`,
+    { method: 'POST', body: JSON.stringify(refund ? { pay_code: payCode, note, refund } : { pay_code: payCode, note }) }
+  );
+}
 
 export async function ignoreUnmatchedTransferApi(id: number, note: string, refund?: RefundPayload) {
   return request<{ message: string }>(`/api/admin/unmatched-transfers/${id}/ignore`, {
