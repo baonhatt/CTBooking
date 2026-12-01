@@ -1,7 +1,6 @@
 -- Step 2+3 cleanup (docs/thiet-ke-database-dat-ve.md): drops what the code no longer reads or writes.
--- DRAFT kept in scripts/: it becomes worker/migrations/0009_cleanup_old_structures.sql only AFTER the code that no
--- longer uses these columns / tables is deployed (the code before it still reads them). Applied with the other
--- migrations (one D1 transaction: all or nothing). Take a fresh backup first (export + load test + Time Travel).
+-- Moved here from scripts/ after live ran migration 0008 and the code that no longer uses these columns / tables
+-- (commit aff8dc9). Applied with the other migrations (one D1 transaction: all or nothing), after a fresh backup.
 --
 -- What it does:
 --   1. bookings rebuilt: without transaction_id, is_used, combo, movie_title, movie_duration, movie_poster,
