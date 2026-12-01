@@ -48,15 +48,15 @@ export async function findBookingForOwner(
  * by email, so the result page can show it.
  */
 /**
- * True when the order had already failed (cancelled or expired) and the bank transfer arrived afterwards.
- * The SePay webhook then keeps the bank reference in transaction_id and leaves the order for staff to confirm
- * (sepay.ts, 'sepay_late_payment'), so the customer is told "money received, awaiting confirmation"
- * instead of "cancelled". Only this yes/no goes to the customer, never the bank reference itself.
+ * True when the order is closed (failed, cancelled or expired) and money for it is waiting for staff: a transfer that
+ * came late, short or too much and that no one has handled yet (payments, `money_waiting` read with
+ * orderHasWaitingMoneySql / hasWaitingMoney). The customer is then told "money received, awaiting confirmation"
+ * instead of "cancelled". Only this yes/no goes to the customer, never an amount or the bank reference.
  */
-export function isPaymentReceivedLate(booking: { payment_status?: string | null; transaction_id?: string | null }): boolean {
+export function isPaymentReceivedLate(booking: { payment_status?: string | null; money_waiting?: unknown }): boolean {
   const paymentStatus = String(booking.payment_status || '').toLowerCase();
   const isClosed = paymentStatus === 'failed' || paymentStatus === 'cancelled' || paymentStatus === 'expired';
-  return isClosed && String(booking.transaction_id || '').trim() !== '';
+  return isClosed && Boolean(Number(booking.money_waiting));
 }
 
 export function bookingStatusPayload(booking: {
@@ -64,7 +64,7 @@ export function bookingStatusPayload(booking: {
   payment_status?: string | null;
   payment_expires_at?: string | null;
   booking_code?: string | null;
-  transaction_id?: string | null;
+  money_waiting?: unknown;
 }) {
   const paymentStatus = String(booking.payment_status || 'pending').toLowerCase();
   const payload: Record<string, unknown> = {

@@ -17,7 +17,6 @@ const tables: any = {
   ticket_packages: S.ticket_packages,
   branches: S.branches,
   vouchers: S.vouchers,
-  voucher_redemption_logs: S.voucher_redemption_logs,
   staffs: S.staffs
 };
 
@@ -37,7 +36,6 @@ const TABLES = [
   'vouchers',
   'voucher_branches',
   'voucher_packages',
-  'voucher_redemption_logs',
   'bookings',
   'booking_items',
   'booking_item_movies'

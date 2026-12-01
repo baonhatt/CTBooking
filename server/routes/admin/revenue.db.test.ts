@@ -25,7 +25,6 @@ const TABLES = [
   'branches',
   'booking_items',
   'booking_item_movies',
-  'voucher_redemption_logs',
   'vouchers',
   'voucher_branches',
   'voucher_packages'
@@ -39,7 +38,6 @@ const tables: any = {
   bookings: (schema as any).bookings,
   ticket_packages: (schema as any).ticket_packages,
   branches: (schema as any).branches,
-  voucher_redemption_logs: (schema as any).voucher_redemption_logs,
   vouchers: (schema as any).vouchers
 };
 
@@ -58,7 +56,6 @@ function booking(overrides: Record<string, unknown>) {
     payment_method: 'vietqr',
     total_price: 100000,
     ticket_count: 1,
-    is_used: 0,
     created_at: '2026-06-15T03:00:00.000Z',
     paid_at: '2026-06-15T03:05:00.000Z',
     ...overrides
@@ -213,19 +210,15 @@ describe('revenue breakdown', () => {
 
 describe('voucher impact', () => {
   it('counts only discounts of orders paid in the year, in the branches the staff member sees', async () => {
+    // The discount is the order's own voucher_discount_amount (D7); an order without a voucher never counts
+    const withVoucher = { voucher_id: 1 };
     insertRows(raw, 'bookings', [
-      booking({ id: 301 }),
-      booking({ id: 302, ...NEW_YEAR_ORDER }), // 2026 by paid time
-      booking({ id: 303, branch_id: 2 }),
-      booking({ id: 304, created_at: '2025-06-01T03:00:00.000Z', paid_at: '2025-06-01T03:05:00.000Z' }),
-      booking({ id: 305, payment_status: 'failed', paid_at: null })
-    ]);
-    insertRows(raw, 'voucher_redemption_logs', [
-      { voucher_id: 1, booking_id: 301, discount_amount_applied: 10000, redeemed_at: '2026-06-15T03:05:00.000Z', order_total_before_discount: 0, order_total_after_discount: 0 },
-      { voucher_id: 1, booking_id: 302, discount_amount_applied: 20000, redeemed_at: '2025-12-31T17:03:00.000Z', order_total_before_discount: 0, order_total_after_discount: 0 },
-      { voucher_id: 1, booking_id: 303, discount_amount_applied: 30000, redeemed_at: '2026-06-15T03:05:00.000Z', order_total_before_discount: 0, order_total_after_discount: 0 },
-      { voucher_id: 1, booking_id: 304, discount_amount_applied: 40000, redeemed_at: '2025-06-01T03:05:00.000Z', order_total_before_discount: 0, order_total_after_discount: 0 },
-      { voucher_id: 1, booking_id: 305, discount_amount_applied: 50000, redeemed_at: '2026-06-15T03:05:00.000Z', order_total_before_discount: 0, order_total_after_discount: 0 }
+      booking({ id: 301, ...withVoucher, voucher_discount_amount: 10000 }),
+      booking({ id: 302, ...NEW_YEAR_ORDER, ...withVoucher, voucher_discount_amount: 20000 }), // 2026 by paid time
+      booking({ id: 303, branch_id: 2, ...withVoucher, voucher_discount_amount: 30000 }),
+      booking({ id: 304, created_at: '2025-06-01T03:00:00.000Z', paid_at: '2025-06-01T03:05:00.000Z', ...withVoucher, voucher_discount_amount: 40000 }),
+      booking({ id: 305, payment_status: 'failed', paid_at: null, ...withVoucher, voucher_discount_amount: 50000 }),
+      booking({ id: 306, voucher_discount_amount: 60000 })
     ]);
 
     expect((await metrics(2026)).voucherImpact).toBe(10000 + 20000 + 30000);
@@ -505,7 +498,7 @@ describe('transaction list rows', () => {
 
 describe('transaction detail', () => {
   it('sends no raw voucher description or combo, the packages from the lines, and reads the audit names', async () => {
-    const detailDb = makeSqliteDb([...TABLES, 'auditLogs', 'staffs']);
+    const detailDb = makeSqliteDb([...TABLES, 'auditLogs', 'staffs', 'payments']);
     insertRows(detailDb.raw, 'branches', [{ id: 1, name: 'CN 1', code: 'CN1', created_at: 'x', updated_at: 'x' }]);
     insertRows(detailDb.raw, 'vouchers', [
       {
@@ -551,7 +544,7 @@ describe('transaction detail', () => {
     ]);
     insertRows(detailDb.raw, 'auditLogs', [{ id: 1, staff_fullname: 'Nhan vien A', action: 'create', entity_type: 'booking', entity_id: '701', created_at: 'x' }]);
 
-    const detail: any = await getTransactionByIdImpl(detailDb.db, { ...tables, auditLogs: (schema as any).auditLogs, staffs: (schema as any).staffs }, 701);
+    const detail: any = await getTransactionByIdImpl(detailDb.db, { ...tables, auditLogs: (schema as any).auditLogs, staffs: (schema as any).staffs, payments: (schema as any).payments }, 701);
 
     expect(detail.voucher_info).toMatchObject({ scope: 'vr', sale_name: 'Lan', applicable_ids: [4] });
     expect(detail.voucher_info).not.toHaveProperty('description');

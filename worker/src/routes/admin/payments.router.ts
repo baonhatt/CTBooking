@@ -16,9 +16,7 @@ const getD1Tables = (schema: any) => ({
   branches: schema.branches,
   showtimes: schema.showtimes,
   vouchers: (schema as any).vouchers,
-  voucher_redemption_logs: (schema as any).voucher_redemption_logs,
   auditLogs: (schema as any).auditLogs,
-  unmatched_transfers: (schema as any).unmatched_transfers,
   payments: schema.payments
 });
 
@@ -191,7 +189,9 @@ paymentsRouter.get(
           branches: schema.branches,
           auditLogs: schema.auditLogs,
           vouchers: (schema as any).vouchers,
-          staffs: schema.staffs
+          staffs: schema.staffs,
+          // the order's money rows and its bank reference
+          payments: schema.payments
         },
         id,
         restrictBranchIds

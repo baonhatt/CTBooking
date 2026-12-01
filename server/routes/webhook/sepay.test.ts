@@ -6,6 +6,14 @@ vi.mock('../user/booking/update', () => ({
   updatePaymentImpl: vi.fn()
 }));
 
+/** The money ledger the webhook writes every transfer to (payments): lookups find nothing, writes succeed */
+const ledgerTables: any = { bookings: {}, payments: { id: 'id', sepay_id: 'sepay_id' } };
+const withLedger = (db: any) => ({
+  ...db,
+  select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
+  insert: () => ({ values: () => ({ onConflictDoNothing: async () => undefined }) })
+});
+
 describe('SePay Webhook Logic (Auth removed to route)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -13,8 +21,8 @@ describe('SePay Webhook Logic (Auth removed to route)', () => {
   
   it('Should reject and not update payment when content is missing', async () => {
     const result = await handleSePayWebhookImpl(
-      {}, // db
-      {} as any, // tables
+      withLedger({}), // db
+      ledgerTables,
       {}, // empty body, no content
       undefined, 
       undefined, 
@@ -37,15 +45,14 @@ describe('SePay Webhook Logic (Auth removed to route)', () => {
         }
       }
     };
-    const tables = { bookings: {} };
     const body = {
       content: 'Thanh toan CS123456789012',
       transferAmount: 50000 // Less than total_price (100000)
     };
 
     const result = await handleSePayWebhookImpl(
-      mockDb,
-      tables as any,
+      withLedger(mockDb),
+      ledgerTables,
       body,
       undefined,
       undefined,
@@ -76,7 +83,7 @@ describe('SePay Webhook Logic (Auth removed to route)', () => {
   it('a missing or non-numeric amount is never enough to mark the order paid', async () => {
     for (const transferAmount of [undefined, 'abc', '']) {
       const body = { content: 'Thanh toan CS123456789012', transferAmount };
-      const result = await handleSePayWebhookImpl(bookingDb('pending'), { bookings: {} } as any, body);
+      const result = await handleSePayWebhookImpl(withLedger(bookingDb('pending')), ledgerTables, body);
       expect(result.message).toBe('Insufficient amount');
     }
     expect(updatePaymentImpl).not.toHaveBeenCalled();
@@ -84,7 +91,7 @@ describe('SePay Webhook Logic (Auth removed to route)', () => {
 
   it('enough money for a booking that was cancelled is not paid: it goes to staff', async () => {
     const body = { content: 'Thanh toan CS123456789012', transferAmount: 100000 };
-    const result = await handleSePayWebhookImpl(bookingDb('cancelled'), { bookings: {} } as any, body);
+    const result = await handleSePayWebhookImpl(withLedger(bookingDb('cancelled')), ledgerTables, body);
     expect(result.message).toBe('Late payment - left for staff');
     expect(updatePaymentImpl).not.toHaveBeenCalled();
   });

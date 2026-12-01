@@ -1,35 +1,35 @@
-import { and, desc, eq, gte, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import { logAuditAction } from '../../lib/audit-logger';
 import { confirmBookingImpl, type ConfirmStaff } from './confirm-booking';
 import { resendBookingEmailImpl } from './resend-booking-email';
 import { countOpenUnmatchedTransfersImpl } from './unmatched-transfers';
-import { recordIssueHandled } from '../../lib/payment-ledger';
+import { ORDER_MONEY_ISSUES, staffFields } from '../../lib/payment-ledger';
+import { formatDateForDb } from '../../lib/date-utils';
 import { chunk, clampPage, IN_QUERY_CHUNK } from '../../lib/paging';
 
 /**
  * "Đơn cần xử lý": what staff must handle by hand, on one admin page with one red alert.
- *  - Unmatched transfers: their own table (unmatched-transfers.ts).
- *  - Orders not confirmed automatically: read from the audit lines the SePay webhook already writes
- *    (sepay_late_payment = after the 10 minutes, or the order was cancelled / expired, sepay_insufficient = short payment, sepay_overpaid = more than the price, sepay_duplicate = paid twice).
- *  - Emails that failed: the email_logs rows with status 'failed'.
- * No new table: an item counts as handled when an audit line 'action_item_resolved' points at it, or, for an order
- * that was too late or short, when the order has since become paid (for example confirmed on the invoices page).
+ *  - Unmatched transfers: payments rows whose issue is 'unmatched' (unmatched-transfers.ts).
+ *  - Money of orders not confirmed automatically: payments rows whose issue is late (after the 10 minutes, or the
+ *    order was cancelled / expired), insufficient (short), overpaid (more than the price) or duplicate (the order was
+ *    already paid). One item per row; it is handled when the row has resolved_at: staff accepted it when confirming
+ *    the order, or marked it "Đã xử lý" (for example after a refund). An order that became paid some other way does
+ *    NOT settle it: that money still needs a decision (docs/thiet-ke-database-dat-ve.md, D2).
+ *  - Emails that failed: the email_logs rows with status 'failed'; handled when an audit line
+ *    'action_item_resolved' points at it, or a later email of the same kind went out.
  *
  * In this file, in order: constants, reading the items, the count for the sidebar, the actions.
  */
 
-/** Items older than this are not listed (the audit and mail logs grow forever). */
+/** Handled items older than this are not listed (open ones always are). */
 const LOOKBACK_DAYS = 60;
-/** Most rows read from a log at once; far above what a cinema produces in LOOKBACK_DAYS. */
+/** Most rows read at once; far above what a cinema produces in LOOKBACK_DAYS. */
 const MAX_SCAN_ROWS = 1000;
 const MAX_PAGE_SIZE = 50;
 const NOTE_MIN_LENGTH = 3;
 const NOTE_MAX_LENGTH = 300;
 
-/** Audit actions that mean "money arrived but the order was not confirmed automatically" */
-export const ORDER_ISSUE_ACTIONS = ['sepay_late_payment', 'sepay_insufficient', 'sepay_overpaid', 'sepay_duplicate'] as const;
 const RESOLVED_ACTION = 'action_item_resolved';
-const ORDER_ENTITY = 'audit_log';
 const EMAIL_ENTITY = 'email_log';
 
 /** The one customer email that can be sent again: the ticket (the codes in OTP / reset emails have expired). */
@@ -39,7 +39,7 @@ type Tables = {
   auditLogs: any;
   bookings: any;
   email_logs: any;
-  unmatched_transfers?: any;
+  payments: any;
   branches?: any;
 } & Record<string, any>;
 
@@ -130,13 +130,16 @@ const isOutsideBranches = (branchId: unknown, restrictToBranchIds: number[] | nu
   restrictToBranchIds !== null && !restrictToBranchIds.includes(Number(branchId));
 
 // ============================================================
-// ORDERS NOT CONFIRMED AUTOMATICALLY
+// MONEY OF ORDERS NOT CONFIRMED AUTOMATICALLY
 // ============================================================
 
-/** One order issue as the server uses it. The list sends only the fields the screen reads (see toOrderRow). */
+/**
+ * One money row of "Đơn cần xử lý" (a payments row whose issue is late / short / too much / duplicate) as the server
+ * uses it. The list sends only the fields the screen reads (see toOrderRow).
+ */
 export interface OrderIssue {
-  id: number; // the audit line id
-  reason: string; // one of ORDER_ISSUE_ACTIONS
+  id: number; // the payments row id
+  reason: string; // the old audit action name of the issue (REASON_OF_ISSUE): the screen's labels and colours use it
   reason_label: string;
   details: string;
   created_at: string;
@@ -152,6 +155,14 @@ export interface OrderIssue {
   resolved: Resolution | null;
 }
 
+/** payments.issue -> the name the screen knows (the audit action the webhook writes for it) */
+const REASON_OF_ISSUE: Record<string, string> = {
+  late: 'sepay_late_payment',
+  insufficient: 'sepay_insufficient',
+  overpaid: 'sepay_overpaid',
+  duplicate: 'sepay_duplicate'
+};
+
 const REASON_LABELS: Record<string, string> = {
   sepay_late_payment: 'Tiền về sau hạn',
   sepay_insufficient: 'Chuyển thiếu tiền',
@@ -159,92 +170,77 @@ const REASON_LABELS: Record<string, string> = {
   sepay_duplicate: 'Chuyển trùng (đơn đã thanh toán)'
 };
 
-/** The audit lines of orders not confirmed automatically, newest first. The details are read only when asked. */
-function readOrderLines(db: any, tables: Tables, withDetails: boolean): Promise<any[]> {
-  const columns: Record<string, any> = {
-    id: tables.auditLogs.id,
-    action: tables.auditLogs.action,
-    entityId: tables.auditLogs.entityId,
-    createdAt: tables.auditLogs.createdAt
-  };
-  if (withDetails) {
-    columns.oldValues = tables.auditLogs.oldValues;
-    columns.newValues = tables.auditLogs.newValues;
-  }
-  return db
-    .select(columns)
-    .from(tables.auditLogs)
-    .where(and(inArray(tables.auditLogs.action, [...ORDER_ISSUE_ACTIONS]), gte(tables.auditLogs.createdAt, sinceIso())))
-    .orderBy(desc(tables.auditLogs.createdAt))
-    .limit(MAX_SCAN_ROWS);
-}
+const money = (value: unknown) => `${Math.round(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
 
-/** An order that became paid settles a late or short payment (not a duplicate one) */
-const isPaidSince = (booking: any, action: string) =>
-  String(booking.payment_status || '').toLowerCase() === 'paid' && action !== 'sepay_duplicate';
+/** The money rows of "Đơn cần xử lý" a staff member may see: open ones, and those handled in the lookback window */
+function orderMoneyConditions(tables: Tables, restrictToBranchIds: number[] | null, onlyOpen: boolean) {
+  const payments = tables.payments;
+  const conditions: any[] = [inArray(payments.issue, ORDER_MONEY_ISSUES)];
+  conditions.push(onlyOpen ? isNull(payments.resolved_at) : or(isNull(payments.resolved_at), gte(payments.resolved_at, sinceIso())));
+  if (restrictToBranchIds !== null) conditions.push(inArray(tables.bookings.branch_id, restrictToBranchIds.length ? restrictToBranchIds : [-1]));
+  return and(...conditions);
+}
 
 async function readOrderIssues(db: any, tables: Tables, restrictToBranchIds: number[] | null): Promise<OrderIssue[]> {
-  const lines = await readOrderLines(db, tables, true);
-  if (lines.length === 0) return [];
+  const payments = tables.payments;
+  const rows = await db
+    .select({
+      id: payments.id,
+      issue: payments.issue,
+      result: payments.result,
+      amount: payments.amount,
+      bank_ref: payments.bank_ref,
+      note: payments.note,
+      staff_name: payments.staff_name,
+      resolved_at: payments.resolved_at,
+      created_at: payments.created_at,
+      booking_id: tables.bookings.id,
+      payment_status: tables.bookings.payment_status,
+      pay_txt_code: tables.bookings.pay_txt_code,
+      name: tables.bookings.name,
+      email: tables.bookings.email,
+      phone: tables.bookings.phone,
+      total_price: tables.bookings.total_price
+    })
+    .from(payments)
+    .innerJoin(tables.bookings, eq(payments.booking_id, tables.bookings.id))
+    .where(orderMoneyConditions(tables, restrictToBranchIds, false))
+    .orderBy(desc(payments.created_at))
+    .limit(MAX_SCAN_ROWS);
 
-  const bookingById = await readBookingsById(db, tables, bookingIdsOf(lines, 'entityId'), {
-    id: tables.bookings.id,
-    branch_id: tables.bookings.branch_id,
-    payment_status: tables.bookings.payment_status,
-    paid_at: tables.bookings.paid_at,
-    pay_txt_code: tables.bookings.pay_txt_code,
-    name: tables.bookings.name,
-    email: tables.bookings.email,
-    phone: tables.bookings.phone,
-    total_price: tables.bookings.total_price
+  return rows.map((row: any) => {
+    const reason = REASON_OF_ISSUE[row.issue] || String(row.issue);
+    const label = REASON_LABELS[reason] || reason;
+    return {
+      id: Number(row.id),
+      reason,
+      reason_label: label,
+      details: `${label}: đơn ${row.pay_txt_code || ''} nhận ${money(row.amount)}, giá đơn ${money(row.total_price)} (mã giao dịch ${row.bank_ref || 'không có'}).${row.note ? ' ' + row.note : ''}`,
+      created_at: row.created_at,
+      booking_id: Number(row.booking_id),
+      pay_txt_code: row.pay_txt_code || '',
+      customer_name: row.name || '',
+      customer_email: row.email || '',
+      customer_phone: row.phone || '',
+      payment_status: String(row.payment_status || ''),
+      amount_received: row.amount === null || row.amount === undefined ? null : Number(row.amount),
+      amount_needed: Number(row.total_price || 0),
+      bank_ref: row.bank_ref || '',
+      resolved: row.resolved_at
+        ? { by: row.staff_name || '', at: row.resolved_at, note: row.note || '', how: row.result === 'matched' ? 'confirmed' : 'handled' }
+        : null
+    };
   });
-  const resolutions = await readResolutions(db, tables, ORDER_ENTITY, lines.map((line: any) => Number(line.id)));
-
-  const issues: OrderIssue[] = [];
-  for (const line of lines) {
-    const booking = bookingById.get(Number(line.entityId));
-    if (!booking) continue;
-    if (isOutsideBranches(booking.branch_id, restrictToBranchIds)) continue;
-    const extra = parseJson(line.newValues);
-    const resolution =
-      resolutions.get(Number(line.id)) ||
-      (isPaidSince(booking, line.action) ? { by: '', at: booking.paid_at || '', note: 'Đơn đã được xác nhận thanh toán', how: 'paid' } : null);
-    issues.push({
-      id: Number(line.id),
-      reason: line.action,
-      reason_label: REASON_LABELS[line.action] || line.action,
-      details: line.oldValues || '',
-      created_at: line.createdAt,
-      booking_id: Number(booking.id),
-      pay_txt_code: booking.pay_txt_code || '',
-      customer_name: booking.name || '',
-      customer_email: booking.email || '',
-      customer_phone: booking.phone || '',
-      payment_status: String(booking.payment_status || ''),
-      amount_received: Number.isFinite(Number(extra.amount_received)) ? Number(extra.amount_received) : null,
-      amount_needed: Number.isFinite(Number(extra.amount_needed)) ? Number(extra.amount_needed) : Number(booking.total_price || 0),
-      bank_ref: String(extra.bank_ref || ''),
-      resolved: resolution
-    });
-  }
-  return issues;
 }
 
-/** How many order issues are still open: reads ids, branches and payment states only */
+/** How many money rows of "Đơn cần xử lý" are still open (no names, notes or amounts read) */
 async function countOpenOrderIssues(db: any, tables: Tables, restrictToBranchIds: number[] | null) {
-  const lines = await readOrderLines(db, tables, false);
-  if (lines.length === 0) return 0;
-  const bookingById = await readBookingsById(db, tables, bookingIdsOf(lines, 'entityId'), {
-    id: tables.bookings.id,
-    branch_id: tables.bookings.branch_id,
-    payment_status: tables.bookings.payment_status
-  });
-  const stillOpen = lines.filter((line: any) => {
-    const booking = bookingById.get(Number(line.entityId));
-    return !!booking && !isOutsideBranches(booking.branch_id, restrictToBranchIds) && !isPaidSince(booking, line.action);
-  });
-  const resolvedIds = await readResolvedIds(db, tables, ORDER_ENTITY, stillOpen.map((line: any) => Number(line.id)));
-  return stillOpen.filter((line: any) => !resolvedIds.has(Number(line.id))).length;
+  const [row] = await db
+    .select({ total: count() })
+    .from(tables.payments)
+    .innerJoin(tables.bookings, eq(tables.payments.booking_id, tables.bookings.id))
+    .where(orderMoneyConditions(tables, restrictToBranchIds, true));
+  return Number(row?.total || 0);
 }
 
 /** The fields of an order issue the "Đơn cần xử lý" screen reads */
@@ -414,7 +410,7 @@ export async function listEmailIssuesImpl(
  * never the notes, the error texts or whole rows.
  */
 export async function countActionItemsImpl(db: any, tables: Tables, restrictToBranchIds: number[] | null) {
-  const unmatched = tables.unmatched_transfers ? (await countOpenUnmatchedTransfersImpl(db, tables as any)).open_count : 0;
+  const unmatched = (await countOpenUnmatchedTransfersImpl(db, tables as any)).open_count;
   const orders = await countOpenOrderIssues(db, tables, restrictToBranchIds);
   const emails = await countOpenEmailIssues(db, tables, restrictToBranchIds);
   return { status: 200, unmatched, orders, emails, total: unmatched + orders + emails };
@@ -455,7 +451,15 @@ const checkNote = (note: unknown) => {
   return { text };
 };
 
-/** "Đã xử lý" on an order or an email, with the staff member's note */
+/** One open money row of "Đơn cần xử lý" the staff member may act on, or an error reply */
+async function readOpenOrderMoney(db: any, tables: Tables, id: number, restrictToBranchIds: number[] | null) {
+  const issue = (await readOrderIssues(db, tables, restrictToBranchIds)).find((item) => item.id === Number(id));
+  if (!issue) return { error: { status: 404, message: 'Không tìm thấy mục cần xử lý.' } };
+  if (issue.resolved) return { error: { status: 409, message: 'Mục này đã được xử lý.' } };
+  return { issue };
+}
+
+/** "Đã xử lý" on an order's money or an email, with the staff member's note */
 export async function resolveActionItemImpl(
   db: any,
   tables: Tables,
@@ -465,20 +469,49 @@ export async function resolveActionItemImpl(
 ) {
   const note = checkNote(args.note);
   if (note.error) return { status: 400, message: note.error };
-  const issues =
-    args.kind === 'order' ? await readOrderIssues(db, tables, restrictToBranchIds) : await readEmailIssues(db, tables, restrictToBranchIds);
-  const issue = issues.find((item) => item.id === Number(args.id));
-  if (!issue) return { status: 404, message: 'Không tìm thấy mục cần xử lý.' };
-  if (issue.resolved) return { status: 409, message: 'Mục này đã được xử lý.' };
-  await markResolved(db, tables, args.kind === 'order' ? ORDER_ENTITY : EMAIL_ENTITY, issue.id, staff, note.text as string, 'handled');
-  if (args.kind === 'order') {
-    const orderIssue = issue as OrderIssue;
-    await recordIssueHandled(db, tables, { booking_id: orderIssue.booking_id, bank_ref: orderIssue.bank_ref, note: note.text as string, staff });
+
+  if (args.kind === 'email') {
+    const issue = (await readEmailIssues(db, tables, restrictToBranchIds)).find((item) => item.id === Number(args.id));
+    if (!issue) return { status: 404, message: 'Không tìm thấy mục cần xử lý.' };
+    if (issue.resolved) return { status: 409, message: 'Mục này đã được xử lý.' };
+    await markResolved(db, tables, EMAIL_ENTITY, issue.id, staff, note.text as string, 'handled');
+    return { status: 200, message: 'Đã đánh dấu đã xử lý.' };
   }
+
+  const found = await readOpenOrderMoney(db, tables, args.id, restrictToBranchIds);
+  if (found.error) return found.error;
+  // The note goes after the reason already there (a late payment keeps why it was late); the result stays: the money
+  // was not accepted
+  const payments = tables.payments;
+  const changed = await db
+    .update(payments)
+    .set({
+      note: sql`coalesce(${payments.note} || ' | ', '') || ${note.text}`,
+      ...staffFields(staff, formatDateForDb(new Date()))
+    })
+    .where(and(eq(payments.id, found.issue.id), isNull(payments.resolved_at)))
+    .returning({ id: payments.id });
+  if (!Array.isArray(changed) || changed.length === 0) return { status: 409, message: 'Mục này đã được xử lý.' };
+  await logAuditAction(
+    db,
+    tables.auditLogs,
+    RESOLVED_ACTION,
+    'payment',
+    found.issue.id,
+    `Đã xử lý (${found.issue.reason_label}, đơn ${found.issue.pay_txt_code}): ${note.text}`,
+    staff.id as number,
+    staff.email || '',
+    staff.fullname || '',
+    undefined,
+    JSON.stringify({ note: note.text, how: 'handled', booking_id: found.issue.booking_id })
+  );
   return { status: 200, message: 'Đã đánh dấu đã xử lý.' };
 }
 
-/** "Xác nhận vé" on an order issue: the same manual confirmation as on the invoices page, with the bank reference */
+/**
+ * "Xác nhận vé" on an order's money: the manual confirmation that accepts exactly this money row (not the order's
+ * other money, which stays for its own decision).
+ */
 export async function confirmOrderIssueImpl(
   db: any,
   tables: Tables,
@@ -489,16 +522,16 @@ export async function confirmOrderIssueImpl(
   getBookingEmailHtml?: (data: any) => string,
   context?: { waitUntil: (promise: Promise<any>) => void }
 ) {
-  const issue = (await readOrderIssues(db, tables, restrictToBranchIds)).find((item) => item.id === Number(args.id));
-  if (!issue) return { status: 404, message: 'Không tìm thấy mục cần xử lý.' };
-  if (issue.resolved) return { status: 409, message: 'Mục này đã được xử lý.' };
+  const found = await readOpenOrderMoney(db, tables, args.id, restrictToBranchIds);
+  if (found.error) return found.error;
+  const issue = found.issue;
   if (issue.payment_status.toLowerCase() === 'paid') {
     return { status: 409, message: 'Đơn đã thanh toán. Hãy kiểm tra và đánh dấu đã xử lý (ví dụ sau khi hoàn tiền phần chuyển trùng).' };
   }
   const confirmed: any = await confirmBookingImpl(
     db,
     tables,
-    { payment_id: issue.booking_id, payment_status: 'paid', transaction_id: issue.bank_ref || undefined },
+    { payment_id: issue.booking_id, payment_status: 'paid', transaction_id: issue.bank_ref || undefined, payment_ids: [issue.id] },
     staff,
     restrictToBranchIds,
     sendMailFn,
@@ -506,7 +539,6 @@ export async function confirmOrderIssueImpl(
     context
   );
   if (confirmed?.status !== 200) return { status: confirmed?.status || 500, message: confirmed?.message || 'Không xác nhận được đơn.' };
-  await markResolved(db, tables, ORDER_ENTITY, issue.id, staff, 'Nhân viên xác nhận vé', 'confirmed');
   return { status: 200, message: `Đã xác nhận vé cho đơn ${issue.pay_txt_code}.`, voucher_slot_unavailable: confirmed?.voucher_slot_unavailable === true };
 }
 

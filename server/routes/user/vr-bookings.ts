@@ -25,7 +25,6 @@ export async function validateVRBookingInput(
   tables: {
     ticket_packages: any;
     vouchers: any;
-    voucher_redemption_logs: any;
     users: any;
   }
 ) {
@@ -163,7 +162,6 @@ export async function createVRBookingImpl(
   tables: {
     ticket_packages: any;
     vouchers: any;
-    voucher_redemption_logs: any;
     users: any;
     accounts?: any;
     bookings: any;

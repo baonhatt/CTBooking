@@ -1,29 +1,37 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
-import { countActionItemsImpl, listEmailIssuesImpl, listOrderIssuesImpl } from './action-items';
+import { countActionItemsImpl, listEmailIssuesImpl, listOrderIssuesImpl, resolveActionItemImpl } from './action-items';
 
-// The real SQL on an in-memory SQLite database, so the chunked IN lists and the branch rules are really run.
+// The real SQL on an in-memory SQLite database, so the branch rules and the D1 limits are really run.
+// The money items of "Đơn cần xử lý" are payments rows (issue late / short / too much / duplicate).
 
 const tables: any = {
   auditLogs: (schema as any).auditLogs,
   bookings: (schema as any).bookings,
-  email_logs: (schema as any).email_logs
+  email_logs: (schema as any).email_logs,
+  payments: (schema as any).payments
 };
+
+const STAFF = { id: 7, email: 'staff@example.com', fullname: 'Nhân viên A' };
 
 let db: any;
 let raw: any;
 
 const recent = () => new Date(Date.now() - 60 * 60 * 1000).toISOString();
 
-function orderLine(id: number, bookingId: number, action = 'sepay_late_payment') {
+/** A transfer for an order that did not pay it automatically */
+function moneyRow(id: number, bookingId: number, issue = 'late') {
   return {
     id,
-    action,
-    entity_type: 'booking',
-    entity_id: bookingId,
-    old_values: 'Tiền về sau hạn',
-    new_values: JSON.stringify({ amount_received: 100000, bank_ref: 'FT' + id }),
+    booking_id: bookingId,
+    source: 'sepay',
+    sepay_id: 'S' + id,
+    amount: 100000,
+    bank_ref: 'FT' + id,
+    result: issue,
+    issue,
+    note: issue === 'late' ? 'ngân hàng ghi nhận chuyển khoản sau 10 phút thanh toán' : null,
     created_at: recent()
   };
 }
@@ -47,7 +55,7 @@ const D1_MAX_BOUND_VALUES = 100;
 let largestBinding = 0;
 
 beforeEach(() => {
-  ({ db, raw } = makeSqliteDb(['auditLogs', 'bookings', 'email_logs']));
+  ({ db, raw } = makeSqliteDb(['auditLogs', 'bookings', 'email_logs', 'payments']));
   largestBinding = 0;
   const prepare = raw.prepare.bind(raw);
   raw.prepare = (sqlText: string) => {
@@ -58,7 +66,7 @@ beforeEach(() => {
 });
 
 describe('action items count', () => {
-  it('counts 250 open orders and their resolutions without a too-many-values error', async () => {
+  it('counts 250 open money rows without a too-many-values error; a paid order does not settle its money', async () => {
     const bookings = Array.from({ length: 250 }, (_, index) => ({
       id: index + 1,
       branch_id: 1,
@@ -67,33 +75,34 @@ describe('action items count', () => {
       pay_txt_code: 'CS' + String(index).padStart(12, '0')
     }));
     insertRows(raw, 'bookings', bookings);
-    insertRows(raw, 'auditLogs', bookings.map((booking) => orderLine(1000 + booking.id, booking.id)));
-    // Two of them were marked handled, one order became paid since
-    insertRows(raw, 'auditLogs', [
-      { id: 5001, action: 'action_item_resolved', entity_type: 'audit_log', entity_id: 1001, new_values: '{}', created_at: recent() },
-      { id: 5002, action: 'action_item_resolved', entity_type: 'audit_log', entity_id: 1002, new_values: '{}', created_at: recent() }
-    ]);
+    insertRows(raw, 'payments', bookings.map((booking) => moneyRow(1000 + booking.id, booking.id)));
+    // Two of them were handled; one order became paid some other way: its late money still needs a decision
+    raw.prepare('UPDATE payments SET resolved_at = ? WHERE id IN (1001, 1002)').run(recent());
     raw.prepare('UPDATE bookings SET payment_status = ? WHERE id = ?').run('paid', 3);
 
     const result = await countActionItemsImpl(db, tables, null);
 
-    expect(result.orders).toBe(247);
+    expect(result.orders).toBe(248);
     expect(largestBinding).toBeLessThanOrEqual(D1_MAX_BOUND_VALUES);
   });
 
-  it('matches the open list', async () => {
+  it('matches the open list, by branch, and counts unmatched transfers', async () => {
     insertRows(raw, 'bookings', [
       { id: 1, branch_id: 1, payment_status: 'expired', total_price: 100000 },
       { id: 2, branch_id: 2, payment_status: 'expired', total_price: 100000 }
     ]);
-    insertRows(raw, 'auditLogs', [orderLine(11, 1), orderLine(12, 2)]);
+    insertRows(raw, 'payments', [
+      moneyRow(11, 1),
+      moneyRow(12, 2),
+      { ...moneyRow(13, 1), booking_id: null, issue: 'unmatched', result: 'unmatched' }
+    ]);
     insertRows(raw, 'email_logs', [failedEmail(21, 1), failedEmail(22, null, 'staff_credentials')]);
 
     const count = await countActionItemsImpl(db, tables, [1]);
     const orders = await listOrderIssuesImpl(db, tables, { status: 'open' }, [1]);
     const emails = await listEmailIssuesImpl(db, tables, { status: 'open' }, [1]);
 
-    expect(count).toMatchObject({ orders: 1, emails: 1, total: 2 });
+    expect(count).toMatchObject({ unmatched: 1, orders: 1, emails: 1, total: 3 });
     expect(orders.total).toBe(1);
     expect(emails.total).toBe(1);
   });
@@ -121,15 +130,42 @@ describe('failed emails and branches', () => {
   });
 });
 
-describe('order issue rows', () => {
-  it('send only the fields the screen reads', async () => {
-    insertRows(raw, 'bookings', [{ id: 1, branch_id: 1, payment_status: 'expired', total_price: 100000, booking_code: 'ABCD2345' }]);
-    insertRows(raw, 'auditLogs', [orderLine(11, 1)]);
+describe('order money rows', () => {
+  beforeEach(() => {
+    insertRows(raw, 'bookings', [{ id: 1, branch_id: 1, payment_status: 'expired', total_price: 100000, booking_code: 'ABCD2345', pay_txt_code: 'CS000000000001' }]);
+  });
 
-    const [item]: any[] = (await listOrderIssuesImpl(db, tables, { status: 'open' }, null)).items;
+  it('send only the fields the screen reads, with the old reason names', async () => {
+    insertRows(raw, 'payments', [moneyRow(11, 1), moneyRow(12, 1, 'overpaid')]);
 
-    expect(item).toMatchObject({ id: 11, amount_received: 100000, bank_ref: 'FT11', details: 'Tiền về sau hạn' });
-    for (const dropped of ['booking_id', 'booking_code', 'branch_id']) expect(item).not.toHaveProperty(dropped);
+    const items: any[] = (await listOrderIssuesImpl(db, tables, { status: 'open' }, null)).items;
+    const late = items.find((item) => item.id === 11);
+
+    expect(late).toMatchObject({ reason: 'sepay_late_payment', reason_label: 'Tiền về sau hạn', amount_received: 100000, bank_ref: 'FT11' });
+    expect(late.details).toContain('Tiền về sau hạn');
+    expect(items.find((item) => item.id === 12)).toMatchObject({ reason: 'sepay_overpaid', reason_label: 'Chuyển dư tiền' });
+    for (const dropped of ['booking_id', 'booking_code', 'branch_id']) expect(late).not.toHaveProperty(dropped);
+  });
+
+  it('"Đã xử lý" keeps the result, adds the note after the reason and moves the row to the done tab', async () => {
+    insertRows(raw, 'payments', [moneyRow(11, 1)]);
+
+    const result = await resolveActionItemImpl(db, tables, { kind: 'order', id: 11, note: 'Đã hoàn tiền' }, STAFF, null);
+    const again = await resolveActionItemImpl(db, tables, { kind: 'order', id: 11, note: 'Đã hoàn tiền' }, STAFF, null);
+
+    expect(result.status).toBe(200);
+    expect(again.status).toBe(409);
+    const row = raw.prepare('SELECT result, note, staff_id, resolved_at FROM payments WHERE id = 11').get();
+    expect(row).toMatchObject({ result: 'late', staff_id: 7 });
+    expect(row.note).toBe('ngân hàng ghi nhận chuyển khoản sau 10 phút thanh toán | Đã hoàn tiền');
+    const done: any[] = (await listOrderIssuesImpl(db, tables, { status: 'done' }, null)).items;
+    expect(done[0].resolved).toMatchObject({ by: 'Nhân viên A', how: 'handled' });
+  });
+
+  it('branch staff cannot act on another branch', async () => {
+    insertRows(raw, 'payments', [moneyRow(11, 1)]);
+    const result = await resolveActionItemImpl(db, tables, { kind: 'order', id: 11, note: 'Đã hoàn tiền' }, STAFF, [2]);
+    expect(result.status).toBe(404);
   });
 
   it('caps the page size', async () => {

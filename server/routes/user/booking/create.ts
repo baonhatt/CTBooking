@@ -21,7 +21,6 @@ export async function createPaymentImpl(
     ticket_packages: any;
     branches: any;
     vouchers?: any;
-    voucher_redemption_logs?: any;
   }
 ) {
   // Set once the voucher slot is taken. If anything later fails, the slot is given back.

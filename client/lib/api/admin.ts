@@ -332,6 +332,8 @@ export interface UnmatchedTransfer {
   transfer_at: string | null;
   status: 'open' | 'matched' | 'ignored';
   booking_id: number | null;
+  /** Transfer code of the order it was assigned to (shown instead of the order's internal id) */
+  pay_txt_code?: string | null;
   note: string | null;
   resolved_by_name: string | null;
   resolved_at: string | null;

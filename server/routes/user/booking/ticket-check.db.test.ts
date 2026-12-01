@@ -5,7 +5,7 @@ import { insertOrderLine } from '../../../test-utils/order-rows';
 import { confirmUseTicketImpl, getBookingByCodeImpl } from './query';
 
 // The ticket check on a real in-memory SQLite database: one scan lets the customer in, a second one is refused, and
-// staff of another branch can neither see nor check in the ticket. A ticket whose is_used was never set counts as unused.
+// staff of another branch can neither see nor check in the ticket. A ticket is used once it has a check-in time.
 
 const tables: any = { bookings: schema.bookings, auditLogs: schema.auditLogs, branches: schema.branches };
 const staff = { id: 9, email: 'staff@example.com', fullname: 'Nhân viên A' };
@@ -22,7 +22,6 @@ function paidOrder(overrides: Record<string, unknown> = {}) {
     branch_id: 2,
     ticket_count: 1,
     total_price: 200000,
-    is_used: 0,
     paid_at: new Date(Date.now() - 60 * 1000).toISOString(),
     expiry_date: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString(),
     created_at: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
@@ -53,9 +52,9 @@ describe('ticket check', () => {
     const second: any = await confirmUseTicketImpl(db, 'ZZTEST01', tables, [2], false, staff);
     expect(second).toEqual({ status: 400, message: 'Vé này đã được sử dụng trước đó' });
 
-    const [row] = raw.prepare('SELECT is_used, checked_in_at FROM bookings WHERE id = 241').all();
-    expect(row.is_used).toBe(1);
+    const [row] = raw.prepare('SELECT checked_in_at FROM bookings WHERE id = 241').all();
     expect(row.checked_in_at).toBeTruthy();
+    expect((await getBookingByCodeImpl(db, 'ZZTEST01', tables, [2]) as any).is_used).toBe(true);
     const actions = raw.prepare('SELECT action FROM audit_logs').all().map((entry: any) => entry.action);
     expect(actions).toEqual(['check_in']);
   });
@@ -68,14 +67,14 @@ describe('ticket check', () => {
     // A staff member with no branch at all sees nothing either
     expect(await confirmUseTicketImpl(db, 'ZZTEST01', tables, [], false, staff)).toMatchObject({ status: 404 });
 
-    const [row] = raw.prepare('SELECT is_used FROM bookings WHERE id = 241').all();
-    expect(row.is_used).toBe(0);
+    const [row] = raw.prepare('SELECT checked_in_at FROM bookings WHERE id = 241').all();
+    expect(row.checked_in_at).toBeNull();
     // The Super Admin (no branch limit) can
     expect(await confirmUseTicketImpl(db, 'ZZTEST01', tables, null, false, staff)).toMatchObject({ status: 200 });
   });
 
-  it('a ticket whose is_used was never set (NULL) is checked in once', async () => {
-    insertRows(raw, 'bookings', [paidOrder({ is_used: null })]);
+  it('a ticket checked in at the same moment by two staff members lets the customer in once', async () => {
+    insertRows(raw, 'bookings', [paidOrder()]);
 
     expect(await confirmUseTicketImpl(db, 'ZZTEST01', tables, [2], false, staff)).toMatchObject({ status: 200 });
     expect(await confirmUseTicketImpl(db, 'ZZTEST01', tables, [2], false, staff)).toMatchObject({ status: 400 });

@@ -119,15 +119,15 @@ describe('confirmBookingImpl: what the server decides', () => {
     expect(payload.payment_id).toBe(55);
   });
 
-  it('keeps a sensible bank reference and drops a silly one', async () => {
+  it('keeps a sensible bank reference for the money row and drops a silly one', async () => {
     await confirm(pendingBooking(), { payment_id: 55, payment_status: 'paid', transaction_id: '  FT26123  ' });
-    expect((updatePaymentImpl as any).mock.calls[0][1].transaction_id).toBe('FT26123');
+    expect((updatePaymentImpl as any).mock.calls[0][1].ledger.transaction_ref).toBe('FT26123');
 
     await confirm(pendingBooking(), { payment_id: 55, payment_status: 'paid', transaction_id: 'x'.repeat(101) });
-    expect((updatePaymentImpl as any).mock.calls[1][1].transaction_id).toBeUndefined();
+    expect((updatePaymentImpl as any).mock.calls[1][1].ledger.transaction_ref).toBeUndefined();
 
     await confirm(pendingBooking(), { payment_id: 55, payment_status: 'paid', transaction_id: { a: 1 } });
-    expect((updatePaymentImpl as any).mock.calls[2][1].transaction_id).toBeUndefined();
+    expect((updatePaymentImpl as any).mock.calls[2][1].ledger.transaction_ref).toBeUndefined();
   });
 });
 

@@ -88,8 +88,9 @@ export const ticket_packages = sqliteTable('ticket_packages', {
 export const bookings = sqliteTable('bookings', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   // Cho phép null để lưu booking của khách vãng lai (không có user/account)
+  // Deleting a customer keeps their orders (the money record): the order only loses the link (migration 0009)
   user_id: integer('user_id').references(() => users.id, {
-    onDelete: 'cascade'
+    onDelete: 'set null'
   }),
   ticket_count: integer('ticket_count').default(1).notNull(),
   total_price: real('total_price').notNull(),
@@ -97,7 +98,6 @@ export const bookings = sqliteTable('bookings', {
   paid_at: text('paid_at'),
   payment_method: text('payment_method').default('cash'),
   payment_status: text('payment_status').default('pending'),
-  transaction_id: text('transaction_id'),
   updated_at: text('updated_at').notNull(),
   name: text('name').default('').notNull(),
   phone: text('phone').default('').notNull(),
@@ -107,7 +107,6 @@ export const bookings = sqliteTable('bookings', {
   // The packages, movies and line prices of an order are its booking_items rows (migration 0006). The old snapshot
   // columns (combo, movie_title, movie_duration, movie_poster, ticket_package_name, ticket_unit_price, movie_id,
   // ticket_package_id) stay in the database but are no longer read or written.
-  is_used: integer('is_used', { mode: 'boolean' }).default(false),
   expiry_date: text('expiry_date'),
   checked_in_at: text('checked_in_at'),
   branch_id: integer('branch_id').references(() => branches.id, { onDelete: 'restrict' }),
@@ -257,22 +256,6 @@ export const vouchers = sqliteTable('vouchers', {
   updated_at: text('updated_at').notNull(),
   deleted_at: text('deleted_at'),
   deleted_by_staff_id: integer('deleted_by_staff_id').references(() => staffs.id, { onDelete: 'set null' })
-});
-
-export const voucher_redemption_logs = sqliteTable('voucher_redemption_logs', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  voucher_id: integer('voucher_id')
-    .notNull()
-    .references(() => vouchers.id, { onDelete: 'restrict' }),
-  booking_id: integer('booking_id')
-    .notNull()
-    .references(() => bookings.id, { onDelete: 'cascade' }),
-  user_id: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
-  redeemed_at: text('redeemed_at').notNull(),
-  discount_amount_applied: real('discount_amount_applied').notNull(),
-  order_total_before_discount: real('order_total_before_discount').notNull(),
-  order_total_after_discount: real('order_total_after_discount').notNull(),
-  staff_id: integer('staff_id').references(() => staffs.id, { onDelete: 'set null' })
 });
 
 // booking_vr_items (VR lines of the old code) stays in the database; its rows were copied to booking_items (0006).
@@ -513,8 +496,7 @@ export const bookingsRelations = relations(bookings, ({ one, many }) => ({
   voucher: one(vouchers, {
     fields: [bookings.voucher_id],
     references: [vouchers.id]
-  }),
-  voucher_redemption_logs: many(voucher_redemption_logs)
+  })
 }));
 
 export const ticketPackagesRelations = relations(ticket_packages, ({ many }) => ({
@@ -542,28 +524,8 @@ export const bookingItemMoviesRelations = relations(booking_item_movies, ({ one 
 
 export const vouchersRelations = relations(vouchers, ({ one, many }) => ({
   bookings: many(bookings),
-  redemption_logs: many(voucher_redemption_logs),
   deleted_by_staff: one(staffs, {
     fields: [vouchers.deleted_by_staff_id],
-    references: [staffs.id]
-  })
-}));
-
-export const voucherRedemptionLogsRelations = relations(voucher_redemption_logs, ({ one }) => ({
-  voucher: one(vouchers, {
-    fields: [voucher_redemption_logs.voucher_id],
-    references: [vouchers.id]
-  }),
-  booking: one(bookings, {
-    fields: [voucher_redemption_logs.booking_id],
-    references: [bookings.id]
-  }),
-  user: one(users, {
-    fields: [voucher_redemption_logs.user_id],
-    references: [users.id]
-  }),
-  staff: one(staffs, {
-    fields: [voucher_redemption_logs.staff_id],
     references: [staffs.id]
   })
 }));
@@ -663,24 +625,6 @@ export const register_pending = sqliteTable('register_pending', {
   expires_at: integer('expires_at').notNull()
 });
 
-// Money that reached the bank account but matched no order (no "CS..." code in the transfer text, or a code of no order).
-// Filled by the SePay webhook; staff assign it to an order or set it aside (worker admin route unmatched-transfers).
-export const unmatched_transfers = sqliteTable('unmatched_transfers', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  sepay_id: text('sepay_id').unique(), // SePay transaction id: the same transfer sent twice is stored once
-  amount: integer('amount').notNull().default(0),
-  content: text('content'), // the transfer text exactly as the bank sent it
-  bank_ref: text('bank_ref'), // bank reference (SePay referenceCode)
-  transfer_at: text('transfer_at'), // when the bank recorded it (SePay transactionDate)
-  status: text('status').notNull().default('open'), // open | matched | ignored
-  booking_id: integer('booking_id'), // the order it was assigned to (status matched)
-  note: text('note'), // staff note, required when set aside
-  resolved_by_staff_id: integer('resolved_by_staff_id'),
-  resolved_by_name: text('resolved_by_name'),
-  resolved_at: text('resolved_at'),
-  created_at: text('created_at').notNull()
-});
-
 // The money ledger (migration 0007): every transfer SePay reports and every manual confirmation, one row each.
 // Written by server/lib/payment-ledger.ts.
 // result: matched | insufficient | overpaid | late | duplicate | unmatched | ignored.
@@ -697,6 +641,9 @@ export const payments = sqliteTable('payments', {
   content: text('content'),
   transfer_at: text('transfer_at'), // when the bank recorded it (ISO, UTC)
   result: text('result').notNull(),
+  // Why the money needed staff (migration 0008), never changed after the row is written:
+  // insufficient | overpaid | late | duplicate ("Đơn cần xử lý") | unmatched ("Chuyển khoản chưa khớp") | null
+  issue: text('issue'),
   note: text('note'),
   staff_id: integer('staff_id').references(() => staffs.id, { onDelete: 'set null' }),
   staff_name: text('staff_name'),

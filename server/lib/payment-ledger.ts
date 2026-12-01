@@ -1,36 +1,37 @@
-import { and, eq, getTableColumns, inArray, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { formatDateForDb } from './date-utils';
 
 /**
- * The money ledger (table payments, migration 0007): one row for every transfer SePay reports and every manual
- * confirmation, so "which money did this order receive" is one query (docs/thiet-ke-database-dat-ve.md, step 1).
+ * The money ledger (table payments, migrations 0007 and 0008): one row for every transfer SePay reports and every
+ * manual confirmation, so "which money did this order receive" is one query (docs/thiet-ke-database-dat-ve.md).
  *
  * Payment rule: an order is paid automatically only by ONE transfer of EXACTLY its price inside its 10 minutes (bank
  * time). Short (insufficient), too much (overpaid), late, or for an order already paid (duplicate): never paid
- * automatically and never added up; the row waits for staff, who confirm by hand or refund.
+ * automatically and never added up; the row waits for staff, who confirm by hand or refund. `issue` keeps why a row
+ * needed staff and never changes; `result` is where it stands now (it becomes 'matched' when staff accept it).
  *
- * Two kinds of writes:
- *  - The row of a payment that makes an order paid is written IN THE SAME BATCH as the order's status change
- *    (ledgerStatementsOnPaid, used by updatePaymentImpl): an order is never paid without its row, and a row is never
- *    matched for an order that did not become paid. The statements only act when the order really became paid by
- *    that batch (paidByThisBatch).
- *  - Every other row (short, too much, late, duplicate, unmatched, set aside, handled) changes no order: it is written
- *    on its own and a failure there never stops the caller.
- * When the payments table is not passed (old tests, code before the migration) nothing is written.
+ * The row of a payment that makes an order paid is written IN THE SAME BATCH as the order's status change
+ * (ledgerStatementsOnPaid, used by updatePaymentImpl): an order is never paid without its row, and a row is never
+ * matched for an order that did not become paid. The statements only act when the order really became paid by that
+ * batch (paidByThisBatch). The rows of the other SePay reports change no order (sepayRowStatement).
+ * Staff decisions that change no order (set aside, handled) are written by their screens (unmatched-transfers.ts,
+ * action-items.ts). When the payments table is not passed (old tests) nothing is written.
  *
  * In this file, in order: types and constants, the fields of a SePay report, the batch statements for a paid order,
- * the rows that change no order.
+ * the rows of the other SePay reports, reading an order's money.
  */
 
 // ==================== TYPES AND CONSTANTS ====================
 
-/** What a row can end as (the CHECK of the table) */
+/** Where a row stands now (the CHECK of the table) */
 export type PaymentResult = 'matched' | 'insufficient' | 'overpaid' | 'late' | 'duplicate' | 'unmatched' | 'ignored';
+/** Why a row needed staff (payments.issue); never changed after the row is written */
+export type PaymentIssue = 'insufficient' | 'overpaid' | 'late' | 'duplicate' | 'unmatched';
 
-/** Results a staff confirmation turns into 'matched': money of this order that did not pay it automatically */
-const ACCEPTABLE_RESULTS: PaymentResult[] = ['late', 'insufficient', 'overpaid'];
-/** Results a staff member can mark as handled ("Đã xử lý", for example after a refund) */
-const HANDLED_RESULTS: PaymentResult[] = ['late', 'insufficient', 'overpaid', 'duplicate'];
+/** Money of an order that did not pay it automatically and that staff may accept when they confirm the order */
+export const ACCEPTABLE_RESULTS: PaymentResult[] = ['late', 'insufficient', 'overpaid'];
+/** The issues listed in "Đơn cần xử lý" (one item per row) */
+export const ORDER_MONEY_ISSUES: PaymentIssue[] = ['late', 'insufficient', 'overpaid', 'duplicate'];
 
 /** The note on the row of a 0đ order */
 export const FREE_ORDER_NOTE = 'Đơn 0đ (voucher 100%)';
@@ -46,19 +47,14 @@ export interface LedgerStaff {
   fullname?: string;
 }
 
-/** The transfer as the unmatched_transfers table keeps it (for assigning one to an order) */
-export interface StoredTransfer {
-  sepay_id?: string | null;
-  amount?: number | null;
-  content?: string | null;
-  bank_ref?: string | null;
-  transfer_at?: string | null;
-}
-
-/** How the money of an order that becomes paid is written (passed to updatePaymentImpl) */
+/**
+ * How the money of an order that becomes paid is written (passed to updatePaymentImpl).
+ * staff.accept: the ids of the rows the staff member accepts. Missing = every acceptable row of the order not yet
+ * handled (the admin before step 2); [] = none (the confirmation itself becomes a 'manual' row).
+ */
 export type LedgerOnPaid =
   | { kind: 'sepay'; body: any; note?: string | null }
-  | { kind: 'staff'; staff: LedgerStaff; transaction_ref?: string | null; transfer?: StoredTransfer }
+  | { kind: 'staff'; staff: LedgerStaff; transaction_ref?: string | null; accept?: number[] }
   | { kind: 'free' };
 
 // ==================== TRANSFER FIELDS ====================
@@ -91,7 +87,8 @@ export function transferFieldsOf(body: any) {
   };
 }
 
-const staffFields = (staff: LedgerStaff, now: string) => ({
+/** Who decided and when, on a row a staff member settles */
+export const staffFields = (staff: LedgerStaff, now: string) => ({
   staff_id: staff.id ?? null,
   staff_name: staff.fullname || staff.email || null,
   resolved_at: now
@@ -126,14 +123,36 @@ function insertWhen(db: any, tables: LedgerTables, values: Record<string, unknow
 }
 
 /**
+ * The rows a staff confirmation may accept for an order: its own money that did not pay it (late, short, too much)
+ * and, when assigning, a transfer that matched no order. Never a row already handled.
+ */
+export function acceptableRowsCondition(payments: any, bookingId: number): SQL {
+  return and(
+    isNull(payments.resolved_at),
+    or(
+      and(eq(payments.booking_id, bookingId), inArray(payments.result, ACCEPTABLE_RESULTS)),
+      and(isNull(payments.booking_id), eq(payments.result, 'unmatched'))
+    )
+  ) as SQL;
+}
+
+/**
+ * Added to the order's change to paid when a staff member accepts chosen rows: every chosen row must still be
+ * acceptable, so two staff members can never accept (or assign) the same money for two orders. When one was taken
+ * meanwhile the order is not paid at all.
+ */
+export function chosenRowsStillOpenGuard(tables: LedgerTables, bookingId: number, ids: number[]): SQL {
+  const payments = tables.payments;
+  return sql`(select count(*) from ${payments} where ${inArray(payments.id, ids)} and ${acceptableRowsCondition(payments, bookingId)}) = ${ids.length}`;
+}
+
+/**
  * The statements that write the money of an order inside the batch that makes it paid. `marker` is the updated_at
  * the status change writes. Empty when the payments table is not passed.
  *  - sepay: the transfer that paid it, matched (the warning of another receiving account in the note).
- *  - staff with a transfer (assigning an unmatched one): that transfer's row now belongs to the order, matched; a
- *    transfer saved before the ledger existed (no row) is written now.
- *  - staff without: the order's money that did not pay it automatically (late, short, too much) and is not handled
- *    yet is accepted, matched (ALL such rows: staff cannot pick one row before step 2); when there is none, the
- *    confirmation itself is the row: source 'manual', the order's price, the reference typed.
+ *  - staff: the accepted rows become the order's, matched, with the staff member (see LedgerOnPaid for `accept`).
+ *    When the order then has no matched row, the confirmation itself is the row: source 'manual', the order's price,
+ *    the reference typed.
  *  - free: a 0đ order, source 'free', amount 0.
  */
 export function ledgerStatementsOnPaid(
@@ -165,25 +184,14 @@ export function ledgerStatementsOnPaid(
   }
 
   const accepted = { booking_id: order.id, result: 'matched', ...staffFields(ledger.staff, now) };
-  const transfer = ledger.transfer;
-  if (transfer) {
-    const sepayId = transfer.sepay_id ? String(transfer.sepay_id) : null;
-    const values = {
-      ...accepted,
-      source: 'sepay',
-      sepay_id: sepayId,
-      bank_ref: transfer.bank_ref || null,
-      amount: wholeDong(transfer.amount),
-      content: transfer.content || null,
-      transfer_at: bankTimeIso(transfer.transfer_at),
-      created_at: now
-    };
-    if (!sepayId) return [insertWhen(db, tables, values, paid, false)];
-    return [
-      db.update(payments).set(accepted).where(and(eq(payments.sepay_id, sepayId), paid)),
-      insertWhen(db, tables, values, paid, true)
-    ];
-  }
+  const statements: any[] = [];
+  const which =
+    ledger.accept === undefined
+      ? and(eq(payments.booking_id, order.id), inArray(payments.result, ACCEPTABLE_RESULTS), isNull(payments.resolved_at))
+      : ledger.accept.length > 0
+        ? and(inArray(payments.id, ledger.accept), acceptableRowsCondition(payments, order.id))
+        : null;
+  if (which) statements.push(db.update(payments).set(accepted).where(and(which, paid)));
 
   const noMatchedRowYet = sql`not exists (select 1 from ${payments} where ${payments.booking_id} = ${order.id} and ${payments.result} = 'matched')`;
   const manual = {
@@ -193,34 +201,21 @@ export function ledgerStatementsOnPaid(
     amount: wholeDong(order.total_price),
     created_at: now
   };
-  return [
-    db
-      .update(payments)
-      .set(accepted)
-      // only money still waiting for staff: a row already marked "Đã xử lý" (for example refunded) stays as it is
-      .where(
-        and(eq(payments.booking_id, order.id), inArray(payments.result, ACCEPTABLE_RESULTS), isNull(payments.resolved_at), paid)
-      ),
-    insertWhen(db, tables, manual, sql`${paid} and ${noMatchedRowYet}`, false)
-  ];
+  statements.push(insertWhen(db, tables, manual, sql`${paid} and ${noMatchedRowYet}`, false));
+  return statements;
 }
 
-// ==================== ROWS THAT CHANGE NO ORDER ====================
+// ==================== ROWS OF THE OTHER SEPAY REPORTS ====================
 
-async function safely(label: string, work: () => Promise<void>) {
-  try {
-    await work();
-  } catch (error) {
-    console.error(`[PaymentLedger] ${label} error:`, error);
-  }
-}
-
-/** The insert of one SePay report that changes no order (short, too much, late, duplicate, unmatched) */
+/**
+ * The insert of one SePay report that changes no order (short, too much, late, duplicate, unmatched). Its result is
+ * also its issue. The SePay id is unique: the same report sent twice is stored once (the first one wins).
+ */
 export function sepayRowStatement(
   db: any,
   tables: LedgerTables,
   body: any,
-  outcome: { booking_id: number | null; result: PaymentResult; note?: string | null }
+  outcome: { booking_id: number | null; result: PaymentIssue; note?: string | null }
 ) {
   return db
     .insert(tables.payments)
@@ -229,65 +224,89 @@ export function sepayRowStatement(
       booking_id: outcome.booking_id,
       source: 'sepay',
       result: outcome.result,
+      issue: outcome.result,
       note: outcome.note ? String(outcome.note).slice(0, CONTENT_MAX_LENGTH) : null,
       created_at: formatDateForDb(new Date())
     })
     .onConflictDoNothing({ target: tables.payments.sepay_id });
 }
 
-/**
- * One row for a SePay report that did not pay an order. The SePay id is unique: the same report sent twice is stored
- * once (the first one wins).
- */
+/** Writes the row of a SePay report that changes no order; a failure is logged and never stops the webhook */
 export async function recordSePayTransfer(
   db: any,
   tables: LedgerTables,
   body: any,
-  outcome: { booking_id: number | null; result: PaymentResult; note?: string | null }
+  outcome: { booking_id: number | null; result: PaymentIssue; note?: string | null }
 ) {
   if (!tables.payments) return;
-  await safely('Record SePay transfer', async () => {
+  try {
     await sepayRowStatement(db, tables, body, outcome);
-  });
+  } catch (error) {
+    console.error('[PaymentLedger] Record SePay transfer error:', error);
+  }
 }
 
-/** A staff member set an unmatched transfer aside ("Chuyển khoản chưa khớp" -> Bỏ qua) */
-export async function recordTransferIgnored(
-  db: any,
-  tables: LedgerTables,
-  args: { transfer: StoredTransfer; note: string; staff: LedgerStaff }
-) {
-  if (!tables.payments || !args.transfer.sepay_id) return;
-  const table = tables.payments;
-  await safely('Record transfer ignored', async () => {
-    await db
-      .update(table)
-      .set({ result: 'ignored', note: args.note, ...staffFields(args.staff, formatDateForDb(new Date())) })
-      .where(and(eq(table.sepay_id, String(args.transfer.sepay_id)), eq(table.result, 'unmatched')));
-  });
+// ==================== READING AN ORDER'S MONEY ====================
+
+/**
+ * The bank reference shown for an order (transactions list and detail, ticket check, the customer's orders): the
+ * reference of its matched money, else of its newest money still waiting for staff. Replaces bookings.transaction_id.
+ */
+export function orderBankRefSql(tables: { bookings: any; payments: any }): SQL<string | null> {
+  const { bookings, payments } = tables;
+  return sql<string | null>`coalesce(
+    (select ${payments.bank_ref} from ${payments} where ${payments.booking_id} = ${bookings.id}
+       and ${payments.result} = 'matched' and ${payments.bank_ref} is not null order by ${payments.id} limit 1),
+    (select ${payments.bank_ref} from ${payments} where ${payments.booking_id} = ${bookings.id}
+       and ${payments.result} in ('late', 'insufficient', 'overpaid') and ${payments.resolved_at} is null
+       and ${payments.bank_ref} is not null order by ${payments.id} desc limit 1)
+  )`;
 }
 
 /**
- * A staff member marked a money problem of an order as handled ("Đơn cần xử lý" -> Đã xử lý, for example after a
- * refund). The order's open late / short / too-much / duplicate rows with the same bank reference get the note (after
- * the reason already there) and who did it; their result stays (the money was not accepted).
+ * True for an order that has money still waiting for staff (late, short or too much, not handled). A closed order with
+ * such money is shown to the customer as "money received, awaiting confirmation".
  */
-export async function recordIssueHandled(
-  db: any,
-  tables: LedgerTables,
-  args: { booking_id: number; bank_ref?: string | null; note: string; staff: LedgerStaff }
-) {
-  if (!tables.payments) return;
-  const table = tables.payments;
-  const conditions = [eq(table.booking_id, args.booking_id), inArray(table.result, HANDLED_RESULTS), isNull(table.resolved_at)];
-  if (args.bank_ref) conditions.push(eq(table.bank_ref, String(args.bank_ref)));
-  await safely('Record issue handled', async () => {
-    await db
-      .update(table)
-      .set({
-        note: sql`coalesce(${table.note} || ' | ', '') || ${args.note}`,
-        ...staffFields(args.staff, formatDateForDb(new Date()))
-      })
-      .where(and(...conditions));
-  });
+export function orderHasWaitingMoneySql(tables: { bookings: any; payments: any }): SQL<number> {
+  const { bookings, payments } = tables;
+  return sql<number>`exists (select 1 from ${payments} where ${payments.booking_id} = ${bookings.id}
+    and ${payments.result} in ('late', 'insufficient', 'overpaid') and ${payments.resolved_at} is null)`;
+}
+
+/** orderHasWaitingMoneySql for one order: 1 or 0 (0 when the payments table is not passed) */
+export async function hasWaitingMoney(db: any, tables: { payments?: any }, bookingId: number): Promise<number> {
+  if (!tables.payments) return 0;
+  const payments = tables.payments;
+  const rows = await db
+    .select({ id: payments.id })
+    .from(payments)
+    .where(and(eq(payments.booking_id, bookingId), inArray(payments.result, ACCEPTABLE_RESULTS), isNull(payments.resolved_at)))
+    .limit(1);
+  return Array.isArray(rows) && rows.length > 0 ? 1 : 0;
+}
+
+/** Every money row of one order, oldest first (transaction detail, ticket check) */
+export async function loadOrderPayments(db: any, tables: { payments?: any }, bookingId: number) {
+  if (!tables.payments) return [];
+  const payments = tables.payments;
+  return db
+    .select({
+      id: payments.id,
+      source: payments.source,
+      amount: payments.amount,
+      bank_ref: payments.bank_ref,
+      gateway: payments.gateway,
+      account_number: payments.account_number,
+      content: payments.content,
+      transfer_at: payments.transfer_at,
+      result: payments.result,
+      issue: payments.issue,
+      note: payments.note,
+      staff_name: payments.staff_name,
+      resolved_at: payments.resolved_at,
+      created_at: payments.created_at
+    })
+    .from(payments)
+    .where(eq(payments.booking_id, bookingId))
+    .orderBy(payments.id);
 }

@@ -3,7 +3,6 @@ import * as schema from '../../../../shared/schema';
 import { updatePaymentImpl } from './update';
 import { mailQueue } from '../../../lib/mail-queue';
 import { generateBookingCode } from '../../../lib/booking-utils';
-import { redeemVoucherAfterPaymentImpl } from '../vouchers';
 import { releaseVoucherForCancelledBooking } from '../../scheduled/booking-expiry';
 
 vi.mock('../../../lib/mail-queue', () => ({ mailQueue: { add: vi.fn() } }));
@@ -11,7 +10,6 @@ vi.mock('../../../lib/booking-utils', () => ({
   generateBookingCode: vi.fn(async () => 'ABCD2345'),
   getBookingEmailTemplate: vi.fn(() => '<p>mail</p>')
 }));
-vi.mock('../vouchers', () => ({ redeemVoucherAfterPaymentImpl: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../scheduled/booking-expiry', () => ({ releaseVoucherForCancelledBooking: vi.fn(async () => undefined) }));
 
 const { bookings, vouchers } = schema as any;
@@ -22,8 +20,7 @@ const tables: any = {
   movies: (schema as any).movies,
   ticket_packages: (schema as any).ticket_packages,
   branches: (schema as any).branches,
-  vouchers,
-  voucher_redemption_logs: (schema as any).voucher_redemption_logs
+  vouchers
 };
 
 function bookingRow(overrides: Record<string, any> = {}) {
@@ -174,7 +171,7 @@ function makeLosingDb(row: any, latestRow: any) {
 }
 
 describe('updatePaymentImpl: paid twice', () => {
-  it('does nothing at all for an order that is already paid (no update, code, voucher log or email)', async () => {
+  it('does nothing at all for an order that is already paid (no update, code or email)', async () => {
     const { db, updates } = makeDb(bookingRow({ payment_status: 'paid', voucher_id: 1, booking_code: 'ABCD2345' }));
 
     const result: any = await updatePaymentImpl(db, { payment_id: 55, payment_status: 'paid' }, undefined, undefined, tables);
@@ -183,7 +180,6 @@ describe('updatePaymentImpl: paid twice', () => {
     expect(result.already_processed).toBe(true);
     expect(updates).toHaveLength(0);
     expect(generateBookingCode).not.toHaveBeenCalled();
-    expect(redeemVoucherAfterPaymentImpl).not.toHaveBeenCalled();
     expect(mailQueue.add).not.toHaveBeenCalled();
   });
 
@@ -208,16 +204,14 @@ describe('updatePaymentImpl: paid twice', () => {
     expect(result.status).toBe(200);
     expect(result.already_processed).toBe(true);
     expect(result.booking.booking_code).toBe('WINNER99');
-    expect(redeemVoucherAfterPaymentImpl).not.toHaveBeenCalled();
     expect(mailQueue.add).not.toHaveBeenCalled();
   });
 
-  it('the winner does the follow-up work once: one voucher log and one email', async () => {
+  it('the winner does the follow-up work once: one email', async () => {
     const { db } = makeDb(bookingRow({ voucher_id: 1 }));
 
     await updatePaymentImpl(db, { payment_id: 55, payment_status: 'paid' }, undefined, undefined, tables);
 
-    expect(redeemVoucherAfterPaymentImpl).toHaveBeenCalledTimes(1);
     expect(mailQueue.add).toHaveBeenCalledTimes(1);
   });
 

@@ -97,6 +97,8 @@ interface TicketInfo {
   pay_txt_code?: string;
   /** The bank's reference for the transfer, when the bank reported one for this order */
   transaction_id?: string | null;
+  /** Money of this order still waiting for staff (late, short, too much): staff choose which to accept */
+  waiting_payments?: WaitingPayment[];
   expired: boolean;
   booking_type?: 'movie' | 'vr' | 'combo_vr' | string | null;
   /** The lines of the order (packages as bought, with their movies and their share of the voucher) */
@@ -111,6 +113,66 @@ const formatMoney = (n: number | string | null | undefined) => {
   if (isNaN(num)) return '0₫';
   return num.toLocaleString('vi-VN') + '₫';
 };
+
+// ============================================================
+// WAITING MONEY: what staff accept when they confirm an order by hand
+// ============================================================
+
+/** One transfer of the order still waiting for staff (late, short, too much); id is only the value chosen */
+interface WaitingPayment {
+  id: number;
+  issue: string;
+  amount: number | null;
+  bank_ref: string | null;
+  transfer_at: string | null;
+}
+
+const WAITING_ISSUE_LABEL: Record<string, string> = {
+  late: 'Tiền về sau hạn',
+  insufficient: 'Chuyển thiếu',
+  overpaid: 'Chuyển dư'
+};
+
+/**
+ * The order's waiting money as ticks in the confirm dialog: every row ticked at first. The accepted money becomes the
+ * order's payment; money left unticked stays in "Đơn cần xử lý" (for example to refund). Nothing ticked: the
+ * confirmation itself is recorded as the payment, at the order's price.
+ */
+function WaitingPaymentChoice({
+  rows,
+  accepted,
+  onChange,
+  orderPrice
+}: {
+  rows: WaitingPayment[];
+  accepted: number[];
+  onChange: (ids: number[]) => void;
+  orderPrice: number;
+}) {
+  const toggle = (id: number, on: boolean) => onChange(on ? [...accepted, id] : accepted.filter((other) => other !== id));
+  const acceptedTotal = rows.filter((row) => accepted.includes(row.id)).reduce((total, row) => total + Number(row.amount || 0), 0);
+  return (
+    <span className="mt-3 block rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-xs text-slate-700">
+      <span className="block font-bold text-slate-900">Khoản tiền khách đã chuyển cho đơn này</span>
+      <span className="mt-1 block text-slate-500">Chọn khoản được chấp nhận. Khoản không chọn vẫn nằm ở "Đơn cần xử lý".</span>
+      {rows.map((row) => (
+        <label key={row.id} className="mt-2 flex cursor-pointer items-start gap-2">
+          <Checkbox checked={accepted.includes(row.id)} onCheckedChange={(on) => toggle(row.id, !!on)} className="mt-0.5" />
+          <span>
+            <span className="font-semibold">{formatMoney(row.amount)}</span> · {WAITING_ISSUE_LABEL[row.issue] || row.issue}
+            {row.bank_ref ? ` · mã GD ${row.bank_ref}` : ''}
+            {row.transfer_at ? ` · ${formatVnDateTime(row.transfer_at)}` : ''}
+          </span>
+        </label>
+      ))}
+      <span className="mt-2 block font-semibold text-slate-900">
+        {accepted.length > 0
+          ? `Chấp nhận ${formatMoney(acceptedTotal)} / giá đơn ${formatMoney(orderPrice)}`
+          : `Không chọn khoản nào: ghi nhận xác nhận tay bằng giá đơn ${formatMoney(orderPrice)}`}
+      </span>
+    </span>
+  );
+}
 
 export default function TicketCheckContent() {
   const [code, setCode] = useState('');
@@ -150,6 +212,11 @@ export default function TicketCheckContent() {
   const [confirmType, setConfirmType] = useState<'checkin' | 'payment' | 'force_checkin' | 'force_payment'>('checkin');
   const [allowConfirmCancelled, setAllowConfirmCancelled] = useState(false);
   const [sepayCheckError, setSepayCheckError] = useState<string | null>(null);
+  // The waiting money the staff member accepts when confirming the order (all of it unless they untick some)
+  const [acceptedPaymentIds, setAcceptedPaymentIds] = useState<number[]>([]);
+  useEffect(() => {
+    setAcceptedPaymentIds((ticketInfo?.waiting_payments || []).map((row) => row.id));
+  }, [ticketInfo?.id, ticketInfo?.waiting_payments]);
 
   const isSuperAdmin = useIsSuperAdmin();
   const permissions = useStaffPermissions();
@@ -278,7 +345,9 @@ export default function TicketCheckContent() {
           payment_id: ticketInfo.id,
           payment_status: 'paid',
           transaction_id: null,
-          paid_at: new Date().toISOString()
+          paid_at: new Date().toISOString(),
+          // the waiting money the staff member accepts (none ticked = the confirmation itself is the money row)
+          ...(ticketInfo.waiting_payments ? { payment_ids: acceptedPaymentIds } : {})
         };
         const res = await confirmBookingApi(payload);
         notify.success('Thành công', res.message);
@@ -689,9 +758,10 @@ export default function TicketCheckContent() {
                   </div>
                 </div>
 
-                {/* Đơn đã huỷ hoặc hết hạn nhưng ngân hàng đã ghi nhận tiền: nhân viên cần đối chiếu */}
-                {['failed', 'expired'].includes(String(ticketInfo.payment_status || '').toLowerCase()) &&
-                  ticketInfo.transaction_id && (
+                {/* Đơn chưa thanh toán nhưng ngân hàng đã ghi nhận tiền: nhân viên cần đối chiếu */}
+                {String(ticketInfo.payment_status || '').toLowerCase() !== 'paid' &&
+                  ticketInfo.transaction_id &&
+                  (ticketInfo.waiting_payments ? ticketInfo.waiting_payments.length > 0 : ['failed', 'expired'].includes(String(ticketInfo.payment_status || '').toLowerCase())) && (
                     <div className="mt-4 py-3 px-4 rounded-2xl bg-amber-50 text-amber-800 border border-amber-200 flex items-start gap-2 text-left">
                       <AlertTriangle size={18} className="mt-0.5 shrink-0" />
                       <p className="text-sm">
@@ -900,6 +970,14 @@ export default function TicketCheckContent() {
                     ? `Hệ thống gặp vấn đề: ${sepayCheckError}. Bạn có chắc chắn ĐÃ NHẬN ĐỦ TIỀN và ép hệ thống xác nhận bỏ qua tự động?`
                     : `Bạn đã đối soát thành công số tiền ${Number(ticketInfo?.total_price).toLocaleString('vi-VN')}đ cho mã đặt chỗ ${ticketInfo?.booking_code}?`}
             </span>
+            {confirmType === 'payment' && (ticketInfo?.waiting_payments?.length || 0) > 0 && (
+              <WaitingPaymentChoice
+                rows={ticketInfo?.waiting_payments || []}
+                accepted={acceptedPaymentIds}
+                onChange={setAcceptedPaymentIds}
+                orderPrice={Number(ticketInfo?.total_price || 0)}
+              />
+            )}
             {isBranchMismatch && (
               <span className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-left text-xs font-semibold text-amber-900">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />

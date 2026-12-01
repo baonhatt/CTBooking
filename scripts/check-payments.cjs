@@ -1,16 +1,18 @@
-// Checks the money ledger (payments, migration 0007) against the orders and the old places. It only READS.
-// Run it after scripts/backfill-payments.sql, then weekly with the other checks.
+// Checks the money ledger (payments, migrations 0007 and 0008) against the orders. It only READS. Weekly, with
+// scripts/migrate-order-lines.cjs check and scripts/migrate-branch-links.cjs check.
 //
 //   node scripts/check-payments.cjs --local | --remote | --remote --env preview
 //
 // ERRORS (exit 1 when one is found):
 //   - a paid order without a matched row (an order is never paid without its money row)
 //   - a matched row on an order that is not paid
-//   - a transfer of unmatched_transfers without its row in payments (same SePay id)
+//   - a money row without the reason it waits for staff (issue) while it is not settled, or with an amount missing
+//     outside the legacy rows
 //   - a SePay row that paid an order automatically with an amount other than the order's price (the exact-amount
 //     rule; staff decisions and rows copied from the old audit lines, written before the rule, are not counted)
-// NOTES (printed, not errors): rows per source and result, open items for staff, orders with several matched rows,
-// closed orders without a closing time (orders closed before migration 0007 keep it empty).
+// NOTES (printed, not errors): rows per source and result (a legacy row has NO amount: counted apart as "không rõ",
+// never added as 0), open items for staff by issue, orders with several matched rows, closed orders without a closing
+// time (orders closed before migration 0007 keep it empty).
 
 const { execSync } = require('child_process');
 
@@ -26,6 +28,8 @@ const databaseName = place.env === 'preview' ? 'cinema-db-preview' : 'cinema-db'
 function placeArgs() {
   const list = [place.remote ? '--remote' : '--local'];
   if (place.env) list.push('--env', place.env);
+  // a private local copy (rehearsal): --local --persist-to <folder>
+  if (args.includes('--persist-to')) list.push('--persist-to', `"${args[args.indexOf('--persist-to') + 1]}"`);
   return list;
 }
 
@@ -75,9 +79,13 @@ const ERRORS = [
             WHERE p.result = 'matched' AND lower(coalesce(b.payment_status, '')) <> 'paid'`
   },
   {
-    label: 'Chuyển khoản chưa khớp không có dòng trong payments',
-    query: `SELECT ut.id, ut.sepay_id, ut.amount FROM unmatched_transfers ut
-            WHERE ut.sepay_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.sepay_id = ut.sepay_id)`
+    label: 'Khoản tiền chờ nhân viên mà không ghi lý do (issue)',
+    query: `SELECT id, booking_id, result FROM payments
+            WHERE result IN ('unmatched', 'insufficient', 'overpaid', 'late', 'duplicate', 'ignored') AND issue IS NULL`
+  },
+  {
+    label: 'Khoản tiền không có số tiền (chỉ dòng legacy được để trống)',
+    query: `SELECT id, booking_id, source FROM payments WHERE amount IS NULL AND source <> 'legacy'`
   },
   {
     label: 'SePay tự xác nhận với số tiền khác giá đơn',
@@ -90,12 +98,14 @@ const ERRORS = [
 const NOTES = [
   {
     label: 'Số dòng theo nguồn và kết quả',
-    query: `SELECT source, result, count(*) AS rows_count, sum(amount) AS amount_sum FROM payments GROUP BY source, result ORDER BY source, result`
+    query: `SELECT source, result, count(*) AS rows_count, count(amount) AS rows_with_amount, sum(amount) AS amount_known,
+              sum(CASE WHEN amount IS NULL THEN 1 ELSE 0 END) AS rows_amount_unknown
+            FROM payments GROUP BY source, result ORDER BY source, result`
   },
   {
     label: 'Việc còn chờ nhân viên (chưa khớp / thiếu / dư / trễ / trùng, chưa xử lý)',
-    query: `SELECT result, count(*) AS rows_count FROM payments
-            WHERE result IN ('unmatched', 'insufficient', 'overpaid', 'late', 'duplicate') AND resolved_at IS NULL GROUP BY result`
+    query: `SELECT issue, count(*) AS rows_count, sum(amount) AS amount FROM payments
+            WHERE issue IS NOT NULL AND resolved_at IS NULL GROUP BY issue`
   },
   {
     label: 'Đơn có nhiều dòng matched',

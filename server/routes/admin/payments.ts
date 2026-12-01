@@ -4,6 +4,7 @@ import { voucherInvoicePackageIds } from '../user/vouchers';
 import { formatDateForDb } from '../../../server/lib/date-utils';
 import { vnRangeFromInputs, sqlPaidInRange, sqlListedInRange, sqlCreatedInRange } from '../../../server/lib/vn-time';
 import { loadOrderItems, orderLineFields } from '../../lib/order-lines';
+import { loadOrderPayments, orderBankRefSql } from '../../lib/payment-ledger';
 
 export async function listTransactionsImpl(
   anyDb: any,
@@ -119,7 +120,7 @@ export async function listTransactionsImpl(
     email: tables.bookings.email,
     phone: tables.bookings.phone,
     ticket_count: tables.bookings.ticket_count,
-    is_used: tables.bookings.is_used,
+    is_used: sql<boolean>`${tables.bookings.checked_in_at} is not null`,
     total_price: tables.bookings.total_price,
     original_total_price: tables.bookings.original_total_price,
     payment_method: tables.bookings.payment_method,
@@ -207,7 +208,7 @@ export async function listTransactionsImpl(
       // The lines of the order (packages as bought)
       items: lines.items,
       ticketCount: finalTicketCount,
-      is_used: tx.is_used,
+      is_used: Boolean(tx.is_used),
       totalPrice: Number(tx.total_price),
       originalTotalPrice: Number(tx.original_total_price || tx.total_price || 0),
       paymentMethod: tx.payment_method,
@@ -227,6 +228,29 @@ export async function listTransactionsImpl(
   return { items, page, pageSize, total };
 }
 
+/**
+ * The money rows of one order as the transaction detail shows them (no row ids, no staff ids). Empty when the
+ * payments table is not passed.
+ */
+async function moneyRowsForScreen(anyDb: any, tables: { payments?: any }, bookingId: number) {
+  const rows = await loadOrderPayments(anyDb, tables, bookingId);
+  return rows.map((row: any) => ({
+    source: row.source,
+    amount: row.amount === null || row.amount === undefined ? null : Number(row.amount),
+    bank_ref: row.bank_ref,
+    gateway: row.gateway,
+    account_number: row.account_number,
+    content: row.content,
+    transfer_at: row.transfer_at,
+    result: row.result,
+    issue: row.issue,
+    note: row.note,
+    staff_name: row.staff_name,
+    resolved_at: row.resolved_at,
+    created_at: row.created_at
+  }));
+}
+
 export async function getTransactionByIdImpl(
   anyDb: any,
   tables: {
@@ -239,6 +263,7 @@ export async function getTransactionByIdImpl(
     auditLogs: any;
     vouchers?: any;
     staffs?: any;
+    payments?: any;
   },
   id: number,
   restrictToBranchIds: number[] | null = null
@@ -262,16 +287,18 @@ export async function getTransactionByIdImpl(
         pay_txt_code: tables.bookings.pay_txt_code,
         booking_code: tables.bookings.booking_code,
         checked_in_at: tables.bookings.checked_in_at,
-        is_used: tables.bookings.is_used,
+        is_used: sql<boolean>`${tables.bookings.checked_in_at} is not null`,
         created_at: tables.bookings.created_at,
         updated_at: tables.bookings.updated_at,
         payment_method: tables.bookings.payment_method,
         payment_status: tables.bookings.payment_status,
-        transaction_id: tables.bookings.transaction_id,
+        // the bank reference of the order's money (payments), D5 of docs/thiet-ke-database-dat-ve.md
+        transaction_id: orderBankRefSql(tables as any),
         paid_at: tables.bookings.paid_at,
         expiry_date: tables.bookings.expiry_date,
         payment_expires_at: tables.bookings.payment_expires_at,
-        confirmed_by_staff_id: tables.bookings.confirmed_by_staff_id
+        confirmed_by_staff_id: tables.bookings.confirmed_by_staff_id,
+        closed_at: tables.bookings.closed_at
       },
       account: {
         email: tables.accounts.email,
@@ -409,10 +436,14 @@ export async function getTransactionByIdImpl(
       booking_code: booking?.booking_code,
       confirmed_by_staff_name: confirmedByStaffName,
       checked_in_at: booking?.checked_in_at,
-      is_used: booking?.is_used,
+      is_used: Boolean(booking?.is_used),
       created_at: booking.created_at,
-      updated_at: booking.updated_at
+      updated_at: booking.updated_at,
+      // when the order was cancelled / expired / failed (empty for orders closed before migration 0007)
+      closed_at: booking.closed_at || null
     },
+    // Every money row of the order (reconciliation): amounts, references, what became of each
+    payment_rows: await moneyRowsForScreen(anyDb, tables, id),
     payment_info: {
       payment_method: booking.payment_method,
       payment_status: booking.payment_status,

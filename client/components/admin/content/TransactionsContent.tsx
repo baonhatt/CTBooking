@@ -177,6 +177,72 @@ const FILTER_SELECT_CLASS =
 const ICON_BUTTON_CLASS =
   'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition-all hover:bg-slate-50 active:scale-95';
 
+// ============================================================
+// MONEY ROWS OF AN ORDER (reconciliation)
+// ============================================================
+
+/** One money row of the order (payments) as the transaction detail receives it */
+interface OrderMoneyRow {
+  source: string;
+  amount: number | null;
+  bank_ref: string | null;
+  account_number: string | null;
+  transfer_at: string | null;
+  result: string;
+  issue: string | null;
+  note: string | null;
+  staff_name: string | null;
+  resolved_at: string | null;
+  created_at: string;
+}
+
+const MONEY_SOURCE_LABEL: Record<string, string> = {
+  sepay: 'Chuyển khoản',
+  manual: 'Xác nhận tay',
+  free: 'Đơn 0đ',
+  legacy: 'Dữ liệu cũ'
+};
+
+/** What became of a money row: accepted, or why it waits / was set aside */
+const moneyRowState = (row: OrderMoneyRow): { text: string; tone: StatusTone } => {
+  if (row.result === 'matched') return { text: row.staff_name ? `Đã nhận (${row.staff_name})` : 'Đã nhận', tone: 'success' };
+  const reason: Record<string, string> = {
+    insufficient: 'Chuyển thiếu',
+    overpaid: 'Chuyển dư',
+    late: 'Tiền về sau hạn',
+    duplicate: 'Chuyển trùng',
+    ignored: 'Bỏ qua'
+  };
+  const text = reason[row.result] || row.result;
+  return row.resolved_at ? { text: `${text} · đã xử lý`, tone: 'neutral' } : { text: `${text} · chờ xử lý`, tone: 'warning' };
+};
+
+function OrderMoneyRows({ rows }: { rows: OrderMoneyRow[] }) {
+  return (
+    <div className="p-6">
+      <p className="text-[11px] text-slate-400 uppercase font-bold mb-3">Các khoản tiền của đơn</p>
+      <div className="space-y-2">
+        {rows.map((row, index) => {
+          const state = moneyRowState(row);
+          return (
+            <div key={index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-2 text-[13px]">
+              <span className="text-slate-700">
+                <span className="font-bold">{row.amount === null ? 'Không rõ số tiền' : formatVnd(row.amount)}</span>
+                {' · '}
+                {MONEY_SOURCE_LABEL[row.source] || row.source}
+                {row.bank_ref ? ` · mã GD ${row.bank_ref}` : ''}
+                {row.transfer_at || row.created_at ? ` · ${formatVnDateTime(row.transfer_at || row.created_at)}` : ''}
+              </span>
+              <StatusBadge tone={state.tone}>{state.text}</StatusBadge>
+              {row.note && <span className="w-full text-xs text-slate-500">{row.note}</span>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 interface Props {
   data: Tx[];
   totalPages: number;
@@ -1043,6 +1109,11 @@ export default function TransactionsContent({
                       </div>
                     </div>
 
+                    {/* Hàng 2b: every money row of the order (reconciliation with the bank statement) */}
+                    {Array.isArray(txDetails.payment_rows) && txDetails.payment_rows.length > 0 && (
+                      <OrderMoneyRows rows={txDetails.payment_rows} />
+                    )}
+
                     {/* Hàng 3: Timeline, the same three dates for every status */}
                     {(() => {
                       const paymentStatus = txDetails.payment_info?.payment_status;
@@ -1057,7 +1128,7 @@ export default function TransactionsContent({
                             <InfoRow label="Thanh toán" value={formatDate(txDetails.payment_info?.paid_at)} />
                             <InfoRow
                               label={isStopped ? 'Ngày hủy' : 'Cập nhật'}
-                              value={formatDate(updatedAt)}
+                              value={formatDate((isStopped && txDetails.booking_details?.closed_at) || updatedAt)}
                               color={isStopped ? 'text-red-600' : 'text-gray-800'}
                             />
                           </div>

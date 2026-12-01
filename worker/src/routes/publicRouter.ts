@@ -24,6 +24,7 @@ import { updatePaymentImpl } from '../../../server/routes/user/booking/update';
 import { payFreeOrderNow } from '../../../server/routes/user/booking/free-order';
 import { getMailer } from './admin/admin-helpers';
 import { findBookingForOwner, bookingStatusPayload } from '../../../server/routes/user/booking/access';
+import { hasWaitingMoney } from '../../../server/lib/payment-ledger';
 import { expireBookingIfOverdue, isOverduePending } from '../../../server/routes/scheduled/booking-expiry';
 import { resolveOrderTokenSecret, makeOrderToken, ORDER_TOKEN_HEADER } from '../../../server/lib/order-token';
 import { validateSessionTokenImpl } from '../../../server/routes/user/auth';
@@ -128,7 +129,6 @@ const getD1Tables = (schema: any) => ({
   email_logs: schema.email_logs,
   branches: schema.branches,
   vouchers: schema.vouchers,
-  voucher_redemption_logs: schema.voucher_redemption_logs,
   // the money row of a 0đ order (payment-ledger.ts)
   payments: schema.payments
 });
@@ -397,7 +397,10 @@ async function handleBookingStatus(c: any) {
 
     // An order past its 10 minutes is expired now (voucher use given back), not at the next cron run
     const current = await expireBookingIfOverdue(db, getD1Tables(schema), booking);
-    return c.json(bookingStatusPayload(current), 200);
+    // A closed order may have money waiting for staff ("money received, awaiting confirmation")
+    const closed = ['failed', 'cancelled', 'expired'].includes(String(current.payment_status || '').toLowerCase());
+    const moneyWaiting = closed ? await hasWaitingMoney(db, getD1Tables(schema), Number(current.id)) : 0;
+    return c.json(bookingStatusPayload({ ...current, money_waiting: moneyWaiting }), 200);
   } catch (err: any) {
     logSystemError('booking-status', err);
     return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
@@ -657,7 +660,6 @@ publicRouter.post('/api/vr/voucher/validate', async (c) => {
       db,
       {
         vouchers: schema.vouchers,
-        voucher_redemption_logs: schema.voucher_redemption_logs,
         ticket_packages: schema.ticket_packages,
         // Needed for the per-customer limit: by email, and the customer's orders still waiting for payment
         bookings: schema.bookings
@@ -699,7 +701,6 @@ publicRouter.post('/api/vr/validate-booking', async (c) => {
     const r = await validateVRBookingImpl(db, await withSignedInAccount(c, db, body), {
       ticket_packages: schema.ticket_packages,
       vouchers: schema.vouchers,
-      voucher_redemption_logs: schema.voucher_redemption_logs,
       users: schema.users
     });
 
@@ -723,7 +724,6 @@ publicRouter.post('/api/vr/create-booking', async (c) => {
     const r = await createVRBookingImpl(db, await withSignedInAccount(c, db, body), {
       ticket_packages: schema.ticket_packages,
       vouchers: schema.vouchers,
-      voucher_redemption_logs: schema.voucher_redemption_logs,
       users: schema.users,
       accounts: schema.accounts,
       bookings: schema.bookings,

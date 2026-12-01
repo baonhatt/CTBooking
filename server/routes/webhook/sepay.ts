@@ -1,88 +1,32 @@
-import { eq, and, or, isNull, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { updatePaymentImpl } from '../user/booking/update';
-import { logAuditAction } from '../../lib/audit-logger';
-import { formatDateForDb } from '../../lib/date-utils';
 import { loadBranchPaymentAccounts } from '../../lib/catalog-lists';
-import { recordSePayTransfer, sepayRowStatement, type PaymentResult } from '../../lib/payment-ledger';
+import { sepayRowStatement, type PaymentIssue } from '../../lib/payment-ledger';
 
-// Rule: an order is paid automatically ONLY while it is still 'pending' and inside its 10 minutes.
-// Money for an order the customer cancelled, or that arrives after the 10 minutes, is never confirmed automatically:
-// the bank reference is kept and the order goes to "Đơn cần xử lý" for staff to check and confirm by hand.
-
-// The audit entries are made by the system, not by a staff member.
-const AUDIT_ACTOR_EMAIL = 'system';
-const AUDIT_ACTOR_NAME = 'SePay webhook';
+// Rule: an order is paid automatically ONLY by ONE transfer of EXACTLY its price while it is still 'pending' and
+// inside its 10 minutes (bank time). Anything else is never confirmed automatically: the transfer is written in the
+// money ledger (payments) with why, and waits for staff in "Đơn cần xử lý" / "Chuyển khoản chưa khớp".
+// The ledger is the only record of a transfer (docs/thiet-ke-database-dat-ve.md, step 2+3): when its row cannot be
+// written the webhook answers success:false, so SePay sends the report again.
 
 type WebhookTables = {
   bookings: any;
-  unmatched_transfers?: any;
-  payments?: any;
+  payments: any;
   users: any;
   accounts: any;
   movies: any;
   ticket_packages: any;
   branches: any;
-  auditLogs?: any;
 };
 
-/** One audit line for a bank transfer that did not make an order paid. Never stops the webhook. */
-async function recordTransferAudit(db: any, tables: WebhookTables, action: string, booking: any, details: string, extra: any) {
-  if (!tables.auditLogs) return;
-  try {
-    await logAuditAction(
-      db,
-      tables.auditLogs,
-      action,
-      'booking',
-      booking.id,
-      details,
-      null,
-      AUDIT_ACTOR_EMAIL,
-      AUDIT_ACTOR_NAME,
-      undefined,
-      JSON.stringify({ pay_txt_code: booking.pay_txt_code, ...extra })
-    );
-  } catch (error) {
-    console.error('[SePay] Audit log error:', error);
-  }
-}
-
-/**
- * Money came in but matches no order (no "CS..." code, or a code of no order). Keep it for staff, who assign it to an
- * order or set it aside on the admin page "Chuyển khoản chưa khớp". The SePay id is unique, so a retried webhook
- * is stored once. Never stops the webhook.
- */
-async function recordUnmatchedTransfer(db: any, tables: WebhookTables, body: any) {
-  if (!tables.unmatched_transfers) {
-    await recordSePayTransfer(db, tables, body, { booking_id: null, result: 'unmatched' });
-    return;
-  }
-  try {
-    const amount = Number(body?.transferAmount);
-    const sepayId = body?.id !== undefined && body?.id !== null && String(body.id) !== '' ? String(body.id) : null;
-    const unmatchedRow = db
-      .insert(tables.unmatched_transfers)
-      .values({
-        sepay_id: sepayId,
-        amount: Number.isFinite(amount) ? Math.round(amount) : 0,
-        content: String(body?.content || body?.description || '').slice(0, 500),
-        bank_ref: body?.referenceCode ? String(body.referenceCode).slice(0, 100) : null,
-        transfer_at: body?.transactionDate ? String(body.transactionDate) : null,
-        status: 'open',
-        created_at: formatDateForDb(new Date())
-      })
-      .onConflictDoNothing();
-    // Both places in one batch: the transfer is never in one without the other
-    if (tables.payments) await db.batch([unmatchedRow, sepayRowStatement(db, tables, body, { booking_id: null, result: 'unmatched' })]);
-    else await unmatchedRow;
-  } catch (error) {
-    console.error('[SePay] Save unmatched transfer error:', error);
-  }
+/** The row of a transfer that changes no order (short, too much, late, duplicate, unmatched); throws when it fails */
+async function recordTransfer(db: any, tables: WebhookTables, body: any, bookingId: number | null, issue: PaymentIssue, note?: string | null) {
+  await sepayRowStatement(db, tables, body, { booking_id: bookingId, result: issue, note });
 }
 
 /** True when the ledger already holds this SePay report (same SePay id). False when it cannot tell. */
 async function alreadyRecorded(db: any, tables: WebhookTables, sepayId: unknown): Promise<boolean> {
-  if (!tables.payments || sepayId === undefined || sepayId === null || String(sepayId).trim() === '') return false;
+  if (sepayId === undefined || sepayId === null || String(sepayId).trim() === '') return false;
   try {
     const rows = await db
       .select({ id: tables.payments.id })
@@ -96,23 +40,9 @@ async function alreadyRecorded(db: any, tables: WebhookTables, sepayId: unknown)
   }
 }
 
-/** Keep the bank's transaction reference on the order so staff can find it. The first reference stays if one is there. */
-async function saveBankTransactionRef(db: any, tables: WebhookTables, booking: any, bankRef: string) {
-  if (!bankRef) return;
-  try {
-    const column = tables.bookings.transaction_id;
-    await db
-      .update(tables.bookings)
-      .set({ transaction_id: bankRef })
-      .where(and(eq(tables.bookings.id, booking.id), or(isNull(column), eq(column, ''))));
-  } catch (error) {
-    console.error('[SePay] Save transaction reference error:', error);
-  }
-}
-
 // ==================== RECEIVING ACCOUNT (QĐ 19) ====================
-// The account the money went to is written on every audit line of the order. A transfer to an account other than the
-// order's branch account still pays the order (never blocked): it only leaves a warning for reconciliation.
+// The account the money went to is on every money row (payments). A transfer to an account other than the order's
+// branch account still pays the order (never blocked): it only leaves a warning in the row's note for reconciliation.
 
 /** The receiving account of a transfer as SePay reports it (empty fields become null). */
 export function receivingAccountOf(body: any): { gateway: string | null; account_number: string | null; sub_account: string | null } {
@@ -245,7 +175,7 @@ export async function handleSePayWebhookImpl(
     }
 
     if (!finalContent) {
-      await recordUnmatchedTransfer(db, tables, body);
+      await recordTransfer(db, tables, body, null, 'unmatched');
       return { success: false, message: 'No content' };
     }
 
@@ -254,7 +184,7 @@ export async function handleSePayWebhookImpl(
     const payCodes = findPayCodes(finalContent);
     if (payCodes.length === 0) {
       console.log('[SePay] No Order ID found in content:', finalContent);
-      await recordUnmatchedTransfer(db, tables, body);
+      await recordTransfer(db, tables, body, null, 'unmatched');
       return { success: true, message: 'No order id found, saved for staff' };
     }
 
@@ -271,30 +201,19 @@ export async function handleSePayWebhookImpl(
 
     if (!booking) {
       console.log('[SePay] Booking not found for codes:', payCodes);
-      await recordUnmatchedTransfer(db, tables, body);
+      await recordTransfer(db, tables, body, null, 'unmatched');
       return { success: true, message: 'Booking not found, saved for staff' };
     }
 
-    // The bank's reference for this transfer, as before: referenceCode, else the description
-    const bankRef = String(referenceCode || description || id || '');
-    // Every audit line of this order says which account received the money
-    const receiving = receivingAccountOf(body);
-    const audit = (action: string, details: string, extra: any) =>
-      recordTransferAudit(db, tables, action, booking, details, { ...extra, ...receiving });
     // The money ledger (payments): one row per transfer, with what became of it
-    const ledger = (result: PaymentResult, note?: string | null) =>
-      recordSePayTransfer(db, tables, body, { booking_id: booking.id, result, note });
+    const ledger = (issue: PaymentIssue, note?: string | null) => recordTransfer(db, tables, body, booking.id, issue, note);
+    const receiving = receivingAccountOf(body);
     const amountReceived = Number(finalAmount);
     const amountNeeded = Number(booking.total_price);
 
-    // Already paid: money that arrives again is left alone, but leaves a trace for staff
+    // Already paid: money that arrives again is left alone, but waits for staff (refund)
     if (String(booking.payment_status || '').toLowerCase() === 'paid') {
       await ledger('duplicate');
-      await audit(
-        'sepay_duplicate',
-        `Đơn #${booking.id} đã thanh toán, nhưng ngân hàng ghi nhận thêm ${amountReceived} (mã giao dịch ${bankRef || 'không có'}).`,
-        { amount_received: amountReceived, bank_ref: bankRef }
-      );
       return { success: true, message: 'Already paid' };
     }
 
@@ -306,16 +225,11 @@ export async function handleSePayWebhookImpl(
       const overpaid = Number.isFinite(amountReceived) && amountReceived > amountNeeded;
       console.log(`[SePay] ${overpaid ? 'Overpaid' : 'Insufficient'} amount:`, finalAmount, 'expected:', booking.total_price);
       await ledger(overpaid ? 'overpaid' : 'insufficient');
-      await audit(
-        overpaid ? 'sepay_overpaid' : 'sepay_insufficient',
-        `Đơn #${booking.id} nhận ${amountReceived}, cần đúng ${amountNeeded} (mã giao dịch ${bankRef || 'không có'}). Đơn giữ nguyên trạng thái.`,
-        { amount_received: amountReceived, amount_needed: amountNeeded, bank_ref: bankRef }
-      );
       return { success: true, message: overpaid ? 'Overpaid amount' : 'Insufficient amount' };
     }
 
-    // Late or closed: never paid automatically. Close it if still pending, keep the bank reference, and leave it for
-    // staff ("Đơn cần xử lý" -> "Đơn chưa xác nhận").
+    // Late or closed: never paid automatically. Close it if still pending and leave the money for staff
+    // ("Đơn cần xử lý").
     // "In time" is judged by WHEN THE BANK MADE THE TRANSFER (transactionDate), not when SePay told us: a transfer made
     // inside the 10 minutes but reported late still counts.
     const currentStatus = String(booking.payment_status || '').toLowerCase();
@@ -337,13 +251,7 @@ export async function handleSePayWebhookImpl(
           tables as any
         );
       }
-      await saveBankTransactionRef(db, tables, booking, bankRef);
       await ledger('late', reason);
-      await audit(
-        'sepay_late_payment',
-        `Đơn #${booking.id} nhận ${amountReceived} nhưng ${reason} (mã giao dịch ${bankRef || 'không có'}). Cần nhân viên đối chiếu và xác nhận.`,
-        { amount_received: amountReceived, amount_needed: amountNeeded, bank_ref: bankRef, reason }
-      );
       return { success: true, message: 'Late payment - left for staff' };
     };
 
@@ -360,7 +268,7 @@ export async function handleSePayWebhookImpl(
       return leaveForStaff('ngân hàng ghi nhận chuyển khoản sau 10 phút thanh toán');
     }
 
-    // The receiving account: a warning when it is not the branch's account (the order is still paid)
+    // The receiving account: a warning on the money row when it is not the branch's account (the order is still paid)
     let mismatch: string | null = null;
     try {
       mismatch = receivingAccountMismatch(receiving, await branchAccountNumber(db, booking.branch_id));
@@ -376,7 +284,6 @@ export async function handleSePayWebhookImpl(
       {
         payment_id: booking.id,
         payment_status: 'paid',
-        transaction_id: bankRef || undefined,
         paid_at: new Date(),
         user_id: booking.user_id,
         only_open_pending: true,
@@ -399,17 +306,6 @@ export async function handleSePayWebhookImpl(
       return { success: false, message: 'Internal Error' };
     }
 
-    // Paid by this transfer: note the receiving account, and warn when it is not the branch's account (still paid)
-    if (!result?.already_processed && Number(result?.status) < 300) {
-      await audit(
-        mismatch ? 'sepay_account_mismatch' : 'sepay_paid',
-        mismatch
-          ? `Đơn #${booking.id} đã thanh toán ${amountReceived}, nhưng ${mismatch}. Cần đối soát.`
-          : `Đơn #${booking.id} đã thanh toán ${amountReceived} qua SePay (mã giao dịch ${bankRef || 'không có'}).`,
-        { amount_received: amountReceived, bank_ref: bankRef, ...(mismatch ? { warning: mismatch } : {}) }
-      );
-    }
-
     if (result?.already_processed && String(result?.booking?.payment_status || '').toLowerCase() !== 'paid') {
       // Lost the race with a cancel / expiry: treat it like any other late payment
       return leaveForStaff('đơn vừa hết hạn hoặc bị hủy đúng lúc tiền về');
@@ -417,11 +313,6 @@ export async function handleSePayWebhookImpl(
     if (result?.already_processed) {
       // Another transfer paid this order a moment earlier: this money is extra
       await ledger('duplicate');
-      await audit(
-        'sepay_duplicate',
-        `Đơn #${booking.id} đã thanh toán, nhưng ngân hàng ghi nhận thêm ${amountReceived} (mã giao dịch ${bankRef || 'không có'}).`,
-        { amount_received: amountReceived, bank_ref: bankRef }
-      );
       return { success: true, message: 'Already paid' };
     }
 

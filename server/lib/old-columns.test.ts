@@ -67,12 +67,12 @@ describe('the old branch columns are gone from the schema', () => {
     expect(columns).toContain('all_branches');
   });
 
-  it('bookings keeps the check-in columns; the order snapshot moved to the order lines', () => {
+  it('bookings keeps the check-in time; the order snapshot moved to the order lines, the money to payments', () => {
     const columns = columnNames((schema as any).bookings);
-    expect(columns).toEqual(expect.arrayContaining(['is_used', 'checked_in_at', 'branch_id', 'total_price', 'ticket_count']));
-    const removed = ['combo', 'movie_title', 'movie_duration', 'movie_poster', 'ticket_package_name', 'ticket_unit_price', 'movie_id', 'ticket_package_id'];
+    expect(columns).toEqual(expect.arrayContaining(['checked_in_at', 'closed_at', 'branch_id', 'total_price', 'ticket_count']));
+    const removed = ['combo', 'movie_title', 'movie_duration', 'movie_poster', 'ticket_package_name', 'ticket_unit_price', 'movie_id', 'ticket_package_id', 'is_used', 'transaction_id'];
     expect(columns.filter((name) => removed.includes(name))).toEqual([]);
-    expect((schema as any).booking_vr_items).toBeUndefined();
+    for (const gone of ['booking_vr_items', 'voucher_redemption_logs', 'unmatched_transfers']) expect((schema as any)[gone]).toBeUndefined();
     expect(columnNames((schema as any).booking_items)).toEqual(
       expect.arrayContaining(['booking_id', 'position', 'package_id', 'package_type', 'unit_price', 'quantity', 'voucher_discount_amount', 'line_total'])
     );

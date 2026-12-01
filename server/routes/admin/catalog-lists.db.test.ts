@@ -37,7 +37,6 @@ const TABLES = [
   'vouchers',
   'voucher_branches',
   'voucher_packages',
-  'voucher_redemption_logs',
   'toys',
   'site_media',
   'site_media_branches',
@@ -293,17 +292,16 @@ describe('vouchers', () => {
       { id: 5, code: 'DEL2', name: 'Del2', scope: 'vr', discount_type: 'fixed', discount_value: 1, used_count: 0, is_active: 0, all_branches: 0, all_packages: 1, created_at: NOW, updated_at: NOW, deleted_at: NOW }
     ]);
     linkBranches('voucher_branches', 'voucher_id', [[2, 1], [3, 2], [4, 2], [5, 1]]);
+    // A use of a voucher = a paid order that used it (an unpaid one does not count)
+    const paidWith = { voucher_id: 1, payment_status: 'paid', paid_at: NOW, created_at: NOW, updated_at: NOW };
     insertRows(raw, 'bookings', [
-      { id: 1, branch_id: 1, total_price: 100, created_at: NOW, updated_at: NOW },
-      { id: 2, branch_id: 2, total_price: 200, created_at: NOW, updated_at: NOW }
-    ]);
-    insertRows(raw, 'voucher_redemption_logs', [
-      { id: 1, voucher_id: 1, booking_id: 1, redeemed_at: NOW, discount_amount_applied: 10, order_total_before_discount: 110, order_total_after_discount: 100 },
-      { id: 2, voucher_id: 1, booking_id: 2, redeemed_at: NOW, discount_amount_applied: 20, order_total_before_discount: 220, order_total_after_discount: 200 }
+      { id: 1, branch_id: 1, total_price: 100, voucher_discount_amount: 10, ...paidWith },
+      { id: 2, branch_id: 2, total_price: 200, voucher_discount_amount: 20, ...paidWith },
+      { id: 9, branch_id: 1, total_price: 900, voucher_id: 1, payment_status: 'expired', created_at: NOW, updated_at: NOW }
     ]);
   });
 
-  const tables = { vouchers: S.vouchers, voucher_redemption_logs: S.voucher_redemption_logs, bookings: S.bookings };
+  const tables = { vouchers: S.vouchers, bookings: S.bookings };
   const list = (args: Record<string, unknown> = {}) => listVouchersImpl(db, tables, { page: 1, pageSize: 20, q: '', ...args });
 
   it('without a branch filter lists every voucher that is not deleted', async () => {
@@ -352,12 +350,11 @@ describe('vouchers', () => {
   });
 
   it('voucher detail: branch staff see and count only the uses at their branches; the Super Admin sees all', async () => {
-    insertRows(raw, 'bookings', [{ id: 3, branch_id: 1, booking_code: 'HN000003', total_price: 50, created_at: NOW, updated_at: NOW }]);
-    raw.prepare("update bookings set booking_code = 'SG000002' where id = 2").run();
-    insertRows(raw, 'voucher_redemption_logs', [
-      { id: 3, voucher_id: 1, booking_id: 3, redeemed_at: NOW, discount_amount_applied: 5, order_total_before_discount: 55, order_total_after_discount: 50 }
+    insertRows(raw, 'bookings', [
+      { id: 3, branch_id: 1, booking_code: 'HN000003', total_price: 50, voucher_id: 1, voucher_discount_amount: 5, payment_status: 'paid', paid_at: NOW, created_at: NOW, updated_at: NOW }
     ]);
-    const detailTables = { vouchers: S.vouchers, auditLogs: S.auditLogs, voucher_redemption_logs: S.voucher_redemption_logs };
+    raw.prepare("update bookings set booking_code = 'SG000002' where id = 2").run();
+    const detailTables = { vouchers: S.vouchers, auditLogs: S.auditLogs };
 
     const all: any = await getVoucherImpl(db, detailTables, 1, null);
     expect(all.redemption_total_count).toBe(3);
@@ -425,11 +422,11 @@ describe('branches', () => {
   it('unused codes: per branch, newest first, capped, with the full count', async () => {
     const rows = [];
     for (let id = 1; id <= 60; id++) {
-      rows.push({ id, branch_id: 1, payment_status: 'paid', is_used: 0, booking_code: `HN${id}`, total_price: 1, created_at: NOW, updated_at: NOW });
+      rows.push({ id, branch_id: 1, payment_status: 'paid', booking_code: `HN${id}`, total_price: 1, created_at: NOW, updated_at: NOW });
     }
-    rows.push({ id: 61, branch_id: 2, payment_status: 'paid', is_used: null, booking_code: 'SG1', total_price: 1, created_at: NOW, updated_at: NOW });
-    rows.push({ id: 62, branch_id: 2, payment_status: 'paid', is_used: 1, booking_code: 'SG2', total_price: 1, created_at: NOW, updated_at: NOW });
-    rows.push({ id: 63, branch_id: 2, payment_status: 'pending', is_used: 0, booking_code: 'SG3', total_price: 1, created_at: NOW, updated_at: NOW });
+    rows.push({ id: 61, branch_id: 2, payment_status: 'paid', booking_code: 'SG1', total_price: 1, created_at: NOW, updated_at: NOW });
+    rows.push({ id: 62, branch_id: 2, payment_status: 'paid', checked_in_at: '2026-11-01T05:00:00.000Z', booking_code: 'SG2', total_price: 1, created_at: NOW, updated_at: NOW });
+    rows.push({ id: 63, branch_id: 2, payment_status: 'pending', booking_code: 'SG3', total_price: 1, created_at: NOW, updated_at: NOW });
     insertRows(raw, 'bookings', rows);
 
     const hanoi = await listBranchUnusedCodesImpl(db, { bookings: S.bookings }, 1);

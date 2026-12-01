@@ -44,9 +44,7 @@ const getD1Tables = (schema: any) => ({
   email_logs: schema.email_logs,
   branches: schema.branches,
   vouchers: schema.vouchers,
-  voucher_redemption_logs: schema.voucher_redemption_logs,
   auditLogs: schema.auditLogs,
-  unmatched_transfers: schema.unmatched_transfers,
   payments: schema.payments
 });
 

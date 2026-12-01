@@ -6,6 +6,8 @@ export async function confirmBookingApi(body: {
   payment_status: string;
   transaction_id?: string;
   paid_at?: string;
+  /** The waiting money rows (payments) the staff member accepts; [] = none */
+  payment_ids?: number[];
 }) {
   return request<{ message: string; voucher_slot_unavailable?: boolean }>('/api/admin/confirm-booking', {
     method: 'POST',

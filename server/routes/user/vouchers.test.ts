@@ -5,11 +5,10 @@ import { validateVoucherForVRImpl, voucherInvoicePackageIds } from './vouchers';
 
 // The voucher check runs on a real in-memory SQLite database: the voucher, where it applies (all_branches /
 // voucher_branches), on what (all_packages / voucher_packages), the default branch and the Sales person.
-const TABLES = ['branches', 'vouchers', 'voucher_branches', 'voucher_packages', 'staffs', 'ticket_packages', 'voucher_redemption_logs', 'bookings'];
+const TABLES = ['branches', 'vouchers', 'voucher_branches', 'voucher_packages', 'staffs', 'ticket_packages', 'bookings'];
 const NOW = '2026-09-01T00:00:00.000Z';
 const voucherTables: any = {
   vouchers: schema.vouchers,
-  voucher_redemption_logs: schema.voucher_redemption_logs,
   ticket_packages: schema.ticket_packages,
   bookings: schema.bookings
 };
@@ -186,5 +185,54 @@ describe('the packages a voucher discounts', () => {
       code: 'PKG4', vr_subtotal: 100, vr_items: [{ vr_package_id: 4, quantity: 1 }], vr_price_map: new Map([[4, 100]])
     } as any);
     expect(chosen.valid).toBe(true);
+  });
+});
+
+describe('uses per customer (per_user_limit)', () => {
+  // Counted from the orders (docs/thiet-ke-database-dat-ve.md, D7): the customer's paid orders with the voucher, plus
+  // the ones still waiting for payment inside their 10 minutes. Expired or failed orders never count.
+  const order = (overrides: Record<string, unknown>) => ({
+    voucher_id: 5,
+    total_price: 100,
+    ticket_count: 1,
+    created_at: NOW,
+    updated_at: NOW,
+    email: 'khach@example.com',
+    ...overrides
+  });
+  const check = (db: any, who: Record<string, unknown>) =>
+    validateVoucherForVRImpl(db, voucherTables, {
+      code: 'ONCE',
+      vr_subtotal: 100,
+      vr_items: [{ vr_package_id: 1, quantity: 1 }],
+      vr_price_map: new Map([[1, 100]]),
+      ...who
+    } as any);
+
+  function voucherDb(orders: Array<Record<string, unknown>>) {
+    const { db, raw } = makeSqliteDb(TABLES);
+    insertRows(raw, 'branches', [{ id: 1, name: 'HN', code: 'HN', is_default: 1, created_at: NOW, updated_at: NOW }]);
+    insertRows(raw, 'vouchers', [
+      { id: 5, code: 'ONCE', name: 'Once', is_active: 1, scope: 'vr', per_user_limit: 1, used_count: 0, all_branches: 1, all_packages: 1, created_at: NOW, updated_at: NOW }
+    ]);
+    insertRows(raw, 'bookings', orders.map((row, index) => order({ id: index + 1, ...row })));
+    return db;
+  }
+
+  it('refuses a customer (account or email) with a paid order that used it', async () => {
+    const byAccount = await check(voucherDb([{ user_id: 3, payment_status: 'paid' }]), { user_id: 3 });
+    const byEmail = await check(voucherDb([{ payment_status: 'paid' }]), { email: 'KHACH@example.com' });
+    expect(byAccount.error_code).toBe('VOUCHER_PER_USER_LIMIT_REACHED');
+    expect(byEmail.error_code).toBe('VOUCHER_PER_USER_LIMIT_REACHED');
+  });
+
+  it('counts an order still waiting for payment, not an expired one', async () => {
+    const waiting = await check(
+      voucherDb([{ user_id: 3, payment_status: 'pending', payment_expires_at: '2999-01-01T00:00:00.000Z' }]),
+      { user_id: 3 }
+    );
+    const expired = await check(voucherDb([{ user_id: 3, payment_status: 'expired' }]), { user_id: 3 });
+    expect(waiting.error_code).toBe('VOUCHER_PER_USER_LIMIT_REACHED');
+    expect(expired.valid).toBe(true);
   });
 });

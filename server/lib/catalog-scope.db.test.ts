@@ -396,9 +396,9 @@ describe('vouchers', () => {
 describe('branch usage', () => {
   it('counts linked records and paid tickets not used yet', async () => {
     insertRows(raw, 'bookings', [
-      { id: 1, branch_id: 1, payment_status: 'paid', is_used: 0, total_price: 1, created_at: NOW, updated_at: NOW },
-      { id: 2, branch_id: 1, payment_status: 'paid', is_used: 1, total_price: 1, created_at: NOW, updated_at: NOW },
-      { id: 3, branch_id: 1, payment_status: 'pending', is_used: 0, total_price: 1, created_at: NOW, updated_at: NOW }
+      { id: 1, branch_id: 1, payment_status: 'paid', total_price: 1, created_at: NOW, updated_at: NOW },
+      { id: 2, branch_id: 1, payment_status: 'paid', checked_in_at: '2026-11-01T05:00:00.000Z', total_price: 1, created_at: NOW, updated_at: NOW },
+      { id: 3, branch_id: 1, payment_status: 'pending', total_price: 1, created_at: NOW, updated_at: NOW }
     ]);
     const usage = await branchUsage(db, 1);
     expect(usage).toMatchObject({ movies: 1, packages: 3, unused_tickets: 1 });

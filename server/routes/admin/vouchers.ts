@@ -167,7 +167,7 @@ function voucherAuditRecord(row: any, scope: VoucherScope | null) {
 
 export async function listVouchersImpl(
   anyDb: any,
-  tables: { vouchers: any; voucher_redemption_logs?: any; bookings?: any },
+  tables: { vouchers: any; bookings?: any },
   args: {
     page: number;
     pageSize: number;
@@ -242,9 +242,9 @@ export async function listVouchersImpl(
   const voucherIds = rawItems.map((v: any) => v.id);
   let aggregatedStats: Record<number, any> = {};
 
-  if (voucherIds.length > 0 && tables.voucher_redemption_logs) {
+  if (voucherIds.length > 0 && tables.bookings) {
     try {
-      const statsList = await voucherRedemptionStats(anyDb, tables, voucherIds, restrictToBranchIds);
+      const statsList = await voucherRedemptionStats(anyDb, { bookings: tables.bookings }, voucherIds, restrictToBranchIds);
 
       statsList.forEach((stat: any) => {
         aggregatedStats[stat.voucher_id] = stat;
@@ -274,33 +274,28 @@ export async function listVouchersImpl(
   return { items, page, pageSize, total };
 }
 
+/** A paid order that used a voucher: what counts as one use of it (docs/thiet-ke-database-dat-ve.md, D7) */
+const paidWithVoucher = (bookings: any) => and(sql`lower(${bookings.payment_status}) = 'paid'`, isNotNull(bookings.voucher_id));
+
 /**
- * Revenue and redemption count per voucher. Staff of some branches count only the orders of their own branches
- * (the order's branch); the Super Admin (null) counts every branch.
+ * Revenue and redemption count per voucher, from the paid orders that used it. Staff of some branches count only
+ * the orders of their own branches (the order's branch); the Super Admin (null) counts every branch.
  */
 export async function voucherRedemptionStats(
   anyDb: any,
-  tables: { voucher_redemption_logs?: any; bookings?: any },
+  tables: { bookings: any },
   voucherIds: number[],
   restrictToBranchIds: number[] | null
 ): Promise<Array<{ voucher_id: number; total_revenue: any; total_count: number }>> {
-  const logs = tables.voucher_redemption_logs;
-  const fields = {
-    voucher_id: logs.voucher_id,
-    total_revenue: sum(logs.order_total_after_discount),
-    total_count: count()
-  };
-  if (restrictToBranchIds === null || restrictToBranchIds === undefined) {
-    return anyDb.select(fields).from(logs).where(inArray(logs.voucher_id, voucherIds)).groupBy(logs.voucher_id);
-  }
-  if (!tables.bookings) throw new Error('bookings table is needed to scope voucher revenue by branch');
-  if (restrictToBranchIds.length === 0) return [];
+  const bookings = tables.bookings;
+  if (restrictToBranchIds && restrictToBranchIds.length === 0) return [];
+  const conditions: any[] = [paidWithVoucher(bookings), inArray(bookings.voucher_id, voucherIds)];
+  if (restrictToBranchIds) conditions.push(inArray(bookings.branch_id, restrictToBranchIds));
   return anyDb
-    .select(fields)
-    .from(logs)
-    .innerJoin(tables.bookings, eq(logs.booking_id, tables.bookings.id))
-    .where(and(inArray(logs.voucher_id, voucherIds), inArray(tables.bookings.branch_id, restrictToBranchIds)))
-    .groupBy(logs.voucher_id);
+    .select({ voucher_id: bookings.voucher_id, total_revenue: sum(bookings.total_price), total_count: count() })
+    .from(bookings)
+    .where(and(...conditions))
+    .groupBy(bookings.voucher_id);
 }
 
 export async function listDeletedVouchersImpl(
@@ -414,7 +409,7 @@ export function clampRedemptionLimit(value: unknown): number {
 
 export async function getVoucherImpl(
   anyDb: any,
-  tables: { vouchers: any; auditLogs: any; voucher_redemption_logs: any },
+  tables: { vouchers: any; auditLogs: any },
   id: number,
   restrictToBranchIds?: number[] | null,
   redemptionLimit: number = DEFAULT_REDEMPTION_LIMIT
@@ -428,37 +423,34 @@ export async function getVoucherImpl(
 
   const meta = parseVoucherMetadata(voucher.description);
 
-  // Branch staff only see (and count) the uses on orders of their own branches; the Super Admin (null) sees all
-  const redemptionWhere =
-    restrictToBranchIds !== null && restrictToBranchIds !== undefined
-      ? and(
-          eq(tables.voucher_redemption_logs.voucher_id, id),
-          inArray(
-            tables.voucher_redemption_logs.booking_id,
-            anyDb.select({ id: bookingsTable.id }).from(bookingsTable).where(inArray(bookingsTable.branch_id, restrictToBranchIds))
-          )
-        )
-      : eq(tables.voucher_redemption_logs.voucher_id, id);
+  // The uses are the paid orders that used the voucher (D7). Branch staff only see (and count) the orders of their
+  // own branches; the Super Admin (null) sees all
+  const redemptionConditions: any[] = [paidWithVoucher(bookingsTable), eq(bookingsTable.voucher_id, id)];
+  if (restrictToBranchIds !== null && restrictToBranchIds !== undefined) {
+    redemptionConditions.push(inArray(bookingsTable.branch_id, restrictToBranchIds.length ? restrictToBranchIds : [-1]));
+  }
+  const redemptionWhere = and(...redemptionConditions);
 
-  const [redemptionCountRes] = await anyDb
-    .select({ count: count() })
-    .from(tables.voucher_redemption_logs)
-    .where(redemptionWhere);
+  const [redemptionCountRes] = await anyDb.select({ count: count() }).from(bookingsTable).where(redemptionWhere);
 
-  const redemptionRows = await anyDb.query.voucher_redemption_logs.findMany({
-    where: redemptionWhere,
-    // Only what the history table shows: no customer, staff or order totals
-    columns: { id: true, redeemed_at: true, discount_amount_applied: true },
-    // The booking code is what staff know a booking by (the numeric id stays out of the screen)
-    with: { booking: { columns: { booking_code: true } } },
-    orderBy: [desc(tables.voucher_redemption_logs.redeemed_at)],
-    limit: clampRedemptionLimit(redemptionLimit)
-  });
+  // Only what the history table shows: no customer, staff or order totals. The booking code is what staff know an
+  // order by (the numeric id is only the row key)
+  const redemptionRows = await anyDb
+    .select({
+      id: bookingsTable.id,
+      booking_code: bookingsTable.booking_code,
+      redeemed_at: bookingsTable.paid_at,
+      discount_amount_applied: bookingsTable.voucher_discount_amount
+    })
+    .from(bookingsTable)
+    .where(redemptionWhere)
+    .orderBy(desc(bookingsTable.paid_at))
+    .limit(clampRedemptionLimit(redemptionLimit));
   const recent_redemptions = redemptionRows.map((row: any) => ({
     id: row.id,
-    booking_code: row.booking?.booking_code || null,
+    booking_code: row.booking_code || null,
     redeemed_at: row.redeemed_at,
-    discount_amount_applied: row.discount_amount_applied
+    discount_amount_applied: Number(row.discount_amount_applied || 0)
   }));
 
   const [createLog] = await anyDb

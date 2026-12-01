@@ -188,7 +188,7 @@ export default function UnmatchedTransfersContent() {
                     ) : (
                       <div className="space-y-1 text-xs text-slate-600">
                         {item.status === 'matched' ? (
-                          <StatusBadge tone="success">Đã gán đơn #{item.booking_id}</StatusBadge>
+                          <StatusBadge tone="success">Đã gán đơn {item.pay_txt_code || ''}</StatusBadge>
                         ) : (
                           <>
                             <StatusBadge tone="neutral">Đã bỏ qua</StatusBadge>

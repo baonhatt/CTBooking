@@ -4,6 +4,7 @@ import { logAuditAction } from '../../../lib/audit-logger';
 import { readVoucherScope } from '../../../lib/catalog-scope';
 import { voucherInvoicePackageIds } from '../vouchers';
 import { loadOrderItems, orderLineFields } from '../../../lib/order-lines';
+import { ACCEPTABLE_RESULTS, loadOrderPayments } from '../../../lib/payment-ledger';
 
 export async function getBookingImpl(anyDb: any, id: number, tables: { bookings: any }) {
   const bookingsTable = tables.bookings;
@@ -96,7 +97,6 @@ const TICKET_CHECK_COLUMNS: Record<string, true> = {
   pay_txt_code: true,
   payment_status: true,
   payment_method: true,
-  transaction_id: true,
   user_id: true,
   branch_id: true,
   name: true,
@@ -112,9 +112,30 @@ const TICKET_CHECK_COLUMNS: Record<string, true> = {
   created_at: true,
   paid_at: true,
   expiry_date: true,
-  is_used: true,
   checked_in_at: true
 };
+
+/**
+ * The money of one order for the ticket check screen: the bank reference (matched money first, else the newest money
+ * still waiting) and the money waiting for staff, oldest first. The row id is only the value staff choose; it is
+ * never shown.
+ */
+async function orderMoneyForTicketCheck(anyDb: any, tables: { payments?: any }, booking: any) {
+  if (!tables.payments) return { transaction_id: null, waiting_payments: [] };
+  const rows = await loadOrderPayments(anyDb, tables, Number(booking.id));
+  const waiting = rows.filter((row: any) => ACCEPTABLE_RESULTS.includes(row.result) && !row.resolved_at);
+  const matched = rows.find((row: any) => row.result === 'matched' && row.bank_ref);
+  return {
+    transaction_id: matched?.bank_ref || waiting[waiting.length - 1]?.bank_ref || null,
+    waiting_payments: waiting.map((row: any) => ({
+      id: Number(row.id),
+      issue: row.issue || row.result,
+      amount: row.amount === null || row.amount === undefined ? null : Number(row.amount),
+      bank_ref: row.bank_ref || null,
+      transfer_at: row.transfer_at || row.created_at
+    }))
+  };
+}
 
 export async function getBookingByCodeImpl(
   anyDb: any,
@@ -134,10 +155,14 @@ export async function getBookingByCodeImpl(
   const expiryAt = booking.expiry_date ? new Date(booking.expiry_date as any) : null;
   const isPaid = (booking.payment_status || '').toLowerCase() === 'paid';
   const expired = Boolean(expiryAt && now.getTime() > expiryAt.getTime());
-  const valid = Boolean(isPaid && paidAt && expiryAt && !expired && !booking.is_used);
+  const valid = Boolean(isPaid && paidAt && expiryAt && !expired && !booking.checked_in_at);
   const can_use = Boolean(valid);
   // The lines of the order (packages as bought, with their movies)
   const lines = orderLineFields((await loadOrderItems(anyDb, [Number(booking.id)])).get(Number(booking.id)) || []);
+
+  // The order's money (payments): the bank reference shown to staff, and the money still waiting for a decision
+  // (late, short, too much), which staff choose from when they confirm the order by hand
+  const money = await orderMoneyForTicketCheck(anyDb, tables as any, booking);
 
   let branch_name = null;
   if (booking.branch_id && (tables as any).branches) {
@@ -190,7 +215,7 @@ export async function getBookingByCodeImpl(
 
   // Who checked the ticket in: the bookings table has no column for it, so it is read from the audit log
   let checkedInByStaffName: string | null = null;
-  if (booking.is_used && tables.auditLogs) {
+  if (booking.checked_in_at && tables.auditLogs) {
     try {
       const [checkInLog] = await anyDb
         .select({ staffFullname: tables.auditLogs.staffFullname })
@@ -231,12 +256,13 @@ export async function getBookingByCodeImpl(
     paid_at: booking.paid_at,
     expiry_date: booking.expiry_date,
     payment_method: booking.payment_method,
-    is_used: Boolean(booking.is_used),
+    is_used: Boolean(booking.checked_in_at),
     valid,
     can_use,
     pay_txt_code: booking.pay_txt_code,
     // The bank's reference for the transfer, when one was recorded (shown to staff on the ticket check screen)
-    transaction_id: booking.transaction_id || null,
+    transaction_id: money.transaction_id,
+    waiting_payments: money.waiting_payments,
     expired,
     checked_in_at: booking.checked_in_at,
     checked_in_by_staff_name: checkedInByStaffName,
@@ -271,7 +297,7 @@ export async function confirmUseTicketImpl(
     }
     const isPaid = (booking.payment_status || '').toLowerCase() === 'paid';
     if (!isPaid) return { status: 400, message: 'Vé chưa được thanh toán thành công' };
-    if (booking.is_used) return { status: 400, message: 'Vé này đã được sử dụng trước đó' };
+    if (booking.checked_in_at) return { status: 400, message: 'Vé này đã được sử dụng trước đó' };
 
     const paidAt = booking.paid_at ? new Date(booking.paid_at) : null;
     const expiryAt = booking.expiry_date ? new Date(booking.expiry_date as any) : null;
@@ -285,19 +311,18 @@ export async function confirmUseTicketImpl(
     const updatedRes = await anyDb
       .update(bookingsTable)
       .set({
-        is_used: true,
         updated_at: formatDateForDb(new Date()),
         checked_in_at: formatDateForDb(new Date())
       })
-      // A ticket whose is_used was never set (NULL) counts as not used yet, like false
-      .where(and(eq(bookingsTable.id, booking.id), sql`COALESCE(${bookingsTable.is_used}, 0) = 0`))
+      // Only a ticket not checked in yet: two staff members scanning at the same moment cannot both let it in
+      .where(and(eq(bookingsTable.id, booking.id), isNull(bookingsTable.checked_in_at)))
       .returning();
 
     const updated = Array.isArray(updatedRes) ? updatedRes[0] : updatedRes;
 
     if (!updated) {
       const recheck = await anyDb.query.bookings.findFirst({ where: eq(bookingsTable.id, booking.id) });
-      if (recheck?.is_used) {
+      if (recheck?.checked_in_at) {
         return { status: 400, message: 'Vé này vừa được quét sử dụng cách đây ít giây!' };
       }
       return { status: 500, message: 'Không thể cập nhật trạng thái vé' };
@@ -333,7 +358,7 @@ export async function confirmUseTicketImpl(
       message: expired && allowExpired ? 'Đã duyệt du di cho vé quá hạn vào cổng' : 'Xác nhận sử dụng vé thành công',
       booking: {
         id: updated.id,
-        is_used: updated.is_used,
+        is_used: Boolean(updated.checked_in_at),
         // The server's own check-in time and the staff member, so the screen does not use the browser clock
         checked_in_at: updated.checked_in_at,
         checked_in_by_staff_name: staffInfo?.fullname || null

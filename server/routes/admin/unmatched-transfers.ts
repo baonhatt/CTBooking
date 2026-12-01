@@ -1,12 +1,13 @@
 import { and, count, desc, eq, like, or, sql } from 'drizzle-orm';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
+import { staffFields } from '../../lib/payment-ledger';
 import { confirmBookingImpl, type ConfirmStaff } from './confirm-booking';
-import { recordTransferIgnored } from '../../lib/payment-ledger';
 
 /**
- * "Chuyển khoản chưa khớp": money that reached the bank account but matched no order (saved by the SePay webhook).
- * Staff either assign it to an order (the order becomes paid, like a manual confirmation) or set it aside with a note.
+ * "Chuyển khoản chưa khớp": money that reached the bank account but matched no order. Read from the money ledger
+ * (payments rows whose issue is 'unmatched', docs/thiet-ke-database-dat-ve.md D3). Staff either assign it to an order
+ * (the order becomes paid, like a manual confirmation that accepts this money) or set it aside with a note.
  *
  * In this file, in order: list, count of open ones (the red alert in the admin sidebar), assign, set aside.
  */
@@ -15,48 +16,83 @@ const MAX_PAGE_SIZE = 50;
 const NOTE_MIN_LENGTH = 3;
 const NOTE_MAX_LENGTH = 300;
 
-type Tables = { unmatched_transfers: any; bookings: any; auditLogs?: any } & Record<string, any>;
+/** The tabs of the screen and the payments result each one shows */
+const STATUS_RESULT: Record<string, string> = { open: 'unmatched', matched: 'matched', ignored: 'ignored' };
+const RESULT_STATUS: Record<string, string> = { unmatched: 'open', matched: 'matched', ignored: 'ignored' };
+
+type Tables = { payments: any; bookings: any; auditLogs?: any } & Record<string, any>;
+
+const unmatchedRows = (payments: any) => eq(payments.issue, 'unmatched');
 
 export async function listUnmatchedTransfersImpl(
   db: any,
   tables: Tables,
   args: { status?: string; q?: string; page?: number; pageSize?: number }
 ) {
-  const table = tables.unmatched_transfers;
-  const status = ['open', 'matched', 'ignored'].includes(String(args.status)) ? String(args.status) : 'open';
+  const payments = tables.payments;
+  const status = STATUS_RESULT[String(args.status)] ? String(args.status) : 'open';
   const page = Math.max(1, Number(args.page) || 1);
   const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Number(args.pageSize) || 20));
-  const conditions: any[] = [eq(table.status, status)];
+  const conditions: any[] = [unmatchedRows(payments), eq(payments.result, STATUS_RESULT[status])];
   const search = String(args.q || '').trim();
   if (search) {
     // Staff look for a phone number, a name or an amount the customer wrote
     const pattern = `%${search}%`;
-    conditions.push(or(like(table.content, pattern), like(table.bank_ref, pattern), sql`cast(${table.amount} as text) = ${search}`));
+    conditions.push(or(like(payments.content, pattern), like(payments.bank_ref, pattern), sql`cast(${payments.amount} as text) = ${search}`));
   }
   const where = and(...conditions);
-  const [totalRow] = await db.select({ total: count() }).from(table).where(where);
+  const [totalRow] = await db.select({ total: count() }).from(payments).where(where);
   const rows = await db
-    .select()
-    .from(table)
+    .select({
+      id: payments.id,
+      sepay_id: payments.sepay_id,
+      amount: payments.amount,
+      content: payments.content,
+      bank_ref: payments.bank_ref,
+      transfer_at: payments.transfer_at,
+      result: payments.result,
+      booking_id: payments.booking_id,
+      pay_txt_code: tables.bookings.pay_txt_code,
+      note: payments.note,
+      resolved_by_name: payments.staff_name,
+      resolved_at: payments.resolved_at,
+      created_at: payments.created_at
+    })
+    .from(payments)
+    .leftJoin(tables.bookings, eq(payments.booking_id, tables.bookings.id))
     .where(where)
-    .orderBy(desc(table.created_at))
+    .orderBy(desc(payments.created_at))
     .limit(pageSize)
     .offset((page - 1) * pageSize);
-  return { status: 200, items: rows, total: Number(totalRow?.total || 0), page, pageSize };
+  const items = rows.map(({ result, ...row }: any) => ({ ...row, status: RESULT_STATUS[result] || 'open' }));
+  return { status: 200, items, total: Number(totalRow?.total || 0), page, pageSize };
 }
 
 export async function countOpenUnmatchedTransfersImpl(db: any, tables: Tables) {
+  const payments = tables.payments;
   const [row] = await db
     .select({ total: count() })
-    .from(tables.unmatched_transfers)
-    .where(eq(tables.unmatched_transfers.status, 'open'));
+    .from(payments)
+    .where(and(unmatchedRows(payments), eq(payments.result, 'unmatched')));
   return { status: 200, open_count: Number(row?.total || 0) };
+}
+
+/** One transfer of this screen (any state), or null */
+async function readTransfer(db: any, tables: Tables, id: number) {
+  const payments = tables.payments;
+  const [row] = await db
+    .select()
+    .from(payments)
+    .where(and(eq(payments.id, id), unmatchedRows(payments)))
+    .limit(1);
+  return row || null;
 }
 
 /**
  * Assigns the transfer to the order with the given transfer code (CS...). The order must be unpaid and the amount
- * must cover its price; then it is confirmed exactly like the manual confirmation (ticket code, ticket email,
- * voucher use, branch check). The transfer is claimed first, so two staff members cannot assign it twice.
+ * must cover its price; then it is confirmed exactly like the manual confirmation that accepts this money (ticket
+ * code, ticket email, voucher use, branch check). The money row and the order change in one batch, and the row must
+ * still be open: two staff members can never assign it twice.
  */
 export async function assignUnmatchedTransferImpl(
   db: any,
@@ -68,15 +104,14 @@ export async function assignUnmatchedTransferImpl(
   getBookingEmailHtml?: (data: any) => string,
   context?: { waitUntil: (promise: Promise<any>) => void }
 ) {
-  const table = tables.unmatched_transfers;
   const payCode = String(args.pay_code || '').trim().toUpperCase();
   if (!/^CS\d{6,20}$/.test(payCode)) {
     return { status: 400, message: 'Vui lòng nhập mã đơn dạng CS… (nội dung chuyển khoản của đơn).' };
   }
 
-  const transfer = await db.query.unmatched_transfers.findFirst({ where: eq(table.id, args.id) });
+  const transfer = await readTransfer(db, tables, args.id);
   if (!transfer) return { status: 404, message: 'Không tìm thấy giao dịch.' };
-  if (transfer.status !== 'open') return { status: 409, message: 'Giao dịch này đã được xử lý.' };
+  if (transfer.result !== 'unmatched') return { status: 409, message: 'Giao dịch này đã được xử lý.' };
 
   const booking = await db.query.bookings.findFirst({ where: eq(tables.bookings.pay_txt_code, payCode) });
   if (!booking) return { status: 404, message: `Không tìm thấy đơn có mã ${payCode}.` };
@@ -91,40 +126,17 @@ export async function assignUnmatchedTransferImpl(
     };
   }
 
-  // Claim the transfer (only while still open)
-  const now = formatDateForDb(new Date());
-  const claimed = await db
-    .update(table)
-    .set({
-      status: 'matched',
-      booking_id: booking.id,
-      resolved_by_staff_id: staff.id ?? null,
-      resolved_by_name: staff.fullname || staff.email || null,
-      resolved_at: now
-    })
-    .where(and(eq(table.id, transfer.id), eq(table.status, 'open')))
-    .returning({ id: table.id });
-  if (!Array.isArray(claimed) || claimed.length === 0) {
-    return { status: 409, message: 'Giao dịch này vừa được người khác xử lý.' };
-  }
-
   const confirmed: any = await confirmBookingImpl(
     db,
     tables,
-    { payment_id: booking.id, payment_status: 'paid', transaction_id: transfer.bank_ref || transfer.sepay_id || undefined },
+    { payment_id: booking.id, payment_status: 'paid', transaction_id: transfer.bank_ref || transfer.sepay_id || undefined, payment_ids: [transfer.id] },
     staff,
     restrictToBranchIds,
     sendMailFn,
     getBookingEmailHtml,
-    context,
-    { transfer }
+    context
   );
   if (confirmed?.status !== 200) {
-    // The order could not be confirmed (another branch, already paid meanwhile...): the transfer stays open
-    await db
-      .update(table)
-      .set({ status: 'open', booking_id: null, resolved_by_staff_id: null, resolved_by_name: null, resolved_at: null })
-      .where(eq(table.id, transfer.id));
     return { status: confirmed?.status || 500, message: confirmed?.message || 'Không xác nhận được đơn.' };
   }
 
@@ -152,26 +164,20 @@ export async function ignoreUnmatchedTransferImpl(
   args: { id: number; note?: unknown },
   staff: ConfirmStaff
 ) {
-  const table = tables.unmatched_transfers;
+  const payments = tables.payments;
   const note = String(args.note || '').trim();
   if (note.length < NOTE_MIN_LENGTH) return { status: 400, message: 'Vui lòng ghi lý do (ít nhất 3 ký tự).' };
   if (note.length > NOTE_MAX_LENGTH) return { status: 400, message: 'Lý do tối đa 300 ký tự.' };
 
+  const now = formatDateForDb(new Date());
   const changed = await db
-    .update(table)
-    .set({
-      status: 'ignored',
-      note,
-      resolved_by_staff_id: staff.id ?? null,
-      resolved_by_name: staff.fullname || staff.email || null,
-      resolved_at: formatDateForDb(new Date())
-    })
-    .where(and(eq(table.id, args.id), eq(table.status, 'open')))
-    .returning({ id: table.id, amount: table.amount, bank_ref: table.bank_ref, sepay_id: table.sepay_id });
+    .update(payments)
+    .set({ result: 'ignored', note, ...staffFields(staff, now) })
+    .where(and(eq(payments.id, args.id), unmatchedRows(payments), eq(payments.result, 'unmatched')))
+    .returning({ id: payments.id, sepay_id: payments.sepay_id });
   if (!Array.isArray(changed) || changed.length === 0) {
     return { status: 409, message: 'Giao dịch không còn ở trạng thái chưa xử lý.' };
   }
-  await recordTransferIgnored(db, tables, { transfer: changed[0], note, staff });
   await writeAudit(db, tables, 'unmatched_transfer_ignored', args.id, `Bỏ qua chuyển khoản #${args.id}: ${note}`, staff, {
     note
   });
@@ -182,7 +188,7 @@ async function writeAudit(
   db: any,
   tables: Tables,
   action: string,
-  transferId: number,
+  paymentRowId: number,
   details: string,
   staff: ConfirmStaff,
   extra: Record<string, unknown>
@@ -193,8 +199,8 @@ async function writeAudit(
       db,
       tables.auditLogs,
       action,
-      'unmatched_transfer',
-      transferId,
+      'payment',
+      paymentRowId,
       details,
       staff.id as number,
       staff.email || '',

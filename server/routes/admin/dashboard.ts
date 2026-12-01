@@ -99,7 +99,7 @@ function buildBranchMovieCondition(moviesTable: any, restrictToBranchIds: number
 
 export async function getDashboardMetricsImpl(
   anyDb: any,
-  tables: { movies: any; toys?: any; users: any; bookings: any; ticket_packages: any; branches?: any; voucher_redemption_logs?: any },
+  tables: { movies: any; toys?: any; users: any; bookings: any; ticket_packages: any; branches?: any },
   topPeriod: string = 'week',
   year?: number,
   restrictToBranchIds: number[] | null = null,
@@ -339,7 +339,7 @@ export async function getDashboardMetricsImpl(
         .where(
           and(
             inArray(tables.bookings.payment_status, ['paid']),
-            eq(tables.bookings.is_used, true),
+            isNotNull(tables.bookings.checked_in_at),
             yearCondition,
             branchConditionBookings
           )
@@ -415,7 +415,7 @@ export async function getDashboardMetricsImpl(
         .where(
           and(
             inArray(tables.bookings.payment_status, ['paid']),
-            eq(tables.bookings.is_used, true),
+            isNotNull(tables.bookings.checked_in_at),
             isNotNull(tables.bookings.checked_in_at),
             yearCondition,
             branchConditionBookings
@@ -430,15 +430,17 @@ export async function getDashboardMetricsImpl(
       return arr;
     })(),
     voucherImpact: await (async () => {
-      if (!tables.voucher_redemption_logs) return 0;
-
-      // Join the logs to their orders so the year and the branch of the ORDER decide what is counted
-      const conditions = [inArray(tables.bookings.payment_status, ['paid']), branchConditionBookings];
+      // The discount of the paid orders that used a voucher (docs/thiet-ke-database-dat-ve.md, D7); the year and the
+      // branch of the order decide what is counted
+      const conditions = [
+        inArray(tables.bookings.payment_status, ['paid']),
+        isNotNull(tables.bookings.voucher_id),
+        branchConditionBookings
+      ];
       if (year !== undefined) conditions.push(yearCondition);
       const [res] = await anyDb
-        .select({ total: sum(tables.voucher_redemption_logs.discount_amount_applied) })
-        .from(tables.voucher_redemption_logs)
-        .innerJoin(tables.bookings, eq(tables.voucher_redemption_logs.booking_id, tables.bookings.id))
+        .select({ total: sum(tables.bookings.voucher_discount_amount) })
+        .from(tables.bookings)
         .where(and(...conditions));
       return Number(res?.total || 0);
     })(),
@@ -451,7 +453,7 @@ export async function getDashboardMetricsImpl(
         .where(
           and(
             inArray(tables.bookings.payment_status, ['paid']),
-            eq(tables.bookings.is_used, true),
+            isNotNull(tables.bookings.checked_in_at),
             isNotNull(tables.bookings.checked_in_at),
             isNotNull(tables.bookings.paid_at),
             sql`${holdDays} >= 0`,

@@ -27,7 +27,6 @@ export async function validateVoucherForVRImpl(
   anyDb: any,
   tables: {
     vouchers: any;
-    voucher_redemption_logs: any;
     ticket_packages: any;
     bookings?: any;
   },
@@ -115,30 +114,23 @@ export async function validateVoucherForVRImpl(
 
   // 3. Per-user limit (supports logged in user_id OR guest email)
   if (voucher.per_user_limit !== null && voucher.per_user_limit !== undefined) {
+    // Uses so far: the customer's paid orders with this voucher (docs/thiet-ke-database-dat-ve.md, D7), by account
+    // when signed in, else by email
     let perUserCount = 0;
-    if (user_id) {
-      const [perUserCountRes] = await anyDb
+    if (tables.bookings && (user_id || (email && email.trim()))) {
+      const [paidRes] = await anyDb
         .select({ count: count() })
-        .from(tables.voucher_redemption_logs)
+        .from(tables.bookings)
         .where(
           and(
-            eq(tables.voucher_redemption_logs.voucher_id, voucher.id),
-            eq(tables.voucher_redemption_logs.user_id, user_id)
+            eq(tables.bookings.voucher_id, voucher.id),
+            sql`lower(${tables.bookings.payment_status}) = 'paid'`,
+            user_id
+              ? eq(tables.bookings.user_id, user_id)
+              : sql`LOWER(${tables.bookings.email}) = LOWER(${String(email).trim()})`
           )
         );
-      perUserCount = perUserCountRes?.count || 0;
-    } else if (email && email.trim() && tables.bookings) {
-      const [perEmailCountRes] = await anyDb
-        .select({ count: count() })
-        .from(tables.voucher_redemption_logs)
-        .innerJoin(tables.bookings, eq(tables.voucher_redemption_logs.booking_id, tables.bookings.id))
-        .where(
-          and(
-            eq(tables.voucher_redemption_logs.voucher_id, voucher.id),
-            sql`LOWER(${tables.bookings.email}) = LOWER(${email.trim()})`
-          )
-        );
-      perUserCount = perEmailCountRes?.count || 0;
+      perUserCount = Number(paidRes?.count || 0);
     }
 
     // Orders still waiting for payment (pending, inside their 10 minutes) also hold a use. Without this a customer could
@@ -411,68 +403,4 @@ export async function validateVoucherForVRImpl(
       branch_ids: voucherScope?.branch_ids ?? []
     }
   };
-}
-
-/**
- * Actually "redeem" a voucher — increment used_count atomically and insert redemption_log.
- * Called ONLY AFTER booking payment confirmed successful (updatePaymentImpl).
- */
-export async function redeemVoucherAfterPaymentImpl(
-  anyDb: any,
-  tables: {
-    vouchers: any;
-    voucher_redemption_logs: any;
-    bookings: any;
-  },
-  args: {
-    voucher_id: number;
-    booking_id: number;
-    user_id?: number;
-    discount_amount_applied: number;
-    order_total_before_discount: number;
-    order_total_after_discount: number;
-    staff_id?: number;
-  }
-) {
-  const {
-    voucher_id,
-    booking_id,
-    user_id,
-    discount_amount_applied,
-    order_total_before_discount,
-    order_total_after_discount
-  } = args;
-  let staff_id = args.staff_id;
-  if (!voucher_id || !booking_id) return { ok: false, error: 'Missing voucher_id/booking_id' };
-
-  const voucher = await anyDb.query.vouchers.findFirst({ where: eq(tables.vouchers.id, voucher_id) });
-
-  if (!staff_id && voucher?.description) {
-    const meta = parseVoucherMetadata(voucher.description);
-    if (meta.sale_staff_id) {
-      staff_id = meta.sale_staff_id;
-    }
-  }
-
-  // One redemption log per booking: a repeated call for the same booking writes nothing more.
-  const existingLog = await anyDb.query.voucher_redemption_logs.findFirst({
-    where: eq(tables.voucher_redemption_logs.booking_id, booking_id)
-  });
-  if (existingLog) return { ok: true, already_logged: true };
-
-  // used_count was already atomically incremented when the booking was CREATED (voucher slot locked).
-  // Here we only write the audit log to record that the voucher was successfully redeemed with payment.
-  // DO NOT increment used_count again here.
-  await anyDb.insert(tables.voucher_redemption_logs).values({
-    voucher_id,
-    booking_id,
-    user_id: user_id || null,
-    redeemed_at: formatDateForDb(new Date()),
-    discount_amount_applied: String(discount_amount_applied),
-    order_total_before_discount: String(order_total_before_discount),
-    order_total_after_discount: String(order_total_after_discount),
-    staff_id: staff_id || null
-  });
-
-  return { ok: true };
 }

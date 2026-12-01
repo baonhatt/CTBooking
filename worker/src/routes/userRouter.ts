@@ -730,7 +730,10 @@ userRouter.get('/api/user/transactions', requireAuth, async (c) => {
 
         bookings: schema.bookings,
 
-        vouchers: schema.vouchers
+        vouchers: schema.vouchers,
+
+        // money waiting for staff on a closed order ("money received, awaiting confirmation")
+        payments: schema.payments
       },
 
       {

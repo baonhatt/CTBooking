@@ -28,19 +28,18 @@ const BOOKING = {
   voucher_id: 7,
   payment_method: 'vietqr',
   payment_status: 'paid',
-  transaction_id: 'TX1',
   created_at: NOW,
   updated_at: '2026-11-20T10:05:00.000Z',
   paid_at: '2026-11-20T10:02:00.000Z',
   expiry_date: '2026-12-20T10:02:00.000Z',
-  is_used: 0
 };
 
 const tables = {
   accounts: schema.accounts,
   bookings: schema.bookings,
   vouchers: schema.vouchers,
-  branches: schema.branches
+  branches: schema.branches,
+  payments: schema.payments
 };
 
 const args = { accountId: 1, status: 'all', page: 1, pageSize: 10, sort: 'created_at', dir: 'desc' as const, payment_method: '' };
@@ -54,7 +53,8 @@ function historyDb() {
     'vouchers',
     'voucher_branches',
     'voucher_packages',
-    'branches'
+    'branches',
+    'payments'
   ]);
   insertRows(raw, 'accounts', [{ id: 1, user_id: 3, email: 'me@example.com', login_type: 'email', created_at: NOW, updated_at: NOW }]);
   insertRows(raw, 'branches', [{ id: 2, name: 'Chi nhánh B', code: 'B', address: '1 Đường A', created_at: NOW, updated_at: NOW }]);

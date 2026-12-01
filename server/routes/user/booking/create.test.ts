@@ -27,7 +27,6 @@ const tables: any = {
   ticket_packages: S.ticket_packages,
   branches: S.branches,
   vouchers: S.vouchers,
-  voucher_redemption_logs: S.voucher_redemption_logs
 };
 
 const NOW = '2026-11-01T00:00:00.000Z';

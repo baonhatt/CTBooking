@@ -746,7 +746,7 @@ export async function branchUsage(db: any, branchId: number): Promise<BranchUsag
   const [tickets] = await db
     .select({ count: sql<number>`COUNT(*)` })
     .from(bookings)
-    .where(and(eq(bookings.branch_id, branchId), eq(bookings.payment_status, 'paid'), sql`COALESCE(${bookings.is_used}, 0) = 0`));
+    .where(and(eq(bookings.branch_id, branchId), eq(bookings.payment_status, 'paid'), isNull(bookings.checked_in_at)));
   return {
     movies: await countLinked('movie'),
     packages: await countLinked('package'),

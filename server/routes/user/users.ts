@@ -4,6 +4,7 @@ import { voucherInvoicePackageIds } from './vouchers';
 import { formatDateForDb } from '../../lib/date-utils';
 import { vnRangeFromInputs, sqlListedInRange } from '../../lib/vn-time';
 import { isPaymentReceivedLate } from './booking/access';
+import { orderHasWaitingMoneySql } from '../../lib/payment-ledger';
 import { loadOrderItems, orderLineFields } from '../../lib/order-lines';
 
 export async function updateUserProfileImpl(
@@ -124,6 +125,7 @@ export async function listUserTransactionsImpl(
   tables: {
     accounts: any;
     bookings: any;
+    payments: any;
     vouchers?: any;
     branches?: any;
   },
@@ -173,12 +175,9 @@ export async function listUserTransactionsImpl(
   const mainFilter = or(
     eq(tables.bookings.payment_status, 'paid'),
     and(sql`lower(${tables.bookings.payment_status}) = 'pending'`, gte(tables.bookings.created_at, tenMinutesAgoStr)),
-    // A closed order whose money arrived late stays in the list, so the customer sees it is awaiting confirmation
+    // A closed order with money waiting for staff stays in the list, so the customer sees it is awaiting confirmation
     // (same rule as isPaymentReceivedLate in booking/access.ts)
-    and(
-      sql`lower(${tables.bookings.payment_status}) in ('failed', 'cancelled', 'expired')`,
-      sql`trim(coalesce(${tables.bookings.transaction_id}, '')) <> ''`
-    )
+    and(sql`lower(${tables.bookings.payment_status}) in ('failed', 'cancelled', 'expired')`, orderHasWaitingMoneySql(tables))
   );
 
   conditions.push(mainFilter);
@@ -220,12 +219,12 @@ export async function listUserTransactionsImpl(
         voucher_id: bookings.voucher_id,
         payment_method: bookings.payment_method,
         payment_status: bookings.payment_status,
-        transaction_id: bookings.transaction_id,
+        money_waiting: orderHasWaitingMoneySql(tables),
         created_at: bookings.created_at,
         updated_at: bookings.updated_at,
         paid_at: bookings.paid_at,
         expiry_date: bookings.expiry_date,
-        is_used: bookings.is_used
+        checked_in_at: bookings.checked_in_at
       }
     })
     .from(bookings)
@@ -336,7 +335,7 @@ export async function listUserTransactionsImpl(
       updated_at: b.updated_at,
       paid_at: b.paid_at,
       expiry_date: b.expiry_date,
-      is_used: !!b.is_used,
+      is_used: !!b.checked_in_at,
       items: lines.items
     };
   });

@@ -42,7 +42,7 @@ vouchersRouter.get('/api/admin/vouchers', requireStaffAuth, requirePermission('v
 
     const r = await listVouchersImpl(
       db,
-      { vouchers: schema.vouchers, voucher_redemption_logs: schema.voucher_redemption_logs, bookings: schema.bookings },
+      { vouchers: schema.vouchers, bookings: schema.bookings },
       {
         page,
         pageSize,
@@ -95,7 +95,6 @@ vouchersRouter.get('/api/admin/vouchers/:id', requireStaffAuth, requirePermissio
       {
         vouchers: schema.vouchers,
         auditLogs: schema.auditLogs,
-        voucher_redemption_logs: schema.voucher_redemption_logs
       },
       id,
       restrictBranchIds,

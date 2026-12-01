@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleSePayWebhookImpl, receivingAccountMismatch, receivingAccountOf } from './sepay';
 import { updatePaymentImpl } from '../user/booking/update';
 import { loadBranchPaymentAccounts } from '../../lib/catalog-lists';
+import { transferFieldsOf } from '../../lib/payment-ledger';
 
 vi.mock('../user/booking/update', () => ({
   updatePaymentImpl: vi.fn()
@@ -10,18 +11,16 @@ vi.mock('../../lib/catalog-lists', () => ({
   loadBranchPaymentAccounts: vi.fn()
 }));
 
-// QĐ 19: the account that received the money is written on the order's audit line. A transfer to another account than
-// the branch's still pays the order (never blocked) and leaves a sepay_account_mismatch warning for reconciliation.
+// QĐ 19: the account that received the money is on the order's money row (payments). A transfer to another account than
+// the branch's still pays the order (never blocked) and leaves a warning in the row's note for reconciliation.
 
-const auditLogsTable = { name: 'audit_logs' };
-const bookingsTable = { name: 'bookings', id: 'id', transaction_id: 'transaction_id' };
-const webhookTables: any = { bookings: bookingsTable, auditLogs: auditLogsTable };
+const bookingsTable = { name: 'bookings', id: 'id' };
+const webhookTables: any = { bookings: bookingsTable, payments: { name: 'payments', id: 'id', sepay_id: 'sepay_id' } };
 
 /** The bank account of branch 2 (Vạn Hạnh): an OCB virtual account, letters and digits. */
 const BRANCH_ACCOUNT = 'VRVPTH65408';
 
 function makeWebhookDb() {
-  const inserts: Array<{ table: any; values: any }> = [];
   const booking = {
     id: 55,
     pay_txt_code: 'CS123456789012',
@@ -33,14 +32,11 @@ function makeWebhookDb() {
   };
   const db: any = {
     query: { bookings: { findFirst: vi.fn().mockResolvedValue(booking) } },
-    insert: (table: any) => ({
-      values: async (values: any) => {
-        inserts.push({ table, values });
-      }
-    }),
+    // the ledger lookup of a report sent again: none stored yet
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
     update: () => ({ set: () => ({ where: async () => undefined }) })
   };
-  return { db, inserts };
+  return { db };
 }
 
 const transfer = (overrides: Record<string, any> = {}) => ({
@@ -52,12 +48,6 @@ const transfer = (overrides: Record<string, any> = {}) => ({
   id: 9001,
   ...overrides
 });
-
-/** The audit lines written for the order: action and the JSON details. */
-const auditLines = (inserts: Array<{ table: any; values: any }>) =>
-  inserts
-    .filter((entry) => entry.table === auditLogsTable)
-    .map((entry) => ({ action: entry.values.action, details: JSON.parse(entry.values.newValues) }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -96,49 +86,48 @@ describe('receivingAccountMismatch', () => {
 });
 
 describe('SePay webhook: receiving account on the order', () => {
-  it('the branch account: the order is paid and the audit line says which account received it', async () => {
-    const { db, inserts } = makeWebhookDb();
+  /** The money row the webhook hands to the update that pays the order (written in the same batch) */
+  const paidLedger = () => (updatePaymentImpl as any).mock.calls[0][1].ledger;
+
+  it('the branch account: the order is paid and its money row says which account received it, no warning', async () => {
+    const { db } = makeWebhookDb();
 
     const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer({ accountNumber: 'VRVPTH65408' }));
 
     expect(result.message).toBe('Payment updated');
     expect((updatePaymentImpl as any).mock.calls[0][1]).toMatchObject({ payment_id: 55, payment_status: 'paid' });
-    const lines = auditLines(inserts);
-    expect(lines.map((line) => line.action)).toEqual(['sepay_paid']);
-    expect(lines[0].details).toMatchObject({ gateway: 'OCB', account_number: 'VRVPTH65408', amount_received: 100000 });
-    expect(lines[0].details).not.toHaveProperty('warning');
+    expect(paidLedger()).toMatchObject({ kind: 'sepay', note: null });
+    expect(transferFieldsOf(paidLedger().body)).toMatchObject({ gateway: 'OCB', account_number: 'VRVPTH65408', amount: 100000 });
   });
 
-  it('another account: the order is STILL paid, with a sepay_account_mismatch warning', async () => {
-    const { db, inserts } = makeWebhookDb();
+  it('another account: the order is STILL paid, with the warning in the note of its money row', async () => {
+    const { db } = makeWebhookDb();
 
     const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer({ accountNumber: '1071994439' }));
 
     expect(result.message).toBe('Payment updated');
     expect((updatePaymentImpl as any).mock.calls[0][1].payment_status).toBe('paid');
-    const lines = auditLines(inserts);
-    expect(lines.map((line) => line.action)).toEqual(['sepay_account_mismatch']);
-    expect(lines[0].details).toMatchObject({ gateway: 'OCB', account_number: '1071994439' });
-    expect(lines[0].details.warning).toContain('1071994439');
+    expect(transferFieldsOf(paidLedger().body)).toMatchObject({ gateway: 'OCB', account_number: '1071994439' });
+    expect(paidLedger().note).toContain('1071994439');
   });
 
   it('SePay sends no account number: paid, no warning', async () => {
-    const { db, inserts } = makeWebhookDb();
+    const { db } = makeWebhookDb();
 
     await handleSePayWebhookImpl(db, webhookTables, transfer());
 
     expect((updatePaymentImpl as any).mock.calls[0][1].payment_status).toBe('paid');
-    expect(auditLines(inserts).map((line) => line.action)).toEqual(['sepay_paid']);
-    expect(auditLines(inserts)[0].details.account_number).toBeNull();
+    expect(paidLedger().note).toBeNull();
+    expect(transferFieldsOf(paidLedger().body).account_number).toBeNull();
   });
 
   it('reading the branch account fails: the order is still paid (no warning can be judged)', async () => {
     (loadBranchPaymentAccounts as any).mockRejectedValue(new Error('D1 down'));
-    const { db, inserts } = makeWebhookDb();
+    const { db } = makeWebhookDb();
 
     const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer({ accountNumber: '1071994439' }));
 
     expect(result.message).toBe('Payment updated');
-    expect(auditLines(inserts).map((line) => line.action)).toEqual(['sepay_paid']);
+    expect(paidLedger().note).toBeNull();
   });
 });

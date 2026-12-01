@@ -3,9 +3,8 @@ import { generateBookingCode } from '../../../lib/booking-utils';
 import { queueBookingConfirmationEmail } from './confirmation-email';
 import { formatDateForDb } from '../../../lib/date-utils';
 import { normalizeTicketExpiryDays } from '../../../lib/ticket-expiry';
-import { redeemVoucherAfterPaymentImpl } from '../vouchers';
 import { releaseVoucherForCancelledBooking } from '../../scheduled/booking-expiry';
-import { ledgerStatementsOnPaid, type LedgerOnPaid } from '../../../lib/payment-ledger';
+import { chosenRowsStillOpenGuard, ledgerStatementsOnPaid, type LedgerOnPaid } from '../../../lib/payment-ledger';
 
 /** The answer for a status change that someone else already made. It is a success: nothing is left to do. */
 function alreadyProcessedResult(booking: any) {
@@ -24,7 +23,6 @@ export async function updatePaymentImpl(
     user_id?: number;
     payment_id?: number;
     payment_status?: string;
-    transaction_id?: string;
     paid_at?: string | Date;
     /** Staff member who confirmed the payment by hand. Stored on the booking when it becomes paid. */
     confirmed_by_staff_id?: number;
@@ -57,13 +55,12 @@ export async function updatePaymentImpl(
     branches: any;
     email_logs?: any;
     vouchers?: any;
-    voucher_redemption_logs?: any;
     payments?: any;
   },
   context?: { waitUntil: (promise: Promise<any>) => void }
 ) {
   try {
-    const { user_id, payment_id, payment_status, transaction_id, paid_at, confirmed_by_staff_id } = payload;
+    const { user_id, payment_id, payment_status, paid_at, confirmed_by_staff_id } = payload;
     if (!payment_id || !payment_status) {
       return { status: 400, message: 'Vui lòng nhập đầy đủ thông tin hợp lệ.' };
     }
@@ -73,8 +70,7 @@ export async function updatePaymentImpl(
       movies: moviesTable,
       ticket_packages: pkgsTable,
       branches: branchesTable,
-      vouchers: vouchersTable,
-      voucher_redemption_logs: logsTable
+      vouchers: vouchersTable
     } = tables || ({} as any);
     if (!bookingsTable || !moviesTable || !pkgsTable || !branchesTable)
       return { status: 500, message: 'Missing tables definition' };
@@ -118,7 +114,7 @@ export async function updatePaymentImpl(
       };
     }
 
-    // An order that is already paid is not paid again: no second ticket code, voucher log or email.
+    // An order that is already paid is not paid again: no second ticket code or email.
     if (isPaid && isAlreadyPaid) return alreadyProcessedResult(booking);
 
     // 2. Logic tạo mã vé. The code is made first but only saved by the request that wins the status change below.
@@ -130,8 +126,7 @@ export async function updatePaymentImpl(
     const now = new Date();
     const updatePayload: any = {
       payment_status,
-      updated_at: formatDateForDb(now),
-      transaction_id: transaction_id ?? booking.transaction_id
+      updated_at: formatDateForDb(now)
     };
 
     if (isPaid) {
@@ -180,11 +175,17 @@ export async function updatePaymentImpl(
       ? sql`${currentStatusSql} in ('pending', 'expired')`
       : sql`${currentStatusSql} = 'pending'`;
     const openPendingGuard = sql`${openStatusSql} and (${bookingsTable.payment_expires_at} is null or ${bookingsTable.payment_expires_at} >= ${formatDateForDb(deadlineCheckAt)})`;
-    const transitionGuard = isPaid
+    const statusGuard = isPaid
       ? payload.only_open_pending
         ? openPendingGuard
         : sql`${currentStatusSql} <> 'paid'`
       : sql`${currentStatusSql} = 'pending'`;
+    // A staff member who accepts chosen money: every chosen row must still be open, or the order is not paid
+    const chosenRows = isPaid && payload.ledger?.kind === 'staff' ? payload.ledger.accept : undefined;
+    const transitionGuard =
+      chosenRows && chosenRows.length > 0 && tables?.payments
+        ? and(statusGuard, chosenRowsStillOpenGuard(tables as any, booking.id, chosenRows))
+        : statusGuard;
 
     const updateQuery = anyDb
       .update(bookingsTable)
@@ -215,7 +216,7 @@ export async function updatePaymentImpl(
       return alreadyProcessedResult(latest || booking);
     }
 
-    // 5b. Redeem Voucher + VR booking logic (only if paid)
+    // 5b. Voucher use of an order paid after it closed (a use = the paid order itself, docs/thiet-ke-database-dat-ve.md D7)
     let voucherSlotUnavailable = false;
     if (isPaid && !isAlreadyPaid) {
       // A booking that was failed or expired had its voucher usage released. Take the slot again now that it is paid.
@@ -240,29 +241,6 @@ export async function updatePaymentImpl(
           voucherSlotUnavailable = !Array.isArray(relocked) || relocked.length === 0;
         } catch (e) {
           console.error('[updatePayment] Re-lock voucher error:', e);
-        }
-      }
-
-      // Redeem voucher (if used)
-      if (booking.voucher_id && vouchersTable && logsTable) {
-        try {
-          const originalTotal = Number(booking.original_total_price || booking.total_price || 0);
-          const finalTotal = Number(booking.total_price || 0);
-          const discAmt = Number(booking.voucher_discount_amount || 0);
-          await redeemVoucherAfterPaymentImpl(
-            anyDb,
-            { vouchers: vouchersTable, voucher_redemption_logs: logsTable, bookings: bookingsTable },
-            {
-              voucher_id: Number(booking.voucher_id),
-              booking_id: booking.id,
-              user_id: booking.user_id ? Number(booking.user_id) : undefined,
-              discount_amount_applied: discAmt > 0 ? discAmt : Math.max(0, originalTotal - finalTotal),
-              order_total_before_discount: originalTotal > 0 ? originalTotal : finalTotal + discAmt,
-              order_total_after_discount: finalTotal
-            }
-          );
-        } catch (e) {
-          console.error('[updatePayment] Redeem voucher lỗi (không rollback, booking đã paid)', e);
         }
       }
     } else if (payment_status === 'failed' || payment_status === 'cancelled' || payment_status === 'expired') {

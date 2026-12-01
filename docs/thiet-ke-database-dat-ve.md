@@ -3,7 +3,7 @@
 > Soạn 30/11/2026 từ cấu trúc DB live (chỉ đọc) và code hiện tại (`main` = `0354599`).
 > Sơ đồ hiện trạng: `docs/so-do-database-live.html`.
 > Mỗi đợt thay đổi đi theo quy trình cũ: bản sao live ở local → preview → live, hỏi trước mỗi bước ghi.
-> Đợt 1 (bảng `payments`, `closed_at`, luật đúng tiền) đã viết code: migration `0007_payments_ledger.sql`, `server/lib/payment-ledger.ts`, `scripts/backfill-payments.sql`, `scripts/check-payments.cjs`. Làm và review trên preview trước, chưa đụng live.
+> Đợt 1 (bảng `payments`, `closed_at`, luật đúng tiền) đã lên live 30/11/2026. Đợt 2+3 gộp (đọc / ghi chỉ chỗ mới, dọn bảng cũ): xem mục 5.
 
 ## 0. Luật thanh toán (đã chốt)
 
@@ -134,16 +134,30 @@ Xác nhận tay (trang Hóa đơn hoặc "Xác nhận vé" ở Đơn cần xử 
 - Lượt dùng: `vouchers.used_count` (giữ chỗ khi đặt, trả khi hủy / hết hạn — như hiện tại).
 - Thống kê / giới hạn theo khách: đếm `bookings` paid có `voucher_id` (theo email / `user_id`, cộng đơn pending còn hạn như hiện tại) → **bỏ `voucher_redemption_logs`**. Voucher chưa dùng thật nên không cần chuyển dữ liệu của bảng này.
 
-## 5. Lộ trình (không làm mất dữ liệu)
+## 5. Lộ trình
 
 | Đợt | Việc | Ghi DB live |
 |---|---|---|
-| **1 — chỉ thêm** | Migration 0007: bảng `payments`, cột `bookings.closed_at`. Code ghi `payments` song song với chỗ cũ (SePay, xác nhận tay, gán / bỏ qua chuyển khoản, đã xử lý, đơn 0đ); `closed_at` khi hủy / hết hạn (đơn đóng trước 0007 để trống, không đoán). Luật đúng tiền + kết quả `overpaid` ("Chuyển dư tiền" ở Đơn cần xử lý). `scripts/backfill-payments.sql` chép lịch sử cũ vào `payments` (chỉ thêm dòng `payments`, không sửa cột nào của đơn; đơn cũ không có dấu vết tiền = dòng `legacy`, số tiền trống). `scripts/check-payments.cjs` kiểm tra. | thêm bảng / cột + file SQL chỉ chèn vào `payments` (duyệt trước khi chạy) |
-| **2 — đổi chỗ đọc** | Màn giao dịch, đối soát, chuyển khoản chưa khớp, Đơn cần xử lý, dashboard đọc từ `payments`; thống kê voucher và đếm lượt mỗi khách đọc từ `bookings`. `check-payments` thành kiểm tra hằng tuần. | chỉ deploy code |
-| **3 — dọn (cần duyệt riêng)** | Dựng lại `bookings` một lần: bỏ 8 cột cũ + `is_used` + `transaction_id`, `user_id` SET NULL. Bỏ `booking_vr_items`, `unmatched_transfers`, `voucher_redemption_logs`, 14 cột JSON cũ ở danh mục, (tùy chọn) `toys`. **Tùy chọn**, chỉ làm nếu tiện khi đã phải dựng lại bảng vì lý do khác: tiền sang INTEGER (hiện 0 đơn lệch), gộp 9 cột hiển thị của `booking_items` vào `display`. | rebuild bảng — sao lưu + Time Travel + thử local / preview trước |
+| **1 — chỉ thêm** (lên live 30/11/2026) | Migration 0007: bảng `payments`, cột `bookings.closed_at`. Code ghi `payments` song song với chỗ cũ (SePay, xác nhận tay, gán / bỏ qua chuyển khoản, đã xử lý, đơn 0đ); `closed_at` khi hủy / hết hạn (đơn đóng trước 0007 để trống, không đoán). Luật đúng tiền + kết quả `overpaid` ("Chuyển dư tiền" ở Đơn cần xử lý). `scripts/backfill-payments.sql` chép lịch sử cũ vào `payments` (chỉ thêm dòng `payments`, không sửa cột nào của đơn; đơn cũ không có dấu vết tiền = dòng `legacy`, số tiền trống). `scripts/check-payments.cjs` kiểm tra. | thêm bảng / cột + file SQL chỉ chèn vào `payments` |
+| **2+3 gộp** (user chốt 30/11/2026: không giữ đường quay về code cũ, data đã sao lưu) | Đọc và ghi chỉ ở chỗ mới; dọn bảng / cột cũ. Chi tiết ở bảng dưới. | migration 0008 + file điền `issue` + migration 0009 (dựng lại `bookings`) — sao lưu + Time Travel + diễn tập local / preview trước; **chỉ xóa trên live sau khi có ít nhất 1 giao dịch SePay thật đi qua sổ tiền mới** |
 
-Đường lui: đợt 1–2 không xóa gì (code cũ vẫn chạy được). Đợt 3 chỉ làm khi đã chạy ổn định ít nhất vài tuần sau đợt 2 và hết nhu cầu quay về code trước tháng 12/2026.
+### Đợt 2+3 — chi tiết (bắt đầu 30/11/2026)
+| # | Việc | Ghi chú |
+|---|---|---|
+| D1 | Migration 0008 (chỉ thêm): cột `payments.issue` = vì sao khoản tiền cần nhân viên (`insufficient` / `overpaid` / `late` / `duplicate` / `unmatched`), **không đổi** sau khi ghi; trống với khoản tự trả đơn, `manual`, `free`, `legacy`. `result` vẫn là trạng thái hiện tại | Cần vì `result` đổi thành `matched` khi nhân viên chấp nhận, mất lý do ban đầu. `scripts/backfill-payments-issue.sql` điền `issue` cho dòng đã có (chỉ sửa bảng `payments`) |
+| D2 | **Đơn cần xử lý** đọc `payments` có `issue` thiếu / dư / trễ / trùng: chưa xử lý = `resolved_at` trống. Mỗi mục = một khoản tiền (id = id dòng `payments`) | Bỏ luật cũ "đơn đã paid thì coi như xong": khách chuyển thiếu rồi chuyển lại đúng tiền thì khoản thiếu vẫn còn để hoàn tiền |
+| D3 | **Chuyển khoản chưa khớp** đọc `payments` có `issue = 'unmatched'` (chưa xử lý / đã gán / bỏ qua theo `result`); màn hiện mã đơn (CS…) thay cho id đơn | |
+| D4 | Khách thấy "đã nhận tiền, chờ xác nhận" khi đơn đã đóng và còn khoản thiếu / dư / trễ chưa xử lý (trước: đơn đóng có `transaction_id`) | |
+| D5 | Mã giao dịch ở màn Giao dịch, chi tiết đơn, Soát vé lấy từ `payments` (khoản `matched`, nếu không có thì khoản chưa xử lý mới nhất). Chi tiết đơn hiện danh sách mọi khoản tiền của đơn (đối soát); dòng `legacy` hiện "Không rõ số tiền", không cộng thành 0 | Tên trường API giữ nguyên `transaction_id` |
+| D6 | Xác nhận tay chọn khoản: `confirm-booking` nhận `payment_ids`; màn Soát vé hiện các khoản chưa xử lý của đơn để chọn; "Xác nhận vé" ở Đơn cần xử lý và "Gán" ở Chuyển khoản chưa khớp chấp nhận đúng khoản đó. Không chọn khoản nào → dòng `manual` bằng giá đơn. Khoản vừa bị người khác xử lý → không thanh toán đơn (409) | Thiếu `payment_ids` (bản admin cũ đang mở) → chấp nhận mọi khoản chưa xử lý của đơn |
+| D7 | Voucher đọc từ `bookings` (đơn paid có `voucher_id` + đơn pending còn hạn): thống kê lượt dùng / doanh thu, "giảm giá voucher" ở dashboard, lịch sử dùng ở chi tiết voucher, giới hạn lượt mỗi khách | Voucher chưa dùng thật: không chuyển dữ liệu `voucher_redemption_logs` |
+| D8 | ~~Ghi song song chỗ cũ~~ — **bỏ** (user chốt 30/11/2026). Code thôi ghi `bookings.transaction_id`, `is_used` (đã dùng = có `checked_in_at`), `unmatched_transfers`, audit `sepay_*` (`audit_logs` chỉ còn thao tác admin), `voucher_redemption_logs`. Webhook không ghi được dòng tiền → trả `success:false` để SePay gửi lại | |
+| D9 | Migration 0009 (`scripts/migration-0009-cleanup.sql`, chuyển vào `worker/migrations/` sau khi code mới đã deploy): dựng lại `bookings` (bỏ 8 cột cũ + `is_used` + `transaction_id`; `user_id` → SET NULL; `confirmed_by_staff_id` → staffs SET NULL); bỏ `booking_vr_items`, `unmatched_transfers`, `voucher_redemption_logs`; bỏ 12 cột JSON cũ của danh mục | Xóa bảng cha trong SQLite chạy ON DELETE của bảng con dù bật `defer_foreign_keys` (đã thử): migration chép `booking_items`, `booking_item_movies`, `payments`, `email_logs` ra bảng tạm, xóa, dựng lại `bookings`, tạo lại bảng con cùng định nghĩa và chép về. Diễn tập trên bản sao live 01/12: 13 bảng cùng số dòng, tiền theo trạng thái và liên kết trước = sau, 0 lỗi khóa ngoại |
+| D10 | Không làm: `movies.branch_id`, `ticket_packages.branch_id` (khóa ngoại, SQLite không xóa được nếu không dựng lại 2 bảng danh mục và 8 bảng con; cột đã không được đọc / ghi); tiền sang INTEGER và gộp `display` (tùy chọn, 0 đơn lệch tiền); `toys` (chờ user quyết có mở bán không) | |
+| D11 | Lệnh kiểm tra: `migrate-order-lines.cjs` và `migrate-branch-links.cjs` chỉ còn `check` (phần chuyển / so cột cũ đã bỏ, còn trong lịch sử git); `check-payments.cjs` bỏ phần so `unmatched_transfers`, đếm riêng dòng không rõ số tiền. Cả 3 nhận `--persist-to <thư mục>` để chạy trên bản sao riêng. `db-prepare-dump.cjs` bỏ qua chú thích `--` khi cắt câu lệnh (DDL của `payments` có chú thích chứa `;`) | |
+
+Thứ tự trên preview / live: sao lưu → migration 0008 + `backfill-payments-issue.sql` → deploy backend + admin (code mới không dùng chỗ cũ) → sao lưu mới → chuyển 0009 vào `worker/migrations/` và chạy → 3 lệnh kiểm tra.
 
 ## 6. Ghi chú
 - Không có lỗi nghiệp vụ nào cần sửa gấp: các vấn đề trên là về cấu trúc, đơn và tiền trên live đang khớp (`check` 210/210).
-- **A6**: chưa có nút xóa khách → không có rủi ro trước mắt; đừng thêm chức năng xóa khách trước đợt 3.
+- **A6**: sau migration 0009, xóa khách chỉ bỏ liên kết, đơn giữ nguyên.

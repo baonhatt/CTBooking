@@ -38,7 +38,6 @@ export async function validateBookingInput(
     ticket_packages: any;
     branches: any;
     vouchers?: any;
-    voucher_redemption_logs?: any;
   }
 ): Promise<BookingValidationResult> {
   let { ticketCount, ticketPackageId } = body;
@@ -288,7 +287,6 @@ export async function validateBookingImpl(
     ticket_packages: any;
     branches: any;
     vouchers?: any;
-    voucher_redemption_logs?: any;
   }
 ) {
   try {

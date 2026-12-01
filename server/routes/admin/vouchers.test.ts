@@ -402,52 +402,34 @@ describe('voucher list filters and order', () => {
 });
 
 describe('voucher detail: redemption history', () => {
-  it('limits the redemptions (default 20, at most 200) and gives the booking code instead of the booking relation', async () => {
+  it('limits the redemptions (default 20, at most 200) and lists the paid orders that used the voucher', async () => {
     expect(clampRedemptionLimit(undefined)).toBe(20);
     expect(clampRedemptionLimit('abc')).toBe(20);
     expect(clampRedemptionLimit(0)).toBe(20);
     expect(clampRedemptionLimit(100)).toBe(100);
     expect(clampRedemptionLimit(5000)).toBe(200);
 
-    let askedLimit = 0;
-    let askedColumns: any = null;
-    const db: any = {
-      query: {
-        // A voucher of every branch and every package: its scope needs no link rows
-        vouchers: { findFirst: async () => voucherRow({ all_branches: 1, all_packages: 1 }) },
-        voucher_redemption_logs: {
-          findMany: async (options: any) => {
-            askedLimit = options.limit;
-            askedColumns = options.columns;
-            return [
-              { id: 1, redeemed_at: '2026-11-01', discount_amount_applied: 10000, booking: { booking_code: 'CT123' } },
-              { id: 2, redeemed_at: '2026-11-02', discount_amount_applied: 5000, booking: null }
-            ];
-          }
-        }
-      },
-      // The redemption count (awaited right after where) and the audit-log lookups (where -> orderBy -> limit)
-      select: () => ({
-        from: () => ({
-          where: () => Object.assign(Promise.resolve([{ count: 2 }]), { orderBy: () => ({ limit: async () => [] }) })
-        })
-      })
-    };
-    const detailTables: any = { ...tables, voucher_redemption_logs: (schema as any).voucher_redemption_logs };
+    const { db, raw } = makeSqliteDb([...TABLES, 'bookings']);
+    insertRows(raw, 'vouchers', [
+      { id: 7, code: 'ALL7', name: 'All', scope: 'all', discount_type: 'fixed', discount_value: 10000, used_count: 0, is_active: 1, all_branches: 1, all_packages: 1, created_at: '2026-11-01', updated_at: '2026-11-01' }
+    ]);
+    const order = { voucher_id: 7, total_price: 90000, ticket_count: 1, created_at: '2026-11-01', updated_at: '2026-11-01' };
+    insertRows(raw, 'bookings', [
+      { id: 1, ...order, booking_code: 'CT123', payment_status: 'paid', paid_at: '2026-11-01T01:00:00.000Z', voucher_discount_amount: 10000 },
+      { id: 2, ...order, booking_code: 'CT456', payment_status: 'paid', paid_at: '2026-11-02T01:00:00.000Z', voucher_discount_amount: 5000 },
+      { id: 3, ...order, booking_code: null, payment_status: 'paid', paid_at: '2026-11-03T01:00:00.000Z', voucher_discount_amount: 2000 },
+      // not a use: never paid
+      { id: 4, ...order, payment_status: 'expired', voucher_discount_amount: 9000 }
+    ]);
 
-    const detail = await getVoucherImpl(db, detailTables, 7, null, 100);
+    const detail: any = await getVoucherImpl(db, tables, 7, null, 2);
 
-    expect(askedLimit).toBe(100);
-    expect(detail.recent_redemptions.map((row: any) => row.booking_code)).toEqual(['CT123', null]);
-    expect(detail.recent_redemptions[0]).not.toHaveProperty('booking');
-    // Only what the history table shows: no customer, staff or order totals
-    expect(askedColumns).toEqual({ id: true, redeemed_at: true, discount_amount_applied: true });
-    expect(detail.recent_redemptions[0]).toEqual({
-      id: 1,
-      booking_code: 'CT123',
-      redeemed_at: '2026-11-01',
-      discount_amount_applied: 10000
-    });
+    expect(detail.redemption_total_count).toBe(3);
+    // newest first, only what the history table shows: no customer, staff or order totals
+    expect(detail.recent_redemptions).toEqual([
+      { id: 3, booking_code: null, redeemed_at: '2026-11-03T01:00:00.000Z', discount_amount_applied: 2000 },
+      { id: 2, booking_code: 'CT456', redeemed_at: '2026-11-02T01:00:00.000Z', discount_amount_applied: 5000 }
+    ]);
   });
 });
 

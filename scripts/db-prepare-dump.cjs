@@ -14,12 +14,20 @@ const input = 'cinema_db_prod.sql';
 const output = 'cinema_db_prod.local.sql';
 const text = fs.readFileSync(input, 'utf8');
 
-// Split into statements at ";" that are not inside a quoted text ('' is an escaped quote inside text)
+// Split into statements at ";" that are not inside a quoted text ('' is an escaped quote inside text) nor inside a
+// "-- ..." comment: a table definition may keep its comments (migration 0007 does), and a ";" in one is no end.
 const statements = [];
 let current = '';
 let inText = false;
 for (let index = 0; index < text.length; index++) {
   const character = text[index];
+  if (!inText && character === '-' && text[index + 1] === '-') {
+    const lineEnd = text.indexOf('\n', index);
+    const end = lineEnd < 0 ? text.length : lineEnd;
+    current += text.slice(index, end);
+    index = end - 1;
+    continue;
+  }
   current += character;
   if (character === "'") {
     if (inText && text[index + 1] === "'") {

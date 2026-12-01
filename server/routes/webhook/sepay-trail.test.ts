@@ -6,11 +6,11 @@ vi.mock('../user/booking/update', () => ({
   updatePaymentImpl: vi.fn()
 }));
 
-// Outgoing transfers, late / short / repeated payments and their audit trail
+// Outgoing transfers, late / short / repeated payments and their row in the money ledger (payments)
 
-const auditLogsTable = { name: 'audit_logs' };
-const bookingsTable = { name: 'bookings', id: 'id', transaction_id: 'transaction_id' };
-const webhookTables: any = { bookings: bookingsTable, auditLogs: auditLogsTable };
+const paymentsTable = { name: 'payments', id: 'id', sepay_id: 'sepay_id' };
+const bookingsTable = { name: 'bookings', id: 'id' };
+const webhookTables: any = { bookings: bookingsTable, payments: paymentsTable };
 
 function minutesAgo(minutes: number) {
   return new Date(Date.now() - minutes * 60 * 1000).toISOString();
@@ -21,10 +21,14 @@ function makeWebhookDb(booking: any) {
   const updates: Array<{ table: any; values: any }> = [];
   const db: any = {
     query: { bookings: { findFirst: vi.fn().mockResolvedValue(booking) } },
+    // the ledger lookup of a report sent again: none stored yet
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
     insert: (table: any) => ({
-      values: async (values: any) => {
-        inserts.push({ table, values });
-      }
+      values: (values: any) => ({
+        onConflictDoNothing: async () => {
+          inserts.push({ table, values });
+        }
+      })
     }),
     update: (table: any) => ({
       set: (values: any) => ({
@@ -63,8 +67,9 @@ const transfer = (overrides: Record<string, any> = {}) => ({
   ...overrides
 });
 
-const auditActions = (inserts: Array<{ table: any; values: any }>) =>
-  inserts.filter((entry) => entry.table === auditLogsTable).map((entry) => entry.values.action);
+/** Why each transfer written by the webhook itself waits for staff (the paid one is written by the update, mocked) */
+const moneyIssues = (inserts: Array<{ table: any; values: any }>) =>
+  inserts.filter((entry) => entry.table === paymentsTable).map((entry) => entry.values.issue);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -101,15 +106,16 @@ describe('SePay webhook: outgoing transfers', () => {
 });
 
 describe('SePay webhook: payment on time', () => {
-  it('marks the order paid with the bank reference, and writes one sepay_paid audit line', async () => {
+  it('marks the order paid and hands its money row (this transfer) to the same update', async () => {
     const { db, inserts } = makeWebhookDb(pendingBooking());
 
     const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer());
 
     expect(result.message).toBe('Payment updated');
     const payload = (updatePaymentImpl as any).mock.calls[0][1];
-    expect(payload).toMatchObject({ payment_id: 55, payment_status: 'paid', transaction_id: 'FT26313000123' });
-    expect(auditActions(inserts)).toEqual(['sepay_paid']);
+    expect(payload).toMatchObject({ payment_id: 55, payment_status: 'paid', ledger: { kind: 'sepay', note: null } });
+    expect(payload.ledger.body.referenceCode).toBe('FT26313000123');
+    expect(moneyIssues(inserts)).toEqual([]);
   });
 
   it('pays only for exactly the price: more is left for staff as overpaid', async () => {
@@ -121,19 +127,19 @@ describe('SePay webhook: payment on time', () => {
     expect((updatePaymentImpl as any).mock.calls[0][1].payment_status).toBe('paid');
   });
 
-  it('writes sepay_overpaid and leaves the order alone when the amount is above the price', async () => {
+  it('writes an overpaid row and leaves the order alone when the amount is above the price', async () => {
     const { db, inserts } = makeWebhookDb(pendingBooking());
     const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer({ transferAmount: 150000 }));
     expect(result.message).toBe('Overpaid amount');
     expect(updatePaymentImpl).not.toHaveBeenCalled();
-    expect(auditActions(inserts)).toEqual(['sepay_overpaid']);
+    expect(moneyIssues(inserts)).toEqual(['overpaid']);
   });
 });
 
 describe('SePay webhook: late payment (never confirmed automatically)', () => {
   const paidCalls = () => (updatePaymentImpl as any).mock.calls.filter((call: any[]) => call[1].payment_status === 'paid');
 
-  it('after the 10 minutes: the order is expired, the bank reference kept, and it goes to staff', async () => {
+  it('after the 10 minutes: the order is expired and the money row goes to staff', async () => {
     const { db, inserts, updates } = makeWebhookDb(pendingBooking({ created_at: minutesAgo(11) }));
 
     const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer());
@@ -141,8 +147,9 @@ describe('SePay webhook: late payment (never confirmed automatically)', () => {
     expect(result.message).toBe('Late payment - left for staff');
     expect(paidCalls()).toHaveLength(0);
     expect((updatePaymentImpl as any).mock.calls[0][1].payment_status).toBe('expired');
-    expect(updates.find((entry) => entry.table === bookingsTable)?.values).toEqual({ transaction_id: 'FT26313000123' });
-    expect(auditActions(inserts)).toEqual(['sepay_late_payment']);
+    expect(updates).toHaveLength(0);
+    expect(moneyIssues(inserts)).toEqual(['late']);
+    expect(inserts[0].values).toMatchObject({ booking_id: 55, bank_ref: 'FT26313000123', note: 'ngân hàng ghi nhận chuyển khoản sau 10 phút thanh toán' });
   });
 
   it('the deadline is payment_expires_at when the order has one', async () => {
@@ -164,7 +171,7 @@ describe('SePay webhook: late payment (never confirmed automatically)', () => {
 
       expect(result.message).toBe('Late payment - left for staff');
       expect(updatePaymentImpl).not.toHaveBeenCalled();
-      expect(auditActions(inserts)).toEqual(['sepay_late_payment']);
+      expect(moneyIssues(inserts)).toEqual(['late']);
     }
   });
 
@@ -223,12 +230,12 @@ describe('SePay webhook: late payment (never confirmed automatically)', () => {
     const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer());
 
     expect(result.message).toBe('Late payment - left for staff');
-    expect(auditActions(inserts)).toEqual(['sepay_late_payment']);
+    expect(moneyIssues(inserts)).toEqual(['late']);
   });
 });
 
 describe('SePay webhook: short and repeated payments', () => {
-  it('leaves a short payment alone and writes sepay_insufficient', async () => {
+  it('leaves a short payment alone and writes an insufficient row', async () => {
     const { db, inserts, updates } = makeWebhookDb(pendingBooking());
 
     const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer({ transferAmount: 99999 }));
@@ -236,35 +243,32 @@ describe('SePay webhook: short and repeated payments', () => {
     expect(result.message).toBe('Insufficient amount');
     expect(updatePaymentImpl).not.toHaveBeenCalled();
     expect(updates).toHaveLength(0);
-    expect(auditActions(inserts)).toEqual(['sepay_insufficient']);
-    expect(JSON.parse(inserts[0].values.newValues)).toMatchObject({ amount_received: 99999, amount_needed: 100000 });
+    expect(moneyIssues(inserts)).toEqual(['insufficient']);
+    expect(inserts[0].values).toMatchObject({ amount: 99999, result: 'insufficient', booking_id: 55 });
   });
 
-  it('writes sepay_duplicate for money that arrives for an order already paid, whatever the amount', async () => {
+  it('writes a duplicate row for money that arrives for an order already paid, whatever the amount', async () => {
     for (const amount of [100000, 5000]) {
       const { db, inserts } = makeWebhookDb(pendingBooking({ payment_status: 'paid' }));
 
       const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer({ transferAmount: amount }));
 
       expect(result.message).toBe('Already paid');
-      expect(auditActions(inserts)).toEqual(['sepay_duplicate']);
+      expect(moneyIssues(inserts)).toEqual(['duplicate']);
     }
     expect(updatePaymentImpl).not.toHaveBeenCalled();
   });
 
-  it('keeps working when the audit table is missing or the audit write fails', async () => {
-    const withoutTable = makeWebhookDb(pendingBooking({ payment_status: 'paid' }));
-    const noAudit: any = await handleSePayWebhookImpl(withoutTable.db, { bookings: bookingsTable } as any, transfer());
-    expect(noAudit.success).toBe(true);
-
+  it('answers "not done" when the money row cannot be written, so SePay sends the report again', async () => {
     const failing = makeWebhookDb(pendingBooking({ payment_status: 'paid' }));
     failing.db.insert = () => ({
-      values: async () => {
-        throw new Error('db down');
-      }
+      values: () => ({
+        onConflictDoNothing: async () => {
+          throw new Error('db down');
+        }
+      })
     });
     const failed: any = await handleSePayWebhookImpl(failing.db, webhookTables, transfer());
-    expect(failed.success).toBe(true);
-    expect(failed.message).toBe('Already paid');
+    expect(failed.success).toBe(false);
   });
 });

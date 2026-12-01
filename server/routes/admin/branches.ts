@@ -175,7 +175,7 @@ export async function listBranchesImpl(
   // table name, and inside the sub-select a bare "id" would mean the movie's / package's own id
   const outerBranchId = sql.raw('"branches"."id"');
   // Paid orders not used yet
-  const unusedPaidSql = sql`${tables.bookings.payment_status} = 'paid' AND COALESCE(${tables.bookings.is_used}, 0) = 0`;
+  const unusedPaidSql = sql`${tables.bookings.payment_status} = 'paid' AND ${tables.bookings.checked_in_at} IS NULL`;
   const [catalogStats, bookingStats] = await Promise.all([
     // 1-2. Active movies and packages each branch shows, the same rule as the customer site (server/lib/catalog-scope.ts)
     anyDb
@@ -291,7 +291,7 @@ export async function listBranchUnusedCodesImpl(
   const unusedPaid = and(
     eq(bookings.branch_id, branchId),
     eq(bookings.payment_status, 'paid'),
-    or(eq(bookings.is_used, false), isNull(bookings.is_used))
+    isNull(bookings.checked_in_at)
   );
   const [rows, [countRow]] = await Promise.all([
     anyDb

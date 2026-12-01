@@ -24,6 +24,8 @@ vi.mock('../../../server/routes/user/vr-bookings', () => ({
 }));
 vi.mock('../../../server/routes/user/auth', () => ({ validateSessionTokenImpl: vi.fn() }));
 vi.mock('../../../server/routes/user/booking/free-order', () => ({ payFreeOrderNow: vi.fn() }));
+// The money ledger of a closed order ("money received, awaiting confirmation"): none in these tests
+vi.mock('../../../server/lib/payment-ledger', () => ({ hasWaitingMoney: vi.fn(async () => 0) }));
 
 const SECRET = 'router-test-secret';
 const REAL_HOST = 'https://api.example.com';
