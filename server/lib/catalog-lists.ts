@@ -270,8 +270,14 @@ export function settingsWithPayment(settings: unknown, account: PaymentConfig | 
   return JSON.stringify(account ? { ...rest, payment_config: account } : rest);
 }
 
-/** The write that gives a branch this bank account (insert or replace the one row of the branch). */
+/**
+ * The write that gives a branch this bank account (insert or replace the one row of the branch). An account with every
+ * field empty is no account: the branch has no row (B28: touching the empty form used to write an empty row).
+ */
 export function branchPaymentAccountStatement(db: any, branchId: number, account: PaymentConfig) {
+  if (PAYMENT_FIELDS.every((field) => !account[field])) {
+    return db.delete(schema.branch_payment_accounts).where(eq(schema.branch_payment_accounts.branch_id, branchId));
+  }
   const now = new Date().toISOString();
   return db
     .insert(schema.branch_payment_accounts)

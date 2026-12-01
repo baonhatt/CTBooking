@@ -230,7 +230,8 @@ branchesRouter.post(
         {
           branches: schema.branches,
           auditLogs: schema.auditLogs,
-          staff_branches: schema.staffBranches
+          staff_branches: schema.staffBranches,
+          bookings: schema.bookings
         },
         id,
         { id: staffId, email: staffEmail, fullname: staffFullname }
@@ -238,7 +239,9 @@ branchesRouter.post(
 
       return c.json(r, 200);
     } catch (err: any) {
-      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, err?.statusCode === 400 ? 400 : 500);
+      // a refused change (400) or an unknown branch (404) is the staff member's message, anything else is a 500
+      const status = err?.statusCode === 400 || err?.statusCode === 404 ? err.statusCode : 500;
+      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, status);
     }
   }
 );
@@ -273,7 +276,9 @@ branchesRouter.post(
 
       return c.json(r, 200);
     } catch (err: any) {
-      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+      // B20: a refused close (default branch, customers paying) is a 400 with its message, not a 500
+      const status = err?.statusCode === 400 || err?.statusCode === 404 ? err.statusCode : 500;
+      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, status);
     }
   }
 );

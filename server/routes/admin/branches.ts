@@ -417,6 +417,35 @@ function defaultBranchHiddenError() {
   return err;
 }
 
+/** An error with the HTTP status the routes answer with (400 refused change, 404 no such branch). */
+function branchError(message: string, statusCode: 400 | 404) {
+  const err: any = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
+
+/** How far back an unpaid order still counts as a customer paying right now (the payment window is 10 minutes) */
+const PAYING_NOW_MINUTES = 15;
+
+/**
+ * Refuses (400) closing or hiding a branch while customers are paying there: orders still pending that were placed in
+ * the last 15 minutes. Closing and hiding both stop new orders, so they share this check (B4: hiding had none).
+ */
+async function assertNoOneIsPaying(anyDb: any, bookings: any, branchId: number, change: 'close' | 'hide', now: Date) {
+  const since = new Date(now.getTime() - PAYING_NOW_MINUTES * 60 * 1000);
+  const [pending] = await anyDb
+    .select({ count: count() })
+    .from(bookings)
+    .where(and(eq(bookings.branch_id, branchId), eq(bookings.payment_status, 'pending'), gte(bookings.created_at, formatDateForDb(since))));
+  const paying = Number(pending?.count || 0);
+  if (paying > 0) {
+    throw branchError(
+      `Không thể ${change === 'close' ? 'đóng cửa' : 'ẩn'} chi nhánh lúc này. Có ${paying} khách hàng đang thực hiện thanh toán. Vui lòng thử lại sau 15 phút hoặc khi các đơn hàng này hoàn tất/hết hạn.`,
+      400
+    );
+  }
+}
+
 export async function createBranchImpl(
   anyDb: any,
   tables: { branches: any; auditLogs: any },
@@ -553,31 +582,16 @@ export async function updateBranchImpl(
   if (address !== undefined) data.address = address;
   if (phone !== undefined) data.phone = phone;
   if (email !== undefined) data.email = email;
-  if (is_active !== undefined) data.is_active = is_active;
+  if (is_active !== undefined) {
+    if (is_active === false && existing.is_active) await assertNoOneIsPaying(anyDb, tables.bookings, id, 'hide', now);
+    data.is_active = is_active;
+  }
   if (is_open !== undefined) {
     if (is_open === false) {
       if (existing.is_default) {
-        throw new Error('Không thể đóng cửa chi nhánh mặc định. Vui lòng thiết lập chi nhánh khác làm mặc định trước.');
+        throw branchError('Không thể đóng cửa chi nhánh mặc định. Vui lòng thiết lập chi nhánh khác làm mặc định trước.', 400);
       }
-
-      // Check for pending bookings within 15 minutes
-      const fifteenMinutesAgo = new Date(now.getTime() - 15 * 60 * 1000);
-      const [pending] = await anyDb
-        .select({ count: count() })
-        .from(tables.bookings)
-        .where(
-          and(
-            eq(tables.bookings.branch_id, id),
-            eq(tables.bookings.payment_status, 'pending'),
-            gte(tables.bookings.created_at, formatDateForDb(fifteenMinutesAgo))
-          )
-        );
-
-      if (pending?.count > 0) {
-        throw new Error(
-          `Không thể đóng cửa ngay lúc này. Có ${pending.count} khách hàng đang thực hiện thanh toán. Vui lòng thử lại sau 15 phút hoặc khi các đơn hàng này hoàn tất/hết hạn.`
-        );
-      }
+      if (existing.is_open) await assertNoOneIsPaying(anyDb, tables.bookings, id, 'close', now);
     }
     data.is_open = is_open;
   }
@@ -769,40 +783,18 @@ export async function toggleBranchOpenImpl(
   staffInfo?: { id: number; email: string; fullname: string }
 ) {
   const [existing] = await anyDb.select().from(tables.branches).where(eq(tables.branches.id, id)).limit(1);
-
-  if (!existing) {
-    throw new Error('Branch not found');
-  }
+  if (!existing) throw branchError('Không tìm thấy chi nhánh', 404);
 
   const newStatus = !existing.is_open;
-
+  const now = new Date();
   if (newStatus === false) {
-    if (existing.is_default) {
-      throw new Error('Không thể đóng cửa chi nhánh mặc định.');
-    }
-
-    // Check for pending bookings
-    const now = new Date();
-    const fifteenMinutesAgo = new Date(now.getTime() - 15 * 60 * 1000);
-    const [pending] = await anyDb
-      .select({ count: count() })
-      .from(tables.bookings)
-      .where(
-        and(
-          eq(tables.bookings.branch_id, id),
-          eq(tables.bookings.payment_status, 'pending'),
-          gte(tables.bookings.created_at, formatDateForDb(fifteenMinutesAgo))
-        )
-      );
-
-    if (pending?.count > 0) {
-      throw new Error(`Không thể đóng cửa ngay lúc này. Có ${pending.count} khách hàng đang thực hiện thanh toán.`);
-    }
+    if (existing.is_default) throw branchError('Không thể đóng cửa chi nhánh mặc định.', 400);
+    await assertNoOneIsPaying(anyDb, tables.bookings, id, 'close', now);
   }
 
   await anyDb
     .update(tables.branches)
-    .set({ is_open: newStatus, updated_at: new Date().toISOString() })
+    .set({ is_open: newStatus, updated_at: formatDateForDb(now) })
     .where(eq(tables.branches.id, id));
 
   if (staffInfo) {
@@ -824,22 +816,23 @@ export async function toggleBranchOpenImpl(
 
 export async function toggleBranchStatusImpl(
   anyDb: any,
-  tables: { branches: any; auditLogs: any; staff_branches: any },
+  tables: { branches: any; auditLogs: any; staff_branches: any; bookings: any },
   id: number,
   staffInfo?: { id: number; email: string; fullname: string }
 ) {
   const [existing] = await anyDb.select().from(tables.branches).where(eq(tables.branches.id, id)).limit(1);
-
-  if (!existing) {
-    throw new Error('Branch not found');
-  }
+  if (!existing) throw branchError('Không tìm thấy chi nhánh', 404);
 
   const newStatus = !existing.is_active;
-  if (!newStatus && existing.is_default) throw defaultBranchHiddenError();
+  const now = new Date();
+  if (!newStatus) {
+    if (existing.is_default) throw defaultBranchHiddenError();
+    await assertNoOneIsPaying(anyDb, tables.bookings, id, 'hide', now);
+  }
 
   await anyDb
     .update(tables.branches)
-    .set({ is_active: newStatus, updated_at: new Date().toISOString() })
+    .set({ is_active: newStatus, updated_at: formatDateForDb(now) })
     .where(eq(tables.branches.id, id));
 
   if (staffInfo) {
