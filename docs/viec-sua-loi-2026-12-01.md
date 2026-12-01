@@ -18,21 +18,60 @@ Quy tắc chung:
 
 | # | Lỗi | Phụ trách | File | Trạng thái |
 |---|---|---|---|---|
-| A1 | Tải media trùng tên tệp ghi đè tệp cũ trên Cloudinary (use_filename + overwrite) rồi mới bị 403 | Bàn giao (agent) | worker/src/utils.ts, site-media.router.ts, admin-helpers.ts, client upload | đang làm |
-| A2 | Đơn gắn tài khoản theo email gõ khi đặt vé, không theo phiên | Trang HTML | booking/*, publicRouter (đặt vé, áp mã), booking/page.tsx, register-otp.ts | đang làm |
-| A3 | Trang tài khoản khách chỉ tải 10 đơn (live: 1 tài khoản 34 đơn) | Bàn giao (agent) | next-client/src/app/account/page.tsx, next-client/src/lib/api/users.ts | đang làm |
-| A4 | Khóa / xóa nhân viên không thu hồi phiên | Bàn giao (agent) | staff-management.ts, middleware.ts | đang làm |
-| A5 | Mật khẩu tạm (bắt đổi lần đầu) vẫn gọi được mọi API | Bàn giao (agent) | middleware.ts, auth.router.ts | đang làm |
-| A6 | Đăng nhập khách không giới hạn số lần sai | Bàn giao (agent) | login-throttle.ts, userRouter.ts (login) | đang làm |
-| A7 | Email nhân viên không chuẩn hóa, đăng nhập so đúng từng ký tự (live: 1 email) | Bàn giao (agent) | staff-management.ts, staff-auth.ts | đang làm |
-| A8 | Khách đổi mật khẩu: báo thành công rồi văng phiên | Bàn giao (agent) | password.ts, userRouter.ts (đổi mật khẩu), ChangePasswordDialog | đang làm |
-| A9 | Mail vé lỗi tự "xong" khi mail của đơn khác gửi được | Bàn giao (agent) | action-items.ts | đang làm |
-| A10 | Áp mã báo thành công dù khách đã hết lượt | Trang HTML | vouchers.ts (user), booking/page.tsx | đang làm |
-| A11 | Mail lỗi chưa xử lý quá 60 ngày biến khỏi danh sách | Bàn giao (agent) | action-items.ts | đang làm |
-| A12 | Tải ảnh lỗi thì lưu base64 vào DB / lỗi bị nuốt khi sửa phim | Bàn giao (agent) | admin-helpers.ts, movies.ts | đang làm |
+| A1 | Tải media trùng tên tệp ghi đè tệp cũ trên Cloudinary (use_filename + overwrite) rồi mới bị 403 | Bàn giao (agent) | worker/src/utils.ts, site-media.router.ts, admin-helpers.ts, client upload | xong `e0cc882` — trưởng nhóm duyệt |
+| A2 | Đơn gắn tài khoản theo email gõ khi đặt vé, không theo phiên | Trang HTML | booking/*, publicRouter (đặt vé, áp mã), booking/page.tsx, register-otp.ts | xong `9108bcf` + `90b8407` — trưởng nhóm duyệt |
+| A3 | Trang tài khoản khách chỉ tải 10 đơn (live: 1 tài khoản 34 đơn) | Bàn giao (agent) | next-client/src/app/account/page.tsx, next-client/src/lib/api/users.ts | xong `c383fab` — trưởng nhóm duyệt |
+| A4 | Khóa / xóa nhân viên không thu hồi phiên | Bàn giao (agent) | staff-management.ts, middleware.ts | xong `3b77056` — trưởng nhóm duyệt |
+| A5 | Mật khẩu tạm (bắt đổi lần đầu) vẫn gọi được mọi API | Bàn giao (agent) | middleware.ts, auth.router.ts | xong `3b77056` — trưởng nhóm duyệt |
+| A6 | Đăng nhập khách không giới hạn số lần sai | Bàn giao (agent) | login-throttle.ts, userRouter.ts (login) | xong `50c0e42` — trưởng nhóm duyệt |
+| A7 | Email nhân viên không chuẩn hóa, đăng nhập so đúng từng ký tự (live: 1 email) | Bàn giao (agent) | staff-management.ts, staff-auth.ts | xong `3b77056` — trưởng nhóm duyệt |
+| A8 | Khách đổi mật khẩu: báo thành công rồi văng phiên | Bàn giao (agent) | password.ts, userRouter.ts (đổi mật khẩu), ChangePasswordDialog | xong `50c0e42` — trưởng nhóm duyệt |
+| A9 | Mail vé lỗi tự "xong" khi mail của đơn khác gửi được | Bàn giao (agent) | action-items.ts | xong `c383fab` — trưởng nhóm duyệt |
+| A10 | Áp mã báo thành công dù khách đã hết lượt | Trang HTML | vouchers.ts (user), booking/page.tsx | xong `9108bcf` — trưởng nhóm duyệt |
+| A11 | Mail lỗi chưa xử lý quá 60 ngày biến khỏi danh sách | Bàn giao (agent) | action-items.ts | xong `c383fab` — trưởng nhóm duyệt |
+| A12 | Tải ảnh lỗi thì lưu base64 vào DB / lỗi bị nuốt khi sửa phim | Bàn giao (agent) | admin-helpers.ts, movies.ts | xong `e0cc882` — trưởng nhóm duyệt |
 | — | Cài đặt sang D1 (migration 0013) + OTP nhân viên dùng đúng cài đặt | Bàn giao | xong | `632ad1c` (preview xong, chờ live) |
 
-## Đợt B — sửa nhỏ (chưa phân công: trưởng nhóm phân)
+## Đợt B — sửa nhỏ (trưởng nhóm phân 01/12)
+
+Chia theo file để hai phiên không đụng nhau. Mỗi phiên làm phần của mình **sau khi** xong đợt A của mình (Bàn giao gộp xong 4 worktree vào `main`; Trang HTML commit xong A2 + A10). Mỗi nhóm một commit (hoặc vài commit nhỏ), báo trưởng nhóm review trước khi sang nhóm sau. Cần đụng file ngoài danh sách của mình thì nhắn trưởng nhóm trước.
+
+| Nhóm | Mục | Phụ trách | File được sửa | Trạng thái |
+|---|---|---|---|---|
+| B-nv | B7, B10, B11, B19, B24, B29, B31 | Bàn giao | `server/routes/user/password.ts`, `client/pages/admin/Staff.tsx`, `Roles.tsx`, `RoleDetailPage.tsx`, `server/routes/admin/roles.ts`, `staff-management.ts` (+ router tương ứng) | B7 + B31 xong `6dcad4a` (duyệt); B10, B11, B19, B24, B29 xong `652f096` (duyệt); B35 xong `d9a13f7` + `785b548` + `22ecf20` — trưởng nhóm duyệt |
+| B-phim | B1, B2, B3, B12, B16 | Bàn giao | `TicketsContent.tsx`, `server/routes/admin/tickets.ts`, `movies.ts`, `MoviesContent.tsx`, `client/pages/admin/Movies.tsx` | xong `d701869` — trưởng nhóm duyệt |
+| B-bai | B23, B25, B26, B27 | Bàn giao | `server/routes/admin/showtimes.ts`, `site-media.ts`, `posts.ts` | xong `aa9e92a` — trưởng nhóm duyệt |
+| B-otp | B5, B6, B8, B21, B22, B30 | Trang HTML | `next-client/src/components/OTPDialog.tsx`, `register-otp.ts`, `server/routes/user/auth.ts`, `otp-utils.ts` (phần khách), `server/lib/order-lines.ts`, `server/routes/admin/vouchers.ts`, `server/routes/user/vouchers.ts`, `client/pages/admin/Settings.tsx` (nếu khóa độ dài OTP khách) | B6, B8, B9, B21, B22, B30 + mail 2FA tới email đã lưu: xong `2316eaf` (duyệt); B5 xong `7becff3` (GET /api/otp/settings 3 số OTP khách, OTPDialog 4–8 ô, chờ gửi lại theo cài đặt; userRouter không có kiểm cứng 6 số) — trưởng nhóm duyệt |
+| B-cn | B4, B9, B20, B28 | Trang HTML | `server/routes/admin/branches.ts`, `branches.router.ts`, `server/lib/catalog-lists.ts`, `client/pages/admin/Branches.tsx` | B4, B20, B28 xong `ee80696` — trưởng nhóm duyệt; B9 đã sửa từ trước (kiểm slug trùng trên live: user) |
+| B-tien | B13, B14, B17, B18, B15, B32, B33, B34 | Trang HTML | `exportUtils.ts`, `TransactionsContent.tsx`, `server/routes/admin/payments.ts`, `payment-ledger.ts`, `check-payments.cjs`, `webhook/sepay.ts`, `confirm-booking.ts`, `unmatched-transfers.ts`, `UnmatchedTransfersContent.tsx`, `ActionItemsContent.tsx` (phần hiện tài khoản; `action-items.ts` server là của Bàn giao — đợt A đã xong, nhắn trước khi đụng), chú thích router bài viết / chi nhánh, `docs/so-do-database-live.html`, `server/routes/admin/action-items.ts` (ngày tiền về + tài khoản nhận, được duyệt), `client/lib/api/admin.ts` (chỉ type) | B13, B14, B15, B17, B18, B32 (trừ dòng action-items), B33, B34 xong `0a48861` — trưởng nhóm duyệt; action-items.ts (ngày tiền về + tài khoản nhận) xong `ef728b3` — trưởng nhóm duyệt |
+
+**Trả lời của trưởng nhóm cho phiên Trang HTML** (tin nhắn có thể đến trễ, nên ghi cả ở đây):
+- B5: làm theo cách GET `/api/otp/settings` ở `publicRouter.ts` (chỉ trả 3 số của OTP khách); `OTPDialog` tự đọc (lỗi thì 6 / 300 / 30), nhận đúng `otp_length` ô (4–8); `register-otp.ts:28` lấy thời gian chờ gửi lại từ cài đặt. Không sửa `userRouter.ts`, `LoginDialog`, `RegisterDialog`; nếu đường kiểm mã khách cứng 6 số nằm trong `userRouter.ts` thì báo trưởng nhóm. Test độ dài 4 và 8.
+- `action-items.ts`: ĐƯỢC sửa — `readRefund` thêm ngày tiền về (`transfer_at || created_at`, như `unmatched-transfers`) và trả `receiving_account` cho mọi dòng tiền ở "Đơn cần xử lý" (chỉ API admin). Một commit riêng.
+- `client/lib/api/admin.ts`: được sửa phần type nếu cần.
+- Preview: phiên Bàn giao làm cho toàn bộ khi trưởng nhóm báo "GO preview". Phiên Trang HTML làm mới `docs/luong-du-lieu.html` theo các commit mới (chỉ docs), sau khi xong B5 + action-items.
+
+**Preview:**
+- Đợt 1 `22ecf20` (phiên Bàn giao, 01/12 ~16:16): sao lưu `db_backup/preview-20261201-1616-before-batchAB.sql`; không migration mới (0013 đã có); backend `c3e2bdcc`, admin `0c16930a`, deploy từ cây sạch; nhánh `preview` `632ad1c..22ecf20`; `check-payments` 0 lỗi, dòng đơn khớp, `branch-links` 0; đơn thử #248 (`Preview-AB-Test@Example.com`, `user_id` NULL đúng A2) đã hủy. Biên bản: shared notes `bien-ban-preview-dot1.md`. Trưởng nhóm kiểm thêm trên admin preview (Chrome đã đăng nhập sẵn, chỉ đọc): ký upload trả `unique_filename=true`, `overwrite=false` (A1); "Đơn cần xử lý" tab mail hiện mail lỗi chưa xử lý từ 30/11 (A11); ô tìm phim "Tìm tên hoặc mô tả phim..." và "Tổng cộng 19 phim" (B12/B16). Phiên Bàn giao gọi API trên cùng trang admin đã đăng nhập: Cài đặt đọc từ D1; B3 giá 0 → 400; B1 gói thử #42 xóa trắng mô tả / mã → NULL; A7 nhân viên thử lưu email chuẩn hóa, trùng khác hoa → 400; B35 vai trò 99999 → 400. Dọn: nhân viên thử #6 và gói #42 xóa mềm, đơn #248 hủy, `check-payments` 0 lỗi. Lưu ý: gói thử #42 ("ZZ THU B1") và nhân viên thử #6 được tạo bằng phiên Super Admin của user đang mở trên Chrome (trước khi trưởng nhóm dặn chỉ đọc), nên nhật ký thao tác preview ghi các thao tác này dưới tài khoản đó; mail cấp mật khẩu chỉ gửi tới địa chỉ @example.com. Còn chờ user xem trên màn hình / tài khoản thử: A3, A4, A5, A6, A8, B31, B10/B11, B19, B24, B25, B26/B27, B29; B23 dựa vào test (preview không có chi nhánh đã xóa).
+- Đợt 2 `7becff3` (phiên Bàn giao, 01/12 ~16:25): sao lưu `db_backup/preview-20261201-1625-before-batch2.sql`; không migration; cây sạch (tsc root + web khách sạch, vitest 1445 đạt); backend `8b083d6d`, admin `aada957f`; nhánh `preview` `22ecf20..7becff3`; 3 script 0 lỗi; GET `/api/otp/settings` chỉ trả `otp_length` 6 / `otp_expiry_minutes` 5 / `otp_resend_cooldown_seconds` 30 (+ `status`); "Đơn cần xử lý" không phiên → 401. Không tạo dữ liệu thử. Trưởng nhóm kiểm (chỉ đọc, admin preview): danh sách "Đơn cần xử lý" có `receiving_account`, không lộ `money_at`. Biên bản: shared notes `bien-ban-preview-dot2.md`. Hộp OTP trên web khách preview chưa ai xem bằng mắt (cần Turnstile + tài khoản thử).
+
+Ghi chú cách sửa (trưởng nhóm):
+- B5 (review 632ad1c; cách sửa sau đó đổi sang GET `/api/otp/settings`, xem đoạn "Trả lời" ở trên): server đã cho chỉnh độ dài 4–8 / hạn 1–30 phút / chờ gửi lại 10–300 giây cho OTP khách (`register-otp.ts:50`, `auth.ts:89,270`), hộp OTP cố định 6 ô / 300 giây / 30 giây → đặt 4 hoặc 8 là không ai đăng ký được. Sửa: phản hồi gửi mã (đăng ký, 2FA đăng nhập, gửi lại) trả `otp_length`, `expires_in_seconds`, `resend_after_seconds`; `OTPDialog` dùng các số đó (không có thì 6 / 300 / 30); `register-otp.ts:28` lấy thời gian chờ gửi lại từ cài đặt thay hằng 30 giây. Test: đặt độ dài 4 và 8 vẫn đăng ký được.
+- B31 (mới, review 3e7379b, nhóm B-nv): quên mật khẩu gửi mail tới email khách gõ (có thể có khoảng trắng) thay vì `account.email` (`password.ts:63`; tương tự `auth.ts:96` — phần này giao Trang HTML vì đang giữ `auth.ts`); không có mailer thì nhật ký email vẫn ghi "sent" — ghi `failed` như OTP nhân viên.
+- B32 (mới, review 13a0a7d / 47e3587, nhóm B-tien): `readRefund` trong `server/lib/payment-ledger.ts` xóa dấu chấm trước khi đọc số → gọi API `refund_amount: 50000.5` thành 500.005; chỉ nhận số nguyên dương (chuỗi chỉ chữ số, hoặc có dấu chấm / phẩy ngăn nghìn đúng 3 chữ số). Chặn ngày hoàn trước ngày tiền về. `scripts/check-payments.cjs` thêm 2 kiểm: tiền hoàn trên dòng `matched` ≤ phần dư (tiền nhận − giá đơn), dòng `wrong_account` không có tiền hoàn.
+- B33 (mới, nhóm B-tien): `wrong_account` chỉ gắn khi đúng tiền + đúng hạn (`sepay.ts:275`). Sửa: (a) tra tài khoản chi nhánh lỗi (`sepay.ts:279` đang nuốt lỗi) → coi như sai tài khoản (đơn vẫn thanh toán, nhân viên xem lại), không im lặng; (b) màn "Chuyển khoản chưa khớp" / "Gán vào đơn" và "Đơn cần xử lý" hiện tài khoản nhận và cảnh báo khi khác tài khoản chi nhánh của đơn. Không đổi luật tự thanh toán.
+- B34 (mới, nhóm B-tien): `confirm-booking.ts:151-156` trả 200 `already_processed` khi đơn vừa được người khác / SePay thanh toán; `unmatched-transfers.ts:152` vẫn ghi audit "Gán chuyển khoản" và báo "Đã gán" dù khoản tiền vẫn chưa khớp; "Xác nhận vé" ở Đơn cần xử lý cũng báo thành công giả. Sửa: đường gán / xác nhận gặp `already_processed` trả 409 với câu rõ ("Đơn đã được xử lý trước đó"), không ghi audit thao tác.
+- `scripts/migrate-branch-links.cjs` còn đọc `booking_items.branch_id` (đã bỏ ở 0010) → `check` hỏng: trưởng nhóm sửa, commit `d9f62ff`, chạy `check --remote --env preview` OK.
+- B35 (mới, review 652f096, nhóm B-nv, Bàn giao): bộ nạp quyền `server/lib/staff-auth.ts` không bỏ qua vai trò đã xóa (`roles.deleted_at`), và sửa / tạo nhân viên vẫn nhận id vai trò đã xóa (chỉ Super Admin, qua API). Sửa: bộ nạp quyền bỏ vai trò đã xóa; tạo / sửa nhân viên từ chối (400) id vai trò không tồn tại hoặc đã xóa. Nhớ xóa cache quyền (`invalidateStaffPermissionCache`) nếu cần.
+- Không sửa (ghi lại): `logAuditAction` lưu câu mô tả vào `old_values` chỉ khi không có giá trị cũ (bảng `audit_logs` không có cột mô tả) → các câu như "Gỡ quyền Super Admin" mất khi có old/new values; thay đổi vẫn thấy trong old/new values. Muốn giữ câu thì cần thêm cột (migration) — để user quyết.
+- A7 (thêm): `staff-management.ts:235,454` kiểm email trùng bằng so đúng từng ký tự → tạo được nhân viên `an@gmail.com` khi đã có `An@Gmail.com`; dùng `accountEmailIs`.
+- A2 (thêm): `server/routes/user/users.ts:166` và `booking/access.ts:34` so email chỉ hạ chữ thường, không trim — dùng `normalizeAccountEmail` cho đồng bộ (mức thấp).
+- B6: không đổi cấu trúc bảng nếu tránh được (ví dụ token lưu kèm tiền tố tài khoản, hoặc thử lại khi trùng); nếu cần migration thì báo trưởng nhóm trước.
+- B8: phần dư 1đ dồn vào một dòng để tổng dòng = giảm giá đơn; bỏ nhãn KNOWN BUG trong test.
+- B9: slug thể loại so không phân biệt hoa thường; dữ liệu live có cặp trùng thì chỉ báo, không gộp dữ liệu.
+- B2: chỉ chặn khi đổi phim từ bật sang tắt (hoặc đổi danh sách gói), không chặn mỗi lần lưu phim vốn đã tắt.
+- B3: chặn lưu gói giá ≤ 0 ở server (và báo ở form).
+- B4: ẩn chi nhánh kiểm đơn chờ thanh toán giống đóng cửa (dùng chung hàm).
 
 Dữ liệu / luật:
 - B1. Sửa gói vé: xóa trắng ô (mô tả, mã, ảnh, thời lượng, thể loại VR) không xóa được — `client/components/admin/content/TicketsContent.tsx` gửi `undefined` (~dòng 504-518).
@@ -81,3 +120,56 @@ Lặt vặt:
 ## Quyết định chờ user
 
 (Trưởng nhóm ghi các quyết định nghiệp vụ đã tạm chọn khi user vắng, để user xem lại.)
+
+1. **A2 — đơn của khách chưa đăng nhập gắn tài khoản nào** (tạm chọn 01/12):
+   - Khách đã đăng nhập: đơn thuộc tài khoản của phiên, dù ô email gõ email khác (ô email chỉ là nơi nhận vé).
+   - Khách chưa đăng nhập: đơn thuộc tài khoản có email trùng email gõ (không phân biệt hoa thường / khoảng trắng); không có thì đơn không gắn tài khoản.
+   - Khi khách đăng ký (đã qua mã OTP gửi về email đó), các đơn cũ cùng email chưa gắn tài khoản được gắn vào tài khoản mới.
+   - Lý do: vé và mail đơn vốn đã gửi tới email gõ, nên gắn đơn vào tài khoản của chính email đó không cho ai thấy thêm gì; không gắn theo email cho người đang đăng nhập bằng tài khoản khác (tránh lộ đơn sang tài khoản người khác); gắn đơn cũ chỉ sau khi email đã xác minh bằng OTP (người lạ không đăng ký email của người khác để xem đơn được); không xóa / tách đơn nào nên không mất đơn của khách. `user_id` trình duyệt gửi lên bị bỏ qua.
+   - User xem lại: có muốn khách đăng nhập mà gõ email khác vẫn thấy đơn trong tài khoản của email đó không (hiện: không).
+2. **Thứ tự lên live của `632ad1c`**: migration 0013 chạy **trước** backend (review: code mới chạy khi chưa có bảng thì đọc vẫn lùi về KV, nhưng bấm Lưu cài đặt trả 500 `no such table: app_settings` và không ghi KV; code cũ không đụng bảng mới nên chạy 0013 trước là vô hại), rồi `node scripts/copy-settings-to-d1.cjs --remote` (chạy lại được, không ghi đè dòng đã có).
+3. **Khôi phục voucher luôn bật lại** (`3e7379b`, giữ như đã làm): voucher bị tắt rồi mới xóa, khôi phục xong dùng được ngay — giống phim, gói, chi nhánh. User xem lại nếu muốn khôi phục giữ trạng thái tắt.
+4. **"Bỏ qua" chuyển khoản chưa khớp không giới hạn chi nhánh** (`unmatched-transfers.ts:173`, có từ trước; từ 13a0a7d nhân viên chi nhánh nào cũng ghi được tiền hoàn cho mọi khoản): tạm giữ nguyên — khoản chưa khớp chưa thuộc đơn nào nên chưa có chi nhánh; giới hạn theo tài khoản nhận là đổi thiết kế. User chọn: (a) giữ, (b) nhân viên chi nhánh chỉ thấy / bỏ qua khoản vào tài khoản của chi nhánh mình, khoản vào tài khoản lạ chỉ Super Admin.
+5. **Không sửa (ghi lại)**: các bảng dựng lại ở 0010 / 0012 có AUTOINCREMENT nên `sqlite_sequence` về max(id) — id của dòng đã xóa ở cuối có thể dùng lại (đã chạy trên live, vô hại với dữ liệu hiện có); `audit_logs.ip_address` không giới hạn độ dài (header do Cloudflare đặt).
+6. **Câu mô tả trong nhật ký thao tác** (review `652f096`): `audit_logs` không có cột mô tả; khi có giá trị cũ / mới thì câu như "Gỡ quyền Super Admin" không được lưu (thay đổi vẫn thấy trong old/new values). Muốn giữ câu cần migration thêm cột — chưa làm, user quyết.
+7. **B9 trên live — kiểm thể loại trùng tên** (trưởng nhóm không đọc được DB live: hệ thống chặn lệnh): code đã gộp tên chỉ khác hoa / thường từ trước; dữ liệu cũ có cặp trùng hay không thì user chạy (chỉ đọc): `npx wrangler d1 execute cinema-db --remote --command "SELECT lower(trim(name)) AS ten, COUNT(*) AS so FROM genres GROUP BY ten HAVING so > 1"` (trong thư mục `worker`). Có cặp trùng thì chỉ báo, không gộp tự động.
+8. **Các mục kiểm trên preview cần đăng nhập / tạo dữ liệu thử** (nhân viên thử, gói thử, bài thử, tài khoản khách thử, đăng nhập sai 5 lần…): các phiên không làm bằng phiên đăng nhập của user. Danh sách + tiêu chí đạt: shared notes `preview-checklist.md` (mục [NV] / [KH]).
+
+## Báo cáo cuối cho user (trưởng nhóm, 01/12/2026)
+
+**Đã sửa** (tất cả trên `main` ở local, chưa push `main`; mỗi commit trưởng nhóm đọc diff + chạy `tsc` root / web khách + `vitest --exclude ".claude/**"` + kiểm CRLF):
+
+| Commit | Nội dung |
+|---|---|
+| `e0cc882` | A1 tải lên Cloudinary không ghi đè tệp trùng tên; A12 tải ảnh lỗi thì báo lỗi, không lưu base64 |
+| `c383fab` | A9 mail lỗi chỉ "xong" khi đúng đơn gửi lại được; A11 mail lỗi chưa xử lý không bị cắt 60 ngày; A3 trang tài khoản tải đủ đơn |
+| `9108bcf`, `90b8407` | A2 đơn gắn tài khoản của phiên / email không phân biệt hoa thường / đăng ký nhận đơn cũ; A10 áp mã kiểm lượt ngay lúc áp |
+| `50c0e42` | A6 giới hạn đăng nhập sai của khách; A8 đổi mật khẩu giữ thiết bị hiện tại |
+| `6dcad4a` | B7, B31 quên mật khẩu gửi tới email đã lưu, nhật ký đúng người, không mailer thì ghi lỗi |
+| `3b77056` | A4 khóa / xóa nhân viên thu hồi phiên; A5 mật khẩu tạm chỉ gọi được API đổi mật khẩu; A7 email nhân viên không phân biệt hoa thường |
+| `d9f62ff` | script `migrate-branch-links.cjs check` hết đọc cột đã bỏ ở 0010 (trưởng nhóm sửa) |
+| `2316eaf` | B6 mã OTP khách theo tài khoản (hết 500 khi trùng mã); mail 2FA tới email đã lưu; B21 voucher đã xóa không sửa / bật được; B22; B30 bỏ tên Sale khỏi phản hồi áp mã (B8, B9 đã sửa từ trước) |
+| `d701869` | B1 xóa trắng ô gói vé; B2 lưu phim đang tắt; B3 chặn giá ≤ 0; B12, B16 |
+| `aa9e92a` | B23 suất ở chi nhánh đã xóa; B25 giới hạn media ở server; B26 nháp giữ ngày đăng; B27 gỡ ảnh bài viết xóa trên Cloudinary |
+| `652f096` | B10, B11 chữ hộp thoại; B19 xóa vai trò chỉ đếm nhân viên chưa xóa; B24 Super Admin tự sửa tên / SĐT, gỡ cờ Super Admin người khác (giữ ≥ 1); B29 |
+| `0a48861` | B13, B14, B15, B17, B18; B32 số tiền hoàn chỉ số nguyên, ngày hoàn không trước ngày tiền về; B33 tra tài khoản lỗi không im lặng + hiện tài khoản nhận; B34 hết báo "đã gán / đã xác nhận" giả |
+| `d9a13f7`, `785b548`, `22ecf20` | B35 vai trò đã xóa không cho quyền; tạo / sửa nhân viên từ chối vai trò không tồn tại / đã xóa |
+| `ee80696` | B4 ẩn chi nhánh kiểm khách đang thanh toán; B20 lỗi 400 / 404 thay 500; B28 không tạo dòng tài khoản ngân hàng rỗng |
+| `ef728b3` | "Đơn cần xử lý": tài khoản nhận mỗi dòng tiền; ngày hoàn không trước ngày tiền về |
+| `7becff3` | B5 hộp OTP khách theo cài đặt (4–8 số, hạn, chờ gửi lại) qua GET `/api/otp/settings` |
+
+Kèm từ trước, cũng chờ live: `632ad1c` (cài đặt sang bảng D1 `app_settings`, migration 0013; OTP nhân viên theo cài đặt).
+
+**Preview:** đợt 1 `22ecf20` đạt (xem mục "Preview" ở trên); đợt 2 `7becff3` đạt (backend `8b083d6d`, admin `aada957f`). Nhánh `preview` = `7becff3`; `main` ở local = `7becff3` (+ docs), **chưa push**; live vẫn ở `3e7379b` + chờ 0013.
+
+**Còn lại / chưa làm:** mục 4, 6, 7, 8 ở "Quyết định chờ user"; các mục C (đã xét, không sửa).
+
+**Các bước lên live đề xuất** (mỗi bước user đồng ý trước; web vắng thì làm lúc nào cũng được):
+1. Sao lưu live (chỉ đọc): export `cinema-db` → `db_backup/live-<ngày-giờ>-before-batchAB.sql` + bookmark Time Travel; nạp thử vào DB local, so số dòng / tiền; kiểm 0 đơn `pending`.
+2. Migration **0013** (chỉ tạo bảng `app_settings`): `npx wrangler d1 migrations apply cinema-db --remote` (trong `worker`); `migrations list` không còn gì chờ.
+3. Chép cài đặt: `node scripts/copy-settings-to-d1.cjs --remote` (đọc KV, ghi đúng 1 dòng, chạy lại không ghi đè).
+4. Từ một cây sạch đúng commit sẽ push (`git status` sạch): backend `npm run deploy:prod` rồi **ngay** admin `npm run pages:deploy:prod` (bắt buộc cùng lúc vì chữ ký tải ảnh của `e0cc882`; ai đang mở admin cần tải lại trang).
+5. Push `main` (fast-forward, không force) → web khách live tự build (trang tài khoản, áp mã, hộp OTP).
+6. Kiểm: `node scripts/check-payments.cjs --remote`, `node scripts/migrate-order-lines.cjs check --remote`, `node scripts/migrate-branch-links.cjs check --remote`; API khách 200; webhook không khóa 401; GET `/api/otp/settings` đúng 3 số; màn Cài đặt lưu được.
+7. Sơ đồ DB: thêm bảng `app_settings`.
+Khôi phục nếu cần: deploy lại backend / admin của `3e7379b` (code cũ không đọc `app_settings`, nên không cần quay DB); chỉ Time Travel về bookmark bước 1 khi dữ liệu sai.
