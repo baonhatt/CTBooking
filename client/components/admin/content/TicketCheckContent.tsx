@@ -593,7 +593,7 @@ export default function TicketCheckContent() {
                       <h3 className="text-xs font-semibold text-blue-600 mb-4 flex items-center gap-2">
                         <Ticket size={14} /> Chi tiết gói vé phim:
                       </h3>
-                      <OrderItemsTable items={movieLines} kind="movie" size="regular" />
+                      <OrderItemsTable items={movieLines} kind="movie" size="regular" moviesDefaultOpen />
                     </div>
                   )}
 

@@ -16,6 +16,8 @@ type Props = {
   /** compact: the transaction dialog; regular: the larger ticket check screen */
   size?: 'compact' | 'regular';
   emptyText?: string;
+  /** Whether a package's long movie list starts opened (ticket check) instead of folded behind its toggle. */
+  moviesDefaultOpen?: boolean;
 };
 
 const TONE_BY_KIND = {
@@ -32,7 +34,7 @@ function DiscountBadge() {
 }
 
 /** Name, code and (movie lines) the movies the customer got with this package. */
-function LineNameCell({ item, size }: { item: OrderItem; size: 'compact' | 'regular' }) {
+function LineNameCell({ item, size, moviesDefaultOpen }: { item: OrderItem; size: 'compact' | 'regular'; moviesDefaultOpen: boolean }) {
   const tone = TONE_BY_KIND[item.package_type === 'vr' ? 'vr' : 'movie'];
   const Icon = item.package_type === 'vr' ? Gamepad2 : TicketIcon;
   return (
@@ -46,7 +48,7 @@ function LineNameCell({ item, size }: { item: OrderItem; size: 'compact' | 'regu
           {isOrderItemDiscounted(item) ? <DiscountBadge /> : null}
         </p>
         {item.package_code ? <p className="text-[11px] font-mono text-slate-400">{item.package_code}</p> : null}
-        <OrderItemMovieList item={item} />
+        <OrderItemMovieList item={item} defaultOpen={moviesDefaultOpen} />
       </div>
     </div>
   );
@@ -64,7 +66,7 @@ function LineTotalCell({ item, totalClass }: { item: OrderItem; totalClass: stri
   );
 }
 
-export function OrderItemsTable({ items, kind, size = 'compact', emptyText }: Props) {
+export function OrderItemsTable({ items, kind, size = 'compact', emptyText, moviesDefaultOpen = false }: Props) {
   const tone = TONE_BY_KIND[kind];
   if (items.length === 0) {
     return (
@@ -79,7 +81,7 @@ export function OrderItemsTable({ items, kind, size = 'compact', emptyText }: Pr
         <thead className={tone.head}>
           <tr className="border-none">
             <th className="py-2 px-2.5 font-bold uppercase text-[11px]">{kind === 'vr' ? 'Tên gói VR' : 'Tên gói / Vé'}</th>
-            <th className="py-2 px-1 font-bold uppercase text-[11px] text-center w-8">SL</th>
+            <th className="py-2 px-1 font-bold uppercase text-[11px] text-center text-nowrap w-8">SL</th>
             <th className="py-2 px-1.5 font-bold uppercase text-[11px] text-right">Đơn giá</th>
             <th className="py-2 px-2.5 font-bold uppercase text-[11px] text-right">Thành tiền</th>
           </tr>
@@ -88,7 +90,7 @@ export function OrderItemsTable({ items, kind, size = 'compact', emptyText }: Pr
           {items.map((item, position) => (
             <tr key={item.id ?? `${kind}-${position}`} className="border-t border-slate-100 hover:bg-transparent align-top">
               <td className="py-2 px-2.5">
-                <LineNameCell item={item} size={size} />
+                <LineNameCell item={item} size={size} moviesDefaultOpen={moviesDefaultOpen} />
               </td>
               <td className="py-2 px-1 text-center font-bold text-slate-700 text-xs text-nowrap">×{Number(item.quantity || 0)}</td>
               <td className="py-2 px-1.5 text-right text-[11px] text-slate-600 text-nowrap">{formatVnd(item.unit_price)}</td>
