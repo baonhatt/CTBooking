@@ -76,8 +76,8 @@ const LINKS = {
 function check() {
   const failures = [];
   for (const [label, sqlQuery] of Object.entries({
-    'orders without a branch': 'SELECT COUNT(*) AS n FROM bookings WHERE branch_id IS NULL',
-    'order lines without a branch': 'SELECT COUNT(*) AS n FROM booking_items WHERE branch_id IS NULL'
+    // Order lines have no branch of their own since migration 0010: they follow bookings.branch_id
+    'orders without a branch': 'SELECT COUNT(*) AS n FROM bookings WHERE branch_id IS NULL'
   })) {
     const n = Number(select(sqlQuery)[0].n);
     console.log(`${label}: ${n}`);
