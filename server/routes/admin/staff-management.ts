@@ -239,8 +239,6 @@ export async function createStaffImpl(
 ) {
   const { staffs, staffRoles, staffBranches } = tables;
   const { fullname, phone, roleIds = [], branchIds = [] } = body;
-  const rolesProblem = await roleIdsProblem(db, tables.roles, roleIds);
-  if (rolesProblem) return { status: 'error', message: rolesProblem };
   // Stored trimmed and in lower case, so the same person cannot get a second account by typing capitals
   const email = normalizeStaffEmail(body.email);
   const callerBranchIds = caller?.branchIds || [];
@@ -291,6 +289,10 @@ export async function createStaffImpl(
       return { status: 'error', message: 'Không được gán nhân viên cho chi nhánh ngoài phạm vi quản lý' };
     }
   }
+
+  // Last check before anything is written: every role exists and is not deleted
+  const rolesProblem = await roleIdsProblem(db, tables.roles, roleIds);
+  if (rolesProblem) return { status: 'error', message: rolesProblem };
 
   // The password is always generated here. The router emails it to the new staff member and, for the Super Admin only,
   // also returns it once for the screen. It is never written to a log.
@@ -484,8 +486,6 @@ export async function updateStaffImpl(
 ) {
   const { staffs, staffRoles, staffBranches, staffTokens } = tables;
   const { fullname, phone, isActive, roleIds, branchIds, forcePasswordChange } = body;
-  const rolesProblem = await roleIdsProblem(db, tables.roles, roleIds);
-  if (rolesProblem) return { status: 'error', message: rolesProblem };
   // Stored trimmed and in lower case. The edit form always sends the email, so only a different address is a change.
   const email = body.email === undefined ? undefined : normalizeStaffEmail(body.email);
   const callerBranchIds = caller?.branchIds || [];
@@ -567,6 +567,10 @@ export async function updateStaffImpl(
       return { status: 'error', message: 'Email này đang được sử dụng bởi một tài khoản khách hàng.' };
     }
   }
+
+  // Last check before anything is written: every role exists and is not deleted
+  const rolesProblem = await roleIdsProblem(db, tables.roles, roleIds);
+  if (rolesProblem) return { status: 'error', message: rolesProblem };
 
   const oldRoles = await db.select({ roleId: staffRoles.roleId }).from(staffRoles).where(eq(staffRoles.staffId, id));
 
