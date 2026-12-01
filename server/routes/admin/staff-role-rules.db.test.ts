@@ -285,4 +285,10 @@ describe('deleted or unknown roles (B35)', () => {
 
     expect(await updateStaffImpl(db, tables, null, 30, { roleIds: [1] }, ROOT)).toMatchObject({ status: 'success' });
   });
+
+  it('role ids with no roles table to check them are refused, never let through', async () => {
+    const { roles: _roles, ...withoutRoles } = tables;
+    expect(await updateStaffImpl(db, withoutRoles, null, 30, { roleIds: [1] }, ROOT)).toMatchObject({ status: 'error' });
+    expect(roleIdsOf(30)).toEqual([]);
+  });
 });

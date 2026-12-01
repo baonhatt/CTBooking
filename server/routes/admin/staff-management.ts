@@ -8,10 +8,11 @@ import { accountEmailIs, normalizeStaffEmail, staffEmailIs } from '../../lib/acc
 
 /**
  * Why a list of role ids cannot be given to a staff member (a role that does not exist or is deleted), or null.
- * Without the roles table (old callers) nothing is checked.
+ * Role ids without the roles table to check them against are refused, never let through unchecked.
  */
 async function roleIdsProblem(db: any, roles: any, roleIds: unknown): Promise<string | null> {
-  if (!roles || !Array.isArray(roleIds) || roleIds.length === 0) return null;
+  if (!Array.isArray(roleIds) || roleIds.length === 0) return null;
+  if (!roles) return 'Không kiểm tra được vai trò, vui lòng thử lại';
   const ids = roleIds.map(Number);
   if (ids.some((id) => !Number.isInteger(id) || id <= 0)) return 'Vai trò không hợp lệ';
   const unique = [...new Set(ids)];
