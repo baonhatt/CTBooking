@@ -6,6 +6,7 @@ import type { OrderLineInput } from '../../../lib/order-lines';
 import { HttpError, MAX_TICKET_PER_ORDER, BookingValidationResult, normalizeQuantity } from './shared';
 import { assertBranchTakesOrders, resolveOrderBranchId } from '../../../lib/booking-branch';
 import { isValidCustomerName, isValidCustomerEmail, NAME_MAX_LENGTH } from '../../../lib/customer-input';
+import { findOrderAccount } from '../../../lib/order-account';
 
 /** A list of ids from JSON text or an array (bad entries dropped). */
 function parseIdList(value: any): number[] {
@@ -66,19 +67,14 @@ export async function validateBookingInput(
   const ticketPackagesTable = tables.ticket_packages;
   const branchesTable = tables.branches;
 
-  const userResult = await anyDb
-    .select({
-      id: usersTable.id,
-      fullname: usersTable.fullname,
-      phone: usersTable.phone,
-      email: accountsTable.email
-    })
-    .from(usersTable)
-    .innerJoin(accountsTable, eq(usersTable.id, accountsTable.user_id))
-    .where(eq(accountsTable.email, email))
-    .limit(1);
-
-  const user = userResult[0];
+  // The order's account: the signed-in customer's (the email box is only where the ticket goes), else the account of
+  // the typed email, ignoring case (server/lib/order-account.ts)
+  const account = await findOrderAccount(
+    anyDb,
+    { accounts: accountsTable, users: usersTable },
+    { signedInAccountId: (body as any)?.signed_in_account_id, email }
+  );
+  const user = account ? { id: account.user_id, fullname: account.fullname, phone: account.phone, email: account.email } : undefined;
   const userEmail = user?.email || email;
 
   // The order belongs to the branch the customer chose, else the default branch. Every package of the order must be

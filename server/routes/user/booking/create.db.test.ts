@@ -244,3 +244,65 @@ describe('creating a VR order', () => {
     expect(lineMovies()).toEqual([]);
   });
 });
+
+describe('which account an order belongs to (bookings.user_id)', () => {
+  beforeEach(() => {
+    insertRows(raw, 'users', [
+      { id: 21, fullname: 'Bình', phone: '0911111111', created_at: NOW, updated_at: NOW },
+      { id: 22, fullname: 'Chi', phone: '0922222222', created_at: NOW, updated_at: NOW }
+    ]);
+    insertRows(raw, 'accounts', [
+      { id: 31, user_id: 21, email: 'binh@example.com', password: 'x', login_type: 'email', is_active: 1, created_at: NOW, updated_at: NOW },
+      { id: 32, user_id: 22, email: 'Chi@Example.com', password: 'x', login_type: 'email', is_active: 1, created_at: NOW, updated_at: NOW }
+    ]);
+  });
+  const vrOrder = (overrides: Record<string, unknown>): any => ({
+    name: 'Khách',
+    phone: '0900000000',
+    paymentMethod: 'vietqr',
+    branch_id: 1,
+    vr_items: [{ vr_package_id: 5, quantity: 1 }],
+    ...overrides
+  });
+
+  it('signed in: the account of the session, even when the ticket goes to another email', async () => {
+    const result: any = await createPaymentImpl(
+      db,
+      payload({ email: 'friend@example.com', emailBook: 'friend@example.com', signed_in_account_id: 31 }),
+      tables
+    );
+    expect(result.status).toBe(201);
+    expect(orders()[0]).toMatchObject({ user_id: 21, email: 'friend@example.com' });
+  });
+
+  it('signed in as one customer and typing another customer email: still the signed-in customer', async () => {
+    await createPaymentImpl(db, payload({ email: 'chi@example.com', emailBook: 'chi@example.com', signed_in_account_id: 31 }), tables);
+    expect(orders()[0].user_id).toBe(21);
+  });
+
+  it('not signed in: the account of the typed email, whatever the case; a new email has no account', async () => {
+    await createPaymentImpl(db, payload({ email: 'CHI@example.com', emailBook: 'CHI@example.com' }), tables);
+    await createPaymentImpl(db, payload({ email: 'new@example.com', emailBook: 'new@example.com' }), tables);
+    expect(orders().map((order) => order.user_id)).toEqual([22, null]);
+  });
+
+  it('VR orders follow the same rule', async () => {
+    await createVRBookingImpl(db, vrOrder({ emailBook: 'friend@example.com', signed_in_account_id: 31 }), tables);
+    await createVRBookingImpl(db, vrOrder({ emailBook: 'BINH@example.com' }), tables);
+    await createVRBookingImpl(db, vrOrder({ emailBook: 'new@example.com' }), tables);
+    expect(orders().map((order) => order.user_id)).toEqual([21, 21, null]);
+  });
+
+  it('the per-customer voucher limit counts the signed-in account, even with another ticket email', async () => {
+    raw.exec("UPDATE vouchers SET per_user_limit = 1 WHERE code = 'VR10'");
+    raw.exec(`INSERT INTO bookings (id, user_id, email, total_price, payment_status, voucher_id, created_at, updated_at)
+              VALUES (90, 21, 'binh@example.com', 40000, 'paid', 11, '${NOW}', '${NOW}')`);
+    const result: any = await createVRBookingImpl(
+      db,
+      vrOrder({ emailBook: 'other@example.com', signed_in_account_id: 31, voucher_code: 'VR10' }),
+      tables
+    );
+    expect(result.success).toBe(false);
+    expect(String(result.error || result.message)).toContain('giới hạn');
+  });
+});

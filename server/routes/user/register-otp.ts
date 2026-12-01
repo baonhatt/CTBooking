@@ -29,7 +29,7 @@ const RESEND_COOLDOWN_SECONDS = 30;
 
 type Mailer = (to: string, subject: string, html: string) => Promise<any>;
 type Context = { waitUntil: (promise: Promise<any>) => void };
-type Tables = { accounts: any; users: any; tokens?: any; email_logs?: any; register_pending: any };
+type Tables = { accounts: any; users: any; tokens?: any; email_logs?: any; register_pending: any; bookings?: any };
 
 const normalizeEmail = (email: unknown) => String(email || '').trim().toLowerCase();
 

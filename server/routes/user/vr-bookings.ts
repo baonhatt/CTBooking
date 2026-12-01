@@ -9,6 +9,7 @@ import { assertBranchTakesOrders, resolveOrderBranchId } from '../../lib/booking
 import * as schema from '../../../shared/schema';
 import { isValidCustomerName, isValidCustomerEmail } from '../../lib/customer-input';
 import { releaseVoucherForCancelledBooking } from '../scheduled/booking-expiry';
+import { findOrderAccount } from '../../lib/order-account';
 
 // =============== 1. List VR Packages for user booking page ===============
 /** The VR packages sold at a branch (without a branch: the default branch), with the branch's price. */
@@ -26,6 +27,8 @@ export async function validateVRBookingInput(
     ticket_packages: any;
     vouchers: any;
     users: any;
+    accounts?: any;
+    bookings?: any;
   }
 ) {
   const { vr_items, voucher_code, branch_id, name, phone, emailBook } = body;
@@ -86,6 +89,16 @@ export async function validateVRBookingInput(
     throw new Error('Giá gói VR không hợp lệ');
   }
 
+  // The order's account: the signed-in customer's, else the account of the typed email, ignoring case
+  // (server/lib/order-account.ts)
+  const account = tables.accounts
+    ? await findOrderAccount(
+        anyDb,
+        { accounts: tables.accounts, users: tables.users },
+        { signedInAccountId: (body as any)?.signed_in_account_id, email: (body as any)?.email || emailBook }
+      )
+    : null;
+
   // Voucher (nếu có)
   let voucher_result: any = { valid: false };
   if (voucher_code && voucher_code.trim()) {
@@ -99,7 +112,8 @@ export async function validateVRBookingInput(
       vr_subtotal: original_total,
       vr_price_map: vrPriceMap,
       branch_id: orderBranchId,
-      // The customer's email, so the per-customer limit (paid + still-pending orders) is checked here too
+      // The customer (account, else email), so the per-customer limit (paid + still-pending orders) is checked here too
+      user_id: account?.user_id ?? undefined,
       email: emailBook,
       order_total_before: original_total
     });
@@ -133,7 +147,8 @@ export async function validateVRBookingInput(
     total_price: final_total,
     total_quantity: total_items_quantity,
     voucher_result: voucher_result.valid ? voucher_result : null,
-    customer: { name: name.trim(), phone: phone.trim(), email: emailBook.trim() }
+    customer: { name: name.trim(), phone: phone.trim(), email: emailBook.trim() },
+    account_user_id: account?.user_id ?? null
   };
 }
 
@@ -199,17 +214,8 @@ export async function createVRBookingImpl(
     const booking_type = 'vr';
 
     const nowIso = new Date();
-    // The customer's account, found by email like movie orders do (the email lives on accounts, not users)
-    let user_id: number | null = null;
-    if (tables.accounts) {
-      const accountEmail = String((orderPayload as any).email || emailBook || '').trim();
-      const [account] = await anyDb
-        .select({ user_id: tables.accounts.user_id })
-        .from(tables.accounts)
-        .where(sql`LOWER(${tables.accounts.email}) = LOWER(${accountEmail})`)
-        .limit(1);
-      if (account?.user_id) user_id = Number(account.user_id);
-    }
+    // The customer's account, found the same way as for movie orders (validateVRBookingInput above)
+    const user_id: number | null = validated.account_user_id;
 
     const voucher_applied = validated.voucher_result;
 

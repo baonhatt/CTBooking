@@ -14,6 +14,8 @@ export interface VoucherValidateRequest {
   user_id?: number;
   booking_type?: 'vr' | 'movie' | 'all';
   order_total_before?: number;
+  /** The email typed on the booking form: the per-customer limit when nobody is signed in */
+  email?: string;
 }
 
 export interface VRBookingRequest {

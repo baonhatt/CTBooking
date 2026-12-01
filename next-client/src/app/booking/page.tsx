@@ -418,7 +418,9 @@ export default function BookingPage() {
         movie_items,
         branch_id: activeBranchId,
         booking_type,
-        order_total_before: originalTotalPrice
+        order_total_before: originalTotalPrice,
+        // the per-customer limit: the server takes the signed-in account, else this email
+        email: email.trim() || undefined
       });
 
       if (res?.valid) {

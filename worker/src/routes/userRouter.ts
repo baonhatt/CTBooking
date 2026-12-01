@@ -165,7 +165,9 @@ const registrationTables = {
   users: schema.users,
   tokens: schema.tokens,
   email_logs: schema.email_logs,
-  register_pending: schema.register_pending
+  register_pending: schema.register_pending,
+  // orders this email made before registering are given to the new account (server/lib/order-account.ts)
+  bookings: schema.bookings
 };
 
 // REGISTRATION STEP 2: the code from the email creates the account and signs the customer in

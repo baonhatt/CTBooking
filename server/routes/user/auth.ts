@@ -14,6 +14,7 @@ import {
   LOCKED_MESSAGE
 } from '../../lib/login-throttle';
 import { accountEmailIs } from '../../lib/account-email';
+import { claimGuestOrders } from '../../lib/order-account';
 
 // Shown when a staff member has locked the customer account (accounts.is_active = false)
 export const ACCOUNT_LOCKED_MESSAGE = 'Tài khoản đã bị khóa, vui lòng liên hệ hỗ trợ';
@@ -329,7 +330,7 @@ export async function checkEmailAvailableImpl(
 
 export async function registerImpl(
   anyDb: any,
-  tables: { accounts: any; users: any; email_logs?: any },
+  tables: { accounts: any; users: any; email_logs?: any; bookings?: any },
   // password_hash: given by register-otp.ts after the email code was checked (the plain password is not kept)
   payload: Partial<Register> & { gender?: string; dob?: string; phone?: string; name?: string; password_hash?: string },
   sendMailFn?: (to: string, subject: string, html: string) => Promise<any>,
@@ -397,6 +398,14 @@ export async function registerImpl(
     });
 
     const newUser = user;
+
+    // Orders this email made before the account existed now belong to it (the admin counts them by account). A failure
+    // here never stops the registration: the customer still sees those orders by email.
+    try {
+      await claimGuestOrders(anyDb, tables.bookings, Number(newUser.id), email);
+    } catch (claimError) {
+      console.error('[Register] Could not give earlier orders to the new account:', claimError);
+    }
 
     try {
       let html = '';

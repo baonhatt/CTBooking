@@ -126,7 +126,10 @@ export interface VoucherValidateRequest {
   code: string;
   vr_items?: VRPackageItem[];
   branch_id?: number;
+  /** Ignored by the server: the customer comes from the session, else from the email below */
   user_id?: number;
+  /** The email typed on the booking form (for the per-customer limit when nobody is signed in) */
+  email?: string;
   order_total_before?: number;
 }
 
