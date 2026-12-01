@@ -214,7 +214,7 @@ export default function MoviesContent({
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
-                placeholder="Tìm tên phim..."
+                placeholder="Tìm tên hoặc mô tả phim..."
                 value={localSearch}
                 onChange={(e) => setLocalSearch(e.target.value)}
                 className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm outline-none transition-all focus:bg-white focus:ring-2 focus:ring-blue-500"

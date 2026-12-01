@@ -225,7 +225,10 @@ export async function updateMovieImpl(
   if (data.release_date !== undefined) {
     payload.release_date = data.release_date ? formatDateForDb(data.release_date) : null;
   }
-  if (data.is_active === false) {
+  // Only hiding a movie that is shown now is checked: the edit form always sends is_active, and saving a movie that is
+  // already hidden must not be refused because a package still selects it
+  const wasActive = oldMovie ? Boolean(oldMovie.is_active) : true;
+  if (data.is_active === false && wasActive) {
     await assertNoPackageSelects(anyDb, id, 'Không thể ẩn phim vì phim đang được sử dụng trong các gói');
   }
   try {

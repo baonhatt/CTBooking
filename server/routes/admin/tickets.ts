@@ -35,6 +35,31 @@ function duplicatePackageCodeError(code: unknown) {
   return badRequest(`Mã gói "${String(code ?? '')}" đã được gói khác sử dụng, vui lòng chọn mã khác`);
 }
 
+/**
+ * Refuses a package price that is not above 0: booking refuses a unit price of 0 or less, so such a package would be
+ * shown to customers and could never be booked.
+ */
+function assertPositivePrice(price: unknown) {
+  const value = Number(price);
+  if (price === null || price === undefined || price === '' || Number.isNaN(value) || value <= 0) {
+    throw badRequest('Giá niêm yết của gói phải lớn hơn 0đ');
+  }
+}
+
+/** Optional text as written to the row: empty, blank or null is stored as NULL (an empty code would clash on UNIQUE). */
+function textOrNull(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  return text === '' ? null : text;
+}
+
+/** Optional number as written to the row: empty or null is stored as NULL, never as 0. */
+function numberOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
 /** Inserts a package row; a code already taken is answered with 400 instead of the database error. */
 async function insertPackageRow(anyDb: any, packagesTable: any, code: unknown, values: Record<string, unknown>) {
   try {
@@ -288,8 +313,8 @@ export async function createTicketPackageImpl(
   tables: { ticket_packages: any; movies: any; auditLogs: any },
   args: {
     name: string;
-    code?: string;
-    description?: string;
+    code?: string | null;
+    description?: string | null;
     price: number;
     features?: any;
     type?: string;
@@ -300,12 +325,12 @@ export async function createTicketPackageImpl(
     branch_ids?: number[];
     movie_scope?: string;
     movie_ids?: number[];
-    // ===== VR-specific fields =====
-    cover_image?: string;
-    duration_min?: number;
-    vr_genre?: string;
-    min_players?: number;
-    max_players?: number;
+    // ===== VR-specific fields (null or empty = no value) =====
+    cover_image?: string | null;
+    duration_min?: number | null;
+    vr_genre?: string | null;
+    min_players?: number | null;
+    max_players?: number | null;
   },
   RUN_ENV: any,
   staffInfo?: { id: number; email: string; fullname: string },
@@ -313,6 +338,7 @@ export async function createTicketPackageImpl(
 ) {
   const { name, code, description, price, features, type, is_member_only } = args;
   const { is_active, display_order, cover_image, duration_min, vr_genre, min_players, max_players } = args;
+  assertPositivePrice(price);
 
   // Where it is sold: the form must say so (every branch, or a list that may be empty); a missing choice is refused
   const scope: BranchScope = readScopeInput(args);
@@ -327,10 +353,10 @@ export async function createTicketPackageImpl(
   const formattedNow = formatDateForDb(new Date());
   const featureLines = textList(features);
 
-  const inserted = await insertPackageRow(anyDb, tables.ticket_packages, code, {
+  const inserted = await insertPackageRow(anyDb, tables.ticket_packages, textOrNull(code), {
     name,
-    code: code || null,
-    description,
+    code: textOrNull(code),
+    description: textOrNull(description),
     price: Number(price).toString(),
     type,
     is_member_only: Boolean(is_member_only),
@@ -338,11 +364,11 @@ export async function createTicketPackageImpl(
     display_order: Number(display_order ?? 0),
     all_branches: scope.all_branches,
     movie_scope: movies.movie_scope,
-    cover_image: cover_image || null,
-    duration_min: duration_min !== undefined ? Number(duration_min) : null,
-    vr_genre: vr_genre || null,
-    min_players: min_players !== undefined ? Number(min_players) : null,
-    max_players: max_players !== undefined ? Number(max_players) : null,
+    cover_image: textOrNull(cover_image),
+    duration_min: numberOrNull(duration_min),
+    vr_genre: textOrNull(vr_genre),
+    min_players: numberOrNull(min_players),
+    max_players: numberOrNull(max_players),
     created_at: formattedNow,
     updated_at: formattedNow
   });
@@ -390,8 +416,8 @@ export async function updateTicketPackageImpl(
   id: number,
   args: {
     name?: string;
-    code?: string;
-    description?: string;
+    code?: string | null;
+    description?: string | null;
     price?: number;
     features?: any;
     type?: string;
@@ -402,12 +428,12 @@ export async function updateTicketPackageImpl(
     branch_ids?: number[];
     movie_scope?: string;
     movie_ids?: number[];
-    // ===== VR-specific fields =====
-    cover_image?: string;
-    duration_min?: number;
-    vr_genre?: string;
-    min_players?: number;
-    max_players?: number;
+    // ===== VR-specific fields (null clears the value) =====
+    cover_image?: string | null;
+    duration_min?: number | null;
+    vr_genre?: string | null;
+    min_players?: number | null;
+    max_players?: number | null;
   },
   RUN_ENV: any,
   staffInfo?: { id: number; email: string; fullname: string },
@@ -450,22 +476,26 @@ export async function updateTicketPackageImpl(
   const newMovies = existing.type === 'vr' ? undefined : readPackageMoviesChange(args);
   if (newMovies) await assertMoviesExist(anyDb, newMovies.movie_ids);
 
+  // A price that is sent must be above 0 (a price not sent keeps the stored one)
+  if (price !== undefined) assertPositivePrice(price);
+
   const formattedNow = formatDateForDb(new Date());
   const data: any = { updated_at: formattedNow };
   if (name !== undefined) data.name = name;
-  if (code !== undefined) data.code = code || null;
-  if (description !== undefined) data.description = description;
+  // Optional fields sent as null or empty are cleared (NULL); fields not sent keep their value
+  if (code !== undefined) data.code = textOrNull(code);
+  if (description !== undefined) data.description = textOrNull(description);
   // type is intentionally never written on update (see check above)
   if (price !== undefined) data.price = Number(price).toString();
   if (is_member_only !== undefined) data.is_member_only = Boolean(is_member_only);
   if (is_active !== undefined) data.is_active = Boolean(is_active);
   if (display_order !== undefined) data.display_order = Number(display_order);
   // ===== VR-specific fields =====
-  if (cover_image !== undefined) data.cover_image = cover_image || null;
-  if (duration_min !== undefined) data.duration_min = duration_min !== null ? Number(duration_min) : null;
-  if (vr_genre !== undefined) data.vr_genre = vr_genre || null;
-  if (min_players !== undefined) data.min_players = min_players !== null ? Number(min_players) : null;
-  if (max_players !== undefined) data.max_players = max_players !== null ? Number(max_players) : null;
+  if (cover_image !== undefined) data.cover_image = textOrNull(cover_image);
+  if (duration_min !== undefined) data.duration_min = numberOrNull(duration_min);
+  if (vr_genre !== undefined) data.vr_genre = textOrNull(vr_genre);
+  if (min_players !== undefined) data.min_players = numberOrNull(min_players);
+  if (max_players !== undefined) data.max_players = numberOrNull(max_players);
 
   // The row, its branches, its movies and its feature lines change together (features only when sent)
   try {

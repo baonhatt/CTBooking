@@ -124,9 +124,11 @@ export default function MoviesPage() {
     () => (showActiveOnly ? moviesLocal.filter((m) => (movieStatus[m.id] || 'active') === 'active') : moviesLocal),
     [showActiveOnly, moviesLocal, movieStatus]
   );
+  // The server already filters "đang chiếu" and counts every page; only movies hidden here since the last load
+  // (still in the list, now inactive) are taken off its total
   const displayTotal = useMemo(
-    () => (showActiveOnly ? filteredMovies.length : totalMovies),
-    [showActiveOnly, filteredMovies, totalMovies]
+    () => Math.max(0, totalMovies - (moviesLocal.length - filteredMovies.length)),
+    [moviesLocal, filteredMovies, totalMovies]
   );
 
 

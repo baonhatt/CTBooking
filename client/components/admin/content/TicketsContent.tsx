@@ -432,8 +432,9 @@ export default function TicketsContent(props: Props) {
     if (!editData?.name?.trim()) errors.name = 'Vui lòng nhập tên gói';
     if (editData?.price === undefined || editData?.price === null || editData?.price === '') {
       errors.price = 'Vui lòng nhập giá';
-    } else if (Number.isNaN(Number(editData.price)) || Number(editData.price) < 0) {
-      errors.price = 'Giá không được nhỏ hơn 0';
+    } else if (Number.isNaN(Number(editData.price)) || Number(editData.price) <= 0) {
+      // Same rule as the server: a package of 0đ could not be booked
+      errors.price = 'Giá niêm yết của gói phải lớn hơn 0đ';
     }
     const displayOrder = parse_optional_number(editData?.display_order);
     if (displayOrder !== undefined && (displayOrder < 0 || !Number.isInteger(displayOrder))) {
@@ -499,10 +500,12 @@ export default function TicketsContent(props: Props) {
               .filter(Boolean)
           : editData.features || [];
 
+      // Empty optional fields are sent as null, so clearing a field on edit clears it on the server
+      // (undefined would be left out of the JSON and the old value kept)
       const payload = {
         name: editData.name.trim(),
-        code: editData.code?.trim() || undefined,
-        description: editData.description?.trim() || undefined,
+        code: editData.code?.trim() || null,
+        description: editData.description?.trim() || null,
         price: Number(editData.price || 0),
         features,
         type: editData.type || 'movie',
@@ -513,11 +516,11 @@ export default function TicketsContent(props: Props) {
         is_active: editData.is_active !== undefined ? !!editData.is_active : true,
         display_order: editData.display_order ? Number(editData.display_order) : 0,
         ...branch_scope_payload(branch_scope_of(editData)),
-        cover_image: editData.cover_image?.trim() || undefined,
-        duration_min: editData.duration_min ? Number(editData.duration_min) : undefined,
-        vr_genre: editData.vr_genre?.trim() || undefined,
-        min_players: parse_optional_number(editData.min_players),
-        max_players: parse_optional_number(editData.max_players)
+        cover_image: editData.cover_image?.trim() || null,
+        duration_min: optional_number_or_null(editData.duration_min),
+        vr_genre: editData.vr_genre?.trim() || null,
+        min_players: optional_number_or_null(editData.min_players),
+        max_players: optional_number_or_null(editData.max_players)
       };
 
       const executeSaveTicket = async (p: any) => {
