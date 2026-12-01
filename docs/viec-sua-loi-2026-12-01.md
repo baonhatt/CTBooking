@@ -127,7 +127,7 @@ Lặt vặt:
    - `GET https://api-preview.cinesphere.com.vn/api/otp/settings` chỉ trả 3 số; ký upload `unique_filename=true`, `overwrite=false` (A1).
    - "Đơn cần xử lý": có "TK nhận"; hộp "Xác nhận vé" đơn dư báo "phần tiền dư" (N1); chi tiết đơn có "Cập nhật bởi" (B17, N2).
    - Phim: ô tìm + tổng (B12, B16); Cài đặt đọc / lưu từ D1.
-   - Web khách preview (`https://preview.cinesphere…` theo nhánh `preview`): hộp OTP đăng ký đúng số ô theo cài đặt (B5), trang tài khoản tải `pageSize=100` (A3).
+   - Web khách preview (bản Cloudflare Pages build từ nhánh `preview`, dự án `cinema-next` — hỏi user địa chỉ nếu chưa rõ): hộp OTP đăng ký đúng số ô theo cài đặt (B5), trang tài khoản tải `pageSize=100` (A3).
    - 3 script (chỉ đọc): `node scripts/check-payments.cjs --remote --env preview`, `node scripts/migrate-order-lines.cjs check --remote --env preview`, `node scripts/migrate-branch-links.cjs check --remote --env preview`.
    - Ghi kết quả vào mục "Preview" + dòng "Preview" của báo cáo cuối.
 2. **`docs/luong-du-lieu.html` theo `67c89ce`** (phiên Trang HTML): 3 thao tác — giới hạn tiền hoàn khi nhận tiền dư ghi "phần tiền dư" (`RefundFields.tsx` prop `cap`, `ActionItemsContent.tsx`, `UnmatchedTransfersContent.tsx`); "Cập nhật bởi" của chi tiết đơn đọc cả audit dòng tiền (`server/routes/admin/payments.ts` `getTransactionByIdImpl`, nhãn trong `TransactionsContent.tsx`); hộp tạo nhân viên (`Staff.tsx`) và hộp OTP (`OTPDialog.tsx`) hiện email đã chuẩn hóa. Chạy script kiểm nhãn, commit riêng file đó; trưởng nhóm duyệt.
