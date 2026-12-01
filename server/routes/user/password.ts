@@ -12,6 +12,9 @@ import { accountEmailIs } from '../../lib/account-email';
 // The one answer to a reset request, whether or not the email has an account
 export const FORGET_PASSWORD_MESSAGE = 'Nếu email đã được đăng ký, chúng tôi đã gửi link đặt lại mật khẩu. Vui lòng kiểm tra hộp thư.';
 
+// Error saved in the email log when no mailer was given, so the log says "failed" instead of "sent"
+const NO_MAILER_MESSAGE = 'Chưa có cấu hình gửi email cho link đặt lại mật khẩu.';
+
 function randomToken() {
   const array = new Uint8Array(32);
   crypto.getRandomValues(array);
@@ -59,26 +62,27 @@ export async function forgetPassImpl(
   }
 
   const mailer = sendMailFn;
+  // The account's stored address, not what was typed (the lookup ignores case and surrounding spaces)
+  const recipient = String(useracc.email);
   mailQueue.add(
     async () => {
       try {
-        if (mailer) {
-          await mailer(email, EMAIL_SUBJECTS.resetPassword, contentMail);
-          console.log(`[MailQueue] Sent password reset email to ${email}`);
-        } else {
-          console.warn('[ForgetPassword] No mailer provided, skipping email');
-        }
+        // No mailer = the email cannot go out: fail, so the email log says "failed" instead of "sent"
+        if (!mailer) throw new Error(NO_MAILER_MESSAGE);
+        await mailer(recipient, EMAIL_SUBJECTS.resetPassword, contentMail);
+        console.log(`[MailQueue] Sent password reset email to ${recipient}`);
       } catch (e) {
-        console.error(`[MailQueue] Failed to send password reset email to ${email}`, e);
+        console.error(`[MailQueue] Failed to send password reset email to ${recipient}`, e);
         throw e;
       }
     },
     {
       db: anyDb,
-      recipient: email,
+      recipient,
       subject: EMAIL_SUBJECTS.resetPassword,
       emailType: 'reset_password',
-      userId: useracc.id,
+      // email_logs.user_id refers to users.id, not accounts.id
+      userId: useracc.user_id,
       emailLogsTable: tables.email_logs
     },
     context
