@@ -271,7 +271,8 @@ export default function PostCreatePage() {
         og_image: ogImageUrl,
         status: nextStatus,
         is_featured: editData.is_featured || false,
-        published_at: editData.published_at,
+        // A cleared date is sent as null: publishing then dates the post now. A draft keeps the date typed.
+        published_at: editData.published_at || null,
         ...branch_scope_payload(branch_scope_of(editData)),
         meta_description: editData.meta_description,
         meta_keywords: editData.meta_keywords,
@@ -411,7 +412,7 @@ export default function PostCreatePage() {
                 <FormField
                   label="Ngày đăng"
                   htmlFor="fmi_post_published_at"
-                  helper="Giờ Việt Nam. Chỉ dùng để đặt ngày đăng đã qua, không hẹn giờ."
+                  helper="Giờ Việt Nam. Chỉ dùng để đặt ngày đăng đã qua, không hẹn giờ. Bản nháp giữ ngày này đến khi xuất bản; để trống thì lấy lúc xuất bản."
                 >
                   <Input
                     id="fmi_post_published_at"

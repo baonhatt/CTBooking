@@ -142,11 +142,16 @@ export async function createShowtimeImpl(
   assertBranchAccess(branchId, restrictToBranchIds);
 
   const [branch] = await db
-    .select({ id: tables.branches.id })
+    .select({ id: tables.branches.id, deleted_at: tables.branches.deleted_at })
     .from(tables.branches)
     .where(eq(tables.branches.id, branchId))
     .limit(1);
   if (!branch) return { status: 'error', message: 'Không tìm thấy chi nhánh', statusCode: 404 };
+  // A deleted branch takes no new showtimes. A hidden branch (is_active = false) still does: the Showtimes screen lists
+  // hidden branches so their schedule can be prepared before they are shown again.
+  if (branch.deleted_at) {
+    return { status: 'error', message: 'Chi nhánh đã bị xóa, không thể thêm suất chiếu', statusCode: 400 };
+  }
 
   const [movie] = await db
     .select({ id: tables.movies.id, deleted_at: tables.movies.deleted_at })

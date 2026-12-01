@@ -330,3 +330,96 @@ describe('a failed image upload stops the save', () => {
     expect(deleter).not.toHaveBeenCalled();
   });
 });
+
+describe('the publish date typed by staff', () => {
+  const TYPED = '2026-10-01T02:30:00.000Z';
+  const STORED = '2026-09-15T01:00:00.000Z';
+  const created = async (args: Record<string, unknown>) => {
+    const { db, writes } = makeDb(undefined);
+    await createPostImpl(db, tables, { title: 'T', content: '<p>x</p>', all_branches: true, ...args } as any, undefined, undefined, staff);
+    return postWrites(writes).find((entry) => entry.kind === 'insert')!.values;
+  };
+  const updated = async (row: Record<string, unknown>, args: Record<string, unknown>) => {
+    const { db, writes } = makeDb(postRow(row));
+    await updatePostImpl(db, tables, 7, args as any, undefined, undefined, undefined, staff);
+    return postWrites(writes).find((entry) => entry.kind === 'update')!.values;
+  };
+  const isRecent = (value: string) => Math.abs(Date.now() - new Date(value).getTime()) < 60_000;
+
+  it('create: a draft keeps the date typed; no date stays empty', async () => {
+    expect((await created({ status: 'draft', published_at: TYPED })).published_at).toBe(TYPED);
+    expect((await created({ status: 'draft', published_at: null })).published_at).toBeNull();
+    expect((await created({ status: 'draft' })).published_at).toBeNull();
+  });
+
+  it('create: a published post takes the date typed, or now', async () => {
+    expect((await created({ status: 'published', published_at: TYPED })).published_at).toBe(TYPED);
+    expect(isRecent((await created({ status: 'published', published_at: null })).published_at)).toBe(true);
+  });
+
+  it('update: saving a draft keeps the date typed; a status-only change (unpublish) clears it', async () => {
+    expect((await updated({ status: 'draft' }, { status: 'draft', published_at: TYPED })).published_at).toBe(TYPED);
+    expect((await updated({ status: 'published', published_at: STORED }, { status: 'draft' })).published_at).toBeNull();
+    expect((await updated({ status: 'draft', published_at: STORED }, { status: 'draft', published_at: null })).published_at).toBeNull();
+  });
+
+  it('update: publishing a draft uses the date kept on it; a cleared date means now', async () => {
+    // The publish button sending only the status: the date kept on the draft is not changed
+    expect(await updated({ status: 'draft', published_at: STORED }, { status: 'published' })).not.toHaveProperty('published_at');
+    expect((await updated({ status: 'draft', published_at: STORED }, { status: 'published', published_at: STORED })).published_at).toBe(STORED);
+    expect(isRecent((await updated({ status: 'draft', published_at: STORED }, { status: 'published', published_at: null })).published_at)).toBe(true);
+    expect(isRecent((await updated({ status: 'draft', published_at: null }, { status: 'published' })).published_at)).toBe(true);
+  });
+});
+
+describe('post images left on the cloud', () => {
+  const OLD = 'https://res.cloudinary.com/demo/image/upload/v1/ctbooking/images/posts/old.jpg';
+  const OG = 'https://res.cloudinary.com/demo/image/upload/v1/ctbooking/images/posts/og.jpg';
+  const NEW = 'https://res.cloudinary.com/demo/image/upload/v2/ctbooking/images/posts/new.jpg';
+  const save = async (row: Record<string, unknown>, args: Record<string, unknown>, deleter: any = vi.fn(async () => {})) => {
+    const { db, writes } = makeDb(postRow(row));
+    const result = await updatePostImpl(db, tables, 7, args as any, undefined, undefined, deleter, staff);
+    // The deletes run without being awaited
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return { deleter, writes, result };
+  };
+
+  it('a cleared featured image or OG image is deleted', async () => {
+    const featured = await save({ featured_image: OLD }, { featured_image: '' });
+    expect(featured.deleter.mock.calls).toEqual([[OLD]]);
+    expect(postWrites(featured.writes).find((entry) => entry.kind === 'update')!.values.featured_image).toBe('');
+
+    const og = await save({ og_image: OG }, { og_image: null });
+    expect(og.deleter.mock.calls).toEqual([[OG]]);
+  });
+
+  it('a replaced image is deleted, an unchanged or unsent one is not', async () => {
+    expect((await save({ featured_image: OLD, og_image: OG }, { featured_image: NEW })).deleter.mock.calls).toEqual([[OLD]]);
+    expect((await save({ featured_image: OLD, og_image: OG }, { featured_image: OLD, og_image: OG })).deleter).not.toHaveBeenCalled();
+    expect((await save({ featured_image: OLD, og_image: OG }, { title: 'New' })).deleter).not.toHaveBeenCalled();
+  });
+
+  it('a file the post still uses in the other image field stays, and is deleted once when both are cleared', async () => {
+    expect((await save({ featured_image: OLD, og_image: OLD }, { featured_image: '' })).deleter).not.toHaveBeenCalled();
+    expect((await save({ featured_image: OLD, og_image: OG }, { featured_image: '', og_image: OLD })).deleter.mock.calls).toEqual([[OG]]);
+    expect((await save({ featured_image: OLD, og_image: OLD }, { featured_image: '', og_image: '' })).deleter.mock.calls).toEqual([[OLD]]);
+  });
+
+  it('a failing delete never fails the save, also when the deleter throws at once', async () => {
+    const rejecting = vi.fn(async () => {
+      throw new Error('cloud down');
+    });
+    const throwing = vi.fn(() => {
+      throw new Error('bad config');
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await save({ featured_image: OLD }, { featured_image: '' }, rejecting)).result).not.toBeNull();
+      expect((await save({ featured_image: OLD }, { featured_image: '' }, throwing)).result).not.toBeNull();
+      expect(rejecting).toHaveBeenCalledWith(OLD);
+      expect(throwing).toHaveBeenCalledWith(OLD);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+});

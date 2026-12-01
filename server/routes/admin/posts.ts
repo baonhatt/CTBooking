@@ -42,6 +42,13 @@ function parse_publish_date(value: unknown): Date | null {
   return parsed;
 }
 
+/** Deletes a stored image without waiting and without ever throwing, even when the deleter throws at once. */
+function delete_post_image(deleter: (url: string) => Promise<void>, url: string, failMessage: string) {
+  Promise.resolve()
+    .then(() => deleter(url))
+    .catch((e) => console.error(failMessage, e));
+}
+
 /**
  * The branches a post is meant for, as sent by the screen: { all_branches: true }, or { all_branches: false,
  * branch_ids } (an empty list = not shown anywhere yet). On create the choice is required; on an edit, a choice not
@@ -332,8 +339,10 @@ export async function createPostImpl(
   }
 
   const nowIso = new Date();
-  // A published post can be back-dated by staff; otherwise it is published now
-  const published_at = status === 'published' ? (parse_publish_date(args.published_at) ?? nowIso) : null;
+  // A published post can be back-dated by staff; otherwise it is published now. A draft keeps the date staff typed
+  // (it becomes the publish date when the post is published) or none.
+  const typedPublishDate = parse_publish_date(args.published_at);
+  const published_at = status === 'published' ? (typedPublishDate ?? nowIso) : typedPublishDate;
 
   // Build the data object explicitly to avoid issues with undefined values
   // which can cause parameter shifting in some Drizzle version/driver combinations.
@@ -467,15 +476,17 @@ export async function updatePostImpl(
   if (featured_image !== undefined) data.featured_image = featured_image;
   if (status !== undefined) {
     data.status = status;
+    const typedDate = parse_publish_date(args.published_at);
     if (status === 'published') {
-      // Staff may back-date the post; otherwise a first-time publish is dated now
-      const typedDate = parse_publish_date(args.published_at);
+      // Staff may back-date the post. A date cleared in the form (null or '') means now; a date not sent keeps the
+      // stored one (also a date kept on the draft), or now for a first-time publish.
+      const clearedDate = args.published_at === null || args.published_at === '';
       if (typedDate) data.published_at = formatDateForDb(typedDate);
-      else if (!existing.published_at) data.published_at = formatDateForDb(new Date());
-    }
-    if (status !== 'published') {
-      // "Gỡ bài" / lưu trữ: không còn public
-      data.published_at = null;
+      else if (clearedDate || !existing.published_at) data.published_at = formatDateForDb(new Date());
+    } else {
+      // A draft keeps the date staff typed, so it is not lost and becomes the publish date later. A status-only change
+      // ("Gỡ bài", lưu trữ) sends no date and clears it. Public pages show published posts only, whatever the date.
+      data.published_at = typedDate ? formatDateForDb(typedDate) : null;
     }
   }
   if (is_featured !== undefined) data.is_featured = is_featured;
@@ -512,18 +523,18 @@ export async function updatePostImpl(
   const updatedRow: any = await anyDb.query.posts.findFirst({ where: eq(tables.posts.id, id) });
   const post: any = updatedRow ? (await withBranchScope(anyDb, 'post', [updatedRow]))[0] : null;
 
-  if (
-    existing &&
-    data.featured_image &&
-    existing.featured_image &&
-    existing.featured_image !== data.featured_image &&
-    deleter
-  ) {
-    deleter(existing.featured_image).catch((e) => console.error('Failed to delete old post image:', e));
-  }
-
-  if (existing && data.og_image && existing.og_image && existing.og_image !== data.og_image && deleter) {
-    deleter(existing.og_image).catch((e) => console.error('Failed to delete old post OG image:', e));
+  // An image replaced or cleared leaves the cloud too (best effort: a failed delete never fails the save). A file the
+  // post still uses in the other image field stays.
+  if (deleter) {
+    const newFeatured = data.featured_image !== undefined ? data.featured_image || null : existing.featured_image || null;
+    const newOg = data.og_image !== undefined ? data.og_image || null : existing.og_image || null;
+    const stillUsed = (url: string) => url === newFeatured || url === newOg;
+    if (existing.featured_image && !stillUsed(existing.featured_image)) {
+      delete_post_image(deleter, existing.featured_image, 'Failed to delete old post image:');
+    }
+    if (existing.og_image && existing.og_image !== existing.featured_image && !stillUsed(existing.og_image)) {
+      delete_post_image(deleter, existing.og_image, 'Failed to delete old post OG image:');
+    }
   }
 
   const auditOld = buildAuditPayload(oldScope);

@@ -587,9 +587,77 @@ describe('adding site media (createSiteMediaImpl)', () => {
 
   it('the Super Admin may add media for every branch or for no branch yet', async () => {
     await create({ all_branches: true }, null);
-    await create({ url: 'https://cdn/other.jpg', public_id: 'other', all_branches: false, branch_ids: [] }, null);
+    // The second file goes to another section: the home banner (hero_section) holds a single file
+    await create(
+      { section: 'technology_section1', url: 'https://cdn/other.jpg', public_id: 'other', all_branches: false, branch_ids: [] },
+      null
+    );
     expect(rows().map((row: any) => row.all_branches)).toEqual([1, 0]);
     expect(links()).toEqual([]);
+  });
+
+  describe('the file limit of the upload screen: 6 in the technology list, 1 in the other sections', () => {
+    const LIST = 'technology_section2';
+    const mediaRow = (id: number, section: string, overrides: Record<string, unknown> = {}) => ({
+      id,
+      section,
+      type: 'video',
+      url: `https://cdn/${id}.mp4`,
+      public_id: `file-${id}`,
+      all_branches: 1,
+      is_active: 1,
+      created_at: NOW,
+      updated_at: NOW,
+      ...overrides
+    });
+    const newFile = (id: number, section: string) => ({ section, type: 'video', url: `https://cdn/new-${id}.mp4`, public_id: `new-${id}` });
+
+    it('the technology list takes files up to 6, the 7th is refused with 400 in Vietnamese', async () => {
+      insertRows(raw, 'site_media', [1, 2, 3, 4, 5].map((id) => mediaRow(id, LIST)));
+      await create({ ...newFile(6, LIST), all_branches: true }, null);
+      expect(rows()).toHaveLength(6);
+      await expect(create({ ...newFile(7, LIST), all_branches: true }, null)).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining('giới hạn 6 tệp')
+      });
+      expect(rows()).toHaveLength(6);
+    });
+
+    it('a single-file section with a file refuses a second one with 400', async () => {
+      insertRows(raw, 'site_media', [mediaRow(1, 'hero_section')]);
+      await expect(create({ ...newFile(2, 'hero_section'), all_branches: true }, null)).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining('Banner trang chủ')
+      });
+      expect(rows()).toHaveLength(1);
+    });
+
+    it('deleted rows and rows of another section do not count', async () => {
+      insertRows(raw, 'site_media', [
+        mediaRow(1, 'hero_section', { deleted_at: NOW }),
+        mediaRow(2, LIST),
+        mediaRow(3, 'technology_section1')
+      ]);
+      await create({ ...newFile(4, 'hero_section'), all_branches: true }, null);
+      expect(rows()).toHaveLength(4);
+    });
+
+    it('branch staff count the rows they see: media for every branch and of their own branches', async () => {
+      // Five rows of branch 2 that staff of branch 1 do not see, one row for every branch that they do
+      insertRows(raw, 'site_media', [1, 2, 3, 4, 5].map((id) => mediaRow(id, LIST, { all_branches: 0 })));
+      linkBranches('site_media_branches', 'media_id', [1, 2, 3, 4, 5].map((id) => [id, 2] as [number, number]));
+      insertRows(raw, 'site_media', [mediaRow(6, LIST)]);
+      await create({ ...newFile(7, LIST), all_branches: false, branch_ids: [1] }, [1]);
+      expect(rows()).toHaveLength(7);
+      // The Super Admin sees all 7 rows: the list is full for them
+      await expect(create({ ...newFile(8, LIST), all_branches: true }, null)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    it('the same file again (an update of the existing row) is not refused by a full section', async () => {
+      insertRows(raw, 'site_media', [mediaRow(1, 'hero_section')]);
+      await create({ section: 'hero_section', type: 'video', url: 'https://cdn/1.mp4', public_id: 'file-1', title: 'again', all_branches: true }, null);
+      expect(rows()).toEqual([{ id: 1, url: 'https://cdn/1.mp4', title: 'again', all_branches: 1 }]);
+    });
   });
 
   describe('the same file again updates the existing row, which keeps its branches', () => {

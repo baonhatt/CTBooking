@@ -1,4 +1,4 @@
-import { eq, and, asc, desc, isNull } from 'drizzle-orm';
+import { eq, and, asc, desc, isNull, sql } from 'drizzle-orm';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
@@ -43,6 +43,46 @@ export function isAllowedUploadFolder(folder: string, resourceType: string): boo
  */
 export function staffCanModifySiteMedia(scope: BranchScope | null, restrictToBranchIds: number[] | null): boolean {
   return staffMayModify(scope, restrictToBranchIds);
+}
+
+/** How many files the "Danh sách công nghệ" list holds; the other sections hold a single file. */
+export const SITE_MEDIA_LIST_LIMIT = 6;
+
+/** Section names as the upload screen shows them (UploadsContent getSectionLabel). */
+const SITE_MEDIA_SECTION_LABELS: Record<string, string> = {
+  hero_section: 'Banner trang chủ',
+  technology_section1: 'Banner công nghệ',
+  technology_section2: 'Danh sách công nghệ'
+};
+
+/**
+ * The most files a section may hold, the same rule as the upload screen (UploadsContent checkAndPrepareUpload):
+ * technology_section2 is a list of 6, every other section a single file that a new upload replaces.
+ */
+export function siteMediaSectionLimit(section: string): number {
+  return section === 'technology_section2' ? SITE_MEDIA_LIST_LIMIT : 1;
+}
+
+/**
+ * Refuses a NEW row (400) when the section is full. Counted like the upload screen counts: the not-deleted rows of
+ * the section that this staff member sees (media for every branch and media of their branches; the Super Admin sees
+ * all). A full section takes a replacement of an existing file instead, which is an update and not counted here.
+ */
+async function assertSectionHasRoom(anyDb: any, tables: { site_media: any }, section: string, restrictToBranchIds: number[] | null) {
+  const conditions: any[] = [eq(tables.site_media.section, section), isNull(tables.site_media.deleted_at)];
+  if (restrictToBranchIds) conditions.push(sqlInStaffBranches('media', restrictToBranchIds));
+  const [countRow] = await anyDb
+    .select({ count: sql<number>`count(*)` })
+    .from(tables.site_media)
+    .where(and(...conditions));
+  const limit = siteMediaSectionLimit(section);
+  if (Number(countRow?.count || 0) < limit) return;
+  const label = SITE_MEDIA_SECTION_LABELS[section] || section;
+  const message =
+    limit === 1
+      ? `Mục ${label} đã có dữ liệu. Vui lòng thay thế hoặc xóa tệp cũ trước khi thêm mới.`
+      : `Mục ${label} đã đạt giới hạn ${limit} tệp. Vui lòng thay thế hoặc xóa bớt tệp cũ trước khi thêm mới.`;
+  throw Object.assign(new Error(message), { statusCode: 400 });
 }
 
 /** The branches of one media row, or null when the row does not exist. */
@@ -123,7 +163,8 @@ export async function createSiteMediaImpl(
     );
   }
 
-  // 2. Insert new
+  // 2. Insert new, when the section has room (the same limit as the upload screen)
+  await assertSectionHasRoom(anyDb, tables, String(section), restrictToBranchIds);
   const nowIso = new Date();
   const inserted = await anyDb
     .insert(tables.site_media)
