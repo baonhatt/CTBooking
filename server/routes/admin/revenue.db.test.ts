@@ -541,7 +541,11 @@ describe('transaction detail', () => {
         voucher_discount_amount: 10000
       }
     ]);
-    insertRows(detailDb.raw, 'auditLogs', [{ id: 1, staff_fullname: 'Nhan vien A', action: 'create', entity_type: 'booking', entity_id: '701', created_at: 'x' }]);
+    // Orders are placed on the web (no "create" line); staff actions on an order are confirm_payment, check_in, ...
+    insertRows(detailDb.raw, 'auditLogs', [
+      { id: 1, staff_fullname: 'Nhan vien A', action: 'confirm_payment', entity_type: 'booking', entity_id: '701', created_at: '2026-11-30 10:00:00' },
+      { id: 2, staff_fullname: 'Nhan vien B', action: 'check_in', entity_type: 'booking', entity_id: '701', created_at: '2026-11-30 12:00:00' }
+    ]);
 
     const detail: any = await getTransactionByIdImpl(detailDb.db, { ...tables, auditLogs: (schema as any).auditLogs, staffs: (schema as any).staffs, payments: (schema as any).payments }, 701);
 
@@ -562,6 +566,6 @@ describe('transaction detail', () => {
     });
     expect(detail.items.map((line: any) => line.line_total)).toEqual([100000, 90000]);
     expect(detail.items.reduce((sum: number, line: any) => sum + line.line_total, 0)).toBe(190000);
-    expect(detail.tracking.created_by_staff_name).toBe('Nhan vien A');
+    expect(detail.tracking).toEqual({ created_by_staff_name: null, updated_by_staff_name: 'Nhan vien B', updated_action: 'check_in' });
   });
 });

@@ -118,7 +118,8 @@ postsRouter.post('/api/admin/posts', requireStaffAuth, requirePermission('posts'
 
     const body = await c.req.json().catch(() => ({}));
 
-    // A new post always names its branches; leaving them out means "all branches"
+    // A new post must say where it is shown (every branch, or a list); a missing choice is refused with 400 by
+    // createPostImpl. Staff of some branches may pick only their own branches
     const createScopeError = await postScopeError(c, db, 'modify', null, (body as any) || {});
     if (createScopeError) return c.json({ status: 'error', message: createScopeError }, 403);
 

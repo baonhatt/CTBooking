@@ -424,7 +424,7 @@ export default function PostCreatePage() {
                 </FormField>
                 <FormField
                   label="Chi nhánh hiển thị"
-                  helper="Mặc định là tất cả chi nhánh. Hiện trang khách chưa lọc bài viết theo chi nhánh, nên lựa chọn này chỉ được lưu lại."
+                  helper="Mặc định là tất cả chi nhánh. Trang tin tức của khách chỉ hiện bài viết ở các chi nhánh được chọn."
                 >
                   <BranchMultiSelect
                     branches={branchOptions}

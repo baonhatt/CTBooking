@@ -153,8 +153,8 @@ branchesRouter.put('/api/admin/branches/:id', requireStaffAuth, requirePermissio
     const staffEmail = c.get('staffEmail');
     const staffFullname = c.get('staffFullname');
 
-    // Staff who are not the Super Admin edit the display details only (bank account, code, default, hidden, open,
-    // ticket validity and legal details are refused with 403 when changed)
+    // Staff who are not the Super Admin edit the display details only: bank account, code, default, hidden, open,
+    // ticket validity and legal details they send are ignored, the stored ones are kept (displayOnlyBranchArgs)
     const r = await updateBranchImpl(
       db,
       { branches: schema.branches, auditLogs: schema.auditLogs, bookings: schema.bookings },

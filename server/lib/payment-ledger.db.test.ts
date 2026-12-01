@@ -13,6 +13,10 @@ import { expireStaleBookingsImpl } from '../routes/scheduled/booking-expiry';
 import { updatePaymentImpl } from '../routes/user/booking/update';
 import { listOrderIssuesImpl, resolveActionItemImpl } from '../routes/admin/action-items';
 import { hasWaitingMoney } from './payment-ledger';
+import { vnTodayDate } from './vn-time';
+
+/** A refund is never dated before the day the money came in (the transfers here arrive today) */
+const REFUND_DAY = vnTodayDate(new Date());
 
 // The money ledger (payments, migration 0007) on a real in-memory SQLite database: every SePay report and every
 // staff decision leaves one row, a report sent twice is stored once, and the order's closing time is kept.
@@ -253,6 +257,31 @@ describe('payment ledger: money into another account than the branch account', (
     const handled = await listOrderIssuesImpl(db, tables, { status: 'done' }, null);
     expect(handled.items).toMatchObject([{ resolved: { how: 'handled' } }]);
   });
+
+  it('"Gán vào đơn" shows the receiving account and warns when it is not the branch account of the order (B33)', async () => {
+    addBranchOrder();
+    await webhook(transfer({ content: 'chuyen tien ve phim', accountNumber: '9999999999' }));
+    const open = await listUnmatchedTransfersImpl(db, tables, { status: 'open' });
+    expect(open.items).toMatchObject([{ account_number: '9999999999', sub_account: null }]);
+
+    const note = 'Khách gửi ảnh chuyển khoản';
+    const result: any = await assignUnmatchedTransferImpl(db, tables, { id: open.items[0].id, pay_code: PAY_CODE, note }, STAFF, null);
+
+    expect(result.status).toBe(200);
+    expect(result.account_warning).toContain('9999999999');
+    expect(result.account_warning).toContain('0071000123');
+    expect(order().payment_status).toBe('paid');
+  });
+
+  it('"Gán vào đơn" into the branch account: no warning', async () => {
+    addBranchOrder();
+    await webhook(transfer({ content: 'chuyen tien ve phim', accountNumber: '0071 000 123' }));
+    const open = await listUnmatchedTransfersImpl(db, tables, { status: 'open' });
+
+    const result: any = await assignUnmatchedTransferImpl(db, tables, { id: open.items[0].id, pay_code: PAY_CODE, note: 'Đã đối chiếu' }, STAFF, null);
+
+    expect(result).toMatchObject({ status: 200, account_warning: null });
+  });
 });
 
 describe('payment ledger: staff decisions', () => {
@@ -312,11 +341,11 @@ describe('payment ledger: staff decisions', () => {
 
     const result: any = await assign(rowIdOf(9001), PAY_CODE, {
       note: 'Dư 50.000 ₫, đã hoàn',
-      refund: { refund_amount: 50000, refunded_at: '2026-11-30', refund_bank_ref: 'FT-HOAN-1' }
+      refund: { refund_amount: 50000, refunded_at: REFUND_DAY, refund_bank_ref: 'FT-HOAN-1' }
     });
     expect(result.status).toBe(200);
     expect(ledgerRows()).toMatchObject([
-      { amount: 250000, result: 'matched', note: 'Dư 50.000 ₫, đã hoàn', refund_amount: 50000, refunded_at: '2026-11-30', refund_bank_ref: 'FT-HOAN-1' }
+      { amount: 250000, result: 'matched', note: 'Dư 50.000 ₫, đã hoàn', refund_amount: 50000, refunded_at: REFUND_DAY, refund_bank_ref: 'FT-HOAN-1' }
     ]);
   });
 
@@ -362,14 +391,14 @@ describe('payment ledger: staff decisions', () => {
     const result: any = await ignoreUnmatchedTransferImpl(
       db,
       tables,
-      { id, note: 'Khách chuyển nhầm, đã hoàn', refund: { refund_amount: 200000, refunded_at: '2026-11-30', refund_bank_ref: 'FT-HOAN-9' } },
+      { id, note: 'Khách chuyển nhầm, đã hoàn', refund: { refund_amount: 200000, refunded_at: REFUND_DAY, refund_bank_ref: 'FT-HOAN-9' } },
       STAFF
     );
 
     expect(result.status).toBe(200);
-    expect(ledgerRows()).toMatchObject([{ result: 'ignored', refund_amount: 200000, refunded_at: '2026-11-30', refund_bank_ref: 'FT-HOAN-9' }]);
+    expect(ledgerRows()).toMatchObject([{ result: 'ignored', refund_amount: 200000, refunded_at: REFUND_DAY, refund_bank_ref: 'FT-HOAN-9' }]);
     const ignored = await listUnmatchedTransfersImpl(db, tables, { status: 'ignored' });
-    expect(ignored.items).toMatchObject([{ refund_amount: 200000, refunded_at: '2026-11-30', refund_bank_ref: 'FT-HOAN-9' }]);
+    expect(ignored.items).toMatchObject([{ refund_amount: 200000, refunded_at: REFUND_DAY, refund_bank_ref: 'FT-HOAN-9' }]);
   });
 
   it('confirming by hand accepts only the chosen money; the other money stays for staff', async () => {

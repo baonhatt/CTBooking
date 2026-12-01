@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { handleSePayWebhookImpl, receivingAccountMismatch, receivingAccountOf } from './sepay';
+import { ACCOUNT_CHECK_FAILED, handleSePayWebhookImpl, receivingAccountMismatch, receivingAccountOf } from './sepay';
 import { updatePaymentImpl } from '../user/booking/update';
 import { loadBranchPaymentAccounts } from '../../lib/catalog-lists';
 import { transferFieldsOf } from '../../lib/payment-ledger';
@@ -122,13 +122,24 @@ describe('SePay webhook: receiving account on the order', () => {
     expect(transferFieldsOf(paidLedger().body).account_number).toBeNull();
   });
 
-  it('reading the branch account fails: the order is still paid (no warning can be judged)', async () => {
+  it('reading the branch account fails: the order is still paid, and the row waits for staff as wrong_account (B33)', async () => {
     (loadBranchPaymentAccounts as any).mockRejectedValue(new Error('D1 down'));
     const { db } = makeWebhookDb();
 
     const result: any = await handleSePayWebhookImpl(db, webhookTables, transfer({ accountNumber: '1071994439' }));
 
     expect(result.message).toBe('Payment updated');
-    expect(paidLedger().note).toBeNull();
+    expect((updatePaymentImpl as any).mock.calls[0][1].payment_status).toBe('paid');
+    expect(paidLedger().note).toBe(ACCOUNT_CHECK_FAILED);
+    expect(paidLedger().issue).toBe('wrong_account');
+  });
+
+  it('reading the branch account fails but SePay sent no account number: paid, nothing to check', async () => {
+    (loadBranchPaymentAccounts as any).mockRejectedValue(new Error('D1 down'));
+    const { db } = makeWebhookDb();
+
+    await handleSePayWebhookImpl(db, webhookTables, transfer());
+
+    expect(paidLedger()).toMatchObject({ note: null, issue: null });
   });
 });

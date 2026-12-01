@@ -131,6 +131,19 @@ if (hasRefunds) {
       label: 'Tiền hoàn trên khoản chưa xử lý, hoặc thiếu ngày hoàn',
       query: `SELECT id, booking_id, refund_amount, refunded_at, resolved_at FROM payments
               WHERE refund_amount IS NOT NULL AND (resolved_at IS NULL OR refunded_at IS NULL)`
+    },
+    {
+      // An accepted transfer of too much may record the refund of the extra part only (confirm-booking.ts)
+      label: 'Tiền hoàn trên khoản đã nhận cho đơn lớn hơn phần chuyển dư',
+      query: `SELECT p.id, p.booking_id, p.amount, b.total_price, p.refund_amount FROM payments p
+              JOIN bookings b ON b.id = p.booking_id
+              WHERE p.result = 'matched' AND p.refund_amount IS NOT NULL
+                AND p.refund_amount > p.amount - CAST(round(b.total_price) AS INTEGER)`
+    },
+    {
+      // Money into another account paid the order in full: nothing is refunded on it (action-items.ts)
+      label: 'Khoản sai tài khoản chi nhánh có tiền hoàn',
+      query: `SELECT id, booking_id, refund_amount FROM payments WHERE issue = 'wrong_account' AND refund_amount IS NOT NULL`
     }
   );
   NOTES.push({

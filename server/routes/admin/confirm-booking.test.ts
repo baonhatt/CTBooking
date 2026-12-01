@@ -199,3 +199,23 @@ describe('confirmBookingImpl: the note', () => {
   });
 });
 
+describe('confirmBookingImpl: someone else got there first (B34)', () => {
+  it('the order was paid meanwhile: 409, no audit, so the screens never say "done"', async () => {
+    (updatePaymentImpl as any).mockResolvedValueOnce({
+      status: 200,
+      already_processed: true,
+      booking: { id: 55, payment_status: 'paid' }
+    });
+    const result = await confirm(pendingBooking({ payment_status: 'expired' }), { payment_id: 55, payment_status: 'paid', payment_ids: [] });
+    expect(result).toMatchObject({ status: 409, message: 'Đơn đã được xử lý trước đó. Vui lòng tải lại.' });
+    expect(logAuditAction).not.toHaveBeenCalled();
+  });
+
+  it('a cancellation someone else already made is not reported as done either', async () => {
+    (updatePaymentImpl as any).mockResolvedValueOnce({ status: 200, already_processed: true, booking: { id: 55, payment_status: 'failed' } });
+    const result = await confirm(pendingBooking(), { payment_id: 55, payment_status: 'failed' });
+    expect(result.status).toBe(409);
+    expect(logAuditAction).not.toHaveBeenCalled();
+  });
+});
+

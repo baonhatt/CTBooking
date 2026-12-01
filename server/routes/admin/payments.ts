@@ -344,32 +344,26 @@ export async function getTransactionByIdImpl(
   const expired = Boolean(expiryAt && now.getTime() > expiryAt.getTime());
   const daysLeft = expiryAt ? Math.ceil((expiryAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)) : null;
 
-  // 4. Audit logs
-  const [createLog] = await anyDb
-    .select({ staffFullname: tables.auditLogs.staffFullname })
+  // 4. Audit logs. Orders are created by customers on the web (no audit line); staff actions on an order are written
+  // as confirm_payment / cancel_payment / check_in / force_checkin / resend_booking_email (never create / update).
+  const orderLog = eq(tables.auditLogs.entityType, 'booking');
+  const ofThisOrder = eq(tables.auditLogs.entityId, String(id));
+  // The latest staff action on the order ("Cập nhật bởi")
+  const [lastStaffLog] = await anyDb
+    .select({ staffFullname: tables.auditLogs.staffFullname, action: tables.auditLogs.action })
     .from(tables.auditLogs)
-    .where(
-      and(
-        eq(tables.auditLogs.entityType, 'booking'),
-        eq(tables.auditLogs.entityId, String(id)),
-        eq(tables.auditLogs.action, 'create')
-      )
-    )
-    .orderBy(tables.auditLogs.createdAt)
-    .limit(1);
-
-  const [updateLog] = await anyDb
-    .select({ staffFullname: tables.auditLogs.staffFullname })
-    .from(tables.auditLogs)
-    .where(
-      and(
-        eq(tables.auditLogs.entityType, 'booking'),
-        eq(tables.auditLogs.entityId, String(id)),
-        eq(tables.auditLogs.action, 'update')
-      )
-    )
+    .where(and(orderLog, ofThisOrder))
     .orderBy(desc(tables.auditLogs.createdAt))
     .limit(1);
+  // Who checked the ticket in (the order has no column for it)
+  const [checkInLog] = booking.checked_in_at
+    ? await anyDb
+        .select({ staffFullname: tables.auditLogs.staffFullname })
+        .from(tables.auditLogs)
+        .where(and(orderLog, ofThisOrder, inArray(tables.auditLogs.action, ['check_in', 'force_checkin'])))
+        .orderBy(desc(tables.auditLogs.createdAt))
+        .limit(1)
+    : [];
 
   // 5. The lines of the order (packages as bought, with their movies)
   const bType = booking.booking_type || 'movie';
@@ -439,6 +433,7 @@ export async function getTransactionByIdImpl(
       pay_txt_code: booking?.pay_txt_code,
       booking_code: booking?.booking_code,
       confirmed_by_staff_name: confirmedByStaffName,
+      checked_in_by_staff_name: checkInLog?.staffFullname || null,
       checked_in_at: booking?.checked_in_at,
       is_used: Boolean(booking?.is_used),
       created_at: booking.created_at,
@@ -458,8 +453,10 @@ export async function getTransactionByIdImpl(
       days_left: daysLeft
     },
     tracking: {
-      created_by_staff_name: createLog?.staffFullname || null,
-      updated_by_staff_name: updateLog?.staffFullname || null
+      // Orders are placed by the customer on the web: no staff member created them
+      created_by_staff_name: null,
+      updated_by_staff_name: lastStaffLog?.staffFullname || null,
+      updated_action: lastStaffLog?.action || null
     }
   };
 }

@@ -73,8 +73,11 @@ export function receivingAccountMismatch(
   return received.includes(expected) ? null : `tiền vào tài khoản ${received.join(' / ')}, khác tài khoản của chi nhánh (${expected})`;
 }
 
+/** Why the receiving account could not be checked (reading the branch's account failed): staff look at it. */
+export const ACCOUNT_CHECK_FAILED = 'không kiểm tra được tài khoản nhận của chi nhánh (lỗi đọc dữ liệu), cần xem lại';
+
 /** The bank account number of the order's branch (branch_payment_accounts), or null. */
-async function branchAccountNumber(db: any, branchId: unknown): Promise<string | null> {
+export async function branchAccountNumber(db: any, branchId: unknown): Promise<string | null> {
   if (!(Number(branchId) > 0)) return null;
   const accounts = await loadBranchPaymentAccounts(db, [Number(branchId)]);
   return accounts.get(Number(branchId))?.account_number || null;
@@ -276,7 +279,9 @@ export async function handleSePayWebhookImpl(
     try {
       mismatch = receivingAccountMismatch(receiving, await branchAccountNumber(db, booking.branch_id));
     } catch (error) {
+      // Never silent: the order is still paid, but the money row waits in "Đơn cần xử lý" for staff to check the account
       console.error('[SePay] Branch account check error:', error);
+      if (receiving.account_number || receiving.sub_account) mismatch = ACCOUNT_CHECK_FAILED;
     }
 
     // Inside the 10 minutes: pay. The UPDATE itself also requires 'pending' and an unexpired deadline, so an order

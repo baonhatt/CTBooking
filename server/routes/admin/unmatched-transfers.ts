@@ -4,6 +4,7 @@ import { logAuditAction } from '../../lib/audit-logger';
 import { readRefund, readStaffNote, refundText, staffFields } from '../../lib/payment-ledger';
 import { vnTodayDate } from '../../lib/vn-time';
 import { confirmBookingImpl, type ConfirmStaff } from './confirm-booking';
+import { ACCOUNT_CHECK_FAILED, branchAccountNumber, receivingAccountMismatch } from '../webhook/sepay';
 
 /**
  * "Chuyển khoản chưa khớp": money that reached the bank account but matched no order. Read from the money ledger
@@ -50,6 +51,9 @@ export async function listUnmatchedTransfersImpl(
       amount: payments.amount,
       content: payments.content,
       bank_ref: payments.bank_ref,
+      // the account the money reached (staff compare it with the order's branch account before assigning)
+      account_number: payments.account_number,
+      sub_account: payments.sub_account,
       transfer_at: payments.transfer_at,
       result: payments.result,
       booking_id: payments.booking_id,
@@ -127,6 +131,7 @@ export async function assignUnmatchedTransferImpl(
   // checked by confirmBookingImpl, which also checks a refund of the extra part)
   const note = readStaffNote(args.note);
   if ('error' in note) return { status: 400, message: note.error };
+  const accountWarning = await otherAccountWarning(db, transfer, booking.branch_id);
 
   const confirmed: any = await confirmBookingImpl(
     db,
@@ -154,16 +159,37 @@ export async function assignUnmatchedTransferImpl(
     tables,
     'unmatched_transfer_matched',
     transfer.id,
-    `Gán chuyển khoản ${Number(transfer.amount).toLocaleString('vi-VN')} ₫ (mã GD ${transfer.bank_ref || transfer.sepay_id || 'không có'}) vào đơn ${payCode} (giá ${Number(booking.total_price || 0).toLocaleString('vi-VN')} ₫). Ghi chú: ${note.text}`,
+    `Gán chuyển khoản ${Number(transfer.amount).toLocaleString('vi-VN')} ₫ (mã GD ${transfer.bank_ref || transfer.sepay_id || 'không có'}) vào đơn ${payCode} (giá ${Number(booking.total_price || 0).toLocaleString('vi-VN')} ₫). Ghi chú: ${note.text}${accountWarning ? `. Cảnh báo: ${accountWarning}` : ''}`,
     staff,
-    { booking_id: booking.id, pay_txt_code: payCode, amount: transfer.amount, price: booking.total_price, content: transfer.content, note: note.text }
+    {
+      booking_id: booking.id,
+      pay_txt_code: payCode,
+      amount: transfer.amount,
+      price: booking.total_price,
+      content: transfer.content,
+      note: note.text,
+      account_warning: accountWarning
+    }
   );
   return {
     status: 200,
     message: `Đã gán vào đơn ${payCode} và xác nhận thanh toán.`,
     booking_id: booking.id,
-    voucher_slot_unavailable: confirmed?.voucher_slot_unavailable === true
+    voucher_slot_unavailable: confirmed?.voucher_slot_unavailable === true,
+    // the money reached another account than the order's branch account (the same check as the SePay webhook)
+    account_warning: accountWarning
   };
+}
+
+/** Why the transfer's receiving account is not the account of the order's branch, or null when it is (or unknown). */
+async function otherAccountWarning(db: any, transfer: any, branchId: unknown): Promise<string | null> {
+  const receiving = { account_number: transfer.account_number || null, sub_account: transfer.sub_account || null };
+  try {
+    return receivingAccountMismatch(receiving, await branchAccountNumber(db, branchId));
+  } catch (error) {
+    console.error('[unmatched-transfers] Branch account check error:', error);
+    return receiving.account_number || receiving.sub_account ? ACCOUNT_CHECK_FAILED : null;
+  }
 }
 
 /**
@@ -182,12 +208,13 @@ export async function ignoreUnmatchedTransferImpl(
   if (note.length > NOTE_MAX_LENGTH) return { status: 400, message: 'Lý do tối đa 300 ký tự.' };
 
   const [row] = await db
-    .select({ amount: payments.amount })
+    .select({ amount: payments.amount, transfer_at: payments.transfer_at, created_at: payments.created_at })
     .from(payments)
     .where(and(eq(payments.id, args.id), unmatchedRows(payments)))
     .limit(1);
   const rowAmount = row && row.amount !== null && row.amount !== undefined ? Number(row.amount) : null;
-  const refund = readRefund(args.refund, rowAmount, vnTodayDate());
+  // never more than the money, never dated before the day it came in
+  const refund = readRefund(args.refund, rowAmount, vnTodayDate(), row?.transfer_at || row?.created_at || null);
   if ('error' in refund) return { status: 400, message: refund.error };
   const refundLine = refundText(refund.fields);
 

@@ -1,7 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { updatePaymentImpl } from '../user/booking/update';
 import { logAuditAction } from '../../lib/audit-logger';
-import { acceptableRowsCondition, readRefund, readStaffNote, refundText, type RefundFields } from '../../lib/payment-ledger';
+import { acceptableRowsCondition, readRefund, readStaffNote, refundDateProblem, refundText, type RefundFields } from '../../lib/payment-ledger';
 import { vnTodayDate } from '../../lib/vn-time';
 
 /** The only statuses a staff member can set through the confirm-booking screen. */
@@ -108,15 +108,22 @@ export async function confirmBookingImpl(
 
   // Every chosen row must be money this order may accept, still open
   let chosenAmounts: number[] = [];
+  let chosenMoneyAt: string | null = null;
   if (requestedStatus === 'paid' && chosen.ids && chosen.ids.length > 0 && tables.payments) {
     const open = await db
-      .select({ id: tables.payments.id, amount: tables.payments.amount })
+      .select({
+        id: tables.payments.id,
+        amount: tables.payments.amount,
+        transfer_at: tables.payments.transfer_at,
+        created_at: tables.payments.created_at
+      })
       .from(tables.payments)
       .where(and(inArray(tables.payments.id, chosen.ids), acceptableRowsCondition(tables.payments, booking.id)));
     if (!Array.isArray(open) || open.length !== chosen.ids.length) {
       return { status: 409, message: 'Có khoản tiền đã được xử lý hoặc không thuộc đơn này. Vui lòng tải lại.' };
     }
     chosenAmounts = open.map((row: any) => Number(row.amount || 0));
+    chosenMoneyAt = open.length === 1 ? open[0].transfer_at || open[0].created_at || null : null;
   }
 
   // A refund only for the extra part of ONE accepted transfer that is more than the price
@@ -126,6 +133,8 @@ export async function confirmBookingImpl(
     if (refund.refund_amount > extra) {
       return { status: 400, message: `Số tiền hoàn không được lớn hơn phần chuyển dư (${extra.toLocaleString('vi-VN')} ₫).` };
     }
+    const tooEarly = refundDateProblem(refund.refunded_at, chosenMoneyAt);
+    if (tooEarly) return { status: 400, message: tooEarly };
   }
   const refundLine = refundText(refund);
 
@@ -148,9 +157,18 @@ export async function confirmBookingImpl(
     context
   );
 
-  // A chosen row was taken by someone else at the same moment: the order was not paid
-  if (requestedStatus === 'paid' && result?.already_processed && String(result?.booking?.payment_status || '').toLowerCase() !== 'paid') {
-    return { status: 409, message: 'Khoản tiền vừa được người khác xử lý. Vui lòng tải lại.' };
+  // Nothing was written by this request (B34): a chosen row was taken by someone else, or the order was paid / closed
+  // by someone else (SePay, another staff member) at the same moment. The money chosen here was NOT accepted, so the
+  // screens must not say "done" (assigning a transfer and "Xác nhận vé" read this answer) and no audit line is written.
+  if (result?.already_processed) {
+    const nowPaid = String(result?.booking?.payment_status || '').toLowerCase() === 'paid';
+    return {
+      status: 409,
+      message:
+        requestedStatus === 'paid' && !nowPaid
+          ? 'Khoản tiền vừa được người khác xử lý. Vui lòng tải lại.'
+          : 'Đơn đã được xử lý trước đó. Vui lòng tải lại.'
+    };
   }
 
   if (result.status === 200 && !result.already_processed && tables.auditLogs) {

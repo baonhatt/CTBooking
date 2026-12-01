@@ -1,5 +1,6 @@
 import { and, eq, getTableColumns, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { formatDateForDb } from './date-utils';
+import { vnTodayDate } from './vn-time';
 
 /**
  * The money ledger (table payments, migrations 0007 and 0008): one row for every transfer SePay reports and every
@@ -300,25 +301,58 @@ const isCalendarDate = (text: string) => {
 };
 
 /**
+ * A refund amount as typed: whole đồng, either digits only ("50000") or groups of exactly 3 digits after a dot, comma
+ * or space ("50.000", "1,250,000"). Anything else (a decimal like 50000.5, "5.00", text) is refused: removing every dot
+ * used to turn 50000.5 into 500005.
+ */
+function readRefundAmount(value: unknown): number | null {
+  const text = typeof value === 'number' ? String(value) : String(value ?? '').trim();
+  if (!/^\d+$/.test(text) && !/^\d{1,3}([., ]\d{3})+$/.test(text)) return null;
+  const amount = Number(text.replace(/[., ]/g, ''));
+  return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+}
+
+/**
+ * Why a refund date cannot be used for money received at `moneyAt` (an ISO time: the bank time, else when the row was
+ * written): a refund is never dated before the Vietnam day the money came in. Null = the date is fine (or unknown).
+ */
+export function refundDateProblem(refundedAt: string | null | undefined, moneyAt: string | null | undefined): string | null {
+  if (!refundedAt || !moneyAt) return null;
+  const received = new Date(moneyAt);
+  if (Number.isNaN(received.getTime())) return null;
+  const receivedDay = vnTodayDate(received);
+  if (refundedAt >= receivedDay) return null;
+  const [year, month, day] = receivedDay.split('-');
+  return `Ngày hoàn không được trước ngày nhận tiền (${day}/${month}/${year}).`;
+}
+
+/**
  * The refund a staff member records when closing a money row ("Đã xử lý", "Bỏ qua"), from the form fields
  * refund_amount, refunded_at (Vietnam date yyyy-mm-dd, default today) and refund_bank_ref. No amount and no other
  * field = no refund (empty fields). The refund is a whole positive amount, never more than the money of the row (when
- * its amount is known), and never dated after today.
+ * its amount is known), never dated after today nor before the day the money came in (moneyAt, when known).
  */
-export function readRefund(input: any, rowAmount: number | null, today: string): { fields: Partial<RefundFields> } | { error: string } {
-  const rawAmount = String(input?.refund_amount ?? '').replace(/[.,\s]/g, '');
+export function readRefund(
+  input: any,
+  rowAmount: number | null,
+  today: string,
+  moneyAt: string | null = null
+): { fields: Partial<RefundFields> } | { error: string } {
+  const rawAmount = String(input?.refund_amount ?? '').trim();
   const rawDate = String(input?.refunded_at ?? '').trim();
   const rawRef = String(input?.refund_bank_ref ?? '').trim();
   if (!rawAmount) return rawDate || rawRef ? { error: 'Vui lòng nhập số tiền đã hoàn.' } : { fields: {} };
 
-  const amount = Number(rawAmount);
-  if (!Number.isInteger(amount) || amount <= 0) return { error: 'Số tiền hoàn phải là số nguyên lớn hơn 0.' };
+  const amount = readRefundAmount(input?.refund_amount);
+  if (amount === null) return { error: 'Số tiền hoàn phải là số nguyên lớn hơn 0.' };
   if (rowAmount !== null && amount > rowAmount) {
     return { error: `Số tiền hoàn không được lớn hơn số tiền đã nhận (${rowAmount.toLocaleString('vi-VN')} ₫).` };
   }
   const refundedAt = rawDate || today;
   if (!isCalendarDate(refundedAt)) return { error: 'Ngày hoàn không hợp lệ.' };
   if (refundedAt > today) return { error: 'Ngày hoàn không được sau hôm nay.' };
+  const tooEarly = refundDateProblem(refundedAt, moneyAt);
+  if (tooEarly) return { error: tooEarly };
   if (rawRef.length > REFUND_REF_MAX_LENGTH) return { error: `Mã giao dịch hoàn tối đa ${REFUND_REF_MAX_LENGTH} ký tự.` };
   return { fields: { refund_amount: amount, refunded_at: refundedAt, refund_bank_ref: rawRef || null } };
 }

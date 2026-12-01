@@ -1024,7 +1024,7 @@ function PullFromDefaultButton({ busy, onClick }: { busy: boolean; onClick: () =
 }
 
 function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
-  // Staff who are not the Super Admin edit the display details only; the server refuses a change to the rest (403)
+  // Staff who are not the Super Admin edit the display details only; the server ignores a change to the rest
   const isSuperAdmin = useIsSuperAdmin();
   const superAdminOnly = !isSuperAdmin;
   const [formData, setFormData] = useState({

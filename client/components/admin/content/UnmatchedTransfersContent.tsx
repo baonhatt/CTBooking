@@ -60,6 +60,12 @@ const STATUS_TABS: Array<{ key: UnmatchedTransfer['status']; label: string }> = 
 
 const format_money = (amount: number) => `${Number(amount || 0).toLocaleString('vi-VN')} ₫`;
 
+/** The account the money reached, as SePay reported it (main account / virtual account), or '' when unknown */
+function receiving_account(transfer: UnmatchedTransfer) {
+  const row = transfer as UnmatchedTransfer & { account_number?: string | null; sub_account?: string | null };
+  return [row.account_number, row.sub_account].filter((value) => value && String(value).trim()).join(' / ');
+}
+
 function format_time(value: string | null) {
   if (!value) return '—';
   const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'));
@@ -172,7 +178,14 @@ export default function UnmatchedTransfersContent() {
               {items.map((item) => (
                 <tr key={item.id} className="align-top">
                   <td className="whitespace-nowrap px-4 py-3 text-slate-600">{format_time(item.transfer_at || item.created_at)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right font-bold text-slate-800">{format_money(item.amount)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right">
+                    <div className="font-bold text-slate-800">{format_money(item.amount)}</div>
+                    {receiving_account(item) && (
+                      <div className="mt-0.5 font-mono text-[11px] text-slate-400" title="Tài khoản nhận tiền">
+                        TK nhận: {receiving_account(item)}
+                      </div>
+                    )}
+                  </td>
                   <td className="max-w-[320px] break-words px-4 py-3 font-mono text-xs text-slate-700">{item.content || '—'}</td>
                   <td className="px-4 py-3 font-mono text-xs text-slate-500">{item.bank_ref || item.sepay_id || '—'}</td>
                   <td className="px-4 py-3">
@@ -294,6 +307,11 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
     try {
       const oData = await assignUnmatchedTransferApi(transfer.id, pay_code.trim(), note.trim(), extra > 0 ? refund_payload(refund) : undefined);
       notify.success('Đã gán và xác nhận thanh toán', oData.message);
+      // The money reached another account than the order's branch account: the order is paid, staff check the account
+      const account_warning = (oData as { account_warning?: string | null }).account_warning;
+      if (account_warning) {
+        notify.warning('Tiền vào tài khoản khác tài khoản chi nhánh của đơn', `${account_warning}. Vui lòng kiểm tra lại.`);
+      }
       if (oData.voucher_slot_unavailable) {
         notify.warning('Mã giảm giá của đơn đã hết lượt', 'Đơn vẫn được xác nhận vì tiền đã nhận.');
       }
@@ -311,7 +329,13 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
       open={!!transfer}
       onClose={onClose}
       title="Gán chuyển khoản vào đơn"
-      subtitle={transfer ? `${format_money(transfer.amount)} · ${transfer.content || 'không có nội dung'}` : ''}
+      subtitle={
+        transfer
+          ? `${format_money(transfer.amount)} · ${transfer.content || 'không có nội dung'}${
+              receiving_account(transfer) ? ` · vào TK ${receiving_account(transfer)}` : ''
+            }`
+          : ''
+      }
       size="sm"
       mode="form"
       dirty={pay_code.trim() !== '' || note.trim() !== '' || refund.enabled}
@@ -404,7 +428,13 @@ function IgnoreDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
       open={!!transfer}
       onClose={onClose}
       title="Bỏ qua chuyển khoản"
-      subtitle={transfer ? `${format_money(transfer.amount)} · ${transfer.content || 'không có nội dung'}` : ''}
+      subtitle={
+        transfer
+          ? `${format_money(transfer.amount)} · ${transfer.content || 'không có nội dung'}${
+              receiving_account(transfer) ? ` · vào TK ${receiving_account(transfer)}` : ''
+            }`
+          : ''
+      }
       size="sm"
       mode="form"
       dirty={note.trim() !== '' || refund.enabled}

@@ -200,6 +200,15 @@ interface OrderMoneyRow {
   created_at: string;
 }
 
+/** What a staff member last did on an order (audit_logs.action of entity "booking") */
+const ORDER_ACTION_LABELS: Record<string, string> = {
+  confirm_payment: 'xác nhận thanh toán',
+  cancel_payment: 'hủy thanh toán',
+  check_in: 'soát vé',
+  force_checkin: 'duyệt vé quá hạn',
+  resend_booking_email: 'gửi lại mail vé'
+};
+
 const MONEY_SOURCE_LABEL: Record<string, string> = {
   sepay: 'Chuyển khoản',
   manual: 'Xác nhận tay',
@@ -497,7 +506,7 @@ export default function TransactionsContent({
           'Hãy thu hẹp bộ lọc (khoảng ngày, chi nhánh) rồi xuất lại phần còn lại.'
         );
       } else {
-        notify.success(`Đã xuất thành công ${items.length} giao dịch ra file Excel/CSV`);
+        notify.success(`Đã xuất thành công ${items.length} giao dịch ra file Excel`);
       }
     } catch (err: any) {
       notify.error(err, 'Lỗi xuất dữ liệu');
@@ -512,7 +521,7 @@ export default function TransactionsContent({
       return;
     }
     exportTransactionsData(data, branches, `danh_sach_giao_dich_trang_${currentPage}`);
-    notify.success(`Đã xuất ${data.length} giao dịch trang ${currentPage} ra file Excel/CSV`);
+    notify.success(`Đã xuất ${data.length} giao dịch trang ${currentPage} ra file Excel`);
   };
 
   // One badge for the state of the open transaction, used in the modal title and in its payment section
@@ -556,7 +565,7 @@ export default function TransactionsContent({
                     className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2 disabled:opacity-50`}
                   >
                     {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                    <span>Xuất Excel / CSV</span>
+                    <span>Xuất Excel</span>
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60 rounded-xl border-slate-200 p-1.5 shadow-lg">
@@ -799,7 +808,10 @@ export default function TransactionsContent({
                           {branches.find((b) => b.id === t.branch_id)?.name ? (
                             <BranchName name={branches.find((b) => b.id === t.branch_id)!.name} />
                           ) : (
-                            <span className="text-[12px] italic text-slate-400">Tất cả chi nhánh</span>
+                            // The list of branches leaves out deleted ones; an order always had one branch
+                            <span className="text-[12px] italic text-slate-400">
+                              {t.branch_id ? 'Chi nhánh đã xóa' : 'Chưa có chi nhánh'}
+                            </span>
                           )}
                         </TableCell>
                         <TableCell className="px-2.5">
@@ -1163,12 +1175,8 @@ export default function TransactionsContent({
                                 bold
                               />
                               <InfoRow
-                                label="Nhân viên xác nhận"
-                                value={
-                                  txDetails.booking_details?.confirmed_by_staff_name ||
-                                  txDetails.booking_details?.confirmed_by_staff?.fullname ||
-                                  '-'
-                                }
+                                label="Nhân viên soát vé"
+                                value={txDetails.booking_details?.checked_in_by_staff_name || '-'}
                                 color="text-green-600"
                               />
                             </div>
@@ -1225,8 +1233,25 @@ export default function TransactionsContent({
                   Thông tin tạo & cập nhật
                 </h4>
                 <div className="grid grid-cols-2 gap-4">
-                  <InfoRow label="Tạo bởi" value={txDetails.tracking.created_by_staff_name || '-'} />
-                  <InfoRow label="Cập nhật bởi" value={txDetails.tracking.updated_by_staff_name || '-'} />
+                  <InfoRow label="Tạo bởi" value={txDetails.tracking.created_by_staff_name || 'Khách (đặt trên web)'} />
+                  <InfoRow
+                    label="Cập nhật bởi"
+                    value={
+                      txDetails.tracking.updated_by_staff_name
+                        ? `${txDetails.tracking.updated_by_staff_name}${
+                            ORDER_ACTION_LABELS[txDetails.tracking.updated_action || ''] ? ` (${ORDER_ACTION_LABELS[txDetails.tracking.updated_action]})` : ''
+                          }`
+                        : '-'
+                    }
+                  />
+                  <InfoRow
+                    label="Xác nhận thanh toán tay"
+                    value={
+                      txDetails.booking_details?.confirmed_by_staff_name ||
+                      txDetails.booking_details?.confirmed_by_staff?.fullname ||
+                      '-'
+                    }
+                  />
                 </div>
               </div>
             )}
