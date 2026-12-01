@@ -130,6 +130,110 @@ describe('failed emails and branches', () => {
   });
 });
 
+describe('failed emails settled by a later send', () => {
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+  const sentEmail = (id: number, recipient: string, bookingId: number | null, createdAt: string, emailType = 'booking_confirmation') => ({
+    ...failedEmail(id, bookingId, emailType),
+    recipient,
+    status: 'sent',
+    error_message: null,
+    created_at: createdAt,
+    updated_at: createdAt
+  });
+
+  beforeEach(() => {
+    insertRows(raw, 'bookings', [
+      { id: 1, branch_id: 1, payment_status: 'paid', total_price: 100000 },
+      { id: 2, branch_id: 1, payment_status: 'paid', total_price: 100000 }
+    ]);
+  });
+
+  it('a ticket of another order to the same customer does not settle a failed ticket', async () => {
+    insertRows(raw, 'email_logs', [
+      { ...failedEmail(21, 1), recipient: 'khach@example.com', created_at: hoursAgo(3) },
+      sentEmail(22, 'khach@example.com', 2, hoursAgo(1))
+    ]);
+
+    const open = await listEmailIssuesImpl(db, tables, { status: 'open' }, null);
+    const count = await countActionItemsImpl(db, tables, null);
+
+    expect(open.items.map((item: any) => item.id)).toEqual([21]);
+    expect(count.emails).toBe(1);
+  });
+
+  it('a later ticket of the same order settles it, even to a corrected address', async () => {
+    insertRows(raw, 'email_logs', [
+      { ...failedEmail(21, 1), recipient: 'khach@exmple.com', created_at: hoursAgo(3) },
+      sentEmail(22, 'khach@example.com', 1, hoursAgo(1))
+    ]);
+
+    const done: any[] = (await listEmailIssuesImpl(db, tables, { status: 'done' }, null)).items;
+    const count = await countActionItemsImpl(db, tables, null);
+
+    expect(done.map((item) => item.id)).toEqual([21]);
+    expect(done[0].resolved).toMatchObject({ how: 'sent_later', note: 'Đã gửi lại thành công' });
+    expect(count.emails).toBe(0);
+  });
+
+  it('an email tied to no order is still settled by a later send of the same kind to the same recipient', async () => {
+    insertRows(raw, 'email_logs', [
+      { ...failedEmail(21, null, 'otp'), recipient: 'khach@example.com', created_at: hoursAgo(3) },
+      sentEmail(22, 'khach@example.com', null, hoursAgo(1), 'otp'),
+      { ...failedEmail(23, null, 'otp'), recipient: 'khac@example.com', created_at: hoursAgo(3) }
+    ]);
+
+    const open = await listEmailIssuesImpl(db, tables, { status: 'open' }, null);
+    const done = await listEmailIssuesImpl(db, tables, { status: 'done' }, null);
+
+    expect(open.items.map((item: any) => item.id)).toEqual([23]);
+    expect(done.items.map((item: any) => item.id)).toEqual([21]);
+  });
+});
+
+describe('failed emails older than the lookback window', () => {
+  const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+
+  beforeEach(() => {
+    insertRows(raw, 'bookings', [{ id: 1, branch_id: 1, payment_status: 'paid', total_price: 100000 }]);
+  });
+
+  it('an open failure shows however old it is; an old handled one is not listed', async () => {
+    insertRows(raw, 'email_logs', [
+      { ...failedEmail(21, 1), created_at: daysAgo(90) },
+      { ...failedEmail(22, 1), created_at: daysAgo(120) },
+      { ...failedEmail(23, null, 'otp'), created_at: daysAgo(100) },
+      { ...failedEmail(24, null, 'otp'), recipient: 'khach23@example.com', status: 'sent', created_at: daysAgo(99) },
+      failedEmail(25, 1)
+    ]);
+    await resolveActionItemImpl(db, tables, { kind: 'email', id: 22, note: 'Khách đã nhận vé tại quầy' }, STAFF, null);
+
+    const open = await listEmailIssuesImpl(db, tables, { status: 'open' }, null);
+    const done = await listEmailIssuesImpl(db, tables, { status: 'done' }, null);
+    const count = await countActionItemsImpl(db, tables, null);
+    const branchOpen = await listEmailIssuesImpl(db, tables, { status: 'open' }, [1]);
+
+    expect(open.items.map((item: any) => item.id)).toEqual([25, 21]);
+    expect(done.items).toEqual([]);
+    expect(count.emails).toBe(2);
+    expect(branchOpen.items.map((item: any) => item.id)).toEqual([25, 21]);
+  });
+
+  it('marking an old open failure handled works and keeps the bound values within the D1 limit', async () => {
+    const bookings = Array.from({ length: 150 }, (_, index) => ({ id: 100 + index, branch_id: 1, payment_status: 'paid', total_price: 100000 }));
+    insertRows(raw, 'bookings', bookings);
+    insertRows(raw, 'email_logs', bookings.map((booking) => ({ ...failedEmail(booking.id, booking.id), created_at: daysAgo(80) })));
+
+    const before = await countActionItemsImpl(db, tables, [1]);
+    const result = await resolveActionItemImpl(db, tables, { kind: 'email', id: 100, note: 'Đã gọi khách' }, STAFF, [1]);
+    const after = await countActionItemsImpl(db, tables, [1]);
+
+    expect(before.emails).toBe(150);
+    expect(result.status).toBe(200);
+    expect(after.emails).toBe(149);
+    expect(largestBinding).toBeLessThanOrEqual(D1_MAX_BOUND_VALUES);
+  });
+});
+
 describe('order money rows', () => {
   beforeEach(() => {
     insertRows(raw, 'bookings', [{ id: 1, branch_id: 1, payment_status: 'expired', total_price: 100000, booking_code: 'ABCD2345', pay_txt_code: 'CS000000000001' }]);

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { logAuditAction } from '../../lib/audit-logger';
 import { confirmBookingImpl, type ConfirmStaff } from './confirm-booking';
 import { resendBookingEmailImpl } from './resend-booking-email';
@@ -19,14 +19,15 @@ import { chunk, clampPage, IN_QUERY_CHUNK } from '../../lib/paging';
  *    Also wrong_account (migration 0012): the exact price paid the order automatically but went into another account
  *    than the branch's; the row is already matched and only needs "Đã xử lý" with a note.
  *  - Emails that failed: the email_logs rows with status 'failed'; handled when an audit line
- *    'action_item_resolved' points at it, or a later email of the same kind went out.
+ *    'action_item_resolved' points at it, or a later email of the same kind went out (for the same order when the
+ *    email is tied to one, else to the same recipient). Open failures show however old they are.
  *
  * In this file, in order: constants, reading the items, the count for the sidebar, the actions.
  */
 
 /** Handled items older than this are not listed (open ones always are). */
 const LOOKBACK_DAYS = 60;
-/** Most rows read at once; far above what a cinema produces in LOOKBACK_DAYS. */
+/** Most rows read at once (failed emails: per part, see readFailedEmails); far above what a cinema produces in LOOKBACK_DAYS. */
 const MAX_SCAN_ROWS = 1000;
 const MAX_PAGE_SIZE = 50;
 const NOTE_MIN_LENGTH = 3;
@@ -294,8 +295,12 @@ export interface EmailIssue {
   resolved: Resolution | null;
 }
 
-/** The failed emails of the lookback window, newest first. The error text is read only when asked. */
-function readFailedEmails(db: any, tables: Tables, withDetails: boolean): Promise<any[]> {
+/**
+ * The failed emails, newest first: those of the lookback window, then the older ones (an open failure always shows;
+ * the older ones that turn out handled are dropped by the caller). Each part reads at most MAX_SCAN_ROWS rows.
+ * The error text is read only when asked.
+ */
+async function readFailedEmails(db: any, tables: Tables, since: string, withDetails: boolean): Promise<any[]> {
   const columns: Record<string, any> = {
     id: tables.email_logs.id,
     recipient: tables.email_logs.recipient,
@@ -304,12 +309,63 @@ function readFailedEmails(db: any, tables: Tables, withDetails: boolean): Promis
     created_at: tables.email_logs.created_at
   };
   if (withDetails) columns.error_message = tables.email_logs.error_message;
-  return db
-    .select(columns)
-    .from(tables.email_logs)
-    .where(and(eq(tables.email_logs.status, 'failed'), gte(tables.email_logs.created_at, sinceIso())))
-    .orderBy(desc(tables.email_logs.created_at))
-    .limit(MAX_SCAN_ROWS);
+  const readPart = (when: any) =>
+    db
+      .select(columns)
+      .from(tables.email_logs)
+      .where(and(eq(tables.email_logs.status, 'failed'), when))
+      .orderBy(desc(tables.email_logs.created_at))
+      .limit(MAX_SCAN_ROWS);
+  const recentRows = await readPart(gte(tables.email_logs.created_at, since));
+  const olderRows = await readPart(lt(tables.email_logs.created_at, since));
+  return [...recentRows, ...olderRows];
+}
+
+const orderIdOf = (row: any) => Number(row.booking_id) || 0;
+
+/**
+ * What a later successful send is matched on: an email tied to an order matches only the same order (a ticket of
+ * another order to the same customer does not settle it); an email tied to no order matches the same recipient.
+ */
+const sentKeyOf = (row: any) =>
+  orderIdOf(row) > 0 ? `order:${orderIdOf(row)}|${row.email_type}` : `to:${row.recipient}|${row.email_type}`;
+
+/**
+ * For the given failed emails, the newest successful send per sentKeyOf that is newer than the oldest of them.
+ * A sent email tied to an order is also kept under its recipient key: an email tied to no order still matches any
+ * later send of the same kind to the same recipient.
+ */
+async function readLatestSends(db: any, tables: Tables, failed: any[]) {
+  const emailLogs = tables.email_logs;
+  let oldest = failed[0].created_at;
+  for (const row of failed) if (row.created_at < oldest) oldest = row.created_at;
+
+  const sentColumns = {
+    recipient: emailLogs.recipient,
+    email_type: emailLogs.email_type,
+    booking_id: emailLogs.booking_id,
+    created_at: emailLogs.created_at
+  };
+  const readSent = (match: any) =>
+    db.select(sentColumns).from(emailLogs).where(and(eq(emailLogs.status, 'sent'), match, gt(emailLogs.created_at, oldest)));
+
+  const recipients = [...new Set(failed.filter((row: any) => orderIdOf(row) === 0).map((row: any) => row.recipient))] as string[];
+  const orderIds = [...new Set(failed.map(orderIdOf).filter((id: number) => id > 0))] as number[];
+  const sentRows = [
+    ...(await selectInChunks(recipients, IN_CHUNK_WITH_FILTERS, (piece) => readSent(inArray(emailLogs.recipient, piece)))),
+    ...(await selectInChunks(orderIds, IN_CHUNK_WITH_FILTERS, (piece) => readSent(inArray(emailLogs.booking_id, piece))))
+  ];
+
+  const latest = new Map<string, any>();
+  const keep = (key: string, sent: any) => {
+    const known = latest.get(key);
+    if (!known || sent.created_at > known.created_at) latest.set(key, sent);
+  };
+  for (const sent of sentRows) {
+    keep(sentKeyOf(sent), sent);
+    if (orderIdOf(sent) > 0) keep(`to:${sent.recipient}|${sent.email_type}`, sent);
+  }
+  return latest;
 }
 
 /**
@@ -317,8 +373,8 @@ function readFailedEmails(db: any, tables: Tables, withDetails: boolean): Promis
  * Branch limits: a mail tied to an order follows that order's branch. A mail tied to no order (staff credentials, OTP,
  * password reset) is seen only by the Super Admin.
  */
-async function readVisibleFailedEmails(db: any, tables: Tables, restrictToBranchIds: number[] | null, withDetails: boolean) {
-  const failed = await readFailedEmails(db, tables, withDetails);
+async function readVisibleFailedEmails(db: any, tables: Tables, restrictToBranchIds: number[] | null, since: string, withDetails: boolean) {
+  const failed = await readFailedEmails(db, tables, since, withDetails);
   if (failed.length === 0) return [];
 
   let visible = failed;
@@ -334,26 +390,19 @@ async function readVisibleFailedEmails(db: any, tables: Tables, restrictToBranch
   }
   if (visible.length === 0) return [];
 
-  // A later email of the same kind to the same person that went out settles the failure
-  const recipients = [...new Set(visible.map((row: any) => row.recipient))] as string[];
-  const sentLater = await selectInChunks(recipients, IN_CHUNK_WITH_FILTERS, (piece) =>
-    db
-      .select({ recipient: tables.email_logs.recipient, email_type: tables.email_logs.email_type, created_at: tables.email_logs.created_at })
-      .from(tables.email_logs)
-      .where(and(eq(tables.email_logs.status, 'sent'), inArray(tables.email_logs.recipient, piece), gte(tables.email_logs.created_at, sinceIso())))
-  );
-  return visible.map((row: any) => ({
-    row,
-    laterSuccess: sentLater.find(
-      (sent: any) => sent.recipient === row.recipient && sent.email_type === row.email_type && sent.created_at > row.created_at
-    )
-  }));
+  // A later email of the same kind that went out (same order, or same person when tied to no order) settles the failure
+  const latestSends = await readLatestSends(db, tables, visible);
+  return visible.map((row: any) => {
+    const latest = latestSends.get(sentKeyOf(row));
+    return { row, laterSuccess: latest && latest.created_at > row.created_at ? latest : undefined };
+  });
 }
 
 async function readEmailIssues(db: any, tables: Tables, restrictToBranchIds: number[] | null): Promise<EmailIssue[]> {
-  const visible = await readVisibleFailedEmails(db, tables, restrictToBranchIds, true);
+  const since = sinceIso();
+  const visible = await readVisibleFailedEmails(db, tables, restrictToBranchIds, since, true);
   const resolutions = await readResolutions(db, tables, EMAIL_ENTITY, visible.map(({ row }) => Number(row.id)));
-  return visible.map(({ row, laterSuccess }) => {
+  const issues = visible.map(({ row, laterSuccess }) => {
     const bookingId = Number(row.booking_id) || null;
     return {
       id: Number(row.id),
@@ -368,11 +417,13 @@ async function readEmailIssues(db: any, tables: Tables, restrictToBranchIds: num
         (laterSuccess ? { by: '', at: laterSuccess.created_at, note: 'Đã gửi lại thành công', how: 'sent_later' } : null)
     };
   });
+  // Open failures always show; handled ones only when they failed within the lookback window
+  return issues.filter((issue) => !issue.resolved || issue.created_at >= since);
 }
 
 /** How many failed emails are still open */
 async function countOpenEmailIssues(db: any, tables: Tables, restrictToBranchIds: number[] | null) {
-  const visible = await readVisibleFailedEmails(db, tables, restrictToBranchIds, false);
+  const visible = await readVisibleFailedEmails(db, tables, restrictToBranchIds, sinceIso(), false);
   const unsettled = visible.filter(({ laterSuccess }) => !laterSuccess).map(({ row }) => Number(row.id));
   const resolvedIds = await readResolvedIds(db, tables, EMAIL_ENTITY, unsettled);
   return unsettled.filter((id) => !resolvedIds.has(id)).length;

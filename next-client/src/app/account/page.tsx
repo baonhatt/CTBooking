@@ -31,7 +31,7 @@ import ChangePasswordDialog from '@/components/user/account/ChangePasswordDialog
 import TicketDetailDialog from '@/components/user/account/TicketDetailDialog';
 import { formatDateTime, getBookingCode, formatMoney } from '@/lib/account-format';
 import DobSelect from '@/components/user/account/DobSelect';
-import { updateUserProfileApi, getUserTransactionsApi, getUserProfileByEmailApi } from '@/lib/api';
+import { updateUserProfileApi, getAllUserTransactionsApi, getUserProfileByEmailApi } from '@/lib/api';
 import { getCookie, setCookie } from '@/lib/cookies';
 import {
     Pagination,
@@ -199,7 +199,8 @@ export default function Account() {
         // Parallel fetch profile details and transactions
         Promise.all([
             getUserProfileByEmailApi(email).catch(() => null),
-            getUserTransactionsApi({ email, status: 'all' }).catch(() => {
+            // Every page of the history: the route sends only 10 orders when no page size is given
+            getAllUserTransactionsApi({ email, status: 'all' }).catch(() => {
                 txFailed = true;
                 return { items: [] };
             })
@@ -359,8 +360,9 @@ export default function Account() {
         }
     };
 
+    // All orders are listed (paged below); the count above the list is the real number of orders
     const limitedTransactions = useMemo(() => {
-        return (transactions || []).slice(0, 20);
+        return transactions || [];
     }, [transactions]);
 
     const pagedTransactions = useMemo(() => {

@@ -57,13 +57,58 @@ export async function changePasswordApi(body: { email: string; oldPassword: stri
   });
 }
 
-export async function getUserTransactionsApi(options: { email: string; status?: 'paid' | 'all'; signal?: AbortSignal }) {
+export async function getUserTransactionsApi(options: {
+  email: string;
+  status?: 'paid' | 'all';
+  page?: number;
+  pageSize?: number;
+  signal?: AbortSignal;
+}) {
   const params = new URLSearchParams();
   params.set('email', options.email);
   if (options.status) params.set('status', options.status);
+  if (options.page) params.set('page', String(options.page));
+  if (options.pageSize) params.set('pageSize', String(options.pageSize));
   const path = `/api/user/transactions?${params.toString()}`;
   // server_now is the server's clock, used to count a payment deadline against the server's time
-  return request<{ items: any[]; server_now?: string }>(path, { signal: options.signal });
+  return request<{ items: any[]; page?: number; pageSize?: number; total?: number; server_now?: string }>(path, {
+    signal: options.signal
+  });
+}
+
+/** The largest page the transactions route serves (MAX_PAGE_SIZE in server/lib/paging.ts) */
+const TRANSACTIONS_PAGE_SIZE = 100;
+/** Most pages read for one customer (20 x 100 orders), so a wrong total can never loop for long */
+const TRANSACTIONS_MAX_PAGES = 20;
+
+/**
+ * All of a customer's orders: reads the transactions route page by page (the route sends 10 per page when no size is
+ * given) until the total is reached, an empty or short page comes back, or TRANSACTIONS_MAX_PAGES is hit.
+ * An order seen twice (the list moved between two reads) is kept once.
+ */
+export async function getAllUserTransactionsApi(options: { email: string; status?: 'paid' | 'all'; signal?: AbortSignal }) {
+  const items: any[] = [];
+  const seen = new Set<unknown>();
+  let serverNow: string | undefined;
+  for (let pageNo = 1; pageNo <= TRANSACTIONS_MAX_PAGES; pageNo++) {
+    const res = await getUserTransactionsApi({ ...options, page: pageNo, pageSize: TRANSACTIONS_PAGE_SIZE });
+    if (pageNo === 1) serverNow = res?.server_now;
+    const pageItems = res?.items || [];
+    for (const item of pageItems) {
+      const key = item?.booking_id ?? item?.id;
+      if (key !== undefined && key !== null) {
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
+      items.push(item);
+    }
+    const total = Number(res?.total);
+    // The server may clamp the page size; a page shorter than what it says it used is the last one
+    const servedPageSize = Number(res?.pageSize) || TRANSACTIONS_PAGE_SIZE;
+    if (pageItems.length === 0 || pageItems.length < servedPageSize) break;
+    if (Number.isFinite(total) && pageNo * servedPageSize >= total) break;
+  }
+  return { items, total: items.length, server_now: serverNow };
 }
 
 export async function getUserProfileByEmailApi(email: string) {
