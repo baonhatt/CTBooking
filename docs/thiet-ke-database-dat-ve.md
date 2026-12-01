@@ -92,6 +92,11 @@ vouchers ──< bookings.voucher_id  (lượt dùng = đếm đơn paid có vou
 
 Bỏ: 8 cột cũ, `is_used`, `transaction_id` (chuyển sang `payments`).
 
+**Thực tế sau migration 0010 (01/12/2026):** không lưu `subtotal` / `original_total_price`. Giá trước voucher luôn là
+`total_price + voucher_discount_amount`; các API vẫn trả trường `original_total_price`, tính bằng `originalTotalOf` /
+`originalTotalSql` (`server/lib/booking-utils.ts`). `payment_method` và `confirmed_by_staff_id` giữ lại (tách doanh
+thu tiền mặt / VietQR; ai xác nhận hoặc hủy đơn bằng tay).
+
 ### `booking_items` — dòng gói (bản chụp lúc mua)
 | Nhóm | Cột |
 |---|---|
@@ -103,8 +108,14 @@ Bỏ: 8 cột cũ, `is_used`, `transaction_id` (chuyển sang `payments`).
 
 Bỏ: `discounted_unit_price` (tính được), `branch_id` (= đơn), 3 cột thừa, 9 cột hiển thị gộp vào `display`.
 
+**Thực tế sau migration 0010 (01/12/2026):** không làm cột `display`. Các cột hiển thị không màn hình hay email nào đọc
+(`description`, `features`, `movie_scope`, `min/max_group_size`, `min/max_players`, `vr_genre`, `cover_image`) đã
+bỏ hẳn, cùng `discounted_unit_price` và `branch_id`. Dòng giữ: `package_code`, `package_name`, `duration_min` (thời
+lượng gói VR), `unit_price`, `quantity`, `voucher_discount_amount`, `line_total`, `source`. Muốn hiện lại chi tiết gói
+cũ thì phải thêm cột và chụp lại từ lúc đó (đơn cũ không có).
+
 ### `booking_item_movies` — phim của dòng gói phim (bản chụp lúc mua)
-Giữ như hiện tại: `item_id`, `position`, `movie_id` (SET NULL), `title`, `cover_image`, `duration_min`, `genres`, `release_date`. Dòng gói VR không có bản ghi ở đây.
+Sau migration 0010 (01/12/2026): `item_id`, `position`, `movie_id` (SET NULL), `title`, `duration_min` (bỏ `cover_image`, `genres`, `release_date`: không nơi nào hiện). Dòng gói VR không có bản ghi ở đây.
 
 ### `payments` — sổ tiền (MỚI, migration 0007; thay dần `unmatched_transfers` + nhật ký SePay trong `audit_logs` + `bookings.transaction_id`)
 | Cột | Ý nghĩa |

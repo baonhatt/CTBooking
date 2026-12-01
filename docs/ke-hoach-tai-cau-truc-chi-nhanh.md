@@ -563,3 +563,20 @@ Theo kế hoạch 12.14 (bỏ bước chờ giao dịch SePay thật theo user 0
 | 09:38 | Sơ đồ | `docs/so-do-database-live.html` dựng lại từ live: 38 bảng, 56 liên kết, 2 cột còn đỏ (`movies.branch_id`, `ticket_packages.branch_id`: khóa ngoại, giữ lại) |
 
 Khôi phục nếu cần (chỉ khi user đồng ý): Time Travel về bookmark 09:33 + deploy lại backend `c60b8cfe` / admin `1372a9e9` (code đợt 1 cần các bảng / cột cũ). Còn theo dõi: giao dịch SePay thật đầu tiên (đơn paid + đúng 1 dòng `matched`; `node scripts/check-payments.cjs --remote`). Đơn thử trên preview (#242–#246) đã dọn 01/12 (18 dòng; preview 211 đơn, 3 `check` OK). `toys`: Giữ nguyên (user chốt 01/12/2026): bảng, code, quyền `toys:*` để dùng sau; module vẫn ẩn. Không sửa, không xóa, không dọn `toys` trong các đợt dọn DB / code cho tới khi user bảo dùng lại.
+
+### 12.16 Dọn cột không dùng: migration 0010 (01/12/2026, local + preview)
+User giao (01/12): rà toàn bộ cột, cột nào thừa thì dọn, xong local ok thì đẩy lên preview. Chưa lên live.
+
+| Bước | Kết quả |
+|---|---|
+| Rà cột (chỉ đọc live + code) | 37 bảng; bỏ 23 cột không ai đọc / luôn trống / tính được (danh sách trong `worker/migrations/0010_drop_unused_columns.sql`). Giữ có lý do: `movies.detail_images` (thư viện ảnh để dành, admin còn hiện), `bookings.payment_method`, `bookings.confirmed_by_staff_id`, `movies.branch_id` / `ticket_packages.branch_id` (khóa ngoại) |
+| Sửa thay vì bỏ | `audit_logs.ip_address` / `user_agent` chưa từng được ghi: worker bọc mỗi request bằng `runWithRequestOrigin`, `logAuditAction` ghi vào (3 test mới, kể cả 2 request cùng lúc) |
+| Bỏ ô "Link ảnh QR" ở form chi nhánh | ảnh QR cố định không có số tiền và nội dung chuyển khoản nên SePay không tự khớp được; QR luôn tạo từ tài khoản |
+| Test, typecheck | 1275/1275; typecheck admin + web khách sạch |
+| Diễn tập trên bản sao live (local) | export live (chỉ đọc) → nạp local (bỏ 4 dòng `audit_logs` quá dài cho D1 local, không liên quan) → 0010: số dòng 12 bảng và tổng tiền trước = sau (212 đơn, 98.464.500); 0 lỗi khóa ngoại; `check` đơn 212/212, `check-payments` 0 lỗi; đặt đơn phim + VR, SePay giả đúng tiền → paid, 1 dòng `matched` |
+| Commit | `f31637a` (trên `main`, chưa push `main`) |
+| Preview | sao lưu `db_backup/preview-20261201-before-0010.sql` → backend `de811489` → 0010 (211 đơn, 98.164.500 trước = sau, 0 lỗi khóa ngoại, 2 `check` OK) → admin Pages `2d56c5a7` → `preview` fast-forward `0354599..f31637a` (kèm 2 commit danh sách phim của đơn `43527ce`, `61e1841`) |
+| API preview | tài khoản ngân hàng chi nhánh không còn `qr_code_url`; đơn thử #247 (`preview0010@example.com`, phim + VR): 2 dòng = 350.000, phim lưu tên + thời lượng, giá trước giảm tính đúng; không chuyển tiền, để job hết hạn tự đóng |
+| Còn chờ user | xem admin preview sau khi đăng nhập (form chi nhánh, chi tiết email, chi tiết giao dịch, form gói vé, thêm / sửa nhân viên, nhật ký có IP); quyết định lên live |
+
+Lên live (khi user đồng ý, mỗi bước hỏi trước): sao lưu → deploy backend (code mới đọc / ghi được cả bảng cũ lẫn mới) → migration 0010 → admin → push `main` (web khách) → 2 `check` + đếm dòng trước / sau → dựng lại sơ đồ từ live.
