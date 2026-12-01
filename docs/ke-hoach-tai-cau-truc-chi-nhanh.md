@@ -597,3 +597,19 @@ User xem admin preview rồi duyệt lên live; mỗi bước ghi / đẩy lên 
 | Sơ đồ | `docs/so-do-database-live.html` đọc lại từ live 13:19: 38 bảng, 350 cột, 54 liên kết; bỏ 23 cột + 2 khóa ngoại (`posts.author_id`, `booking_items.branch_id`), thêm 3 cột tiền hoàn; còn 2 cột đỏ (`movies.branch_id`, `ticket_packages.branch_id`) |
 
 Khôi phục nếu cần (chỉ khi user đồng ý): Time Travel về bookmark 12:16 + deploy lại backend / admin của commit `9f2ca8b` (code cũ cần các cột đã bỏ). Còn theo dõi: giao dịch SePay thật đầu tiên; lần hoàn tiền đầu tiên ghi qua màn mới (`check-payments` có tổng hoàn theo tháng).
+
+### 12.18 Xử lý tiền bằng tay: ghi chú bắt buộc, hoàn phần dư, sai tài khoản chi nhánh — migration 0012 (01/12/2026)
+User duyệt cả 3 mục (01/12); code do phiên "Trang HTML luồng dữ liệu" làm (commit `47e3587`), local + preview ở phiên đó (user duyệt từng bước). User giao phiên chính kiểm rồi tự lên live.
+
+| Bước | Kết quả |
+|---|---|
+| Nội dung | ghi chú 3–300 ký tự bắt buộc cho mọi thao tác tay trên tiền (Xác nhận vé, Gán vào đơn, xác nhận / hủy tay ở soát vé, Đã xử lý, Bỏ qua); Gán vào đơn nhận cả tiền thiếu nếu có ghi chú; nhận khoản dư thì ghi được tiền hoàn (tối đa phần dư); tiền đúng giá vào tài khoản khác chi nhánh vẫn tự thanh toán nhưng có `issue = wrong_account`, hiện ở "Đơn cần xử lý" là "Sai tài khoản chi nhánh" (chỉ có Đã xử lý, không ghi tiền hoàn) |
+| Review (phiên chính) | logic đúng; 0012 khớp cấu trúc `payments` trên live (chỉ thêm `wrong_account` vào CHECK); 2 điểm sửa trước commit: server chặn tiền hoàn trên dòng `wrong_account`, CRLF 4 file |
+| Test | tsc sạch; 1293/1293; local trên bản sao live 12:16: SePay giả 4 tình huống + thao tác nhân viên có / không ghi chú, hoàn vượt phần dư, gán tiền thiếu, hủy tay đều đúng |
+| Preview | sao lưu `db_backup/preview-20261201-before-0012.sql` → backend `3a7a1262` → 0012 ✅ (54/54 dòng giống hệt) → admin `e2004d9c` → `preview` `13a0a7d..47e3587` |
+| Sao lưu live 14:14 | `db_backup/live-20261201-1414-before-0012.sql`; bookmark `0000abda-00000000-00005134-269f8490e37c4c32f2fb8e7917d58adb`; nạp lại 37/38 bảng khớp (4 dòng `audit_logs` quá dài cho D1 local), tiền khớp; 0 đơn pending |
+| Backend + 0012 | `deploy:prod` → `0e08c860-fe4f-4007-9b3a-f9a93ef74329`, ngay sau đó `migrations apply` 0012 ✅; `payments` trước = sau (54 dòng, 550.000, max id 54, sequence 54, issue null 53 / duplicate 1); CHECK có `wrong_account`; đủ 3 index; 0 lỗi khóa ngoại; không bảng tạm; `check-payments` 0 lỗi; `check` đơn 212/212; API 200; webhook không khóa 401; confirm-booking không phiên 401 |
+| Admin + push | `pages:deploy:prod` → `be94b5ec` (bundle có "Ghi chú lý do gán" đã phục vụ trên admin live); `main` `d3acc5c..47e3587` |
+| Sơ đồ | mô tả `payments.issue` thêm `wrong_account` (cấu trúc cột không đổi) |
+
+Khôi phục nếu cần (chỉ khi user đồng ý): Time Travel về bookmark 14:14 + deploy lại backend / admin của `d3acc5c`. Lưu ý: chi nhánh chưa khai tài khoản nhận tiền thì khoản đúng tiền cũng vào "Sai tài khoản chi nhánh" (live: 4/4 chi nhánh đã có tài khoản).
