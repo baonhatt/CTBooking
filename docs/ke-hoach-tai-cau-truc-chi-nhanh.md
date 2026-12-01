@@ -613,3 +613,16 @@ User duyệt cả 3 mục (01/12); code do phiên "Trang HTML luồng dữ liệ
 | Sơ đồ | mô tả `payments.issue` thêm `wrong_account` (cấu trúc cột không đổi) |
 
 Khôi phục nếu cần (chỉ khi user đồng ý): Time Travel về bookmark 14:14 + deploy lại backend / admin của `d3acc5c`. Lưu ý: chi nhánh chưa khai tài khoản nhận tiền thì khoản đúng tiền cũng vào "Sai tài khoản chi nhánh" (live: 4/4 chi nhánh đã có tài khoản).
+
+### 12.19 Lên LIVE: đợt sửa lỗi nhóm 1, commit `3e7379b` (01/12/2026)
+Code, local, preview do phiên "Trang HTML luồng dữ liệu" làm (user duyệt "Làm một đợt"); phiên chính review (tsc sạch, 1301/1301, preview backend `607bbe80`) rồi lên live khi user đồng ý. Không có migration.
+
+| Bước | Kết quả |
+|---|---|
+| Nội dung | OTP đăng nhập nhân viên (2FA) gửi email thật, không có mailer thì nhật ký ghi failed; email tài khoản khách so khớp không phân biệt hoa thường / khoảng trắng (live: 60 tài khoản, 2 có chữ hoa, không cặp trùng); khôi phục voucher bật dùng lại (`is_active = 1`); xóa phim còn gói dùng → 400 kèm tên gói; lọc Sale của voucher đọc `sale_staff_id` dạng số; ô cảnh báo "Gán vào đơn" một đoạn; soát vé hiện mã CS… khi chưa có mã vé |
+| Sao lưu 14:49 | `db_backup/live-20261201-1449-before-3e7379b.sql`; bookmark `0000abe7-00000000-00005134-315f7cb0b0f0f0468430f7a65afcd14c`; 212 đơn, 0 pending, 54 dòng tiền |
+| Backend | `deploy:prod` → `37d9c44b-5265-4c7f-9302-01cdcab38e83`; API khách 200; webhook không khóa 401; đăng nhập khách sai → 400; đăng nhập admin không captcha → 403 (đúng) |
+| Admin + push | `pages:deploy:prod` → `dbb09216`; `main` `29ef3a2..3e7379b` |
+| Sau cùng | `check-payments` 0 lỗi; `check` đơn 212/212; số dòng không đổi |
+
+Khôi phục nếu cần (chỉ khi user đồng ý): deploy lại backend / admin của `29ef3a2` (không đổi DB). Live vẫn tắt 2FA nhân viên; muốn bật thì nên sửa trước các ô OTP nhân viên chưa có tác dụng (độ dài, hạn OTP đổi mật khẩu).
