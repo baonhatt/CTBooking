@@ -21,8 +21,15 @@ import {
   validateOTPImpl,
   resendOTPImpl,
   registerImpl,
-  checkEmailAvailableImpl
+  checkEmailAvailableImpl,
+  LOGIN_FAILED_MESSAGE
 } from '../../../server/routes/user/auth';
+import {
+  LOCKED_MESSAGE,
+  clearCustomerLoginFailures,
+  isCustomerLoginLocked,
+  recordCustomerLoginFailure
+} from '../../../server/lib/login-throttle';
 
 import { forgetPassImpl, resetPasswordImpl, changePasswordImpl, checkResetTokenImpl } from '../../../server/routes/user/password';
 
@@ -89,6 +96,13 @@ userRouter.post('/api/login', async (c) => {
       return c.json({ status: 'error', message: turnstileCheck.message }, turnstileCheck.status);
     }
 
+    // Too many wrong passwords from this email and IP, or from this IP overall: refuse before checking credentials
+    const clientIp = c.req.header('CF-Connecting-IP') || '127.0.0.1';
+    const loginEmail = parsed.data.email;
+    if (await isCustomerLoginLocked(c.env.SETTINGS_KV, loginEmail, clientIp)) {
+      return c.json({ status: 'error', message: LOCKED_MESSAGE }, 400);
+    }
+
     const mailer = getMailer(c);
 
     const r = await loginWithSessionImpl(
@@ -110,6 +124,13 @@ userRouter.post('/api/login', async (c) => {
     );
 
     const status = typeof (r as any).status === 'number' ? (r as any).status : 200;
+
+    if ((r as any).message === LOGIN_FAILED_MESSAGE) {
+      await recordCustomerLoginFailure(c.env.SETTINGS_KV, loginEmail, clientIp);
+    } else if (status === 200) {
+      // Password was correct: forget earlier failures for this email and IP
+      await clearCustomerLoginFailures(c.env.SETTINGS_KV, loginEmail, clientIp);
+    }
 
     if (status === 200 && (r as any).requires_otp) {
       // The OTP step gets a signed, short-lived challenge instead of the raw account id (see otp-challenge.ts)
@@ -676,6 +697,9 @@ userRouter.post('/api/user/password', requireAuth, async (c) => {
 
     const body = await c.req.json().catch(() => ({}));
     body.accountId = c.get('accountId');
+    // The session this request signed in with (same sources and order as requireAuth): it stays valid, the others end
+    body.currentSessionToken =
+      c.req.header('cookie')?.match(/session_token=([^;]+)/)?.[1] || c.req.header('Authorization')?.replace('Bearer ', '');
 
     const r = await changePasswordImpl(db, { accounts: schema.accounts, tokens: schema.tokens }, body as any);
 

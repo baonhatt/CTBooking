@@ -1,4 +1,4 @@
-import { eq, and, gte } from 'drizzle-orm';
+import { eq, and, gte, ne } from 'drizzle-orm';
 // import crypto from "crypto";
 import bcrypt from 'bcryptjs';
 import { mailQueue } from '../../lib/mail-queue';
@@ -180,7 +180,14 @@ export async function resetPasswordImpl(
 export async function changePasswordImpl(
   anyDb: any,
   tables: { accounts: any; tokens?: any },
-  payload: { accountId?: number; email?: string; oldPassword?: string; newPassword?: string }
+  payload: {
+    accountId?: number;
+    email?: string;
+    oldPassword?: string;
+    newPassword?: string;
+    // Session token of the request (set by the route, never by the client): kept when the other sessions are ended
+    currentSessionToken?: string;
+  }
 ) {
   const { accountId, oldPassword, newPassword } = payload;
   if (!accountId || !oldPassword || !newPassword) {
@@ -209,19 +216,20 @@ export async function changePasswordImpl(
     .set({ password: hashed, updated_at: formatDateForDb(now) })
     .where(eq(tables.accounts.id, account.id));
 
-  // Thu hồi toàn bộ session token cũ của tài khoản để bảo mật
+  // End the account's other sessions (other devices). The session that made this request is kept, so the customer
+  // stays signed in here instead of hitting "session expired" on the next request.
+  const currentSessionToken = String(payload.currentSessionToken || '').trim();
   if (tables.tokens) {
     try {
-      await anyDb.delete(tables.tokens).where(
-        and(
-          eq(tables.tokens.account_id, account.id),
-          eq(tables.tokens.type, 'session')
-        )
-      );
+      const sameAccountSessions = and(eq(tables.tokens.account_id, account.id), eq(tables.tokens.type, 'session'));
+      await anyDb
+        .delete(tables.tokens)
+        .where(currentSessionToken ? and(sameAccountSessions, ne(tables.tokens.token, currentSessionToken)) : sameAccountSessions);
     } catch (e) {
       console.warn('[ChangePassword] Could not invalidate old sessions:', e);
     }
   }
 
-  return { status: 200, message: 'Đổi mật khẩu thành công' };
+  if (!currentSessionToken) return { status: 200, message: 'Đổi mật khẩu thành công' };
+  return { status: 200, message: 'Đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất.' };
 }

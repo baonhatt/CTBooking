@@ -57,7 +57,8 @@ export default function ChangePasswordDialog({ open, onOpenChange, email }: Chan
     setIsSaving(true);
     try {
       await changePasswordApi({ email, oldPassword, newPassword });
-      toast.success('Đã cập nhật mật khẩu');
+      // This device stays signed in; the server ends the sessions on other devices
+      toast.success('Đã cập nhật mật khẩu. Các thiết bị khác đã được đăng xuất.');
       onOpenChange(false);
     } catch (error: any) {
       setErrorMessage(error?.message ? `Đổi mật khẩu thất bại: ${error.message}` : 'Đổi mật khẩu thất bại');

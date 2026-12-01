@@ -1,5 +1,5 @@
 /**
- * Failed-attempt counters for staff login and staff OTP, stored in Workers KV.
+ * Failed-attempt counters for staff and customer login and OTP, stored in Workers KV.
  *
  * KV is eventually consistent and read-modify-write is not atomic, so the counters can
  * drift slightly. That is acceptable here: the goal is to make password and OTP guessing
@@ -45,37 +45,69 @@ export function normalizeLoginEmail(email: unknown): string {
     .toLowerCase();
 }
 
-function pairKey(email: unknown, ip: string): string {
-  return `login_fail:pair:${normalizeLoginEmail(email)}|${ip}`;
+/** KV key prefix of the staff login counters (kept as it was, so counters already in KV still apply). */
+const STAFF_LOGIN_PREFIX = 'login_fail';
+
+/** KV key prefix of the customer login counters, separate from staff so one side cannot lock the other. */
+const CUSTOMER_LOGIN_PREFIX = 'customer_login_fail';
+
+function pairKey(prefix: string, email: unknown, ip: string): string {
+  return `${prefix}:pair:${normalizeLoginEmail(email)}|${ip}`;
 }
 
-function ipKey(ip: string): string {
-  return `login_fail:ip:${ip}`;
+function ipKey(prefix: string, ip: string): string {
+  return `${prefix}:ip:${ip}`;
 }
 
 function otpKey(staffId: number): string {
   return `otp_fail:staff:${staffId}`;
 }
 
-/** True when this (email, IP) pair or this IP has used up its failed-login allowance. */
-export async function isStaffLoginLocked(kv: ThrottleKv | undefined, email: unknown, ip: string): Promise<boolean> {
+async function isLoginLocked(kv: ThrottleKv | undefined, prefix: string, email: unknown, ip: string): Promise<boolean> {
   if (!kv) return false;
-  const pairCount = readCount(await kv.get(pairKey(email, ip)));
+  const pairCount = readCount(await kv.get(pairKey(prefix, email, ip)));
   if (pairCount >= LOGIN_MAX_FAILS_PER_PAIR) return true;
-  const ipCount = readCount(await kv.get(ipKey(ip)));
+  const ipCount = readCount(await kv.get(ipKey(prefix, ip)));
   return ipCount >= LOGIN_MAX_FAILS_PER_IP;
 }
 
-export async function recordStaffLoginFailure(kv: ThrottleKv | undefined, email: unknown, ip: string): Promise<void> {
+async function recordLoginFailure(kv: ThrottleKv | undefined, prefix: string, email: unknown, ip: string): Promise<void> {
   if (!kv) return;
-  await increment(kv, pairKey(email, ip));
-  await increment(kv, ipKey(ip));
+  await increment(kv, pairKey(prefix, email, ip));
+  await increment(kv, ipKey(prefix, ip));
+}
+
+async function clearLoginFailures(kv: ThrottleKv | undefined, prefix: string, email: unknown, ip: string): Promise<void> {
+  if (!kv) return;
+  await kv.delete(pairKey(prefix, email, ip));
+}
+
+/** True when this (email, IP) pair or this IP has used up its failed-login allowance. */
+export async function isStaffLoginLocked(kv: ThrottleKv | undefined, email: unknown, ip: string): Promise<boolean> {
+  return isLoginLocked(kv, STAFF_LOGIN_PREFIX, email, ip);
+}
+
+export async function recordStaffLoginFailure(kv: ThrottleKv | undefined, email: unknown, ip: string): Promise<void> {
+  await recordLoginFailure(kv, STAFF_LOGIN_PREFIX, email, ip);
 }
 
 /** Clears only the (email, IP) pair. The per-IP counter is kept so one valid account cannot reset it. */
 export async function clearStaffLoginFailures(kv: ThrottleKv | undefined, email: unknown, ip: string): Promise<void> {
-  if (!kv) return;
-  await kv.delete(pairKey(email, ip));
+  await clearLoginFailures(kv, STAFF_LOGIN_PREFIX, email, ip);
+}
+
+/** Customer sign-in: same limits and window as staff, counted under their own KV keys. */
+export async function isCustomerLoginLocked(kv: ThrottleKv | undefined, email: unknown, ip: string): Promise<boolean> {
+  return isLoginLocked(kv, CUSTOMER_LOGIN_PREFIX, email, ip);
+}
+
+export async function recordCustomerLoginFailure(kv: ThrottleKv | undefined, email: unknown, ip: string): Promise<void> {
+  await recordLoginFailure(kv, CUSTOMER_LOGIN_PREFIX, email, ip);
+}
+
+/** Clears only the (email, IP) pair, as for staff. */
+export async function clearCustomerLoginFailures(kv: ThrottleKv | undefined, email: unknown, ip: string): Promise<void> {
+  await clearLoginFailures(kv, CUSTOMER_LOGIN_PREFIX, email, ip);
 }
 
 function customerOtpKey(accountId: number): string {

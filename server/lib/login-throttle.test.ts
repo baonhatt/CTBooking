@@ -2,10 +2,13 @@ import { describe, it, expect } from 'vitest';
 import {
   LOGIN_MAX_FAILS_PER_IP,
   LOGIN_MAX_FAILS_PER_PAIR,
+  clearCustomerLoginFailures,
   clearStaffLoginFailures,
   clearStaffOtpFailures,
+  isCustomerLoginLocked,
   isStaffLoginLocked,
   isStaffOtpLocked,
+  recordCustomerLoginFailure,
   recordStaffLoginFailure,
   recordStaffOtpFailure,
   type ThrottleKv
@@ -117,5 +120,53 @@ describe('staff OTP throttle', () => {
     }
     await clearStaffOtpFailures(kv, 7);
     expect(await isStaffOtpLocked(kv, 7, 5)).toBe(false);
+  });
+});
+
+describe('customer login throttle', () => {
+  it('locks the (email, IP) pair at the limit, whatever the email case and spaces', async () => {
+    const kv = makeKv();
+    for (let attempt = 0; attempt < LOGIN_MAX_FAILS_PER_PAIR - 1; attempt++) {
+      await recordCustomerLoginFailure(kv, '  An@Example.COM ', '1.1.1.1');
+    }
+    expect(await isCustomerLoginLocked(kv, 'an@example.com', '1.1.1.1')).toBe(false);
+    await recordCustomerLoginFailure(kv, 'an@example.com', '1.1.1.1');
+    expect(await isCustomerLoginLocked(kv, 'an@example.com', '1.1.1.1')).toBe(true);
+  });
+
+  it('locks an IP that fails against many different emails', async () => {
+    const kv = makeKv();
+    for (let attempt = 0; attempt < LOGIN_MAX_FAILS_PER_IP; attempt++) {
+      await recordCustomerLoginFailure(kv, `user${attempt}@example.com`, '2.2.2.2');
+    }
+    expect(await isCustomerLoginLocked(kv, 'someone-new@example.com', '2.2.2.2')).toBe(true);
+  });
+
+  it('clears the pair on success but keeps the per-IP count', async () => {
+    const kv = makeKv();
+    for (let attempt = 0; attempt < LOGIN_MAX_FAILS_PER_PAIR; attempt++) {
+      await recordCustomerLoginFailure(kv, 'an@example.com', '1.1.1.1');
+    }
+    await clearCustomerLoginFailures(kv, 'an@example.com', '1.1.1.1');
+
+    expect(await isCustomerLoginLocked(kv, 'an@example.com', '1.1.1.1')).toBe(false);
+    expect(kv.store.get('customer_login_fail:ip:1.1.1.1')).toBe(String(LOGIN_MAX_FAILS_PER_PAIR));
+  });
+
+  it('keeps customer and staff counters apart', async () => {
+    const kv = makeKv();
+    for (let attempt = 0; attempt < LOGIN_MAX_FAILS_PER_IP; attempt++) {
+      await recordCustomerLoginFailure(kv, 'same@example.com', '1.1.1.1');
+    }
+    expect(await isCustomerLoginLocked(kv, 'same@example.com', '1.1.1.1')).toBe(true);
+    expect(await isStaffLoginLocked(kv, 'same@example.com', '1.1.1.1')).toBe(false);
+
+    await clearStaffLoginFailures(kv, 'same@example.com', '1.1.1.1');
+    expect(await isCustomerLoginLocked(kv, 'same@example.com', '1.1.1.1')).toBe(true);
+  });
+
+  it('never locks when there is no KV binding', async () => {
+    await recordCustomerLoginFailure(undefined, 'an@example.com', '1.1.1.1');
+    expect(await isCustomerLoginLocked(undefined, 'an@example.com', '1.1.1.1')).toBe(false);
   });
 });
