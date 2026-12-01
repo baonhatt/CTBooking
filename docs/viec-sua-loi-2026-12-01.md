@@ -113,6 +113,50 @@ Lặt vặt:
 - B29. Ô mô tả vai trò không xóa trắng được (`RoleDetailPage.tsx:148`).
 - B30. Phản hồi API áp mã chứa tên Sale (`server/routes/user/vouchers.ts:374`) — nằm trong file của Trang HTML.
 
+## Thử trên giao diện ở local (trưởng nhóm, 01/12/2026 chiều, sau khi user về)
+
+User giao: thử kỹ trên trình duyệt ở local trước, xong hết mới đưa preview và review lại toàn bộ. Cách làm: DB local dựng lại từ bản sao preview `db_backup/preview-20261201-1625-before-batch2.sql` (đã có 0013; DB local cũ để ở `worker/.wrangler/state-backup-2026-12-01T09-40-08-018Z`); code `main` = `7becff3`; worker / admin / web khách local; thao tác trên Chrome của user (cửa sổ admin local đăng nhập Super Admin local, các cửa sổ khách / nhân viên thử tách riêng). Dữ liệu thử đều `ZZ…` / `@example.com` (mail local gửi thật, chỉ tới `example.com`). Mã OTP thử đọc / dò từ DB local. Không đụng preview / live.
+
+| Mục | Kết quả trên giao diện local |
+|---|---|
+| B3 | Form gói: giá 0đ → "Giá niêm yết của gói phải lớn hơn 0đ", không lưu ✅ |
+| B1 | Gói thử: xóa trắng mô tả / thể loại VR / thời lượng → đọc lại NULL ✅ (gói thử xóa mềm) |
+| B2 | Phim đang tắt có gói chọn: sửa tên lưu được ✅; tắt phim đang bật có gói chọn vẫn bị chặn, nêu tên gói ✅ |
+| B12, B16 | Ô tìm "Tìm tên hoặc mô tả phim..." (tìm cả mô tả) ✅; bật "Chỉ hiện đang chiếu" → 18, tắt → 19 ✅ |
+| B10, A7 | Tạo nhân viên email "  ZZ-Local-Staff@Example.COM " → lưu `zz-local-staff@example.com`, trùng khác hoa → 400 ✅; hộp mật khẩu ghi "đã được gửi vào email" ✅ |
+| A5 | Đăng nhập mật khẩu tạm (gõ email HOA) → chỉ màn "Đổi mật khẩu lần đầu"; API khác 403 `force_password_change` ✅; đổi xong dùng bình thường ✅ |
+| A4 | Khóa nhân viên → phiên đang mở 401 ngay; mở khóa → phiên cũ vẫn 401 ✅ |
+| B11 | Hộp xóa nhân viên / vai trò ghi "có thể khôi phục" ✅ |
+| B24 | Super Admin tự đổi tên ✅; kèm vai trò / tự gỡ cờ → 400 ✅ (chỉ qua API, chưa có màn) |
+| B29, B19, B35 | Xóa trắng mô tả vai trò → NULL ✅; vai trò chỉ còn nhân viên đã xóa → xóa được ✅; khôi phục nhân viên bỏ vai trò đã xóa, gán vai trò đã xóa → 400 ✅ |
+| B5, B6 | Cài đặt OTP khách 4 số / 10 phút / 60 giây: hộp đăng ký và hộp 2FA đăng nhập đều 4 ô, đếm 10:00, gửi lại 60 giây ✅; mã OTP lưu `customer-otp:<tài khoản>:<mã>` ✅; mail 2FA tới email đã lưu ✅ (cài đặt đã trả về 6 / 5 / 30, tắt 2FA) |
+| A2 | Đã đăng nhập, ô email ghi email khác → đơn #249 thuộc tài khoản đang đăng nhập ✅; chưa đăng nhập, gõ email tài khoản viết HOA → đơn #250 gắn tài khoản đó ✅ |
+| A10, B30 | Voucher thử 1 lượt / khách: đơn 1 áp được ("Áp mã thành công…", không tên Sale); đơn 2 (đăng nhập) và đơn khách vãng lai cùng email → từ chối ngay lúc áp ✅ |
+| B4, B20 | Ẩn / đóng chi nhánh Bình Dương khi có đơn chờ thanh toán → thông báo "Có 1 khách hàng đang thực hiện thanh toán", API 400 ✅ |
+| B33, `ef728b3` | SePay giả: đúng tiền vào tài khoản lạ → đơn trả tiền + "Sai tài khoản chi nhánh" kèm "TK nhận"; chuyển dư → "Chuyển dư tiền" + "TK nhận"; khoản không mã → "Chuyển khoản chưa khớp" có "TK nhận" ✅ |
+| B32 | Ngày hoàn trước ngày tiền về → "Ngày hoàn không được trước ngày nhận tiền (01/12/2026)." ✅; API `refund_amount: "20000.5"` → "Số tiền hoàn phải là số nguyên lớn hơn 0." ✅; hoàn 28.000đ hợp lệ lưu được ✅ |
+| B34 | Gán khoản chưa khớp vào đơn đã thanh toán → báo lỗi (409), không "Đã gán" ✅ |
+| Bỏ qua / Đã xử lý | Bỏ qua kèm hoàn 50.000đ ✅; dòng sai tài khoản chỉ ghi chú, không có ô hoàn ✅ |
+| B14, B17 | Chi tiết đơn #249: "Tạo bởi: Khách (đặt trên web)", "Cập nhật bởi: Super Admin Cinesphere (xác nhận thanh toán)", "Xác nhận thanh toán tay: Super Admin Cinesphere", dòng tiền có "Đã hoàn 28.000 ₫" ✅ |
+| A3 | Trang tài khoản gọi `pageSize=100`, hiện đủ 2 đơn (cả đơn đặt khi chưa đăng nhập) ✅ |
+| A8 | Đổi mật khẩu: "Các thiết bị khác đã được đăng xuất.", phiên hiện tại vẫn dùng được ✅ |
+| A6 | 5 lần sai → lần sau (kể cả đúng mật khẩu) "Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút." ✅ |
+| B7, B31 | Quên mật khẩu gõ "ZZ-KHACH-LOCAL@Example.COM" → mail tới `zz-khach-local@example.com`, nhật ký `user_id` = users.id (67, không phải account 66) ✅ |
+| B26 | Bài nháp giữ ngày đăng 20/11 09:30, form sửa hiện lại đúng ✅ (bài thử xóa) |
+| B25 | Thêm banner thứ 2 vào "Banner trang chủ" → 400 "Mục Banner trang chủ đã có dữ liệu…" ✅ |
+| A12 | Local không có Cloudinary: lưu phim kèm ảnh mới → "Chưa cấu hình nơi lưu ảnh (Cloudinary)…", ảnh cũ giữ nguyên, không lưu base64 ✅ |
+| A11 | Tab mail lỗi hiện cả mail lỗi chưa xử lý từ 30/11 ✅ |
+
+Chưa thử được ở local (dựa vào test tự động / preview): A1 và B27 (local tắt Cloudinary; A1 đã kiểm trên preview: ký upload `unique_filename=true`, `overwrite=false`), A9 (cần mail gắn đơn gửi lỗi), B13 (bấm xuất tải tệp về máy — chưa tải), B18 và B23 (không có chi nhánh đã xóa).
+
+Điểm nhỏ thấy khi thử — **user chọn sửa (01/12)**, trưởng nhóm sửa ở `67c89ce`, thử lại trên giao diện local đạt: N1 hộp xác nhận đơn chuyển dư báo "Không được lớn hơn phần tiền dư (20.000 ₫)."; N2 chi tiết đơn #250 sau "Đã xử lý" dòng tiền hiện "Cập nhật bởi: Super Admin Cinesphere (xử lý khoản tiền)" (`audit_logs.entity_id` trên D1 lưu dạng chữ — so cả số lẫn chữ); N3 hộp OTP hiện "zz-khach2@example.com" khi gõ "ZZ-KHACH2@Example.COM", hộp tạo nhân viên hiện email đã chuẩn hóa. Thêm khi thử lại: khách vãng lai đặt đơn #251 bằng email chữ hoa rồi đăng ký → đơn tự gắn vào tài khoản mới (A2, nhận đơn cũ) ✅. Mô tả ban đầu:
+- N1. Hộp "Xác nhận vé" đơn chuyển dư: nhập hoàn lớn hơn phần dư thì báo "Không được lớn hơn số tiền đã nhận (28.000 ₫)" — 28.000 là **phần dư**, câu nên là "phần dư".
+- N2. Chi tiết đơn #250: "Đã xử lý" ở dòng tiền sai tài khoản không hiện ở "Cập nhật bởi" (nhật ký ghi cho khoản tiền, không ghi cho đơn); ghi chú vẫn hiện ở dòng tiền.
+- N3. Hộp "Tài khoản nhân viên đã được tạo" và hộp OTP khách hiện email như người dùng gõ (hoa / khoảng trắng), dù hệ thống lưu và gửi tới email đã chuẩn hóa — chỉ là chữ hiển thị.
+- Môi trường: `node_modules/.bin` ở checkout chính bị mất (gói vẫn đủ) — nhiều khả năng do lúc dọn worktree agent; trưởng nhóm tạo lại bằng `npm rebuild --ignore-scripts` (không cài thêm gói).
+
+Dữ liệu thử còn trong DB local (chỉ local): tài khoản khách `zz-khach-local@example.com` (mật khẩu thử), đơn #249 / #250, 3 dòng tiền SePay giả, nhân viên thử #7 / #8 (đã xóa mềm), vai trò thử #4 (đã xóa), gói #43 / bài #4 / voucher `I5655Y` (đã xóa). Muốn sạch thì dựng lại DB local từ bản sao như trên.
+
 ## C — Không sửa (đã xét, giữ nguyên)
 
 Ảnh bài viết trùng tên bị xóa (không xảy ra: ảnh base64 có tên ngẫu nhiên; A1 sửa xong càng an toàn); hủy đơn hiện "Đã hủy" thay "hết hạn" (hiếm, tải lại là đúng); mail gửi lại đánh dấu xong trước (lỗi thì tự có mục mới); suất phim đang tắt vẫn đổi giờ (có thể cố ý); nhật ký sao chép lịch / 2 dòng khi 2 người cùng xử lý (vô hại); số lượt đặt trang Khách hàng (sẽ khớp hơn sau A2); cột `movies.branch_id` / `ticket_packages.branch_id`, thời gian trên bảng nối (để); 15 mục phiên Trang HTML đã xếp là không phải lỗi.
@@ -157,12 +201,14 @@ Lặt vặt:
 | `ee80696` | B4 ẩn chi nhánh kiểm khách đang thanh toán; B20 lỗi 400 / 404 thay 500; B28 không tạo dòng tài khoản ngân hàng rỗng |
 | `ef728b3` | "Đơn cần xử lý": tài khoản nhận mỗi dòng tiền; ngày hoàn không trước ngày tiền về |
 | `7becff3` | B5 hộp OTP khách theo cài đặt (4–8 số, hạn, chờ gửi lại) qua GET `/api/otp/settings` |
+| `67c89ce` | Sau khi thử trên giao diện local: N1 câu giới hạn tiền hoàn ghi "phần tiền dư"; N2 "Cập nhật bởi" tính cả thao tác trên dòng tiền của đơn; N3 hộp tạo nhân viên / hộp OTP hiện email đã chuẩn hóa |
+| `4c0b028` | Tài liệu: `docs/luong-du-lieu.html` ghim nhãn vào `7becff3` (5.268 nhãn), viết lại 292 câu theo các sửa đợt A / B (chỉ docs) |
 
 Kèm từ trước, cũng chờ live: `632ad1c` (cài đặt sang bảng D1 `app_settings`, migration 0013; OTP nhân viên theo cài đặt).
 
 **Preview:** đợt 1 `22ecf20` đạt (xem mục "Preview" ở trên); đợt 2 `7becff3` đạt (backend `8b083d6d`, admin `aada957f`). Nhánh `preview` = `7becff3`; `main` ở local = `7becff3` (+ docs), **chưa push**; live vẫn ở `3e7379b` + chờ 0013.
 
-**Còn lại / chưa làm:** mục 4, 6, 7, 8 ở "Quyết định chờ user"; các mục C (đã xét, không sửa).
+**Còn lại / chưa làm:** mục 4, 6, 7, 8 ở "Quyết định chờ user"; các mục C (đã xét, không sửa). Dọn máy: worktree agent đã gộp đã gỡ (trừ `agent-ac721bc75c912f491` đang bị khóa bởi công cụ agent); cây `.claude/worktrees/preview-deploy` (tại `7becff3`) giữ để deploy live từ cây sạch; các nhánh cục bộ `worktree-agent-*` (chưa từng push, đã gộp vào `main` bằng cherry-pick nên chỉ xóa được bằng `git branch -D`) để user quyết xóa.
 
 **Các bước lên live đề xuất** (mỗi bước user đồng ý trước; web vắng thì làm lúc nào cũng được):
 1. Sao lưu live (chỉ đọc): export `cinema-db` → `db_backup/live-<ngày-giờ>-before-batchAB.sql` + bookmark Time Travel; nạp thử vào DB local, so số dòng / tiền; kiểm 0 đơn `pending`.
