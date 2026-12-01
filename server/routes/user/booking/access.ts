@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { verifyOrderToken } from '../../../lib/order-token';
 import { formatDateForDb } from '../../../lib/date-utils';
+import { normalizeAccountEmail } from '../../../lib/account-email';
 
 /**
  * Finds a booking only for the person who placed it. Returns null otherwise, so the reply for "not yours" is the same
@@ -30,8 +31,9 @@ export async function findBookingForOwner(
     const account = await anyDb.query.accounts.findFirst({ where: eq(tables.accounts.id, accountId) });
     if (account) {
       const ownsByUser = booking.user_id != null && account.user_id != null && booking.user_id === account.user_id;
+      // the same email rule as everywhere else: no case, no surrounding spaces (server/lib/account-email.ts)
       const ownsByEmail =
-        !!booking.email && !!account.email && String(booking.email).toLowerCase() === String(account.email).toLowerCase();
+        !!normalizeAccountEmail(booking.email) && normalizeAccountEmail(booking.email) === normalizeAccountEmail(account.email);
       if (ownsByUser || ownsByEmail) return booking;
     }
   }

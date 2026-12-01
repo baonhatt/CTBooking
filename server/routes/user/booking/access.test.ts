@@ -100,6 +100,16 @@ describe('findBookingForOwner: a signed-in owner', () => {
     expect(found).toBe(row);
   });
 
+  it('accepts the email with spaces around it, like every other email check', async () => {
+    const row = booking({ user_id: null, email: ' Me@Example.com ' });
+    const found = await findBookingForOwner(makeDb(row, { id: 3, user_id: 9, email: 'me@example.com' }), tables, {
+      bookingId: 55,
+      secret: SECRET,
+      accountId: 3
+    });
+    expect(found).toBe(row);
+  });
+
   it('refuses an account that owns neither by user id nor by email', async () => {
     const row = booking({ user_id: 10, email: 'owner@example.com' });
     const found = await findBookingForOwner(makeDb(row, { id: 3, user_id: 9, email: 'me@example.com' }), tables, {

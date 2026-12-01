@@ -7,6 +7,7 @@ import { isPaymentReceivedLate } from './booking/access';
 import { orderHasWaitingMoneySql } from '../../lib/payment-ledger';
 import { loadOrderItems, orderLineFields } from '../../lib/order-lines';
 import { originalTotalSql } from '../../lib/booking-utils';
+import { normalizeAccountEmail } from '../../lib/account-email';
 
 export async function updateUserProfileImpl(
   anyDb: any,
@@ -160,12 +161,9 @@ export async function listUserTransactionsImpl(
   if (!account) return { items: [], page, pageSize, total: 0 };
 
   // 3. Xây dựng điều kiện lọc (Theo user_id hoặc email của tài khoản)
-  const userFilter = account.user_id
-    ? or(
-        eq(tables.bookings.user_id, account.user_id),
-        sql`lower(${tables.bookings.email}) = ${account.email.toLowerCase()}`
-      )
-    : sql`lower(${tables.bookings.email}) = ${account.email.toLowerCase()}`;
+  // The same email rule as everywhere else: no case, no surrounding spaces (server/lib/account-email.ts)
+  const sameEmail = sql`lower(trim(${tables.bookings.email})) = ${normalizeAccountEmail(account.email)}`;
+  const userFilter = account.user_id ? or(eq(tables.bookings.user_id, account.user_id), sameEmail) : sameEmail;
 
   const conditions: any[] = [userFilter];
 

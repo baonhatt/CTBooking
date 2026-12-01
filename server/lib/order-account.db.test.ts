@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as schema from '../../shared/schema';
 import { makeSqliteDb, insertRows } from '../test-utils/sqlite-db';
-import { claimGuestOrders, findOrderAccount } from './order-account';
+import { claimGuestOrders, findOrderAccount, withVoucherCustomer } from './order-account';
 
 // The account of an order and the orders a new account takes over (server/lib/order-account.ts), on real SQLite.
 
@@ -69,3 +69,25 @@ describe('registering takes over the earlier orders of the email', () => {
     ]);
   });
 });
+
+describe('withVoucherCustomer (the per-customer limit when a code is applied)', () => {
+  beforeEach(() => {
+    insertRows(raw, 'users', [{ id: 22, fullname: 'Chi', phone: '0922222222', created_at: NOW, updated_at: NOW }]);
+    insertRows(raw, 'accounts', [
+      { id: 32, user_id: 22, email: 'chi@example.com', password: 'x', login_type: 'email', is_active: 1, created_at: NOW, updated_at: NOW }
+    ]);
+  });
+
+  it('a user_id sent by the browser is replaced by the signed-in account', async () => {
+    const input = await withVoucherCustomer(db, tables, 31, { code: 'X', user_id: 22, email: 'chi@example.com' });
+    expect(input).toMatchObject({ code: 'X', user_id: 21 });
+  });
+
+  it('nobody signed in: the account of the typed email (any case); a new email keeps only the email', async () => {
+    expect(await withVoucherCustomer(db, tables, null, { code: 'X', user_id: 21, email: ' CHI@example.com' })).toMatchObject({ user_id: 22 });
+    const fresh = await withVoucherCustomer(db, tables, null, { code: 'X', user_id: 21, email: 'new@example.com' });
+    expect(fresh.user_id).toBeUndefined();
+    expect(fresh.email).toBe('new@example.com');
+  });
+});
+

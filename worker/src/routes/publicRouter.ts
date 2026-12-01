@@ -42,7 +42,7 @@ import { validateVoucherForVRImpl } from '../../../server/routes/user/vouchers';
 import {
   incrementPostViewImpl,
 } from '../../../server/routes/admin/posts';
-import { findOrderAccount } from '../../../server/lib/order-account';
+import { withVoucherCustomer } from '../../../server/lib/order-account';
 
 
 const publicRouter = new Hono<any>();
@@ -659,10 +659,11 @@ publicRouter.post('/api/vr/voucher/validate', async (c) => {
 
     // The per-customer limit counts the orders of the customer: the signed-in account, else the account of the email
     // typed on the booking form, else that email (server/lib/order-account.ts). A user_id sent by the browser is ignored.
-    const account = await findOrderAccount(
+    const checkInput = await withVoucherCustomer(
       db,
       { accounts: schema.accounts, users: schema.users },
-      { signedInAccountId: await getOptionalAccountId(c, db), email: (body as any)?.email }
+      await getOptionalAccountId(c, db),
+      body
     );
     const r = await validateVoucherForVRImpl(
       db,
@@ -672,7 +673,7 @@ publicRouter.post('/api/vr/voucher/validate', async (c) => {
         // Needed for the per-customer limit: by account or email, and the customer's orders still waiting for payment
         bookings: schema.bookings
       },
-      { ...(body || {}), user_id: account?.user_id ?? undefined }
+      checkInput
     );
 
     // What the booking page reads: valid, the message, the amount saved, and the code and note of the voucher.
