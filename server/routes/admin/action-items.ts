@@ -158,6 +158,10 @@ export interface OrderIssue {
   amount_received: number | null;
   amount_needed: number | null;
   bank_ref: string;
+  /** The account the money reached, main / virtual account ('' when SePay sent none) */
+  receiving_account: string;
+  /** When the money came in: the bank time, else when the row was written (a refund is never dated before it) */
+  money_at: string | null;
   resolved: Resolution | null;
 }
 
@@ -204,6 +208,10 @@ async function readOrderIssues(db: any, tables: Tables, restrictToBranchIds: num
       refund_amount: payments.refund_amount,
       refunded_at: payments.refunded_at,
       refund_bank_ref: payments.refund_bank_ref,
+      // the account the money reached (the cinema's own account, admin screens only) and the bank time
+      account_number: payments.account_number,
+      sub_account: payments.sub_account,
+      transfer_at: payments.transfer_at,
       created_at: payments.created_at,
       booking_id: tables.bookings.id,
       payment_status: tables.bookings.payment_status,
@@ -237,6 +245,8 @@ async function readOrderIssues(db: any, tables: Tables, restrictToBranchIds: num
       amount_received: row.amount === null || row.amount === undefined ? null : Number(row.amount),
       amount_needed: Number(row.total_price || 0),
       bank_ref: row.bank_ref || '',
+      receiving_account: [row.account_number, row.sub_account].filter((value: any) => value && String(value).trim()).join(' / '),
+      money_at: row.transfer_at || row.created_at || null,
       resolved: row.resolved_at
         ? {
             by: row.staff_name || '',
@@ -276,6 +286,7 @@ const toOrderRow = (issue: OrderIssue) => ({
   amount_received: issue.amount_received,
   amount_needed: issue.amount_needed,
   bank_ref: issue.bank_ref,
+  receiving_account: issue.receiving_account,
   resolved: issue.resolved
 });
 
@@ -548,7 +559,8 @@ export async function resolveActionItemImpl(
 
   const found = await readOpenOrderMoney(db, tables, args.id, restrictToBranchIds);
   if (found.error) return found.error;
-  const refund = readRefund(args.refund, found.issue.amount_received, vnTodayDate());
+  // never more than the money, never dated before the day it came in (as in "Chuyển khoản chưa khớp")
+  const refund = readRefund(args.refund, found.issue.amount_received, vnTodayDate(), found.issue.money_at);
   if ('error' in refund) return { status: 400, message: refund.error };
   // Money into another account than the branch's already paid the order in full: a refund would unbalance the books
   if (found.issue.reason === REASON_OF_ISSUE.wrong_account && refund.fields.refund_amount) {

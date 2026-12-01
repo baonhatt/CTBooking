@@ -474,6 +474,40 @@ describe('payment ledger: staff decisions', () => {
   });
 });
 
+describe('"Đơn cần xử lý": receiving account and refund date (B32, B33)', () => {
+  it('shows the account the money reached, and "Đã xử lý" refuses a refund dated before the money came in', async () => {
+    addOrder();
+    await webhook(transfer({ transferAmount: 250000, accountNumber: '0071000123', subAccount: 'VQRQ123' }));
+    const [issue]: any[] = (await listOrderIssuesImpl(db, tables, { status: 'open' }, null)).items;
+    expect(issue).toMatchObject({ receiving_account: '0071000123 / VQRQ123', amount_received: 250000 });
+    // the screen gets no internal times it does not read
+    expect(issue).not.toHaveProperty('money_at');
+
+    // the money came in today (Vietnam): yesterday is refused
+    const yesterday = vnTodayDate(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    const [y, m, d] = REFUND_DAY.split('-');
+    const early: any = await resolveActionItemImpl(
+      db,
+      tables,
+      { kind: 'order', id: issue.id, note: 'Đã hoàn khách', refund: { refund_amount: 250000, refunded_at: yesterday } },
+      STAFF,
+      null
+    );
+    expect(early).toEqual({ status: 400, message: `Ngày hoàn không được trước ngày nhận tiền (${d}/${m}/${y}).` });
+    expect(ledgerRows()[0]).toMatchObject({ resolved_at: null, refund_amount: null });
+
+    const done: any = await resolveActionItemImpl(
+      db,
+      tables,
+      { kind: 'order', id: issue.id, note: 'Đã hoàn khách', refund: { refund_amount: 250000, refunded_at: REFUND_DAY } },
+      STAFF,
+      null
+    );
+    expect(done.status).toBe(200);
+    expect(ledgerRows()[0]).toMatchObject({ refund_amount: 250000, refunded_at: REFUND_DAY });
+  });
+});
+
 describe('closing time of an order', () => {
   it('the expiry run sets it', async () => {
     addOrder({ payment_expires_at: minutesFromNow(-1) });

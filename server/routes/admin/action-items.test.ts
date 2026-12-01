@@ -2,6 +2,10 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
 import { countActionItemsImpl, listEmailIssuesImpl, listOrderIssuesImpl, resolveActionItemImpl } from './action-items';
+import { vnTodayDate } from '../../lib/vn-time';
+
+/** A refund is never dated before the day the money came in (the money rows here arrive now) */
+const REFUND_DAY = vnTodayDate(new Date());
 
 // The real SQL on an in-memory SQLite database, so the branch rules and the D1 limits are really run.
 // The money items of "Đơn cần xử lý" are payments rows (issue late / short / too much / duplicate).
@@ -272,18 +276,18 @@ describe('order money rows', () => {
     const result = await resolveActionItemImpl(
       db,
       tables,
-      { kind: 'order', id: 11, note: 'Hoàn phần chuyển dư', refund: { refund_amount: '50.000', refunded_at: '2026-11-30', refund_bank_ref: ' FT-HOAN-1 ' } },
+      { kind: 'order', id: 11, note: 'Hoàn phần chuyển dư', refund: { refund_amount: '50.000', refunded_at: REFUND_DAY, refund_bank_ref: ' FT-HOAN-1 ' } },
       STAFF,
       null
     );
 
     expect(result.status).toBe(200);
     const row = raw.prepare('SELECT result, refund_amount, refunded_at, refund_bank_ref FROM payments WHERE id = 11').get();
-    expect({ ...row }).toEqual({ result: 'overpaid', refund_amount: 50000, refunded_at: '2026-11-30', refund_bank_ref: 'FT-HOAN-1' });
+    expect({ ...row }).toEqual({ result: 'overpaid', refund_amount: 50000, refunded_at: REFUND_DAY, refund_bank_ref: 'FT-HOAN-1' });
     const done: any[] = (await listOrderIssuesImpl(db, tables, { status: 'done' }, null)).items;
-    expect(done[0].resolved.refund).toEqual({ amount: 50000, at: '2026-11-30', bank_ref: 'FT-HOAN-1' });
+    expect(done[0].resolved.refund).toEqual({ amount: 50000, at: REFUND_DAY, bank_ref: 'FT-HOAN-1' });
     const audit = raw.prepare('SELECT old_values FROM audit_logs').get();
-    expect(audit.old_values).toContain('hoàn 50.000 ₫ ngày 2026-11-30 (mã FT-HOAN-1)');
+    expect(audit.old_values).toContain(`hoàn 50.000 ₫ ngày ${REFUND_DAY} (mã FT-HOAN-1)`);
   });
 
   it('a refund above the money received, in the future or without an amount is refused and the row stays open', async () => {

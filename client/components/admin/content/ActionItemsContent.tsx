@@ -276,6 +276,7 @@ function OrdersPanel() {
                       {issue.customer_phone} · {issue.customer_email}
                     </p>
                     {issue.bank_ref && <p className="text-slate-400">Mã GD: {issue.bank_ref}</p>}
+                    {issue.receiving_account && <p className="font-mono text-slate-400">TK nhận: {issue.receiving_account}</p>}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
                     <p className="font-bold text-slate-800">{format_money(issue.amount_received)}</p>

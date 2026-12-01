@@ -62,8 +62,7 @@ const format_money = (amount: number) => `${Number(amount || 0).toLocaleString('
 
 /** The account the money reached, as SePay reported it (main account / virtual account), or '' when unknown */
 function receiving_account(transfer: UnmatchedTransfer) {
-  const row = transfer as UnmatchedTransfer & { account_number?: string | null; sub_account?: string | null };
-  return [row.account_number, row.sub_account].filter((value) => value && String(value).trim()).join(' / ');
+  return [transfer.account_number, transfer.sub_account].filter((value) => value && String(value).trim()).join(' / ');
 }
 
 function format_time(value: string | null) {
@@ -308,9 +307,8 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
       const oData = await assignUnmatchedTransferApi(transfer.id, pay_code.trim(), note.trim(), extra > 0 ? refund_payload(refund) : undefined);
       notify.success('Đã gán và xác nhận thanh toán', oData.message);
       // The money reached another account than the order's branch account: the order is paid, staff check the account
-      const account_warning = (oData as { account_warning?: string | null }).account_warning;
-      if (account_warning) {
-        notify.warning('Tiền vào tài khoản khác tài khoản chi nhánh của đơn', `${account_warning}. Vui lòng kiểm tra lại.`);
+      if (oData.account_warning) {
+        notify.warning('Tiền vào tài khoản khác tài khoản chi nhánh của đơn', `${oData.account_warning}. Vui lòng kiểm tra lại.`);
       }
       if (oData.voucher_slot_unavailable) {
         notify.warning('Mã giảm giá của đơn đã hết lượt', 'Đơn vẫn được xác nhận vì tiền đã nhận.');

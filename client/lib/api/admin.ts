@@ -341,6 +341,9 @@ export interface UnmatchedTransfer {
   refund_amount: number | null;
   refunded_at: string | null;
   refund_bank_ref: string | null;
+  /** The account the money reached, as SePay reported it (main account / virtual account) */
+  account_number?: string | null;
+  sub_account?: string | null;
   created_at: string;
 }
 
@@ -364,7 +367,13 @@ export type RefundPayload = { refund_amount: number; refunded_at: string; refund
 
 /** Assigns the transfer to an order: the note is required; refund = the part of too much money sent back */
 export async function assignUnmatchedTransferApi(id: number, payCode: string, note: string, refund?: RefundPayload) {
-  return request<{ message: string; booking_id: number; voucher_slot_unavailable?: boolean }>(
+  return request<{
+    message: string;
+    booking_id: number;
+    voucher_slot_unavailable?: boolean;
+    /** Set when the money reached another account than the order's branch account */
+    account_warning?: string | null;
+  }>(
     `/api/admin/unmatched-transfers/${id}/assign`,
     { method: 'POST', body: JSON.stringify(refund ? { pay_code: payCode, note, refund } : { pay_code: payCode, note }) }
   );
@@ -404,6 +413,8 @@ export interface OrderIssue {
   amount_received: number | null;
   amount_needed: number | null;
   bank_ref: string;
+  /** The account the money reached ('' when SePay sent none) */
+  receiving_account?: string;
   resolved: ActionItemResolution | null;
 }
 
