@@ -355,7 +355,7 @@ const DB = /*DB-START*/{"takenAt":"2026-12-01T06:19:43.928Z","groups":[{"id":"ca
 // ==================== DOC ====================
 const DOC = {
   written: '01/12/2026',
-  commit: '7becff3',
+  commit: '67c89ce',
   commitNote: 'nhánh main sau đợt sửa lỗi A + B ngày 01/12/2026 (đơn theo tài khoản, OTP khách, sổ tiền, chi nhánh, nhân viên); chưa lên live'
 };
 
@@ -5669,9 +5669,9 @@ const MODULES = [
     "status": "done",
     "where": "Admin › Tài khoản nhân viên (/staff, /deleted/staff) · màn đăng nhập admin · Hồ sơ (/profile)",
     "intro": [
-      "Menu “Tài khoản nhân viên” {{client/admin/layouts/AdminLayout.tsx:176}} mở trang “Quản lý nhân viên” {{client/pages/admin/Staff.tsx:521}}. Bảng chính [[staffs]], kèm [[staff_roles]] (vai trò), [[staff_branches]] (chi nhánh) và [[staff_tokens]] (phiên đăng nhập + mã OTP). Super Admin là cờ [[staffs.is_super_admin]], không phải vai trò {{server/lib/rbac-seed.ts:5-6}}.",
+      "Menu “Tài khoản nhân viên” {{client/admin/layouts/AdminLayout.tsx:176}} mở trang “Quản lý nhân viên” {{client/pages/admin/Staff.tsx:522}}. Bảng chính [[staffs]], kèm [[staff_roles]] (vai trò), [[staff_branches]] (chi nhánh) và [[staff_tokens]] (phiên đăng nhập + mã OTP). Super Admin là cờ [[staffs.is_super_admin]], không phải vai trò {{server/lib/rbac-seed.ts:5-6}}.",
       "Quyền mặc định: **Nhân viên rạp** không có quyền nhân viên {{server/lib/rbac-seed.ts:131-137}} · **Quản lý rạp** và **Quản trị chi nhánh** chỉ có `staff:view` {{server/lib/rbac-seed.ts:166}}, {{server/lib/rbac-seed.ts:221}} · `staff:create`, `edit`, `delete`, `reset_password`, `view_deleted`, `restore`: không vai trò mặc định nào có, tức chỉ **Super Admin** (quyết định 30/11/2026 {{server/lib/rbac-seed.ts:175-179}}; Super Admin bỏ qua kiểm quyền {{worker/src/middleware.ts:204-207}}).",
-      "Đặt lại mật khẩu còn bị chặn trong code server cho mọi ai không phải Super Admin, kể cả khi có quyền {{server/routes/admin/staff-management.ts:915-917}}. Nút trên giao diện ẩn theo quyền {{client/pages/admin/Staff.tsx:568}}, {{client/pages/admin/Staff.tsx:590}}, {{client/pages/admin/Staff.tsx:695-713}}; server vẫn kiểm mọi lần gọi bằng `requireStaffAuth` + `requirePermission` {{worker/src/middleware.ts:198-219}}.",
+      "Đặt lại mật khẩu còn bị chặn trong code server cho mọi ai không phải Super Admin, kể cả khi có quyền {{server/routes/admin/staff-management.ts:915-917}}. Nút trên giao diện ẩn theo quyền {{client/pages/admin/Staff.tsx:569}}, {{client/pages/admin/Staff.tsx:591}}, {{client/pages/admin/Staff.tsx:696-714}}; server vẫn kiểm mọi lần gọi bằng `requireStaffAuth` + `requirePermission` {{worker/src/middleware.ts:198-219}}.",
       "Mật khẩu nhân viên băm **bcrypt** cost 10 {{server/lib/staff-auth.ts:4-6}}. Luật mật khẩu nhân viên tự đặt: 12–72 ký tự, có chữ và số {{server/lib/staff-auth.ts:12-36}}. `server/lib/password-rule.ts` (8 ký tự) là luật của **khách**, chỉ `server/routes/user/password.ts` và `userRouter.ts` dùng {{server/lib/password-rule.ts:7-15}}, {{server/routes/user/password.ts:9}}."
     ],
     "files": [
@@ -5703,7 +5703,7 @@ const MODULES = [
       {
         "id": "create",
         "name": "Thêm mới (mật khẩu tạm + email)",
-        "summary": "Nút “Tạo nhân viên” (cần `staff:create`) {{client/pages/admin/Staff.tsx:590-600}} mở hộp “Tạo nhân viên mới” {{client/pages/admin/Staff.tsx:726-742}}. Bấm “Tạo mới” {{client/components/admin/common/adminTokens.ts:26}} → `POST /api/admin/staff` {{client/pages/admin/Staff.tsx:197-203}}. Server tự sinh mật khẩu tạm, bắt đổi ở lần đăng nhập đầu, gửi email thông tin đăng nhập; Super Admin còn thấy mật khẩu một lần trên màn hình {{worker/src/routes/admin/staff.router.ts:29-57}}.",
+        "summary": "Nút “Tạo nhân viên” (cần `staff:create`) {{client/pages/admin/Staff.tsx:591-601}} mở hộp “Tạo nhân viên mới” {{client/pages/admin/Staff.tsx:727-743}}. Bấm “Tạo mới” {{client/components/admin/common/adminTokens.ts:26}} → `POST /api/admin/staff` {{client/pages/admin/Staff.tsx:197-203}}. Server tự sinh mật khẩu tạm, bắt đổi ở lần đăng nhập đầu, gửi email thông tin đăng nhập; Super Admin còn thấy mật khẩu một lần trên màn hình {{worker/src/routes/admin/staff.router.ts:29-57}}.",
         "flow": [
           "Hộp “Tạo nhân viên mới”",
           "request(POST /api/admin/staff)",
@@ -5718,7 +5718,7 @@ const MODULES = [
             "code": "email",
             "type": "chữ (email)",
             "req": true,
-            "form": "Không trống, dạng `a@b.c` (kiểm trên chữ đã bỏ khoảng trắng) {{client/pages/admin/Staff.tsx:359-361}}; nhưng body gửi nguyên chữ đã gõ, không trim, không đổi chữ thường {{client/pages/admin/Staff.tsx:366-368}}.",
+            "form": "Không trống, dạng `a@b.c` (kiểm trên chữ đã bỏ khoảng trắng) {{client/pages/admin/Staff.tsx:360-362}}; nhưng body gửi nguyên chữ đã gõ, không trim, không đổi chữ thường {{client/pages/admin/Staff.tsx:367-369}}.",
             "server": "Không kiểm định dạng. Email được bỏ khoảng trắng hai đầu và đổi chữ thường trước mọi kiểm tra {{server/routes/admin/staff-management.ts:243-244}}, {{server/lib/account-email.ts:10-12}}; trống → 400 “Vui lòng nhập email nhân viên” {{server/routes/admin/staff-management.ts:249-251}}. Trùng email nhân viên chưa xóa (không phân biệt hoa thường) → 400 “Email đã tồn tại trong danh sách nhân viên đang hoạt động” {{server/routes/admin/staff-management.ts:253-257}}; trùng nhân viên **đã xóa**: Super Admin thì kích hoạt lại tài khoản đó, người khác 403 {{server/routes/admin/staff-management.ts:259-266}}; trùng email tài khoản khách ([[accounts.email]]) → 400 {{server/routes/admin/staff-management.ts:268-276}}.",
             "role": "Email đăng nhập. Lưu vào [[staffs.email]] dạng đã bỏ khoảng trắng, chữ thường {{server/routes/admin/staff-management.ts:244}}, {{server/routes/admin/staff-management.ts:336}} (cột UNIQUE)."
           },
@@ -5727,7 +5727,7 @@ const MODULES = [
             "code": "fullname",
             "type": "chữ",
             "req": true,
-            "form": "Không trống sau khi bỏ khoảng trắng {{client/pages/admin/Staff.tsx:342-344}}; gửi nguyên chữ, không trim {{client/pages/admin/Staff.tsx:366-368}}.",
+            "form": "Không trống sau khi bỏ khoảng trắng {{client/pages/admin/Staff.tsx:343-345}}; gửi nguyên chữ, không trim {{client/pages/admin/Staff.tsx:367-369}}.",
             "server": "Không kiểm trong code server. Cột NOT NULL ([[staffs.fullname]]).",
             "role": "Lưu vào [[staffs.fullname]] {{server/routes/admin/staff-management.ts:338}}."
           },
@@ -5736,33 +5736,33 @@ const MODULES = [
             "code": "phone",
             "type": "chữ",
             "req": false,
-            "form": "Nếu có: `0` hoặc `+84` + 9–10 chữ số, cho phép dấu cách / chấm / gạch khi gõ {{client/pages/admin/Staff.tsx:337}}, {{client/pages/admin/Staff.tsx:345-347}}.",
+            "form": "Nếu có: `0` hoặc `+84` + 9–10 chữ số, cho phép dấu cách / chấm / gạch khi gõ {{client/pages/admin/Staff.tsx:338}}, {{client/pages/admin/Staff.tsx:346-348}}.",
             "server": "Không kiểm.",
             "role": "Lưu vào [[staffs.phone]] {{server/routes/admin/staff-management.ts:339}}. Ô trống gửi `\"\"` nên tài khoản mới lưu chuỗi rỗng; tài khoản kích hoạt lại lưu NULL {{server/routes/admin/staff-management.ts:314}}."
           },
           {
             "label": "Vai trò",
-            "sub": "ô tích, chọn được nhiều vai trò; chỉ Super Admin tích được, người khác thấy “Chỉ siêu quản trị mới được đổi vai trò.” {{client/pages/admin/Staff.tsx:472-495}}",
+            "sub": "ô tích, chọn được nhiều vai trò; chỉ Super Admin tích được, người khác thấy “Chỉ siêu quản trị mới được đổi vai trò.” {{client/pages/admin/Staff.tsx:473-496}}",
             "code": "roleIds",
             "type": "danh sách id vai trò",
             "req": "khi người tạo là Super Admin",
-            "form": "Super Admin phải chọn ít nhất 1: “Vui lòng chọn ít nhất một vai trò” {{client/pages/admin/Staff.tsx:348-350}}. Người khác: khóa `roleIds` bị bỏ khỏi body {{client/pages/admin/Staff.tsx:370-372}}. Danh sách vai trò chỉ tải khi có `roles:view` {{client/pages/admin/Staff.tsx:176-185}}.",
+            "form": "Super Admin phải chọn ít nhất 1: “Vui lòng chọn ít nhất một vai trò” {{client/pages/admin/Staff.tsx:349-351}}. Người khác: khóa `roleIds` bị bỏ khỏi body {{client/pages/admin/Staff.tsx:371-373}}. Danh sách vai trò chỉ tải khi có `roles:view` {{client/pages/admin/Staff.tsx:176-185}}.",
             "server": "Người không phải Super Admin gửi vai trò → 400 “Chỉ Super Admin mới được gán role cho nhân viên” {{server/routes/admin/staff-management.ts:283-286}}. Id vai trò không phải số nguyên dương → 400 “Vai trò không hợp lệ”; có id không tồn tại hoặc vai trò đã xóa → 400 “Có vai trò không tồn tại hoặc đã bị xóa”, kiểm ngay trước khi ghi {{server/routes/admin/staff-management.ts:13-24}}, {{server/routes/admin/staff-management.ts:294-296}}.",
             "role": "Mỗi vai trò một dòng [[staff_roles]] ([[staff_roles.staff_id]], [[staff_roles.role_id]]) {{server/routes/admin/staff-management.ts:350-356}}. Quyền của nhân viên = hợp quyền các vai trò chưa xóa {{server/lib/staff-auth.ts:120-131}}."
           },
           {
             "label": "Chi nhánh",
-            "sub": "ô tích + “Chọn tất cả chi nhánh” {{client/pages/admin/Staff.tsx:782-802}}, {{client/pages/admin/Staff.tsx:498-509}}",
+            "sub": "ô tích + “Chọn tất cả chi nhánh” {{client/pages/admin/Staff.tsx:783-803}}, {{client/pages/admin/Staff.tsx:499-510}}",
             "code": "branchIds",
             "type": "danh sách id chi nhánh",
             "req": true,
-            "form": "Form mới tích sẵn chi nhánh mặc định (không có thì chi nhánh đầu danh sách) {{client/pages/admin/Staff.tsx:318-322}}; ít nhất 1: “Vui lòng chọn ít nhất một chi nhánh” {{client/pages/admin/Staff.tsx:351-353}}.",
+            "form": "Form mới tích sẵn chi nhánh mặc định (không có thì chi nhánh đầu danh sách) {{client/pages/admin/Staff.tsx:319-323}}; ít nhất 1: “Vui lòng chọn ít nhất một chi nhánh” {{client/pages/admin/Staff.tsx:352-354}}.",
             "server": "Phải là danh sách số nguyên dương, ít nhất 1 → 400 {{server/routes/admin/staff-management.ts:278-281}}, {{server/routes/admin/staff-management.ts:397-400}}. Người không phải Super Admin chỉ gán chi nhánh của mình → 400 {{server/routes/admin/staff-management.ts:288-291}}. Không kiểm chi nhánh có thật / chưa xóa.",
             "role": "Mỗi chi nhánh một dòng [[staff_branches]] ([[staff_branches.staff_id]], [[staff_branches.branch_id]]) {{server/routes/admin/staff-management.ts:358-364}}. Mọi màn admin của nhân viên chỉ thấy dữ liệu các chi nhánh này; không có chi nhánh → 403 `no_branch` {{worker/src/middleware.ts:140-147}}."
           },
           {
             "label": "(không có ô mật khẩu) “Mật khẩu được tạo tự động và chỉ hiển thị một lần sau khi tạo…”",
-            "sub": "dòng chú thích cuối form {{client/pages/admin/Staff.tsx:803-806}}",
+            "sub": "dòng chú thích cuối form {{client/pages/admin/Staff.tsx:804-807}}",
             "code": "—",
             "type": "—",
             "req": false,
@@ -5856,7 +5856,7 @@ const MODULES = [
         "extras": [
           "[[audit_logs]]: `action` = `create` (hoặc `restore` khi kích hoạt lại tài khoản đã xóa), `entity_type` = `staff`, [[audit_logs.entity_id]] = id nhân viên {{server/routes/admin/staff-management.ts:370-382}}. [[audit_logs.old_values]] = câu “Tạo nhân viên: <tên> (<email>)” / “Tạo lại (kích hoạt) nhân viên: …” vì không truyền giá trị cũ {{server/routes/admin/staff-management.ts:376}}, {{server/lib/audit-logger.ts:67}}; [[audit_logs.new_values]] = JSON dòng nhân viên (đã bỏ cột password) + roleIds, branchIds {{server/routes/admin/staff-management.ts:366-367}}, {{server/lib/audit-utils.ts:5-8}}. Người thao tác lấy từ phiên {{worker/src/routes/admin/staff.router.ts:60-68}}.",
           "Email “Tài khoản CINESPHERE Admin của bạn đã được tạo” gửi tới nhân viên, chứa email, mật khẩu và link đăng nhập (lấy từ header Origin nếu là https, không thì địa chỉ web mặc định) {{server/lib/staff-credentials-mail.ts:15-20}}, {{server/lib/staff-credentials-mail.ts:34-38}}, {{worker/src/routes/admin/staff.router.ts:53}}. Đi qua hàng đợi: [[email_logs]] một dòng `pending` → `sent` / `failed` {{server/lib/mail-queue.ts:61-120}}, [[email_logs.email_type]] = `staff_credentials`, [[email_logs.recipient_type]] = `staff`, [[email_logs.staff_id]] = id nhân viên {{server/lib/staff-credentials-mail.ts:48-56}}. Nhật ký chỉ lưu tiêu đề và người nhận, không lưu mật khẩu {{server/lib/staff-credentials-mail.ts:5-7}}. Lỗi gửi mail không làm hỏng thao tác {{worker/src/routes/admin/staff.router.ts:172-177}}.",
-          "Mật khẩu bản rõ: Super Admin nhận trong JSON trả về và thấy hộp hiện một lần {{client/pages/admin/Staff.tsx:206-212}}, {{client/pages/admin/Staff.tsx:953-979}}; người khác chỉ nhận thông báo “Thông tin đăng nhập đã được gửi vào email nhân viên” (server xóa `generated_password` {{worker/src/routes/admin/staff.router.ts:38-39}}, {{client/pages/admin/Staff.tsx:213-216}})."
+          "Mật khẩu bản rõ: Super Admin nhận trong JSON trả về và thấy hộp hiện một lần {{client/pages/admin/Staff.tsx:206-213}}, {{client/pages/admin/Staff.tsx:954-980}}; email trong hộp là email đã lưu (bỏ khoảng trắng, chữ thường) {{client/pages/admin/Staff.tsx:210-211}}; người khác chỉ nhận thông báo “Thông tin đăng nhập đã được gửi vào email nhân viên” (server xóa `generated_password` {{worker/src/routes/admin/staff.router.ts:38-39}}, {{client/pages/admin/Staff.tsx:214-217}})."
         ],
         "batch": "Không có batch: INSERT [[staffs]] {{server/routes/admin/staff-management.ts:333-346}}, rồi từng INSERT [[staff_roles]], [[staff_branches]] {{server/routes/admin/staff-management.ts:350-364}}, rồi [[audit_logs]] {{server/routes/admin/staff-management.ts:370}} (lỗi nhật ký chỉ in log {{server/lib/audit-logger.ts:73-76}}), rồi xếp email vào hàng đợi {{worker/src/routes/admin/staff.router.ts:173-177}}. Lỗi giữa chừng để lại nhân viên thiếu vai trò / chi nhánh.",
         "life": {
@@ -5864,7 +5864,7 @@ const MODULES = [
             "Sau khi tạo: xem “Sửa”, “Khóa / mở tài khoản”, “Đặt lại mật khẩu”."
           ],
           "locked": [
-            "[[staffs.email]]: giao diện không cho đổi {{client/pages/admin/Staff.tsx:836-838}}.",
+            "[[staffs.email]]: giao diện không cho đổi {{client/pages/admin/Staff.tsx:837-839}}.",
             "[[staffs.is_super_admin]] luôn = 0 khi tạo {{server/routes/admin/staff-management.ts:340}}."
           ],
           "remove": [
@@ -5882,7 +5882,7 @@ const MODULES = [
       {
         "id": "edit",
         "name": "Sửa (vai trò, chi nhánh, Super Admin)",
-        "summary": "Nút “Chỉnh sửa” ở dòng (cần `staff:edit`) {{client/pages/admin/Staff.tsx:695}} hoặc nút “Chỉnh sửa” trong hộp chi tiết {{client/pages/admin/Staff.tsx:992-1000}} mở “Chỉnh sửa nhân viên” điền sẵn {{client/pages/admin/Staff.tsx:425-436}}. Bấm “Lưu” {{client/components/admin/common/adminTokens.ts:25}} → `PUT /api/admin/staff/:id` {{client/pages/admin/Staff.tsx:228-235}}.",
+        "summary": "Nút “Chỉnh sửa” ở dòng (cần `staff:edit`) {{client/pages/admin/Staff.tsx:696}} hoặc nút “Chỉnh sửa” trong hộp chi tiết {{client/pages/admin/Staff.tsx:993-1001}} mở “Chỉnh sửa nhân viên” điền sẵn {{client/pages/admin/Staff.tsx:426-437}}. Bấm “Lưu” {{client/components/admin/common/adminTokens.ts:25}} → `PUT /api/admin/staff/:id` {{client/pages/admin/Staff.tsx:229-236}}.",
         "flow": [
           "Hộp “Chỉnh sửa nhân viên”",
           "request(PUT /api/admin/staff/:id)",
@@ -5893,11 +5893,11 @@ const MODULES = [
         "fields": [
           {
             "label": "Email",
-            "sub": "ô chỉ đọc, ghi chú “Email dùng để đăng nhập nên không thể thay đổi.” {{client/pages/admin/Staff.tsx:836-838}}",
+            "sub": "ô chỉ đọc, ghi chú “Email dùng để đăng nhập nên không thể thay đổi.” {{client/pages/admin/Staff.tsx:837-839}}",
             "code": "email",
             "type": "chữ",
             "req": false,
-            "form": "Không sửa được; form gửi lại email đang có {{client/pages/admin/Staff.tsx:425-434}}, {{client/pages/admin/Staff.tsx:384-386}}; ở dòng Super Admin form chỉ gửi họ tên và số điện thoại {{client/pages/admin/Staff.tsx:383-385}}.",
+            "form": "Không sửa được; form gửi lại email đang có {{client/pages/admin/Staff.tsx:426-435}}, {{client/pages/admin/Staff.tsx:385-387}}; ở dòng Super Admin form chỉ gửi họ tên và số điện thoại {{client/pages/admin/Staff.tsx:384-386}}.",
             "server": "Email gửi lên được bỏ khoảng trắng, đổi chữ thường rồi so với email đang có; chỉ khác mới tính là đổi {{server/routes/admin/staff-management.ts:490-491}}, {{server/routes/admin/staff-management.ts:514}}. Người không phải Super Admin đổi email → 400 {{server/routes/admin/staff-management.ts:529-532}}. Super Admin đổi qua API: trùng nhân viên hoặc tài khoản khách (không phân biệt hoa thường) → 400 {{server/routes/admin/staff-management.ts:556-570}}; email của tài khoản Super Admin không đổi được, trừ khi cùng lúc gỡ cờ Super Admin {{server/routes/admin/staff-management.ts:425-449}}.",
             "role": "Lưu vào [[staffs.email]] (đã chuẩn hóa) chỉ khi khác email đang có {{server/routes/admin/staff-management.ts:585}}."
           },
@@ -5906,7 +5906,7 @@ const MODULES = [
             "code": "fullname",
             "type": "chữ",
             "req": true,
-            "form": "Không trống sau khi bỏ khoảng trắng {{client/pages/admin/Staff.tsx:342-344}}.",
+            "form": "Không trống sau khi bỏ khoảng trắng {{client/pages/admin/Staff.tsx:343-345}}.",
             "server": "Chỉ ghi khi khác rỗng {{server/routes/admin/staff-management.ts:586}}.",
             "role": "Lưu vào [[staffs.fullname]] {{server/routes/admin/staff-management.ts:586}}."
           },
@@ -5915,33 +5915,33 @@ const MODULES = [
             "code": "phone",
             "type": "chữ",
             "req": false,
-            "form": "Như Thêm {{client/pages/admin/Staff.tsx:345-347}}.",
+            "form": "Như Thêm {{client/pages/admin/Staff.tsx:346-348}}.",
             "server": "Không kiểm; có khóa trong body là ghi, kể cả chuỗi rỗng {{server/routes/admin/staff-management.ts:587}}.",
             "role": "Lưu vào [[staffs.phone]] {{server/routes/admin/staff-management.ts:587}}."
           },
           {
             "label": "Vai trò",
-            "sub": "nhân viên đang là Super Admin: chỉ hiện “SUPER ADMIN (Tất cả quyền)” {{client/pages/admin/Staff.tsx:859-866}}",
+            "sub": "nhân viên đang là Super Admin: chỉ hiện “SUPER ADMIN (Tất cả quyền)” {{client/pages/admin/Staff.tsx:860-867}}",
             "code": "roleIds",
             "type": "danh sách id vai trò",
             "req": "khi người sửa là Super Admin",
-            "form": "Như Thêm {{client/pages/admin/Staff.tsx:348-350}}; người không phải Super Admin: ô khóa, khóa `roleIds` bị bỏ {{client/pages/admin/Staff.tsx:387-389}}.",
+            "form": "Như Thêm {{client/pages/admin/Staff.tsx:349-351}}; người không phải Super Admin: ô khóa, khóa `roleIds` bị bỏ {{client/pages/admin/Staff.tsx:388-390}}.",
             "server": "Người không phải Super Admin gửi `roleIds` → 400 “Chỉ Super Admin mới được thay đổi role của nhân viên” {{server/routes/admin/staff-management.ts:525-527}}. Id vai trò không tồn tại / đã xóa → 400 “Có vai trò không tồn tại hoặc đã bị xóa”, kiểm ngay trước khi ghi {{server/routes/admin/staff-management.ts:572-574}}.",
             "role": "Xóa hết dòng [[staff_roles]] của nhân viên rồi thêm lại theo danh sách {{server/routes/admin/staff-management.ts:607-612}}."
           },
           {
             "label": "Chi nhánh",
-            "sub": "nhân viên đang là Super Admin: chỉ hiện “TẤT CẢ CHI NHÁNH” {{client/pages/admin/Staff.tsx:875-879}}",
+            "sub": "nhân viên đang là Super Admin: chỉ hiện “TẤT CẢ CHI NHÁNH” {{client/pages/admin/Staff.tsx:876-880}}",
             "code": "branchIds",
             "type": "danh sách id chi nhánh",
             "req": true,
-            "form": "Ít nhất 1 {{client/pages/admin/Staff.tsx:351-353}}.",
+            "form": "Ít nhất 1 {{client/pages/admin/Staff.tsx:352-354}}.",
             "server": "Người không phải Super Admin chỉ gán chi nhánh của mình {{server/routes/admin/staff-management.ts:534-539}}; ít nhất 1, trừ khi cùng lúc được đặt làm Super Admin {{server/routes/admin/staff-management.ts:542-546}}.",
             "role": "Xóa hết dòng [[staff_branches]] của nhân viên rồi thêm lại {{server/routes/admin/staff-management.ts:615-620}}."
           },
           {
             "label": "Tài khoản hoạt động",
-            "sub": "công tắc, ghi chú “Tắt để khóa đăng nhập mà không xóa nhân viên.”; không hiện với Super Admin {{client/pages/admin/Staff.tsx:898-912}}",
+            "sub": "công tắc, ghi chú “Tắt để khóa đăng nhập mà không xóa nhân viên.”; không hiện với Super Admin {{client/pages/admin/Staff.tsx:899-913}}",
             "code": "isActive",
             "type": "true / false",
             "req": false,
@@ -5951,7 +5951,7 @@ const MODULES = [
           },
           {
             "label": "(không có ô) Super Admin",
-            "sub": "form không có ô này; trạng thái chỉ hiện ở cột “Vai trò”: “Siêu quản trị” {{client/pages/admin/Staff.tsx:642-643}}",
+            "sub": "form không có ô này; trạng thái chỉ hiện ở cột “Vai trò”: “Siêu quản trị” {{client/pages/admin/Staff.tsx:643-644}}",
             "code": "isSuperAdmin",
             "type": "true / false",
             "req": false,
@@ -5961,7 +5961,7 @@ const MODULES = [
           },
           {
             "label": "“Người dùng chưa đổi mật khẩu lần đầu.” / “…đã đổi…”",
-            "sub": "dòng chú thích cuối form {{client/pages/admin/Staff.tsx:913-920}}",
+            "sub": "dòng chú thích cuối form {{client/pages/admin/Staff.tsx:914-921}}",
             "code": "forcePasswordChange",
             "type": "true / false",
             "req": false,
@@ -6051,14 +6051,14 @@ const MODULES = [
           ]
         },
         "notes": [
-          "Nút “Chỉnh sửa” hiện cả ở dòng Super Admin {{client/pages/admin/Staff.tsx:695}}: Super Admin sửa được họ tên / số điện thoại của chính mình (form chỉ gửi hai ô này {{client/pages/admin/Staff.tsx:383-386}}, server cho qua {{server/routes/admin/staff-management.ts:444-450}}); lưu ở dòng Super Admin khác bị từ chối “Không thể sửa thông tin của Super Admin khác” {{server/routes/admin/staff-management.ts:440-442}}.",
+          "Nút “Chỉnh sửa” hiện cả ở dòng Super Admin {{client/pages/admin/Staff.tsx:696}}: Super Admin sửa được họ tên / số điện thoại của chính mình (form chỉ gửi hai ô này {{client/pages/admin/Staff.tsx:384-387}}, server cho qua {{server/routes/admin/staff-management.ts:444-450}}); lưu ở dòng Super Admin khác bị từ chối “Không thể sửa thông tin của Super Admin khác” {{server/routes/admin/staff-management.ts:440-442}}.",
           "Không có ô nào trên giao diện để cấp hay bỏ Super Admin: chỉ gọi API với `isSuperAdmin` (do Super Admin) {{server/routes/admin/staff-management.ts:590-592}}; bỏ cờ chỉ làm được với Super Admin khác và phải còn một Super Admin đang hoạt động {{server/routes/admin/staff-management.ts:425-437}}."
         ]
       },
       {
         "id": "lock",
         "name": "Khóa / mở tài khoản",
-        "summary": "Không có nút riêng ở dòng: tắt / bật công tắc “Tài khoản hoạt động” trong hộp “Chỉnh sửa nhân viên” {{client/pages/admin/Staff.tsx:898-912}} rồi “Lưu” → cùng `PUT /api/admin/staff/:id` với `isActive` {{client/pages/admin/Staff.tsx:383-393}}.",
+        "summary": "Không có nút riêng ở dòng: tắt / bật công tắc “Tài khoản hoạt động” trong hộp “Chỉnh sửa nhân viên” {{client/pages/admin/Staff.tsx:899-913}} rồi “Lưu” → cùng `PUT /api/admin/staff/:id` với `isActive` {{client/pages/admin/Staff.tsx:384-394}}.",
         "flow": [
           "Công tắc “Tài khoản hoạt động”",
           "PUT /api/admin/staff/:id { isActive }",
@@ -6069,11 +6069,11 @@ const MODULES = [
         "fields": [
           {
             "label": "Tài khoản hoạt động",
-            "sub": "công tắc trong hộp sửa; không hiện với Super Admin {{client/pages/admin/Staff.tsx:898-912}}",
+            "sub": "công tắc trong hộp sửa; không hiện với Super Admin {{client/pages/admin/Staff.tsx:899-913}}",
             "code": "isActive",
             "type": "true / false",
             "req": false,
-            "form": "Bảng hiện cả nhân viên bị khóa (gửi `includeInactive=true`) {{client/pages/admin/Staff.tsx:157-158}}, nhãn trạng thái ở cột “Trạng thái” {{client/pages/admin/Staff.tsx:677-678}}.",
+            "form": "Bảng hiện cả nhân viên bị khóa (gửi `includeInactive=true`) {{client/pages/admin/Staff.tsx:157-158}}, nhãn trạng thái ở cột “Trạng thái” {{client/pages/admin/Staff.tsx:678-679}}.",
             "server": "Tự khóa chính mình → 400 {{server/routes/admin/staff-management.ts:552-554}}. Phạm vi như Sửa.",
             "role": "Lưu vào [[staffs.is_active]] {{server/routes/admin/staff-management.ts:588}}."
           }
@@ -6121,7 +6121,7 @@ const MODULES = [
             "Chỉ [[staffs.is_active]] (cùng các ô khác của form Sửa)."
           ],
           "locked": [
-            "Không tự khóa mình {{server/routes/admin/staff-management.ts:552-554}}; Super Admin không có công tắc {{client/pages/admin/Staff.tsx:898}}; gửi `isActive` khác cho tài khoản Super Admin bị từ chối, trừ khi cùng lúc gỡ cờ Super Admin {{server/routes/admin/staff-management.ts:414-451}}, {{server/routes/admin/staff-management.ts:502-507}}."
+            "Không tự khóa mình {{server/routes/admin/staff-management.ts:552-554}}; Super Admin không có công tắc {{client/pages/admin/Staff.tsx:899}}; gửi `isActive` khác cho tài khoản Super Admin bị từ chối, trừ khi cùng lúc gỡ cờ Super Admin {{server/routes/admin/staff-management.ts:414-451}}, {{server/routes/admin/staff-management.ts:502-507}}."
           ],
           "remove": [
             "Không xóa gì. Phiên ([[staff_tokens]]) bị đánh dấu thu hồi, không xóa dòng {{server/routes/admin/staff-management.ts:30-35}}."
@@ -6138,7 +6138,7 @@ const MODULES = [
       {
         "id": "reset",
         "name": "Đặt lại mật khẩu",
-        "summary": "Nút “Đặt lại mật khẩu” ở dòng, chỉ hiện cho Super Admin và không hiện ở dòng của chính mình {{client/pages/admin/Staff.tsx:696-704}} → hộp xác nhận {{client/pages/admin/Staff.tsx:936-950}} → `POST /api/admin/staff/:id/reset-password` {{client/pages/admin/Staff.tsx:267-272}}. Server sinh mật khẩu mới, bắt đổi lần sau, thu hồi mọi phiên, gửi email; Super Admin thấy mật khẩu một lần {{client/pages/admin/Staff.tsx:274-282}}.",
+        "summary": "Nút “Đặt lại mật khẩu” ở dòng, chỉ hiện cho Super Admin và không hiện ở dòng của chính mình {{client/pages/admin/Staff.tsx:697-705}} → hộp xác nhận {{client/pages/admin/Staff.tsx:937-951}} → `POST /api/admin/staff/:id/reset-password` {{client/pages/admin/Staff.tsx:268-273}}. Server sinh mật khẩu mới, bắt đổi lần sau, thu hồi mọi phiên, gửi email; Super Admin thấy mật khẩu một lần {{client/pages/admin/Staff.tsx:275-283}}.",
         "flow": [
           "Nút “Đặt lại mật khẩu”",
           "POST /api/admin/staff/:id/reset-password",
@@ -6150,11 +6150,11 @@ const MODULES = [
         "fields": [
           {
             "label": "Đặt lại mật khẩu (nút + hộp xác nhận)",
-            "sub": "hộp ghi “…Mật khẩu mới chỉ hiển thị một lần ngay sau khi xác nhận, và nhân viên sẽ bị đăng xuất khỏi mọi thiết bị.” {{client/pages/admin/Staff.tsx:942-947}}",
+            "sub": "hộp ghi “…Mật khẩu mới chỉ hiển thị một lần ngay sau khi xác nhận, và nhân viên sẽ bị đăng xuất khỏi mọi thiết bị.” {{client/pages/admin/Staff.tsx:943-948}}",
             "code": "—",
             "type": "—",
             "req": false,
-            "form": "Nút chỉ hiện khi người dùng là Super Admin và có `staff:reset_password`, và dòng không phải chính mình {{client/pages/admin/Staff.tsx:696}}.",
+            "form": "Nút chỉ hiện khi người dùng là Super Admin và có `staff:reset_password`, và dòng không phải chính mình {{client/pages/admin/Staff.tsx:697}}.",
             "server": "Không phải Super Admin → 403 {{server/routes/admin/staff-management.ts:915-917}}; nhân viên đã xóa → 400 {{server/routes/admin/staff-management.ts:924-926}}; chính mình → 400 “Hãy dùng chức năng đổi mật khẩu trong Hồ sơ…” {{server/routes/admin/staff-management.ts:928-933}}.",
             "role": "Mật khẩu mới vào [[staffs.password]] (bcrypt) {{server/routes/admin/staff-management.ts:935-946}}; bật [[staffs.force_password_change]]; thu hồi [[staff_tokens]]."
           }
@@ -6225,7 +6225,7 @@ const MODULES = [
       {
         "id": "view",
         "name": "Xem (danh sách + chi tiết)",
-        "summary": "Trang “Quản lý nhân viên”: ô tìm, lọc vai trò, lọc chi nhánh, 20 dòng một trang {{client/pages/admin/Staff.tsx:103}}, {{client/pages/admin/Staff.tsx:150-164}}. Nút “Xem chi tiết” mở “Chi tiết nhân viên” {{client/pages/admin/Staff.tsx:694}}, {{client/pages/admin/Staff.tsx:982-1127}}, đọc thêm người tạo / sửa bằng `GET /api/admin/staff/:id` {{client/pages/admin/Staff.tsx:167-172}}. Không ghi DB.",
+        "summary": "Trang “Quản lý nhân viên”: ô tìm, lọc vai trò, lọc chi nhánh, 20 dòng một trang {{client/pages/admin/Staff.tsx:103}}, {{client/pages/admin/Staff.tsx:150-164}}. Nút “Xem chi tiết” mở “Chi tiết nhân viên” {{client/pages/admin/Staff.tsx:695}}, {{client/pages/admin/Staff.tsx:983-1128}}, đọc thêm người tạo / sửa bằng `GET /api/admin/staff/:id` {{client/pages/admin/Staff.tsx:167-172}}. Không ghi DB.",
         "flow": [
           "Trang “Quản lý nhân viên”",
           "request(GET /api/admin/staff)",
@@ -6237,7 +6237,7 @@ const MODULES = [
         "fields": [
           {
             "label": "Tìm theo email hoặc tên...",
-            "sub": "nút “Tìm kiếm” {{client/pages/admin/Staff.tsx:525-539}}",
+            "sub": "nút “Tìm kiếm” {{client/pages/admin/Staff.tsx:526-540}}",
             "code": "q",
             "type": "chữ",
             "req": false,
@@ -6247,7 +6247,7 @@ const MODULES = [
           },
           {
             "label": "Tất cả vai trò",
-            "sub": "hộp chọn {{client/pages/admin/Staff.tsx:542-553}}",
+            "sub": "hộp chọn {{client/pages/admin/Staff.tsx:543-554}}",
             "code": "roleId",
             "type": "id vai trò",
             "req": false,
@@ -6257,7 +6257,7 @@ const MODULES = [
           },
           {
             "label": "Tất cả chi nhánh",
-            "sub": "hộp chọn {{client/pages/admin/Staff.tsx:555-566}}",
+            "sub": "hộp chọn {{client/pages/admin/Staff.tsx:556-567}}",
             "code": "branchId",
             "type": "id chi nhánh",
             "req": false,
@@ -6276,17 +6276,17 @@ const MODULES = [
           },
           {
             "label": "Cột: Nhân viên, SĐT, Vai trò, Chi nhánh, Trạng thái, Đăng nhập cuối, Ngày tạo, Thao tác",
-            "sub": "{{client/pages/admin/Staff.tsx:610-619}}",
+            "sub": "{{client/pages/admin/Staff.tsx:611-620}}",
             "code": "—",
             "type": "—",
             "req": false,
-            "form": "Super Admin hiện “Siêu quản trị” / “Tất cả chi nhánh” {{client/pages/admin/Staff.tsx:642-652}}; “Chờ đổi mật khẩu” khi force_password_change {{client/pages/admin/Staff.tsx:679-686}}.",
+            "form": "Super Admin hiện “Siêu quản trị” / “Tất cả chi nhánh” {{client/pages/admin/Staff.tsx:643-653}}; “Chờ đổi mật khẩu” khi force_password_change {{client/pages/admin/Staff.tsx:680-687}}.",
             "server": "Sắp xếp theo [[staffs.created_at]] giảm dần {{server/routes/admin/staff-management.ts:62}}.",
             "role": "—"
           },
           {
             "label": "Hộp “Chi tiết nhân viên”: Ngày tạo / Cập nhật cuối “Bởi: …”",
-            "sub": "{{client/pages/admin/Staff.tsx:1099-1124}}",
+            "sub": "{{client/pages/admin/Staff.tsx:1100-1125}}",
             "code": "—",
             "type": "—",
             "req": false,
@@ -6296,7 +6296,7 @@ const MODULES = [
           },
           {
             "label": "Trang “Nhân viên đã xóa”",
-            "sub": "nút “Xem đã xóa” (cần `staff:view_deleted`) {{client/pages/admin/Staff.tsx:568-573}}, {{client/pages/admin/DeletedStaff.tsx:124-149}}",
+            "sub": "nút “Xem đã xóa” (cần `staff:view_deleted`) {{client/pages/admin/Staff.tsx:569-574}}, {{client/pages/admin/DeletedStaff.tsx:124-149}}",
             "code": "search, sort, dir",
             "type": "chữ",
             "req": false,
@@ -6382,7 +6382,7 @@ const MODULES = [
       {
         "id": "delete",
         "name": "Xóa (và Khôi phục)",
-        "summary": "Nút “Xóa” ở dòng (không có ở dòng Super Admin) {{client/pages/admin/Staff.tsx:705-713}} → hộp “Xóa nhân viên” {{client/pages/admin/Staff.tsx:925-933}} → `DELETE /api/admin/staff/:id`. Nhân viên đã xóa ở trang “Nhân viên đã xóa”, nút “Khôi phục” {{client/pages/admin/DeletedStaff.tsx:195-199}} → `POST /api/admin/staff/:id/restore` {{client/pages/admin/DeletedStaff.tsx:90-97}}.",
+        "summary": "Nút “Xóa” ở dòng (không có ở dòng Super Admin) {{client/pages/admin/Staff.tsx:706-714}} → hộp “Xóa nhân viên” {{client/pages/admin/Staff.tsx:926-934}} → `DELETE /api/admin/staff/:id`. Nhân viên đã xóa ở trang “Nhân viên đã xóa”, nút “Khôi phục” {{client/pages/admin/DeletedStaff.tsx:195-199}} → `POST /api/admin/staff/:id/restore` {{client/pages/admin/DeletedStaff.tsx:90-97}}.",
         "flow": [
           "Nút “Xóa” / “Khôi phục”",
           "DELETE /api/admin/staff/:id · POST …/restore",
@@ -6393,11 +6393,11 @@ const MODULES = [
         "fields": [
           {
             "label": "Nút “Xóa” + hộp “Xóa nhân viên”",
-            "sub": "câu “…Bạn có thể khôi phục lại từ mục \"Xem đã xóa\".” {{client/pages/admin/Staff.tsx:930}}",
+            "sub": "câu “…Bạn có thể khôi phục lại từ mục \"Xem đã xóa\".” {{client/pages/admin/Staff.tsx:931}}",
             "code": "—",
             "type": "—",
             "req": false,
-            "form": "Nút ẩn ở dòng Super Admin và khi không có `staff:delete` {{client/pages/admin/Staff.tsx:705}}.",
+            "form": "Nút ẩn ở dòng Super Admin và khi không có `staff:delete` {{client/pages/admin/Staff.tsx:706}}.",
             "server": "Super Admin → 400 {{server/routes/admin/staff-management.ts:669-672}}; đã xóa rồi → 400 {{server/routes/admin/staff-management.ts:674-676}}; tự xóa mình → 400 {{server/routes/admin/staff-management.ts:678-680}}; ngoài phạm vi → 403 {{server/routes/admin/staff-management.ts:682-687}}.",
             "role": "Xóa mềm: [[staffs.deleted_at]], [[staffs.deleted_by_staff_id]], [[staffs.is_active]] = 0. Thu hồi mọi phiên đang mở ([[staff_tokens.revoked_at]], `revoke_reason` = `deleted`) {{server/routes/admin/staff-management.ts:697-698}}."
           },
@@ -7418,8 +7418,8 @@ const MODULES = [
     "status": "done",
     "where": "Admin › Kinh doanh & vé › Hóa đơn & đơn hàng",
     "intro": [
-      "Menu “Hóa đơn & đơn hàng” {{client/admin/layouts/AdminLayout.tsx:163}}, trang “Lịch sử giao dịch” {{client/components/admin/content/TransactionsContent.tsx:555}}. Màn hình **chỉ đọc**: không có nút sửa / xóa đơn; các nút là Xem chi tiết, “Soát vé nhanh” (chuyển sang màn Soát vé {{client/components/admin/content/TransactionsContent.tsx:912-925}}) và “Xuất Excel” {{client/components/admin/content/TransactionsContent.tsx:559-594}}.",
-      "Đọc từ [[bookings]] (đơn), [[booking_items]] + [[booking_item_movies]] (dòng gói như lúc mua) {{server/lib/order-lines.ts:197-221}}, [[payments]] (các khoản tiền của đơn) {{server/lib/payment-ledger.ts:406-433}}, cùng [[users]], [[accounts]], [[vouchers]], [[branches]], [[staffs]], [[audit_logs]] {{server/routes/admin/payments.ts:258-462}}.",
+      "Menu “Hóa đơn & đơn hàng” {{client/admin/layouts/AdminLayout.tsx:163}}, trang “Lịch sử giao dịch” {{client/components/admin/content/TransactionsContent.tsx:557}}. Màn hình **chỉ đọc**: không có nút sửa / xóa đơn; các nút là Xem chi tiết, “Soát vé nhanh” (chuyển sang màn Soát vé {{client/components/admin/content/TransactionsContent.tsx:914-927}}) và “Xuất Excel” {{client/components/admin/content/TransactionsContent.tsx:561-596}}.",
+      "Đọc từ [[bookings]] (đơn), [[booking_items]] + [[booking_item_movies]] (dòng gói như lúc mua) {{server/lib/order-lines.ts:197-221}}, [[payments]] (các khoản tiền của đơn) {{server/lib/payment-ledger.ts:406-433}}, cùng [[users]], [[accounts]], [[vouchers]], [[branches]], [[staffs]], [[audit_logs]] {{server/routes/admin/payments.ts:258-474}}.",
       "Quyền mặc định: **Nhân viên rạp** `transactions:view` {{server/lib/rbac-seed.ts:133}} · **Quản lý rạp** `transactions:view`, `transactions:export` {{server/lib/rbac-seed.ts:161-162}} · **Quản trị chi nhánh** = quyền Quản lý rạp + thêm {{server/lib/rbac-seed.ts:221}} · **Super Admin** bỏ qua kiểm quyền {{worker/src/middleware.ts:204-207}}. Trang được bảo vệ bằng `transactions:view` {{client/admin/auth/AdminGate.tsx:505-507}}.",
       "“Gửi lại email vé” dùng route `/api/admin/bookings-resend-email` cùng file router; **nút không nằm trên màn này** mà ở màn Soát vé {{client/components/admin/content/TicketCheckContent.tsx:903-910}} và Nhật ký email {{client/components/admin/content/EmailLogsContent.tsx:149-153}}."
     ],
@@ -7444,7 +7444,7 @@ const MODULES = [
       {
         "id": "view",
         "name": "Xem (danh sách + chi tiết)",
-        "summary": "Trang tải danh sách 10 đơn / trang {{client/pages/admin/Transactions.tsx:28}} theo bộ lọc → `GET /api/admin/transactions` {{client/pages/admin/Transactions.tsx:89-104}}. Nút “Xem chi tiết” ở dòng {{client/components/admin/content/TransactionsContent.tsx:926}} mở hộp “Chi tiết giao dịch” {{client/components/admin/content/TransactionsContent.tsx:946-951}}, gọi `GET /api/admin/transactions/:id` {{client/components/admin/content/TransactionsContent.tsx:334-351}}. Không ghi DB.",
+        "summary": "Trang tải danh sách 10 đơn / trang {{client/pages/admin/Transactions.tsx:28}} theo bộ lọc → `GET /api/admin/transactions` {{client/pages/admin/Transactions.tsx:89-104}}. Nút “Xem chi tiết” ở dòng {{client/components/admin/content/TransactionsContent.tsx:928}} mở hộp “Chi tiết giao dịch” {{client/components/admin/content/TransactionsContent.tsx:948-953}}, gọi `GET /api/admin/transactions/:id` {{client/components/admin/content/TransactionsContent.tsx:336-353}}. Không ghi DB.",
         "flow": [
           "Trang Lịch sử giao dịch",
           "getTransactions / getTransactionById",
@@ -7457,17 +7457,17 @@ const MODULES = [
         "fields": [
           {
             "label": "Tìm email, SĐT hoặc mã đặt chỗ...",
-            "sub": "ô tìm + nút “Tìm kiếm” {{client/components/admin/content/TransactionsContent.tsx:607-625}}",
+            "sub": "ô tìm + nút “Tìm kiếm” {{client/components/admin/content/TransactionsContent.tsx:609-627}}",
             "code": "searchText",
             "type": "chữ",
             "req": false,
-            "form": "Chỉ gửi khi bấm Tìm / Enter, về trang 1 {{client/components/admin/content/TransactionsContent.tsx:476-480}}.",
+            "form": "Chỉ gửi khi bấm Tìm / Enter, về trang 1 {{client/components/admin/content/TransactionsContent.tsx:478-482}}.",
             "server": "LIKE trong email, phone, booking_code, pay_txt_code, voucher_code_snapshot; nếu toàn chữ số thì thêm so khớp id đơn {{server/routes/admin/payments.ts:90-105}}.",
             "role": "Lọc theo [[bookings.email]], [[bookings.phone]], [[bookings.booking_code]], [[bookings.pay_txt_code]], [[bookings.voucher_code_snapshot]], [[bookings.id]]."
           },
           {
             "label": "Tất cả / Vé Phim / Trải nghiệm VR",
-            "sub": "ba nút {{client/components/admin/content/TransactionsContent.tsx:628-641}}",
+            "sub": "ba nút {{client/components/admin/content/TransactionsContent.tsx:630-643}}",
             "code": "booking_type",
             "type": "`all` | `movie` | `vr`",
             "req": false,
@@ -7477,17 +7477,17 @@ const MODULES = [
           },
           {
             "label": "Đã thanh toán",
-            "sub": "công tắc {{client/components/admin/content/TransactionsContent.tsx:644-651}}",
+            "sub": "công tắc {{client/components/admin/content/TransactionsContent.tsx:646-653}}",
             "code": "status",
             "type": "`paid` | `all`",
             "req": false,
-            "form": "Trang mặc định `all` (hoặc giá trị đã lưu) {{client/pages/admin/Transactions.tsx:30}}; nút “Xóa bộ lọc” đặt lại thành `paid` {{client/components/admin/content/TransactionsContent.tsx:743}}.",
+            "form": "Trang mặc định `all` (hoặc giá trị đã lưu) {{client/pages/admin/Transactions.tsx:30}}; nút “Xóa bộ lọc” đặt lại thành `paid` {{client/components/admin/content/TransactionsContent.tsx:745}}.",
             "server": "Khác `all` → so bằng {{server/routes/admin/payments.ts:54}}.",
             "role": "Lọc theo [[bookings.payment_status]]."
           },
           {
             "label": "Từ / Đến",
-            "sub": "hai ô ngày {{client/components/admin/content/TransactionsContent.tsx:661-679}}",
+            "sub": "hai ô ngày {{client/components/admin/content/TransactionsContent.tsx:663-681}}",
             "code": "from, to",
             "type": "yyyy-mm-dd",
             "req": false,
@@ -7497,7 +7497,7 @@ const MODULES = [
           },
           {
             "label": "Sắp xếp theo + nút Tăng dần / Giảm dần",
-            "sub": "“Thời gian tạo” / “Thời gian thanh toán” {{client/components/admin/content/TransactionsContent.tsx:682-690}}, {{client/components/admin/content/TransactionsContent.tsx:727-735}}",
+            "sub": "“Thời gian tạo” / “Thời gian thanh toán” {{client/components/admin/content/TransactionsContent.tsx:684-692}}, {{client/components/admin/content/TransactionsContent.tsx:729-737}}",
             "code": "sort, dir",
             "type": "`created_at` | `paid_at`, `asc` | `desc`",
             "req": false,
@@ -7507,7 +7507,7 @@ const MODULES = [
           },
           {
             "label": "Phương thức thanh toán",
-            "sub": "“Tất cả phương thức” / “Tiền mặt” / “VietQR” {{client/components/admin/content/TransactionsContent.tsx:693-702}}",
+            "sub": "“Tất cả phương thức” / “Tiền mặt” / “VietQR” {{client/components/admin/content/TransactionsContent.tsx:695-704}}",
             "code": "payment_method",
             "type": "`cash` | `vietqr` | trống",
             "req": false,
@@ -7517,7 +7517,7 @@ const MODULES = [
           },
           {
             "label": "Chi nhánh",
-            "sub": "mục “Tất cả chi nhánh” chỉ Super Admin có {{client/components/admin/content/TransactionsContent.tsx:705-716}}",
+            "sub": "mục “Tất cả chi nhánh” chỉ Super Admin có {{client/components/admin/content/TransactionsContent.tsx:707-718}}",
             "code": "branch_id",
             "type": "id | `all`",
             "req": false,
@@ -7536,7 +7536,7 @@ const MODULES = [
           },
           {
             "label": "Bảng: Mã đặt chỗ, Chi nhánh, Người dùng, Loại, Sản phẩm, SL, Doanh thu, Thời gian",
-            "sub": "{{client/components/admin/content/TransactionsContent.tsx:769-777}}",
+            "sub": "{{client/components/admin/content/TransactionsContent.tsx:771-779}}",
             "code": "items[]",
             "type": "—",
             "req": false,
@@ -7546,13 +7546,13 @@ const MODULES = [
           },
           {
             "label": "Hộp “Chi tiết giao dịch”",
-            "sub": "Khách hàng, Gói & phim / Trải nghiệm VR, Đối soát & trạng thái, Các khoản tiền của đơn, Thông tin tạo & cập nhật {{client/components/admin/content/TransactionsContent.tsx:975-1257}}",
+            "sub": "Khách hàng, Gói & phim / Trải nghiệm VR, Đối soát & trạng thái, Các khoản tiền của đơn, Thông tin tạo & cập nhật {{client/components/admin/content/TransactionsContent.tsx:977-1259}}",
             "code": "id (trên URL)",
             "type": "số",
             "req": true,
             "form": "—",
             "server": "Đơn ngoài chi nhánh của người đăng nhập → 404 “Không tìm thấy” {{server/routes/admin/payments.ts:319-326}}, {{worker/src/routes/admin/payments.router.ts:200}}.",
-            "role": "Đọc [[bookings]], [[accounts.email]], [[accounts.is_active]], [[branches.name]], [[staffs.fullname]], [[payments]], [[audit_logs.staff_fullname]], [[audit_logs.action]] {{server/routes/admin/payments.ts:276-366}}."
+            "role": "Đọc [[bookings]], [[accounts.email]], [[accounts.is_active]], [[branches.name]], [[staffs.fullname]], [[payments]], [[audit_logs.staff_fullname]], [[audit_logs.action]] {{server/routes/admin/payments.ts:276-378}}."
           }
         ],
         "request": {
@@ -7599,37 +7599,37 @@ const MODULES = [
           {
             "from": "Họ và Tên, Email, Số điện thoại (chi tiết)",
             "to": "[[bookings.name]], [[bookings.email]], [[bookings.phone]]",
-            "how": "Thông tin khách lúc đặt {{server/routes/admin/payments.ts:408-414}}."
+            "how": "Thông tin khách lúc đặt {{server/routes/admin/payments.ts:420-426}}."
           },
           {
             "from": "Email tài khoản + trạng thái tài khoản",
             "to": "[[accounts.email]], [[accounts.is_active]]",
-            "how": "LEFT JOIN [[users]] → [[accounts]]; không có → “VÃNG LAI” {{server/routes/admin/payments.ts:316-317}}, {{client/components/admin/content/TransactionsContent.tsx:984-988}}."
+            "how": "LEFT JOIN [[users]] → [[accounts]]; không có → “VÃNG LAI” {{server/routes/admin/payments.ts:316-317}}, {{client/components/admin/content/TransactionsContent.tsx:986-990}}."
           },
           {
             "from": "Nội dung chuyển khoản (Đối soát)",
             "to": "[[bookings.pay_txt_code]]",
-            "how": "Thiếu thì dùng mã giao dịch ngân hàng {{client/components/admin/content/TransactionsContent.tsx:1124-1136}}: `bank_ref` của khoản `matched`, nếu không có thì của khoản chờ mới nhất {{server/lib/payment-ledger.ts:369-382}}."
+            "how": "Thiếu thì dùng mã giao dịch ngân hàng {{client/components/admin/content/TransactionsContent.tsx:1126-1138}}: `bank_ref` của khoản `matched`, nếu không có thì của khoản chờ mới nhất {{server/lib/payment-ledger.ts:369-382}}."
           },
           {
             "from": "Các khoản tiền của đơn",
             "to": "[[payments]]",
-            "how": "Mọi dòng của đơn, cũ trước {{server/lib/payment-ledger.ts:406-433}}; không gửi id dòng, id nhân viên {{server/routes/admin/payments.ts:232-256}}. Nhãn nguồn / trạng thái {{client/components/admin/content/TransactionsContent.tsx:212-237}}. Dòng đã đóng có tiền hoàn hiện thêm “Đã hoàn <số> ₫ · <ngày> · mã <mã>” {{client/components/admin/content/TransactionsContent.tsx:257-261}}, {{client/components/admin/common/RefundFields.tsx:153-161}}, từ [[payments.refund_amount]], [[payments.refunded_at]], [[payments.refund_bank_ref]] {{server/routes/admin/payments.ts:251-253}}. Khoản `matched` + `wrong_account` hiện “Đã nhận · sai tài khoản chi nhánh, chờ xử lý / đã xử lý” {{client/components/admin/content/TransactionsContent.tsx:221-226}}."
+            "how": "Mọi dòng của đơn, cũ trước {{server/lib/payment-ledger.ts:406-433}}; không gửi id dòng, id nhân viên {{server/routes/admin/payments.ts:232-256}}. Nhãn nguồn / trạng thái {{client/components/admin/content/TransactionsContent.tsx:214-239}}. Dòng đã đóng có tiền hoàn hiện thêm “Đã hoàn <số> ₫ · <ngày> · mã <mã>” {{client/components/admin/content/TransactionsContent.tsx:259-263}}, {{client/components/admin/common/RefundFields.tsx:160-168}}, từ [[payments.refund_amount]], [[payments.refunded_at]], [[payments.refund_bank_ref]] {{server/routes/admin/payments.ts:251-253}}. Khoản `matched` + `wrong_account` hiện “Đã nhận · sai tài khoản chi nhánh, chờ xử lý / đã xử lý” {{client/components/admin/content/TransactionsContent.tsx:223-228}}."
           },
           {
             "from": "Xác nhận thanh toán tay",
             "to": "[[bookings.confirmed_by_staff_id]] → [[staffs.fullname]]",
-            "how": "Ô trong khung “Thông tin tạo & cập nhật” {{client/components/admin/content/TransactionsContent.tsx:1247-1254}}; tên nhân viên theo id {{server/routes/admin/payments.ts:330-339}}."
+            "how": "Ô trong khung “Thông tin tạo & cập nhật” {{client/components/admin/content/TransactionsContent.tsx:1249-1256}}; tên nhân viên theo id {{server/routes/admin/payments.ts:330-339}}."
           },
           {
             "from": "Nhân viên soát vé",
             "to": "[[audit_logs.staff_fullname]]",
-            "how": "Chỉ khi đơn có [[bookings.checked_in_at]]: dòng [[audit_logs]] `check_in` / `force_checkin` mới nhất của đơn {{server/routes/admin/payments.ts:358-366}}, {{server/routes/admin/payments.ts:436}}; không có → “-” {{client/components/admin/content/TransactionsContent.tsx:1177-1181}}."
+            "how": "Chỉ khi đơn có [[bookings.checked_in_at]]: dòng [[audit_logs]] `check_in` / `force_checkin` mới nhất của đơn {{server/routes/admin/payments.ts:370-378}}, {{server/routes/admin/payments.ts:448}}; không có → “-” {{client/components/admin/content/TransactionsContent.tsx:1179-1183}}."
           },
           {
             "from": "Tạo bởi / Cập nhật bởi",
             "to": "[[audit_logs.staff_fullname]], [[audit_logs.action]]",
-            "how": "“Tạo bởi”: server luôn trả trống {{server/routes/admin/payments.ts:456-457}} → hiện “Khách (đặt trên web)” {{client/components/admin/content/TransactionsContent.tsx:1236}}. “Cập nhật bởi”: dòng [[audit_logs]] mới nhất của đơn (entity_type `booking`, mọi action) {{server/routes/admin/payments.ts:349-357}}, {{server/routes/admin/payments.ts:458-459}}; hiện tên, kèm tên việc khi action là `confirm_payment`, `cancel_payment`, `check_in`, `force_checkin`, `resend_booking_email` {{client/components/admin/content/TransactionsContent.tsx:203-210}}, {{client/components/admin/content/TransactionsContent.tsx:1237-1246}}."
+            "how": "“Tạo bởi”: server luôn trả trống {{server/routes/admin/payments.ts:468-469}} → hiện “Khách (đặt trên web)” {{client/components/admin/content/TransactionsContent.tsx:1238}}. “Cập nhật bởi”: dòng [[audit_logs]] mới nhất của đơn (entity_type `booking`, mọi action) hoặc của một khoản tiền của đơn (entity_type `payment`: “Đã xử lý” ở Đơn cần xử lý ghi `action_item_resolved` {{server/routes/admin/action-items.ts:36}}, {{server/routes/admin/action-items.ts:583-588}}, “Gán vào đơn” ghi `unmatched_transfer_matched` {{server/routes/admin/unmatched-transfers.ts:157-161}}, {{server/routes/admin/unmatched-transfers.ts:248-252}}; id so cả dạng số lẫn chữ) {{server/routes/admin/payments.ts:351-369}}, {{server/routes/admin/payments.ts:470-471}}; hiện tên, kèm tên việc khi action là `confirm_payment`, `cancel_payment`, `check_in`, `force_checkin`, `resend_booking_email`, `action_item_resolved` (“xử lý khoản tiền”), `unmatched_transfer_matched` (“gán chuyển khoản”) {{client/components/admin/content/TransactionsContent.tsx:203-212}}, {{client/components/admin/content/TransactionsContent.tsx:1239-1248}}."
           }
         ],
         "autoTitle": "Giá trị tính khi đọc (không có cột nào được ghi)",
@@ -7652,25 +7652,25 @@ const MODULES = [
           {
             "col": "`sale_name`, `sale_email`",
             "kind": "other",
-            "how": "Từ JSON trong [[vouchers.description]] {{server/routes/admin/payments.ts:391-398}}."
+            "how": "Từ JSON trong [[vouchers.description]] {{server/routes/admin/payments.ts:403-410}}."
           }
         ],
         "extras": [
-          "Không ghi [[audit_logs]], không gửi email (hai hàm chỉ có câu SELECT {{server/routes/admin/payments.ts:10-230}}, {{server/routes/admin/payments.ts:258-462}})."
+          "Không ghi [[audit_logs]], không gửi email (hai hàm chỉ có câu SELECT {{server/routes/admin/payments.ts:10-230}}, {{server/routes/admin/payments.ts:258-474}})."
         ],
         "life": {
           "na": "Chỉ đọc."
         },
         "notes": [
-          "Ô “Nhân viên soát vé” nằm trong hàng hiện khi vé **đã dùng** (cạnh “Thời điểm sử dụng”) {{client/components/admin/content/TransactionsContent.tsx:1164-1182}}, lấy từ [[audit_logs]] (`check_in` / `force_checkin` mới nhất) vì đơn không có cột người soát vé {{server/routes/admin/payments.ts:358-366}}. Người **xác nhận thanh toán tay** ([[bookings.confirmed_by_staff_id]]) {{server/routes/admin/payments.ts:330-339}} hiện ở ô riêng “Xác nhận thanh toán tay” {{client/components/admin/content/TransactionsContent.tsx:1247-1254}}.",
-          "“Tạo bởi” không đọc gì: server luôn trả trống nên mọi đơn hiện “Khách (đặt trên web)” {{server/routes/admin/payments.ts:455-457}}, {{client/components/admin/content/TransactionsContent.tsx:1236}}. “Cập nhật bởi” lấy dòng [[audit_logs]] mới nhất của đơn, bất kể action {{server/routes/admin/payments.ts:349-357}}. Các action ghi cho đơn: `confirm_payment` / `cancel_payment` {{server/routes/admin/confirm-booking.ts:181}}, `resend_booking_email` {{server/routes/admin/resend-booking-email.ts:85}}, `check_in` / `force_checkin` {{server/routes/user/booking/query.ts:339}} và `free_order_paid` với tên “Hệ thống” {{server/routes/user/booking/free-order.ts:46-52}} → đơn 0đ chưa có thao tác nhân viên nào sau đó hiện “Hệ thống”, không kèm tên việc {{client/components/admin/content/TransactionsContent.tsx:203-210}}.",
-          "Cột Chi nhánh: không tìm thấy tên chi nhánh của đơn trong danh sách chi nhánh tải về → “Chi nhánh đã xóa” khi đơn có [[bookings.branch_id]], “Chưa có chi nhánh” khi không có {{client/components/admin/content/TransactionsContent.tsx:808-815}}."
+          "Ô “Nhân viên soát vé” nằm trong hàng hiện khi vé **đã dùng** (cạnh “Thời điểm sử dụng”) {{client/components/admin/content/TransactionsContent.tsx:1166-1184}}, lấy từ [[audit_logs]] (`check_in` / `force_checkin` mới nhất) vì đơn không có cột người soát vé {{server/routes/admin/payments.ts:370-378}}. Người **xác nhận thanh toán tay** ([[bookings.confirmed_by_staff_id]]) {{server/routes/admin/payments.ts:330-339}} hiện ở ô riêng “Xác nhận thanh toán tay” {{client/components/admin/content/TransactionsContent.tsx:1249-1256}}.",
+          "“Tạo bởi” không đọc gì: server luôn trả trống nên mọi đơn hiện “Khách (đặt trên web)” {{server/routes/admin/payments.ts:467-469}}, {{client/components/admin/content/TransactionsContent.tsx:1238}}. “Cập nhật bởi” lấy dòng [[audit_logs]] mới nhất của đơn, bất kể action, hoặc của một khoản tiền của đơn (entity_type `payment`: “Đã xử lý” ở Đơn cần xử lý ghi `action_item_resolved` {{server/routes/admin/action-items.ts:36}}, {{server/routes/admin/action-items.ts:583-588}}, “Gán vào đơn” ghi `unmatched_transfer_matched` {{server/routes/admin/unmatched-transfers.ts:157-161}}, {{server/routes/admin/unmatched-transfers.ts:248-252}}; id so cả dạng số lẫn chữ) {{server/routes/admin/payments.ts:351-369}}. Các action ghi cho đơn: `confirm_payment` / `cancel_payment` {{server/routes/admin/confirm-booking.ts:181}}, `resend_booking_email` {{server/routes/admin/resend-booking-email.ts:85}}, `check_in` / `force_checkin` {{server/routes/user/booking/query.ts:339}} và `free_order_paid` với tên “Hệ thống” {{server/routes/user/booking/free-order.ts:46-52}} → đơn 0đ chưa có thao tác nhân viên nào sau đó hiện “Hệ thống”, không kèm tên việc {{client/components/admin/content/TransactionsContent.tsx:203-212}}.",
+          "Cột Chi nhánh: không tìm thấy tên chi nhánh của đơn trong danh sách chi nhánh tải về → “Chi nhánh đã xóa” khi đơn có [[bookings.branch_id]], “Chưa có chi nhánh” khi không có {{client/components/admin/content/TransactionsContent.tsx:810-817}}."
         ]
       },
       {
         "id": "export",
         "name": "Xuất file",
-        "summary": "Nút “Xuất Excel” chỉ hiện khi có `transactions:export` {{client/components/admin/content/TransactionsContent.tsx:464-468}}, {{client/components/admin/content/TransactionsContent.tsx:559}}. “Xuất toàn bộ theo bộ lọc” → `GET /api/admin/transactions/export` rồi trình duyệt dựng file {{client/components/admin/content/TransactionsContent.tsx:482-516}}; “Xuất trang hiện tại” dựng file từ các dòng đang hiện, không gọi server {{client/components/admin/content/TransactionsContent.tsx:518-525}}. Không ghi DB.",
+        "summary": "Nút “Xuất Excel” chỉ hiện khi có `transactions:export` {{client/components/admin/content/TransactionsContent.tsx:466-470}}, {{client/components/admin/content/TransactionsContent.tsx:561}}. “Xuất toàn bộ theo bộ lọc” → `GET /api/admin/transactions/export` rồi trình duyệt dựng file {{client/components/admin/content/TransactionsContent.tsx:484-518}}; “Xuất trang hiện tại” dựng file từ các dòng đang hiện, không gọi server {{client/components/admin/content/TransactionsContent.tsx:520-527}}. Không ghi DB.",
         "flow": [
           "Nút Xuất Excel",
           "exportTransactions",
@@ -7683,21 +7683,21 @@ const MODULES = [
         "fields": [
           {
             "label": "Xuất toàn bộ theo bộ lọc",
-            "sub": "{{client/components/admin/content/TransactionsContent.tsx:572-581}}",
+            "sub": "{{client/components/admin/content/TransactionsContent.tsx:574-583}}",
             "code": "searchText, status, sort, dir, payment_method, from, to, branch_id, booking_type",
             "type": "tham số URL",
             "req": false,
-            "form": "Gửi đúng bộ lọc đang chọn {{client/components/admin/content/TransactionsContent.tsx:486-496}}; 0 dòng → báo “Không tìm thấy giao dịch nào phù hợp với bộ lọc” {{client/components/admin/content/TransactionsContent.tsx:498-501}}; bị cắt → cảnh báo “Chỉ xuất … trong … dòng” {{client/components/admin/content/TransactionsContent.tsx:503-507}}.",
+            "form": "Gửi đúng bộ lọc đang chọn {{client/components/admin/content/TransactionsContent.tsx:488-498}}; 0 dòng → báo “Không tìm thấy giao dịch nào phù hợp với bộ lọc” {{client/components/admin/content/TransactionsContent.tsx:500-503}}; bị cắt → cảnh báo “Chỉ xuất … trong … dòng” {{client/components/admin/content/TransactionsContent.tsx:505-509}}.",
             "server": "Đọc từng trang 100 dòng đến tối đa 5000 dòng, trả `truncated` khi còn thiếu {{worker/src/routes/admin/payments.router.ts:143-158}}, {{server/lib/paging.ts:13}}.",
             "role": "Đọc [[bookings]] như danh sách (cùng hàm `listTransactionsImpl`)."
           },
           {
             "label": "Xuất trang hiện tại",
-            "sub": "{{client/components/admin/content/TransactionsContent.tsx:582-591}}",
+            "sub": "{{client/components/admin/content/TransactionsContent.tsx:584-593}}",
             "code": "—",
             "type": "—",
             "req": false,
-            "form": "Dùng các dòng đang hiện trên trang (10 dòng) {{client/components/admin/content/TransactionsContent.tsx:518-525}}.",
+            "form": "Dùng các dòng đang hiện trên trang (10 dòng) {{client/components/admin/content/TransactionsContent.tsx:520-527}}.",
             "server": "Không gọi server.",
             "role": "Không đọc / ghi DB."
           },
@@ -7743,7 +7743,7 @@ const MODULES = [
           {
             "col": "Tên file",
             "kind": "calc",
-            "how": "`danh_sach_giao_dich_tat_ca_<yyyy-mm-dd>.xls` / `danh_sach_giao_dich_trang_<n>_…` {{client/components/admin/content/TransactionsContent.tsx:502}}, {{client/components/admin/content/TransactionsContent.tsx:523}}, {{client/lib/exportUtils.ts:395-402}}."
+            "how": "`danh_sach_giao_dich_tat_ca_<yyyy-mm-dd>.xls` / `danh_sach_giao_dich_trang_<n>_…` {{client/components/admin/content/TransactionsContent.tsx:504}}, {{client/components/admin/content/TransactionsContent.tsx:525}}, {{client/lib/exportUtils.ts:395-402}}."
           },
           {
             "col": "`truncated`",
@@ -7758,7 +7758,7 @@ const MODULES = [
           "na": "Chỉ đọc."
         },
         "notes": [
-          "Nút “Xuất Excel” {{client/components/admin/content/TransactionsContent.tsx:568}}: cả hai mục đều gọi `exportTransactionsData` không truyền định dạng {{client/components/admin/content/TransactionsContent.tsx:502}}, {{client/components/admin/content/TransactionsContent.tsx:523}} → luôn ra file Excel `.xls` (mặc định `excel`) {{client/lib/exportUtils.ts:268-273}}, {{client/lib/exportUtils.ts:398-402}}.",
+          "Nút “Xuất Excel” {{client/components/admin/content/TransactionsContent.tsx:570}}: cả hai mục đều gọi `exportTransactionsData` không truyền định dạng {{client/components/admin/content/TransactionsContent.tsx:504}}, {{client/components/admin/content/TransactionsContent.tsx:525}} → luôn ra file Excel `.xls` (mặc định `excel`) {{client/lib/exportUtils.ts:268-273}}, {{client/lib/exportUtils.ts:398-402}}.",
           "Việc xuất không để lại dấu vết trong [[audit_logs]]."
         ]
       },
@@ -8422,9 +8422,9 @@ const MODULES = [
     "status": "done",
     "where": "Admin › Kinh doanh & vé › Đơn cần xử lý",
     "intro": [
-      "Trang “Đơn cần xử lý” {{client/components/admin/content/ActionItemsContent.tsx:97-99}} gom việc hệ thống không tự làm được, ba tab: “Chuyển khoản chưa khớp” (module riêng), “Đơn chưa xác nhận”, “Mail gửi lỗi” {{client/components/admin/content/ActionItemsContent.tsx:89-93}}. Chấm đỏ ở menu = tổng số mục chưa xử lý, hỏi lại mỗi 60 giây {{client/admin/layouts/AdminLayout.tsx:45}}, {{client/admin/layouts/AdminLayout.tsx:213-229}}.",
+      "Trang “Đơn cần xử lý” {{client/components/admin/content/ActionItemsContent.tsx:98-100}} gom việc hệ thống không tự làm được, ba tab: “Chuyển khoản chưa khớp” (module riêng), “Đơn chưa xác nhận”, “Mail gửi lỗi” {{client/components/admin/content/ActionItemsContent.tsx:90-94}}. Chấm đỏ ở menu = tổng số mục chưa xử lý, hỏi lại mỗi 60 giây {{client/admin/layouts/AdminLayout.tsx:45}}, {{client/admin/layouts/AdminLayout.tsx:213-229}}.",
       "“Đơn chưa xác nhận”: mỗi dòng [[payments]] có [[payments.issue]] là `late` / `insufficient` / `overpaid` / `duplicate` / `wrong_account` là một mục {{server/lib/payment-ledger.ts:40}}, {{server/routes/admin/action-items.ts:14-18}}; mục xong khi [[payments.resolved_at]] có giá trị. “Mail gửi lỗi”: dòng [[email_logs]] `failed`; xong khi có dòng [[audit_logs]] `action_item_resolved` trỏ tới nó, hoặc sau đó có mail cùng loại đã gửi được: cùng đơn nếu mail gắn đơn, cùng người nhận nếu không {{server/routes/admin/action-items.ts:21-23}}.",
-      "Xem: `transactions:view` {{worker/src/routes/admin/payments.router.ts:349}}, {{worker/src/routes/admin/payments.router.ts:359}}; nút xử lý: `ticket_check:validate` {{worker/src/routes/admin/payments.router.ts:376-379}} (màn hình ẩn nút, hiện “Cần quyền xác nhận thanh toán” {{client/components/admin/content/ActionItemsContent.tsx:307-309}}). Cả hai quyền có ở 3 vai trò mặc định {{server/lib/rbac-seed.ts:133-135}}, {{server/lib/rbac-seed.ts:161}}, {{server/lib/rbac-seed.ts:171}}, {{server/lib/rbac-seed.ts:221}}."
+      "Xem: `transactions:view` {{worker/src/routes/admin/payments.router.ts:349}}, {{worker/src/routes/admin/payments.router.ts:359}}; nút xử lý: `ticket_check:validate` {{worker/src/routes/admin/payments.router.ts:376-379}} (màn hình ẩn nút, hiện “Cần quyền xác nhận thanh toán” {{client/components/admin/content/ActionItemsContent.tsx:308-310}}). Cả hai quyền có ở 3 vai trò mặc định {{server/lib/rbac-seed.ts:133-135}}, {{server/lib/rbac-seed.ts:161}}, {{server/lib/rbac-seed.ts:171}}, {{server/lib/rbac-seed.ts:221}}."
     ],
     "files": [
       "client/pages/admin/ActionItems.tsx",
@@ -8444,7 +8444,7 @@ const MODULES = [
       {
         "id": "view",
         "name": "Xem (3 tab + số đếm)",
-        "summary": "Mở trang: `GET /api/admin/action-items/count` cho số trên tab {{client/components/admin/content/ActionItemsContent.tsx:74-87}}; tab “Đơn chưa xác nhận” / “Mail gửi lỗi” gọi `GET /api/admin/action-items/orders|emails?status&page&pageSize` {{client/components/admin/content/ActionItemsContent.tsx:163-185}}, {{client/lib/api/admin.ts:435-438}}. Không ghi DB.",
+        "summary": "Mở trang: `GET /api/admin/action-items/count` cho số trên tab {{client/components/admin/content/ActionItemsContent.tsx:75-88}}; tab “Đơn chưa xác nhận” / “Mail gửi lỗi” gọi `GET /api/admin/action-items/orders|emails?status&page&pageSize` {{client/components/admin/content/ActionItemsContent.tsx:164-186}}, {{client/lib/api/admin.ts:435-438}}. Không ghi DB.",
         "flow": [
           "Trang Đơn cần xử lý",
           "getActionItemsCountApi / getActionItemsApi",
@@ -8457,27 +8457,27 @@ const MODULES = [
         "fields": [
           {
             "label": "Chuyển khoản chưa khớp / Đơn chưa xác nhận / Mail gửi lỗi",
-            "sub": "tab, kèm số đỏ {{client/components/admin/content/ActionItemsContent.tsx:115-131}}",
+            "sub": "tab, kèm số đỏ {{client/components/admin/content/ActionItemsContent.tsx:116-132}}",
             "code": "kind",
             "type": "`orders` | `emails`",
             "req": true,
-            "form": "Tab đầu là chuyển khoản {{client/components/admin/content/ActionItemsContent.tsx:70}}.",
+            "form": "Tab đầu là chuyển khoản {{client/components/admin/content/ActionItemsContent.tsx:71}}.",
             "server": "Khác `orders` / `emails` → 404 {{worker/src/routes/admin/payments.router.ts:363-364}}.",
             "role": "Chọn nguồn: [[payments]] hoặc [[email_logs]]."
           },
           {
             "label": "Chưa xử lý / Đã xử lý",
-            "sub": "{{client/components/admin/content/ActionItemsContent.tsx:144-161}}",
+            "sub": "{{client/components/admin/content/ActionItemsContent.tsx:145-162}}",
             "code": "status",
             "type": "`open` | `done`",
             "req": false,
-            "form": "Đổi lọc về trang 1 {{client/components/admin/content/ActionItemsContent.tsx:187-190}}.",
+            "form": "Đổi lọc về trang 1 {{client/components/admin/content/ActionItemsContent.tsx:188-191}}.",
             "server": "`done` = mục đã có kết quả, khác = chưa {{server/routes/admin/action-items.ts:469-470}}, {{server/routes/admin/action-items.ts:481-482}}.",
             "role": "Lọc theo [[payments.resolved_at]] (đơn) / dòng [[audit_logs]] hoặc mail gửi sau (mail)."
           },
           {
             "label": "Tải lại",
-            "sub": "{{client/components/admin/content/ActionItemsContent.tsx:101-111}}",
+            "sub": "{{client/components/admin/content/ActionItemsContent.tsx:102-112}}",
             "code": "—",
             "type": "—",
             "req": false,
@@ -8490,27 +8490,27 @@ const MODULES = [
             "code": "page, pageSize",
             "type": "số",
             "req": false,
-            "form": "20 dòng / trang {{client/components/admin/content/ActionItemsContent.tsx:42}}.",
+            "form": "20 dòng / trang {{client/components/admin/content/ActionItemsContent.tsx:43}}.",
             "server": "Tối đa 50 {{server/routes/admin/action-items.ts:32}}, {{server/routes/admin/action-items.ts:458-461}}.",
             "role": "—"
           },
           {
             "label": "Đơn chưa xác nhận: Thời gian, Lý do, Đơn / khách, Nhận / cần, Xử lý | Kết quả",
-            "sub": "{{client/components/admin/content/ActionItemsContent.tsx:255-259}}",
+            "sub": "{{client/components/admin/content/ActionItemsContent.tsx:256-260}}",
             "code": "items[]",
             "type": "—",
             "req": false,
             "form": "Lý do: “Tiền về sau hạn”, “Chuyển thiếu tiền”, “Chuyển dư tiền”, “Chuyển trùng (đơn đã thanh toán)”, “Sai tài khoản chi nhánh” (đơn đã tự thanh toán nhưng tiền vào tài khoản khác tài khoản chi nhánh, migration 0012 {{worker/migrations/0012_payments_wrong_account.sql:1-4}}) {{server/routes/admin/action-items.ts:169-183}}.",
             "server": "Đọc tối đa 1000 dòng mới nhất rồi lọc, phân trang trong code {{server/routes/admin/action-items.ts:196-228}}, {{server/routes/admin/action-items.ts:469-472}}. Mục đã xử lý quá 60 ngày không hiện; mục chưa xử lý luôn hiện {{server/routes/admin/action-items.ts:191}}.",
-            "role": "Đọc [[payments.created_at]], [[payments.issue]], [[payments.amount]], [[payments.bank_ref]], [[payments.note]], [[payments.staff_name]], [[payments.resolved_at]], [[bookings.pay_txt_code]], [[bookings.name]], [[bookings.phone]], [[bookings.email]], [[bookings.total_price]]; dòng “TK nhận: …” dưới mã GD từ [[payments.account_number]] / [[payments.sub_account]] {{client/components/admin/content/ActionItemsContent.tsx:279}}, {{server/routes/admin/action-items.ts:211-213}}, {{server/routes/admin/action-items.ts:248}}."
+            "role": "Đọc [[payments.created_at]], [[payments.issue]], [[payments.amount]], [[payments.bank_ref]], [[payments.note]], [[payments.staff_name]], [[payments.resolved_at]], [[bookings.pay_txt_code]], [[bookings.name]], [[bookings.phone]], [[bookings.email]], [[bookings.total_price]]; dòng “TK nhận: …” dưới mã GD từ [[payments.account_number]] / [[payments.sub_account]] {{client/components/admin/content/ActionItemsContent.tsx:280}}, {{server/routes/admin/action-items.ts:211-213}}, {{server/routes/admin/action-items.ts:248}}."
           },
           {
             "label": "Mail gửi lỗi: Thời gian, Loại mail, Người nhận, Lỗi, Xử lý | Kết quả",
-            "sub": "{{client/components/admin/content/ActionItemsContent.tsx:415-419}}",
+            "sub": "{{client/components/admin/content/ActionItemsContent.tsx:417-421}}",
             "code": "items[]",
             "type": "—",
             "req": false,
-            "form": "Loại mail: “Mail vé”, “Mã OTP”, “Đặt lại mật khẩu”… {{client/components/admin/content/ActionItemsContent.tsx:46-53}}.",
+            "form": "Loại mail: “Mail vé”, “Mã OTP”, “Đặt lại mật khẩu”… {{client/components/admin/content/ActionItemsContent.tsx:47-54}}.",
             "server": "Dòng `failed` chưa xử lý luôn hiện, cũ bao nhiêu cũng vậy; dòng đã xử lý chỉ hiện khi lỗi trong 60 ngày {{server/routes/admin/action-items.ts:431-432}}. Đọc hai phần (trong 60 ngày / cũ hơn), mỗi phần tối đa 1000 dòng mới nhất {{server/routes/admin/action-items.ts:323-332}}.",
             "role": "Đọc [[email_logs.created_at]], [[email_logs.email_type]], [[email_logs.recipient]], [[email_logs.error_message]]."
           },
@@ -8520,7 +8520,7 @@ const MODULES = [
             "code": "refund_amount, refunded_at, refund_bank_ref",
             "type": "chữ",
             "req": false,
-            "form": "“Đã hoàn 50.000 ₫ · 01/12/2026 · mã FT…”, chỉ khi có số tiền hoàn {{client/components/admin/content/ActionItemsContent.tsx:201}}, {{client/components/admin/common/RefundFields.tsx:153-161}}.",
+            "form": "“Đã hoàn 50.000 ₫ · 01/12/2026 · mã FT…”, chỉ khi có số tiền hoàn {{client/components/admin/content/ActionItemsContent.tsx:202}}, {{client/components/admin/common/RefundFields.tsx:160-168}}.",
             "server": "Đọc [[payments.refund_amount]], [[payments.refunded_at]], [[payments.refund_bank_ref]] {{server/routes/admin/action-items.ts:208-210}}, {{server/routes/admin/action-items.ts:257}}.",
             "role": "—"
           }
@@ -8599,13 +8599,13 @@ const MODULES = [
         "notes": [
           "Mục chưa xử lý luôn được liệt kê {{server/routes/admin/action-items.ts:28}}: khoản tiền {{server/routes/admin/action-items.ts:191}} và cả mail `failed` cũ hơn 60 ngày (đọc thêm phần cũ, tối đa 1000 dòng) {{server/routes/admin/action-items.ts:330-332}}, {{server/routes/admin/action-items.ts:431-432}}.",
           "Mail lỗi gắn đơn chỉ xong khi mail cùng loại **của cùng đơn** gửi được sau đó (mail vé của đơn khác tới cùng khách không tính); mail không gắn đơn (OTP, mật khẩu…) xong khi **bất kỳ** mail cùng loại tới cùng địa chỉ gửi được sau đó, kể cả mail gắn đơn {{server/routes/admin/action-items.ts:337-342}}, {{server/routes/admin/action-items.ts:375-378}}.",
-          "Khoản `duplicate` (đơn đã `paid`) chỉ có nút “Đã xử lý”: nút “Xác nhận vé” ẩn với đơn đã `paid` {{client/components/admin/content/ActionItemsContent.tsx:290}}."
+          "Khoản `duplicate` (đơn đã `paid`) chỉ có nút “Đã xử lý”: nút “Xác nhận vé” ẩn với đơn đã `paid` {{client/components/admin/content/ActionItemsContent.tsx:291}}."
         ]
       },
       {
         "id": "confirm",
         "name": "Xác nhận vé (đơn chưa xác nhận)",
-        "summary": "Nút “Xác nhận vé” ở dòng chưa xử lý, chỉ khi đơn chưa `paid` {{client/components/admin/content/ActionItemsContent.tsx:290-298}} → hộp “Xác nhận vé”: dòng nhận / giá đơn / thiếu – dư, ô tiền hoàn khi khoản dư, ô “Ghi chú lý do xác nhận” bắt buộc {{client/components/admin/content/ActionItemsContent.tsx:326-340}} → `POST /api/admin/action-items/orders/:id/confirm` {{client/components/admin/content/ActionItemsContent.tsx:224-232}}. Server gọi đúng luồng xác nhận tay, chấp nhận **chỉ khoản tiền này** {{server/routes/admin/action-items.ts:604-639}}.",
+        "summary": "Nút “Xác nhận vé” ở dòng chưa xử lý, chỉ khi đơn chưa `paid` {{client/components/admin/content/ActionItemsContent.tsx:291-299}} → hộp “Xác nhận vé”: dòng nhận / giá đơn / thiếu – dư, ô tiền hoàn khi khoản dư, ô “Ghi chú lý do xác nhận” bắt buộc {{client/components/admin/content/ActionItemsContent.tsx:327-342}} → `POST /api/admin/action-items/orders/:id/confirm` {{client/components/admin/content/ActionItemsContent.tsx:225-233}}. Server gọi đúng luồng xác nhận tay, chấp nhận **chỉ khoản tiền này** {{server/routes/admin/action-items.ts:604-639}}.",
         "flow": [
           "Hộp Xác nhận vé",
           "actOnActionItemApi(orders, id, confirm, note, refund)",
@@ -8617,11 +8617,11 @@ const MODULES = [
         "fields": [
           {
             "label": "Xác nhận vé",
-            "sub": "ở cột “Xử lý” {{client/components/admin/content/ActionItemsContent.tsx:296}}",
+            "sub": "ở cột “Xử lý” {{client/components/admin/content/ActionItemsContent.tsx:297}}",
             "code": "id (trên URL) = id dòng [[payments]]",
             "type": "số",
             "req": true,
-            "form": "Mở hộp “Xác nhận vé” {{client/components/admin/content/ActionItemsContent.tsx:293}}; xong thì đóng hộp, tải lại danh sách và số đếm {{client/components/admin/content/ActionItemsContent.tsx:226-232}}; voucher hết lượt → cảnh báo “Mã giảm giá của đơn đã hết lượt” {{client/components/admin/content/ActionItemsContent.tsx:229}}.",
+            "form": "Mở hộp “Xác nhận vé” {{client/components/admin/content/ActionItemsContent.tsx:294}}; xong thì đóng hộp, tải lại danh sách và số đếm {{client/components/admin/content/ActionItemsContent.tsx:227-233}}; voucher hết lượt → cảnh báo “Mã giảm giá của đơn đã hết lượt” {{client/components/admin/content/ActionItemsContent.tsx:230}}.",
             "server": "Mục phải thấy được và còn mở → 404 / 409 {{server/routes/admin/action-items.ts:534-539}}; đơn đã `paid` → 409 “Đơn đã thanh toán. Hãy kiểm tra và đánh dấu đã xử lý…” {{server/routes/admin/action-items.ts:617-619}}; sau đó mọi kiểm của xác nhận tay (chi nhánh 403, khoản còn mở 409) {{server/routes/admin/confirm-booking.ts:95-138}}.",
             "role": "[[payments.result]] = `matched` cho khoản này; [[bookings.payment_status]] = `paid`. Gửi `transaction_id` = [[payments.bank_ref]] của khoản {{server/routes/admin/action-items.ts:623}}."
           },
@@ -8631,27 +8631,27 @@ const MODULES = [
             "code": "—",
             "type": "chữ",
             "req": false,
-            "form": "Xanh khi đủ, vàng khi thiếu / dư {{client/components/admin/common/RefundFields.tsx:174-186}}, {{client/components/admin/content/ActionItemsContent.tsx:330}}.",
+            "form": "Xanh khi đủ, vàng khi thiếu / dư {{client/components/admin/common/RefundFields.tsx:181-193}}, {{client/components/admin/content/ActionItemsContent.tsx:331}}.",
             "server": "—",
             "role": "Giúp nhân viên thấy chênh lệch trước khi nhận; thiếu hay dư đều nhận được nếu có ghi chú."
           },
           {
             "label": "Đã hoàn tiền cho khách (chỉ khi khoản dư)",
-            "sub": "ô tích {{client/components/admin/common/RefundFields.tsx:86-96}}; trong hộp “Xác nhận vé”",
+            "sub": "ô tích {{client/components/admin/common/RefundFields.tsx:93-103}}; trong hộp “Xác nhận vé”",
             "code": "refund (cả khối)",
             "type": "ô tích",
             "req": false,
-            "form": "Chỉ hiện khi tiền nhận lớn hơn giá đơn; tối đa = phần dư {{client/components/admin/common/RefundFields.tsx:169-172}}, tính từ số tiền nhận và giá đơn {{client/components/admin/content/ActionItemsContent.tsx:335-336}}. Không tích → không gửi `refund` {{client/components/admin/common/RefundFields.tsx:54-57}}.",
+            "form": "Chỉ hiện khi tiền nhận lớn hơn giá đơn; tối đa = phần dư {{client/components/admin/common/RefundFields.tsx:176-179}}, tính từ số tiền nhận và giá đơn {{client/components/admin/content/ActionItemsContent.tsx:336-338}}; vượt thì báo “Không được lớn hơn phần tiền dư (…)” (hộp truyền giới hạn là phần dư) {{client/components/admin/common/RefundFields.tsx:43-54}}. Không tích → không gửi `refund` {{client/components/admin/common/RefundFields.tsx:59-62}}.",
             "server": "Có số tiền hoàn mà không phải đúng **một** khoản được nhận lớn hơn giá đơn → 400 “Chỉ ghi tiền hoàn khi nhận một khoản chuyển dư.”; lớn hơn phần dư → 400 “Số tiền hoàn không được lớn hơn phần chuyển dư (…)” {{server/routes/admin/confirm-booking.ts:129-138}}. Kiểm số, ngày, mã như các ô tiền hoàn khác {{server/lib/payment-ledger.ts:335-358}}, {{server/routes/admin/confirm-booking.ts:86-88}}; ngày hoàn trước ngày nhận tiền của khoản (giờ ngân hàng, thiếu thì giờ ghi dòng) → 400 “Ngày hoàn không được trước ngày nhận tiền (…).” {{server/routes/admin/confirm-booking.ts:126}}, {{server/routes/admin/confirm-booking.ts:136-137}}.",
             "role": "Ghi [[payments.refund_amount]], [[payments.refunded_at]] (trống → hôm nay giờ VN), [[payments.refund_bank_ref]] lên chính khoản được nhận, trong cùng câu UPDATE {{server/lib/payment-ledger.ts:227-232}} {{server/routes/admin/action-items.ts:628-629}}."
           },
           {
             "label": "Ghi chú lý do xác nhận",
-            "sub": "hộp “Xác nhận vé”, nút “Xác nhận vé” {{client/components/admin/content/ActionItemsContent.tsx:331-333}}",
+            "sub": "hộp “Xác nhận vé”, nút “Xác nhận vé” {{client/components/admin/content/ActionItemsContent.tsx:332-334}}",
             "code": "note",
             "type": "chữ nhiều dòng",
             "req": true,
-            "form": "Nút khóa khi < 3 ký tự hoặc ô tiền hoàn còn lỗi {{client/components/admin/content/ActionItemsContent.tsx:551}}; tối đa 300 ký tự; gửi bản đã bỏ khoảng trắng.",
+            "form": "Nút khóa khi < 3 ký tự hoặc ô tiền hoàn còn lỗi {{client/components/admin/content/ActionItemsContent.tsx:555}}; tối đa 300 ký tự; gửi bản đã bỏ khoảng trắng.",
             "server": "Bỏ khoảng trắng; < 3 ký tự → 400 “Vui lòng ghi chú lý do (ít nhất 3 ký tự).”; > 300 → 400 {{server/lib/payment-ledger.ts:118-124}}, kiểm ở {{server/routes/admin/confirm-booking.ts:82-83}}.",
             "role": "Nối vào sau [[payments.note]] của khoản được nhận, cách ` | ` (lý do cũ như lý do trễ được giữ) {{server/lib/payment-ledger.ts:226-232}}; dòng `manual` thì là chính [[payments.note]] {{server/lib/payment-ledger.ts:236-238}}. Ghi vào [[audit_logs.new_values]] (`note`) {{server/routes/admin/confirm-booking.ts:189-195}}."
           }
@@ -8826,7 +8826,7 @@ const MODULES = [
       {
         "id": "resolve-order",
         "name": "Đã xử lý (đơn, kèm ghi chú)",
-        "summary": "Nút “Đã xử lý” ở dòng {{client/components/admin/content/ActionItemsContent.tsx:299-305}} → hộp “Đánh dấu đã xử lý” {{client/components/admin/content/ActionItemsContent.tsx:342-361}} → `POST /api/admin/action-items/orders/:id/resolve` với ghi chú, kèm tiền đã hoàn cho khách nếu có tích “Đã hoàn tiền cho khách” {{client/components/admin/content/ActionItemsContent.tsx:351-353}}. Khoản tiền được đóng, **không** được chấp nhận cho đơn (vd. đã hoàn tiền) {{server/routes/admin/action-items.ts:570-571}}.",
+        "summary": "Nút “Đã xử lý” ở dòng {{client/components/admin/content/ActionItemsContent.tsx:300-306}} → hộp “Đánh dấu đã xử lý” {{client/components/admin/content/ActionItemsContent.tsx:344-363}} → `POST /api/admin/action-items/orders/:id/resolve` với ghi chú, kèm tiền đã hoàn cho khách nếu có tích “Đã hoàn tiền cho khách” {{client/components/admin/content/ActionItemsContent.tsx:353-355}}. Khoản tiền được đóng, **không** được chấp nhận cho đơn (vd. đã hoàn tiền) {{server/routes/admin/action-items.ts:570-571}}.",
         "flow": [
           "Hộp Đánh dấu đã xử lý",
           "actOnActionItemApi(orders, id, resolve, note, refund)",
@@ -8838,57 +8838,57 @@ const MODULES = [
         "fields": [
           {
             "label": "Ghi chú cách đã xử lý",
-            "sub": "hộp “Đánh dấu đã xử lý”, nút “Lưu” {{client/components/admin/content/ActionItemsContent.tsx:558-568}}, {{client/components/admin/content/ActionItemsContent.tsx:546-552}}",
+            "sub": "hộp “Đánh dấu đã xử lý”, nút “Lưu” {{client/components/admin/content/ActionItemsContent.tsx:564-574}}, {{client/components/admin/content/ActionItemsContent.tsx:550-556}}",
             "code": "note",
             "type": "chữ nhiều dòng",
             "req": true,
-            "form": "Gửi bản đã bỏ khoảng trắng {{client/components/admin/content/ActionItemsContent.tsx:527}}; nút “Lưu” khóa khi < 3 ký tự hoặc ô tiền hoàn còn lỗi {{client/components/admin/content/ActionItemsContent.tsx:551}}; tối đa 300 ký tự {{client/components/admin/content/ActionItemsContent.tsx:567}}.",
+            "form": "Gửi bản đã bỏ khoảng trắng {{client/components/admin/content/ActionItemsContent.tsx:531}}; nút “Lưu” khóa khi < 3 ký tự hoặc ô tiền hoàn còn lỗi {{client/components/admin/content/ActionItemsContent.tsx:555}}; tối đa 300 ký tự {{client/components/admin/content/ActionItemsContent.tsx:573}}.",
             "server": "Bỏ khoảng trắng; < 3 ký tự → 400 “Vui lòng ghi chú cách đã xử lý (ít nhất 3 ký tự).”; > 300 → 400 {{server/routes/admin/action-items.ts:526-531}}.",
             "role": "Nối vào sau [[payments.note]] đang có, cách bằng ` | ` {{server/routes/admin/action-items.ts:576}}."
           },
           {
             "label": "Đã hoàn tiền cho khách",
-            "sub": "ô tích đầu hộp {{client/components/admin/common/RefundFields.tsx:88-98}}",
+            "sub": "ô tích đầu hộp {{client/components/admin/common/RefundFields.tsx:95-105}}",
             "code": "refund (cả khối)",
             "type": "ô tích",
             "req": false,
-            "form": "Không tích → không gửi `refund` {{client/components/admin/common/RefundFields.tsx:56-59}}. Tích → hiện 3 ô bên dưới {{client/components/admin/common/RefundFields.tsx:99-143}}. Mục “Sai tài khoản chi nhánh” không có các ô này {{client/components/admin/content/ActionItemsContent.tsx:353}}.",
+            "form": "Không tích → không gửi `refund` {{client/components/admin/common/RefundFields.tsx:61-64}}. Tích → hiện 3 ô bên dưới {{client/components/admin/common/RefundFields.tsx:106-150}}. Mục “Sai tài khoản chi nhánh” không có các ô này {{client/components/admin/content/ActionItemsContent.tsx:355}}.",
             "server": "Không có `refund` hoặc cả 3 ô trống → không ghi tiền hoàn {{server/lib/payment-ledger.ts:344}}. Mục “Sai tài khoản chi nhánh” mà có số tiền hoàn → 400 “Khoản này đã nhận cho đơn, không ghi tiền hoàn.” {{server/routes/admin/action-items.ts:565-568}}.",
             "role": "Quyết định có ghi 3 cột tiền hoàn của [[payments]] hay không (migration 0011 {{worker/migrations/0011_payments_refund.sql:1-11}})."
           },
           {
             "label": "Số tiền hoàn (VNĐ)",
-            "sub": "{{client/components/admin/common/RefundFields.tsx:101-116}}",
+            "sub": "{{client/components/admin/common/RefundFields.tsx:108-123}}",
             "code": "refund.refund_amount",
             "type": "số (đồng)",
             "req": "khi đã tích",
-            "form": "Chỉ giữ chữ số khi gõ {{client/components/admin/common/RefundFields.tsx:112}}; trống → “Nhập số tiền đã hoàn.”; phải là số nguyên > 0; không lớn hơn số tiền đã nhận của dòng (`amount_received`) {{client/components/admin/content/ActionItemsContent.tsx:352}} (dòng gợi ý “Tối đa …”) {{client/components/admin/common/RefundFields.tsx:43-53}}, {{client/components/admin/common/RefundFields.tsx:106}}; còn lỗi thì nút “Lưu” khóa.",
+            "form": "Chỉ giữ chữ số khi gõ {{client/components/admin/common/RefundFields.tsx:119}}; trống → “Nhập số tiền đã hoàn.”; phải là số nguyên > 0; không lớn hơn số tiền đã nhận của dòng (`amount_received`) {{client/components/admin/content/ActionItemsContent.tsx:354}} (dòng gợi ý “Tối đa …”) {{client/components/admin/common/RefundFields.tsx:48-58}}, {{client/components/admin/common/RefundFields.tsx:113}}; còn lỗi thì nút “Lưu” khóa.",
             "server": "Chỉ nhận số nguyên đồng: toàn chữ số, hoặc nhóm 3 chữ số cách bằng chấm / phẩy / khoảng trắng (`50000`, `50.000`, `1,250,000`) {{server/lib/payment-ledger.ts:303-313}}; trống mà có ngày / mã → 400 “Vui lòng nhập số tiền đã hoàn.” {{server/lib/payment-ledger.ts:344}}; sai dạng (vd. `50000.5`) hoặc ≤ 0 → 400 “Số tiền hoàn phải là số nguyên lớn hơn 0.” {{server/lib/payment-ledger.ts:346-347}}; lớn hơn [[payments.amount]] của dòng {{server/routes/admin/action-items.ts:563}}, {{server/routes/admin/action-items.ts:245}} → 400 {{server/lib/payment-ledger.ts:348-350}}.",
             "role": "Lưu vào [[payments.refund_amount]] (đồng, số nguyên) {{server/routes/admin/action-items.ts:577}}."
           },
           {
             "label": "Ngày hoàn",
-            "sub": "{{client/components/admin/common/RefundFields.tsx:117-126}}",
+            "sub": "{{client/components/admin/common/RefundFields.tsx:124-133}}",
             "code": "refund.refunded_at",
             "type": "ngày (YYYY-MM-DD)",
             "req": "khi đã tích",
-            "form": "Mặc định hôm nay theo giờ VN {{client/components/admin/common/RefundFields.tsx:28-36}}; không chọn được ngày sau hôm nay {{client/components/admin/common/RefundFields.tsx:121}}; trống → “Chọn ngày hoàn.”, sau hôm nay → báo lỗi {{client/components/admin/common/RefundFields.tsx:50-51}}.",
+            "form": "Mặc định hôm nay theo giờ VN {{client/components/admin/common/RefundFields.tsx:28-36}}; không chọn được ngày sau hôm nay {{client/components/admin/common/RefundFields.tsx:128}}; trống → “Chọn ngày hoàn.”, sau hôm nay → báo lỗi {{client/components/admin/common/RefundFields.tsx:55-56}}.",
             "server": "Trống → hôm nay giờ VN {{server/lib/payment-ledger.ts:351}}, {{server/lib/vn-time.ts:57-61}}; không phải ngày có thật → 400 “Ngày hoàn không hợp lệ.”; sau hôm nay → 400 {{server/lib/payment-ledger.ts:352-353}}; trước ngày tiền vào (ngày VN của giờ ngân hàng, thiếu thì giờ ghi dòng) → 400 “Ngày hoàn không được trước ngày nhận tiền (…).” {{server/routes/admin/action-items.ts:249}}, {{server/routes/admin/action-items.ts:563}}, {{server/lib/payment-ledger.ts:319-327}}, {{server/lib/payment-ledger.ts:354-355}}.",
             "role": "Lưu vào [[payments.refunded_at]] {{server/routes/admin/action-items.ts:577}}."
           },
           {
             "label": "Mã giao dịch hoàn",
-            "sub": "{{client/components/admin/common/RefundFields.tsx:127-141}}",
+            "sub": "{{client/components/admin/common/RefundFields.tsx:134-148}}",
             "code": "refund.refund_bank_ref",
             "type": "chữ",
             "req": false,
-            "form": "Tối đa 100 ký tự {{client/components/admin/common/RefundFields.tsx:138}}; gửi bản đã bỏ khoảng trắng {{client/components/admin/common/RefundFields.tsx:58}}.",
+            "form": "Tối đa 100 ký tự {{client/components/admin/common/RefundFields.tsx:145}}; gửi bản đã bỏ khoảng trắng {{client/components/admin/common/RefundFields.tsx:63}}.",
             "server": "Bỏ khoảng trắng; > 100 ký tự → 400; trống → NULL {{server/lib/payment-ledger.ts:356-357}}.",
             "role": "Lưu vào [[payments.refund_bank_ref]] {{server/routes/admin/action-items.ts:577}}."
           },
           {
             "label": "Đã xử lý",
-            "sub": "nút mở hộp {{client/components/admin/content/ActionItemsContent.tsx:304}}",
+            "sub": "nút mở hộp {{client/components/admin/content/ActionItemsContent.tsx:305}}",
             "code": "id (trên URL) = id dòng [[payments]]",
             "type": "số",
             "req": true,
@@ -8981,14 +8981,14 @@ const MODULES = [
         },
         "notes": [
           "Tiền hoàn chỉ là **ghi nhận**: hệ thống không chuyển tiền; nhân viên hoàn qua ngân hàng rồi ghi lại số tiền, ngày, mã giao dịch. Mục đích: đối soát tháng “tiền vào − tiền hoàn = doanh thu” {{worker/migrations/0011_payments_refund.sql:1-4}}.",
-          "Ô tiền hoàn chỉ có ở “Đã xử lý” của tab đơn; “Đã xử lý” của mail không có (`withRefund` chỉ bật ở hộp của đơn {{client/components/admin/content/ActionItemsContent.tsx:353}}; server bỏ qua `refund` với mail {{server/routes/admin/action-items.ts:552-558}}).",
-          "Mục “Sai tài khoản chi nhánh” (issue `wrong_account`, migration 0012): đơn đã tự thanh toán, dòng tiền đã `matched`; chỉ đóng bằng nút này kèm ghi chú (ví dụ đã chuyển nội bộ về tài khoản chi nhánh), không có “Xác nhận vé” vì đơn đã `paid` {{client/components/admin/content/ActionItemsContent.tsx:290-298}}; kết quả hiện là “đã xử lý” {{server/routes/admin/action-items.ts:255-256}}."
+          "Ô tiền hoàn chỉ có ở “Đã xử lý” của tab đơn; “Đã xử lý” của mail không có (`withRefund` chỉ bật ở hộp của đơn {{client/components/admin/content/ActionItemsContent.tsx:355}}; server bỏ qua `refund` với mail {{server/routes/admin/action-items.ts:552-558}}).",
+          "Mục “Sai tài khoản chi nhánh” (issue `wrong_account`, migration 0012): đơn đã tự thanh toán, dòng tiền đã `matched`; chỉ đóng bằng nút này kèm ghi chú (ví dụ đã chuyển nội bộ về tài khoản chi nhánh), không có “Xác nhận vé” vì đơn đã `paid` {{client/components/admin/content/ActionItemsContent.tsx:291-299}}; kết quả hiện là “đã xử lý” {{server/routes/admin/action-items.ts:255-256}}."
         ]
       },
       {
         "id": "resend-email",
         "name": "Gửi lại mail vé (mail gửi lỗi)",
-        "summary": "Tab “Mail gửi lỗi”, nút “Gửi lại mail vé” chỉ với mail vé có đơn {{client/components/admin/content/ActionItemsContent.tsx:436-445}} → `POST /api/admin/action-items/emails/:id/resend` {{client/components/admin/content/ActionItemsContent.tsx:381-392}}. Server gửi lại như “Gửi lại email vé” rồi đánh dấu mục đã xử lý {{server/routes/admin/action-items.ts:641-668}}.",
+        "summary": "Tab “Mail gửi lỗi”, nút “Gửi lại mail vé” chỉ với mail vé có đơn {{client/components/admin/content/ActionItemsContent.tsx:438-447}} → `POST /api/admin/action-items/emails/:id/resend` {{client/components/admin/content/ActionItemsContent.tsx:383-394}}. Server gửi lại như “Gửi lại email vé” rồi đánh dấu mục đã xử lý {{server/routes/admin/action-items.ts:641-668}}.",
         "flow": [
           "Nút Gửi lại mail vé",
           "actOnActionItemApi(emails, id, resend)",
@@ -9003,7 +9003,7 @@ const MODULES = [
             "code": "id (trên URL) = id dòng [[email_logs]]",
             "type": "số",
             "req": true,
-            "form": "Chỉ hiện khi `can_resend` {{client/components/admin/content/ActionItemsContent.tsx:436}}; khóa khi đang gửi {{client/components/admin/content/ActionItemsContent.tsx:439}}.",
+            "form": "Chỉ hiện khi `can_resend` {{client/components/admin/content/ActionItemsContent.tsx:438}}; khóa khi đang gửi {{client/components/admin/content/ActionItemsContent.tsx:441}}.",
             "server": "Mục phải thấy được → 404 {{server/routes/admin/action-items.ts:652-653}}; không phải mail vé có đơn → 400 {{server/routes/admin/action-items.ts:654}}; rồi các kiểm của gửi lại email (đơn `paid`, có email, chi nhánh) {{server/routes/admin/resend-booking-email.ts:30-53}}. Mục đã xử lý **không** bị chặn ở đây (khác “Đã xử lý”).",
             "role": "Một dòng [[email_logs]] mới cho đơn [[email_logs.booking_id]]; dòng lỗi cũ không đổi."
           }
@@ -9066,7 +9066,7 @@ const MODULES = [
       {
         "id": "resolve-email",
         "name": "Đã xử lý (mail, kèm ghi chú)",
-        "summary": "Tab “Mail gửi lỗi”, nút “Đã xử lý” {{client/components/admin/content/ActionItemsContent.tsx:446-452}} → hộp “Đánh dấu đã xử lý” {{client/components/admin/content/ActionItemsContent.tsx:473-486}} → `POST /api/admin/action-items/emails/:id/resolve` với ghi chú. Chỉ ghi [[audit_logs]].",
+        "summary": "Tab “Mail gửi lỗi”, nút “Đã xử lý” {{client/components/admin/content/ActionItemsContent.tsx:448-454}} → hộp “Đánh dấu đã xử lý” {{client/components/admin/content/ActionItemsContent.tsx:475-488}} → `POST /api/admin/action-items/emails/:id/resolve` với ghi chú. Chỉ ghi [[audit_logs]].",
         "flow": [
           "Hộp Đánh dấu đã xử lý",
           "actOnActionItemApi(emails, id, resolve, note)",
@@ -9078,11 +9078,11 @@ const MODULES = [
         "fields": [
           {
             "label": "Ghi chú cách đã xử lý",
-            "sub": "hộp “Đánh dấu đã xử lý”, nút “Lưu” {{client/components/admin/content/ActionItemsContent.tsx:558-568}}, {{client/components/admin/content/ActionItemsContent.tsx:546-552}}",
+            "sub": "hộp “Đánh dấu đã xử lý”, nút “Lưu” {{client/components/admin/content/ActionItemsContent.tsx:564-574}}, {{client/components/admin/content/ActionItemsContent.tsx:550-556}}",
             "code": "note",
             "type": "chữ nhiều dòng",
             "req": true,
-            "form": "Gửi bản đã bỏ khoảng trắng {{client/components/admin/content/ActionItemsContent.tsx:527}}; nút “Lưu” khóa khi < 3 ký tự {{client/components/admin/content/ActionItemsContent.tsx:551}}; tối đa 300 ký tự {{client/components/admin/content/ActionItemsContent.tsx:567}}.",
+            "form": "Gửi bản đã bỏ khoảng trắng {{client/components/admin/content/ActionItemsContent.tsx:531}}; nút “Lưu” khóa khi < 3 ký tự {{client/components/admin/content/ActionItemsContent.tsx:555}}; tối đa 300 ký tự {{client/components/admin/content/ActionItemsContent.tsx:573}}.",
             "server": "Bỏ khoảng trắng; < 3 ký tự → 400 “Vui lòng ghi chú cách đã xử lý (ít nhất 3 ký tự).”; > 300 → 400 {{server/routes/admin/action-items.ts:526-531}}.",
             "role": "Lưu trong [[audit_logs.new_values]] (JSON `note`) và câu ở [[audit_logs.old_values]] {{server/routes/admin/action-items.ts:517}}, {{server/routes/admin/action-items.ts:522}}."
           },
@@ -9175,7 +9175,7 @@ const MODULES = [
     "status": "done",
     "where": "Admin › Đơn cần xử lý › tab Chuyển khoản chưa khớp",
     "intro": [
-      "Tab đầu của trang “Đơn cần xử lý” {{client/components/admin/content/ActionItemsContent.tsx:90}}, {{client/components/admin/content/ActionItemsContent.tsx:133}}: tiền SePay báo vào nhưng không khớp đơn nào {{client/components/admin/content/UnmatchedTransfersContent.tsx:117-120}}. Đọc từ [[payments]] có [[payments.issue]] = `unmatched` {{server/routes/admin/unmatched-transfers.ts:9-14}}, {{server/routes/admin/unmatched-transfers.ts:27}}; webhook ghi các dòng này với [[payments.booking_id]] NULL (module Thanh toán tự động).",
+      "Tab đầu của trang “Đơn cần xử lý” {{client/components/admin/content/ActionItemsContent.tsx:91}}, {{client/components/admin/content/ActionItemsContent.tsx:134}}: tiền SePay báo vào nhưng không khớp đơn nào {{client/components/admin/content/UnmatchedTransfersContent.tsx:117-120}}. Đọc từ [[payments]] có [[payments.issue]] = `unmatched` {{server/routes/admin/unmatched-transfers.ts:9-14}}, {{server/routes/admin/unmatched-transfers.ts:27}}; webhook ghi các dòng này với [[payments.booking_id]] NULL (module Thanh toán tự động).",
       "Hai cách xử lý: **Gán vào đơn** (đơn thành `paid`, như xác nhận tay chấp nhận khoản này) hoặc **Bỏ qua** kèm lý do {{server/routes/admin/unmatched-transfers.ts:99-105}}, {{server/routes/admin/unmatched-transfers.ts:195}}.",
       "Xem: `transactions:view`, **không giới hạn chi nhánh** vì tiền chưa thuộc chi nhánh nào; gán / bỏ qua: `ticket_check:validate` {{worker/src/routes/admin/payments.router.ts:266-270}}. Quyền có ở 3 vai trò mặc định {{server/lib/rbac-seed.ts:133-135}}, {{server/lib/rbac-seed.ts:161}}, {{server/lib/rbac-seed.ts:171}}, {{server/lib/rbac-seed.ts:221}}. Địa chỉ cũ `/unmatched-transfers` vẫn mở trang này {{client/admin/auth/AdminGate.tsx:536-537}}."
     ],
@@ -9250,7 +9250,7 @@ const MODULES = [
             "code": "refund_amount, refunded_at, refund_bank_ref",
             "type": "chữ",
             "req": false,
-            "form": "“Đã hoàn 50.000 ₫ · 01/12/2026 · mã FT…”, chỉ khi có số tiền hoàn {{client/components/admin/content/UnmatchedTransfersContent.tsx:220-222}}, {{client/components/admin/common/RefundFields.tsx:153-161}}.",
+            "form": "“Đã hoàn 50.000 ₫ · 01/12/2026 · mã FT…”, chỉ khi có số tiền hoàn {{client/components/admin/content/UnmatchedTransfersContent.tsx:220-222}}, {{client/components/admin/common/RefundFields.tsx:160-168}}.",
             "server": "Đọc [[payments.refund_amount]], [[payments.refunded_at]], [[payments.refund_bank_ref]] {{server/routes/admin/unmatched-transfers.ts:64-66}}.",
             "role": "—"
           }
@@ -9329,17 +9329,17 @@ const MODULES = [
             "code": "—",
             "type": "chữ",
             "req": false,
-            "form": "Xanh khi đủ, vàng khi thiếu / dư {{client/components/admin/common/RefundFields.tsx:174-186}}, {{client/components/admin/content/UnmatchedTransfersContent.tsx:367}}.",
+            "form": "Xanh khi đủ, vàng khi thiếu / dư {{client/components/admin/common/RefundFields.tsx:181-193}}, {{client/components/admin/content/UnmatchedTransfersContent.tsx:367}}.",
             "server": "—",
             "role": "Giúp nhân viên thấy chênh lệch trước khi nhận; thiếu hay dư đều nhận được nếu có ghi chú."
           },
           {
             "label": "Đã hoàn tiền cho khách (chỉ khi khoản dư)",
-            "sub": "ô tích {{client/components/admin/common/RefundFields.tsx:86-96}}; trong hộp gán",
+            "sub": "ô tích {{client/components/admin/common/RefundFields.tsx:93-103}}; trong hộp gán",
             "code": "refund (cả khối)",
             "type": "ô tích",
             "req": false,
-            "form": "Chỉ hiện khi tiền nhận lớn hơn giá đơn; tối đa = phần dư {{client/components/admin/common/RefundFields.tsx:169-172}}, phần dư = tiền chuyển − giá đơn {{client/components/admin/content/UnmatchedTransfersContent.tsx:294-295}}, {{client/components/admin/content/UnmatchedTransfersContent.tsx:368}}. Không tích → không gửi `refund` {{client/components/admin/common/RefundFields.tsx:54-57}}.",
+            "form": "Chỉ hiện khi tiền nhận lớn hơn giá đơn; tối đa = phần dư {{client/components/admin/common/RefundFields.tsx:176-179}}, phần dư = tiền chuyển − giá đơn {{client/components/admin/content/UnmatchedTransfersContent.tsx:294-295}}, {{client/components/admin/content/UnmatchedTransfersContent.tsx:368}}; vượt thì báo “Không được lớn hơn phần tiền dư (…)” (hộp truyền giới hạn là phần dư) {{client/components/admin/common/RefundFields.tsx:43-54}}. Không tích → không gửi `refund` {{client/components/admin/common/RefundFields.tsx:59-62}}.",
             "server": "Có số tiền hoàn mà không phải đúng **một** khoản được nhận lớn hơn giá đơn → 400 “Chỉ ghi tiền hoàn khi nhận một khoản chuyển dư.”; lớn hơn phần dư → 400 “Số tiền hoàn không được lớn hơn phần chuyển dư (…)” {{server/routes/admin/confirm-booking.ts:129-138}}. Kiểm số, ngày, mã như các ô tiền hoàn khác {{server/lib/payment-ledger.ts:335-358}}, {{server/routes/admin/confirm-booking.ts:86-88}}; ngày hoàn trước ngày nhận tiền của khoản (giờ ngân hàng, thiếu thì giờ ghi dòng) → 400 “Ngày hoàn không được trước ngày nhận tiền (…).” {{server/routes/admin/confirm-booking.ts:126}}, {{server/routes/admin/confirm-booking.ts:136-137}}.",
             "role": "Ghi [[payments.refund_amount]], [[payments.refunded_at]] (trống → hôm nay giờ VN), [[payments.refund_bank_ref]] lên chính khoản được nhận, trong cùng câu UPDATE {{server/lib/payment-ledger.ts:227-232}} {{server/routes/admin/unmatched-transfers.ts:145}}."
           },
@@ -9567,41 +9567,41 @@ const MODULES = [
         "fields": [
           {
             "label": "Đã hoàn tiền cho khách",
-            "sub": "ô tích đầu hộp {{client/components/admin/common/RefundFields.tsx:88-98}}",
+            "sub": "ô tích đầu hộp {{client/components/admin/common/RefundFields.tsx:95-105}}",
             "code": "refund (cả khối)",
             "type": "ô tích",
             "req": false,
-            "form": "Không tích → không gửi `refund` {{client/components/admin/common/RefundFields.tsx:56-59}}. Tích → hiện 3 ô bên dưới {{client/components/admin/common/RefundFields.tsx:99-143}}.",
+            "form": "Không tích → không gửi `refund` {{client/components/admin/common/RefundFields.tsx:61-64}}. Tích → hiện 3 ô bên dưới {{client/components/admin/common/RefundFields.tsx:106-150}}.",
             "server": "Không có `refund` hoặc cả 3 ô trống → không ghi tiền hoàn {{server/lib/payment-ledger.ts:344}}.",
             "role": "Quyết định có ghi 3 cột tiền hoàn của [[payments]] hay không (migration 0011 {{worker/migrations/0011_payments_refund.sql:1-11}})."
           },
           {
             "label": "Số tiền hoàn (VNĐ)",
-            "sub": "{{client/components/admin/common/RefundFields.tsx:101-116}}",
+            "sub": "{{client/components/admin/common/RefundFields.tsx:108-123}}",
             "code": "refund.refund_amount",
             "type": "số (đồng)",
             "req": "khi đã tích",
-            "form": "Chỉ giữ chữ số khi gõ {{client/components/admin/common/RefundFields.tsx:112}}; trống → “Nhập số tiền đã hoàn.”; phải là số nguyên > 0; không lớn hơn số tiền của giao dịch {{client/components/admin/content/UnmatchedTransfersContent.tsx:402}}, {{client/components/admin/content/UnmatchedTransfersContent.tsx:452}} (dòng gợi ý “Tối đa …”) {{client/components/admin/common/RefundFields.tsx:43-53}}, {{client/components/admin/common/RefundFields.tsx:106}}; còn lỗi thì nút “Bỏ qua” khóa.",
+            "form": "Chỉ giữ chữ số khi gõ {{client/components/admin/common/RefundFields.tsx:119}}; trống → “Nhập số tiền đã hoàn.”; phải là số nguyên > 0; không lớn hơn số tiền của giao dịch {{client/components/admin/content/UnmatchedTransfersContent.tsx:402}}, {{client/components/admin/content/UnmatchedTransfersContent.tsx:452}} (dòng gợi ý “Tối đa …”) {{client/components/admin/common/RefundFields.tsx:48-58}}, {{client/components/admin/common/RefundFields.tsx:113}}; còn lỗi thì nút “Bỏ qua” khóa.",
             "server": "Chỉ nhận số nguyên đồng: toàn chữ số, hoặc nhóm 3 chữ số cách bằng chấm / phẩy / khoảng trắng (`50000`, `50.000`, `1,250,000`) {{server/lib/payment-ledger.ts:303-313}}; trống mà có ngày / mã → 400 “Vui lòng nhập số tiền đã hoàn.” {{server/lib/payment-ledger.ts:344}}; sai dạng (vd. `50000.5`) hoặc ≤ 0 → 400 “Số tiền hoàn phải là số nguyên lớn hơn 0.” {{server/lib/payment-ledger.ts:346-347}}; lớn hơn [[payments.amount]] của dòng (đọc trước khi ghi) {{server/routes/admin/unmatched-transfers.ts:210-215}}, {{server/routes/admin/unmatched-transfers.ts:217}} → 400 {{server/lib/payment-ledger.ts:348-350}}.",
             "role": "Lưu vào [[payments.refund_amount]] (đồng, số nguyên) {{server/routes/admin/unmatched-transfers.ts:224}}."
           },
           {
             "label": "Ngày hoàn",
-            "sub": "{{client/components/admin/common/RefundFields.tsx:117-126}}",
+            "sub": "{{client/components/admin/common/RefundFields.tsx:124-133}}",
             "code": "refund.refunded_at",
             "type": "ngày (YYYY-MM-DD)",
             "req": "khi đã tích",
-            "form": "Mặc định hôm nay theo giờ VN {{client/components/admin/common/RefundFields.tsx:28-36}}; không chọn được ngày sau hôm nay {{client/components/admin/common/RefundFields.tsx:121}}; trống → “Chọn ngày hoàn.”, sau hôm nay → báo lỗi {{client/components/admin/common/RefundFields.tsx:50-51}}.",
+            "form": "Mặc định hôm nay theo giờ VN {{client/components/admin/common/RefundFields.tsx:28-36}}; không chọn được ngày sau hôm nay {{client/components/admin/common/RefundFields.tsx:128}}; trống → “Chọn ngày hoàn.”, sau hôm nay → báo lỗi {{client/components/admin/common/RefundFields.tsx:55-56}}.",
             "server": "Trống → hôm nay giờ VN {{server/lib/payment-ledger.ts:351}}, {{server/lib/vn-time.ts:57-61}}; không phải ngày có thật → 400 “Ngày hoàn không hợp lệ.”; sau hôm nay → 400 {{server/lib/payment-ledger.ts:352-353}}; trước ngày tiền vào (ngày VN của giờ ngân hàng, thiếu thì giờ ghi dòng) → 400 “Ngày hoàn không được trước ngày nhận tiền (…).” {{server/routes/admin/unmatched-transfers.ts:211}}, {{server/routes/admin/unmatched-transfers.ts:217}}, {{server/lib/payment-ledger.ts:319-327}}, {{server/lib/payment-ledger.ts:354-355}}.",
             "role": "Lưu vào [[payments.refunded_at]] {{server/routes/admin/unmatched-transfers.ts:224}}."
           },
           {
             "label": "Mã giao dịch hoàn",
-            "sub": "{{client/components/admin/common/RefundFields.tsx:127-141}}",
+            "sub": "{{client/components/admin/common/RefundFields.tsx:134-148}}",
             "code": "refund.refund_bank_ref",
             "type": "chữ",
             "req": false,
-            "form": "Tối đa 100 ký tự {{client/components/admin/common/RefundFields.tsx:138}}; gửi bản đã bỏ khoảng trắng {{client/components/admin/common/RefundFields.tsx:58}}.",
+            "form": "Tối đa 100 ký tự {{client/components/admin/common/RefundFields.tsx:145}}; gửi bản đã bỏ khoảng trắng {{client/components/admin/common/RefundFields.tsx:63}}.",
             "server": "Bỏ khoảng trắng; > 100 ký tự → 400; trống → NULL {{server/lib/payment-ledger.ts:356-357}}.",
             "role": "Lưu vào [[payments.refund_bank_ref]] {{server/routes/admin/unmatched-transfers.ts:224}}."
           },
@@ -10431,7 +10431,7 @@ const MODULES = [
           },
           {
             "label": "Gửi lại OTP",
-            "sub": "link trong hộp mã {{next-client/src/components/OTPDialog.tsx:358-376}}",
+            "sub": "link trong hộp mã {{next-client/src/components/OTPDialog.tsx:359-377}}",
             "code": "otp_challenge, turnstileToken",
             "type": "—",
             "req": false,
