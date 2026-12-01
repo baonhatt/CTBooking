@@ -39,14 +39,19 @@ function amount_of(value: RefundInput): number {
   return Number(value.amount.replace(/[.,\s]/g, ''));
 }
 
+/** What the refund cap is: all the money of the row, or only the extra part when too much money is accepted */
+export type RefundCap = 'received' | 'extra';
+
+const CAP_LABELS: Record<RefundCap, string> = { received: 'số tiền đã nhận', extra: 'phần tiền dư' };
+
 /** Why the refund cannot be saved yet, or '' when it can (or when no refund is recorded) */
-export function refund_problem(value: RefundInput, max_amount: number | null): string {
+export function refund_problem(value: RefundInput, max_amount: number | null, cap: RefundCap = 'received'): string {
   if (!value.enabled) return '';
   const amount = amount_of(value);
   if (!value.amount.trim()) return 'Nhập số tiền đã hoàn.';
   if (!Number.isInteger(amount) || amount <= 0) return 'Số tiền hoàn phải là số nguyên lớn hơn 0.';
   if (max_amount !== null && amount > max_amount)
-    return `Không được lớn hơn số tiền đã nhận (${format_money(max_amount)}).`;
+    return `Không được lớn hơn ${CAP_LABELS[cap]} (${format_money(max_amount)}).`;
   if (!value.date) return 'Chọn ngày hoàn.';
   if (value.date > today_vn()) return 'Ngày hoàn không được sau hôm nay.';
   return '';
@@ -77,10 +82,12 @@ export function RefundFields(props: {
   onChange: (value: RefundInput) => void;
   /** The money of the row: the refund is never more */
   maxAmount: number | null;
+  /** Whether maxAmount is all the money received or only the extra part (the wording of the limit) */
+  cap?: RefundCap;
   idPrefix: string;
 }) {
-  const { value, onChange, maxAmount, idPrefix } = props;
-  const problem = refund_problem(value, maxAmount);
+  const { value, onChange, maxAmount, cap = 'received', idPrefix } = props;
+  const problem = refund_problem(value, maxAmount, cap);
   const set = (patch: Partial<RefundInput>) => onChange({ ...value, ...patch });
 
   return (

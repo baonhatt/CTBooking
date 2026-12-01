@@ -567,5 +567,19 @@ describe('transaction detail', () => {
     expect(detail.items.map((line: any) => line.line_total)).toEqual([100000, 90000]);
     expect(detail.items.reduce((sum: number, line: any) => sum + line.line_total, 0)).toBe(190000);
     expect(detail.tracking).toEqual({ created_by_staff_name: null, updated_by_staff_name: 'Nhan vien B', updated_action: 'check_in' });
+
+    // "Đã xử lý" on one of the order's money rows (written for the money row, entity "payment") is the latest action;
+    // a money row of another order is not
+    insertRows(detailDb.raw, 'payments', [
+      { id: 31, booking_id: 701, source: 'sepay', sepay_id: 'S31', amount: 190000, result: 'matched', issue: 'wrong_account', created_at: '2026-11-30 13:00:00' }
+    ]);
+    insertRows(detailDb.raw, 'auditLogs', [
+      { id: 3, staff_fullname: 'Nhan vien C', action: 'action_item_resolved', entity_type: 'payment', entity_id: '31', created_at: '2026-11-30 14:00:00' },
+      { id: 4, staff_fullname: 'Nhan vien D', action: 'action_item_resolved', entity_type: 'payment', entity_id: '32', created_at: '2026-11-30 15:00:00' }
+    ]);
+    // (Live D1 keeps audit_logs.entity_id as text, '31'; this SQLite copy stores a number. The lookup matches both forms;
+    // the text form was checked on a local copy of the database.)
+    const afterMoneyRow: any = await getTransactionByIdImpl(detailDb.db, { ...tables, auditLogs: (schema as any).auditLogs, staffs: (schema as any).staffs, payments: (schema as any).payments }, 701);
+    expect(afterMoneyRow.tracking).toEqual({ created_by_staff_name: null, updated_by_staff_name: 'Nhan vien C', updated_action: 'action_item_resolved' });
   });
 });

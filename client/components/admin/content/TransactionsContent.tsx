@@ -200,13 +200,15 @@ interface OrderMoneyRow {
   created_at: string;
 }
 
-/** What a staff member last did on an order (audit_logs.action of entity "booking") */
+/** What a staff member last did on an order (audit_logs.action of the order, or of one of its money rows) */
 const ORDER_ACTION_LABELS: Record<string, string> = {
   confirm_payment: 'xác nhận thanh toán',
   cancel_payment: 'hủy thanh toán',
   check_in: 'soát vé',
   force_checkin: 'duyệt vé quá hạn',
-  resend_booking_email: 'gửi lại mail vé'
+  resend_booking_email: 'gửi lại mail vé',
+  action_item_resolved: 'xử lý khoản tiền',
+  unmatched_transfer_matched: 'gán chuyển khoản'
 };
 
 const MONEY_SOURCE_LABEL: Record<string, string> = {

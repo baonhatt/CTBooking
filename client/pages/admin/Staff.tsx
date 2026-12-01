@@ -207,7 +207,8 @@ export default function StaffPage() {
         setCredentialNotice({
           title: 'Tài khoản nhân viên đã được tạo',
           staffName: variables?.fullname || '',
-          email: variables?.email,
+          // as stored: trimmed, lower case (the server normalizes the typed email)
+          email: String(data?.staff?.email || variables?.email || '').trim().toLowerCase(),
           password: data.generated_password
         });
       } else {

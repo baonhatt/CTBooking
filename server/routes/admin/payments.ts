@@ -348,11 +348,23 @@ export async function getTransactionByIdImpl(
   // as confirm_payment / cancel_payment / check_in / force_checkin / resend_booking_email (never create / update).
   const orderLog = eq(tables.auditLogs.entityType, 'booking');
   const ofThisOrder = eq(tables.auditLogs.entityId, String(id));
-  // The latest staff action on the order ("Cập nhật bởi")
+  // The latest staff action on the order ("Cập nhật bởi"): on the order itself, or on one of its money rows ("Đã xử lý"
+  // in Đơn cần xử lý is written for the money row, entity "payment")
+  const orderMoneyRows: Array<{ id: number }> = tables.payments
+    ? await anyDb.select({ id: tables.payments.id }).from(tables.payments).where(eq(tables.payments.booking_id, id))
+    : [];
+  const ofThisOrderMoney =
+    orderMoneyRows.length > 0
+      ? and(
+          eq(tables.auditLogs.entityType, 'payment'),
+          // logAuditAction stores the id as text ('58'); match both forms so it works whatever the column holds
+          inArray(tables.auditLogs.entityId, [...orderMoneyRows.map((row) => row.id), ...orderMoneyRows.map((row) => String(row.id))])
+        )
+      : undefined;
   const [lastStaffLog] = await anyDb
     .select({ staffFullname: tables.auditLogs.staffFullname, action: tables.auditLogs.action })
     .from(tables.auditLogs)
-    .where(and(orderLog, ofThisOrder))
+    .where(ofThisOrderMoney ? or(and(orderLog, ofThisOrder), ofThisOrderMoney) : and(orderLog, ofThisOrder))
     .orderBy(desc(tables.auditLogs.createdAt))
     .limit(1);
   // Who checked the ticket in (the order has no column for it)

@@ -22,7 +22,7 @@ import {
   extra_of,
   refund_payload,
   refund_problem,
-  type RefundInput
+    type RefundInput
 } from '@/components/admin/common/RefundFields';
 import { getBookingByCodeApi } from '@/lib/api/booking';
 import {
@@ -292,7 +292,7 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
   const [busy, set_busy] = useState(false);
   const { order, lookup_error } = useAssignOrder(pay_code);
   const extra = order && transfer ? extra_of(transfer.amount, order.total_price) : 0;
-  const refund_error = extra > 0 ? refund_problem(refund, extra) : '';
+  const refund_error = extra > 0 ? refund_problem(refund, extra, 'extra') : '';
 
   useEffect(() => {
     set_pay_code('');
@@ -365,7 +365,7 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
           <p className="text-xs font-semibold text-red-600">Đơn {order.pay_code} đã thanh toán rồi.</p>
         )}
         {order && transfer && <AmountCheck received={transfer.amount} needed={order.total_price} />}
-        {extra > 0 && <RefundFields value={refund} onChange={set_refund} maxAmount={extra} idPrefix="fmi_assign_refund" />}
+        {extra > 0 && <RefundFields value={refund} onChange={set_refund} maxAmount={extra} cap="extra" idPrefix="fmi_assign_refund" />}
         <label htmlFor="fmi_assign_note" className="block font-semibold text-slate-700">
           Ghi chú lý do gán
         </label>

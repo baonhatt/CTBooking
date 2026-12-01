@@ -300,7 +300,8 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
       onOpenChange={onOpenChange}
       layerClass="z-[10000]"
       title={purpose === 'register' ? 'Xác Minh Email' : 'Xác Thực 2 Lớp'}
-      description={`Mã OTP đã được gửi đến ${email}`}
+      // The code goes to the address stored on the account (trimmed, lower case), whatever case was typed
+      description={`Mã OTP đã được gửi đến ${String(email || '').trim().toLowerCase()}`}
       asideTitle={purpose === 'register' ? 'Xác minh email của bạn' : 'Thêm một lớp bảo vệ'}
       asideText={
         purpose === 'register'

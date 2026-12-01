@@ -16,6 +16,7 @@ import {
   extra_of,
   refund_payload,
   refund_problem,
+  type RefundCap,
   type RefundInput
 } from '@/components/admin/common/RefundFields';
 import type { RefundPayload } from '@/lib/api/admin';
@@ -334,6 +335,7 @@ function OrdersPanel() {
         onClose={() => set_confirm_target(null)}
         withRefund={!!confirm_target && extra_of(confirm_target.amount_received, confirm_target.amount_needed) > 0}
         refundMaxAmount={confirm_target ? extra_of(confirm_target.amount_received, confirm_target.amount_needed) : null}
+        refundCap="extra"
         onSubmit={async (note, refund) => {
           if (confirm_target) await confirm_ticket(confirm_target, note, refund);
         }}
@@ -502,17 +504,19 @@ function NoteDialog(props: {
   /** Money rows: the refund fields, the refund never above this amount */
   withRefund?: boolean;
   refundMaxAmount?: number | null;
+  /** Whether refundMaxAmount is all the money received or only the extra part */
+  refundCap?: RefundCap;
   /** Shown above the fields (for example the amount received against the price) */
   summary?: React.ReactNode;
   noteLabel?: string;
   submitText?: string;
 }) {
-  const { open, title, subtitle, placeholder, onClose, onSubmit, withRefund = false, refundMaxAmount = null } = props;
+  const { open, title, subtitle, placeholder, onClose, onSubmit, withRefund = false, refundMaxAmount = null, refundCap = 'received' } = props;
   const { summary = null, noteLabel = 'Ghi chú cách đã xử lý', submitText = 'Lưu' } = props;
   const [note, set_note] = useState('');
   const [refund, set_refund] = useState<RefundInput>(empty_refund);
   const [busy, set_busy] = useState(false);
-  const refund_error = withRefund ? refund_problem(refund, refundMaxAmount) : '';
+  const refund_error = withRefund ? refund_problem(refund, refundMaxAmount, refundCap) : '';
 
   useEffect(() => {
     if (open) {
@@ -554,7 +558,9 @@ function NoteDialog(props: {
     >
       <div className="space-y-2 text-sm">
         {summary}
-        {withRefund && <RefundFields value={refund} onChange={set_refund} maxAmount={refundMaxAmount} idPrefix="fmi_action_item_refund" />}
+        {withRefund && (
+          <RefundFields value={refund} onChange={set_refund} maxAmount={refundMaxAmount} cap={refundCap} idPrefix="fmi_action_item_refund" />
+        )}
         <label htmlFor="fmi_action_item_note" className="block font-semibold text-slate-700">
           {noteLabel}
         </label>
