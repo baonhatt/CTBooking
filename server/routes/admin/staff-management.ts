@@ -1,4 +1,4 @@
-import { eq, and, or, like, isNull, isNotNull, desc, asc, count, sql, aliasedTable, inArray } from 'drizzle-orm';
+import { eq, ne, and, or, like, isNull, isNotNull, desc, asc, count, sql, aliasedTable, inArray } from 'drizzle-orm';
 import bcrypt from 'bcryptjs';
 import { generateStrongPassword, hashPassword, invalidateStaffPermissionCache } from '../../lib/staff-auth';
 import { canManageStaffTarget, type StaffScope } from '../../lib/branch-guard';
@@ -381,6 +381,63 @@ function isBranchIdList(value: unknown): value is number[] {
 const OUT_OF_SCOPE_MESSAGE =
   'Bạn chỉ được thao tác trên nhân viên làm việc duy nhất tại chi nhánh của mình. Nhân viên thuộc nhiều chi nhánh chỉ Super Admin được thao tác.';
 
+/**
+ * Checks an edit of a Super Admin account. Returns the refusal, or null when the edit may go on.
+ * - Only a Super Admin may edit a Super Admin account.
+ * - A Super Admin may change their own name and phone, nothing else (an unchanged email or active flag, as a form
+ *   sends them, is accepted).
+ * - A Super Admin may remove the flag from another Super Admin, never from themselves, and never when that would
+ *   leave no active Super Admin. The account then becomes a normal staff member, so the normal rules (branches,
+ *   roles) apply to the rest of that edit.
+ */
+async function checkSuperAdminTargetEdit(
+  db: any,
+  staffs: any,
+  existing: any,
+  body: Record<string, any>,
+  caller?: { isSuperAdmin?: boolean; id?: number }
+) {
+  if (!caller?.isSuperAdmin) {
+    return { status: 'error', code: 'forbidden', message: 'Không thể sửa super admin' };
+  }
+
+  if (body.isSuperAdmin !== undefined && !body.isSuperAdmin) {
+    if (caller.id === existing.id) {
+      return { status: 'error', message: 'Không thể tự gỡ quyền Super Admin của chính mình' };
+    }
+    const [otherActiveSuperAdmin] = await db
+      .select({ id: staffs.id })
+      .from(staffs)
+      .where(and(eq(staffs.isSuperAdmin, true), eq(staffs.isActive, true), isNull(staffs.deletedAt), ne(staffs.id, existing.id)))
+      .limit(1);
+    if (!otherActiveSuperAdmin) {
+      return { status: 'error', message: 'Phải còn ít nhất một Super Admin đang hoạt động' };
+    }
+    return null;
+  }
+
+  if (caller.id !== existing.id) {
+    return { status: 'error', message: 'Không thể sửa thông tin của Super Admin khác' };
+  }
+
+  // Emails are compared trimmed and in lower case, as they are stored
+  const changesEmail = body.email !== undefined && normalizeStaffEmail(body.email) !== normalizeStaffEmail(existing.email);
+  const changesActive = body.isActive !== undefined && Boolean(body.isActive) !== Boolean(existing.isActive);
+  if (changesEmail || changesActive || body.roleIds !== undefined || body.branchIds !== undefined || body.forcePasswordChange !== undefined) {
+    return { status: 'error', message: 'Tài khoản Super Admin chỉ được sửa họ tên và số điện thoại' };
+  }
+  return null;
+}
+
+/** The audit text of a staff edit: granting or removing the Super Admin flag is named, so it is easy to find. */
+function describeStaffUpdate(existing: any, updateData: any, callerId?: number): string {
+  const who = `${existing.fullname} (${existing.email})`;
+  if (existing.isSuperAdmin && updateData.isSuperAdmin === false) return `Gỡ quyền Super Admin: ${who}`;
+  if (!existing.isSuperAdmin && updateData.isSuperAdmin === true) return `Cấp quyền Super Admin: ${who}`;
+  if (existing.isSuperAdmin && callerId === existing.id) return `Super Admin tự cập nhật thông tin: ${who}`;
+  return `Cập nhật nhân viên: ${who}`;
+}
+
 async function loadStaffBranchIds(db: any, staffBranches: any, staffId: number): Promise<number[]> {
   const rows = await db
     .select({ branchId: staffBranches.branchId })
@@ -402,6 +459,8 @@ export async function updateStaffImpl(
     roleIds?: number[];
     branchIds?: number[];
     forcePasswordChange?: boolean;
+    // Super Admin only: grants the flag, or removes it from another Super Admin
+    isSuperAdmin?: boolean;
   },
   caller?: { isSuperAdmin?: boolean; branchIds?: number[]; id?: number; email?: string; fullname?: string }
 ) {
@@ -419,9 +478,11 @@ export async function updateStaffImpl(
     return { status: 'error', message: 'Staff not found' };
   }
 
-  // Cannot modify super admin
+  // A Super Admin account: only its owner's name and phone, or removing the flag (see checkSuperAdminTargetEdit)
+  const revokesSuperAdmin = Boolean(existing.isSuperAdmin) && body.isSuperAdmin !== undefined && !body.isSuperAdmin;
   if (existing.isSuperAdmin) {
-    return { status: 'error', message: 'Không thể sửa super admin' };
+    const refusal = await checkSuperAdminTargetEdit(db, staffs, existing, body, caller);
+    if (refusal) return refusal;
   }
 
   if (existing.deletedAt) {
@@ -460,6 +521,10 @@ export async function updateStaffImpl(
   // The branch list may change but never become empty, unless the person is being made Super Admin
   const becomesSuperAdmin = callerIsSuperAdmin && Boolean((body as any).isSuperAdmin);
   if (branchIds !== undefined && !becomesSuperAdmin && (!isBranchIdList(branchIds) || branchIds.length === 0)) {
+    return { status: 'error', message: 'Vui lòng chọn ít nhất một chi nhánh cho nhân viên' };
+  }
+  // Without the flag the account is a normal staff member, who always works for at least one branch
+  if (revokesSuperAdmin && branchIds === undefined && oldBranchIds.length === 0) {
     return { status: 'error', message: 'Vui lòng chọn ít nhất một chi nhánh cho nhân viên' };
   }
 
@@ -548,7 +613,7 @@ export async function updateStaffImpl(
     'update',
     'staff',
     id,
-    `Cập nhật nhân viên: ${existing.fullname} (${existing.email})`,
+    describeStaffUpdate(existing, updateData, caller?.id),
     caller?.id || null,
     caller?.email || existing.email,
     caller?.fullname || existing.fullname,
@@ -639,13 +704,28 @@ export async function deleteStaffImpl(
   };
 }
 
+/** Removes a staff member's links to roles that are deleted and returns those roles. Skipped without the tables. */
+async function dropDeletedRoles(db: any, staffRoles: any, roles: any, staffId: number): Promise<Array<{ id: number; name: string }>> {
+  if (!staffRoles || !roles) return [];
+  const deletedRoles: Array<{ id: number; name: string }> = await db
+    .select({ id: roles.id, name: roles.name })
+    .from(staffRoles)
+    .innerJoin(roles, eq(staffRoles.roleId, roles.id))
+    .where(and(eq(staffRoles.staffId, staffId), isNotNull(roles.deleted_at)));
+  if (deletedRoles.length === 0) return [];
+  await db
+    .delete(staffRoles)
+    .where(and(eq(staffRoles.staffId, staffId), inArray(staffRoles.roleId, deletedRoles.map((role) => role.id))));
+  return deletedRoles;
+}
+
 export async function restoreStaffImpl(
   db: any,
   tables: any,
   id: number,
   caller?: { id?: number; email?: string; fullname?: string; isSuperAdmin?: boolean; branchIds?: number[] }
 ) {
-  const { staffs, staffBranches } = tables;
+  const { staffs, staffBranches, staffRoles, roles } = tables;
 
   const [existing] = await db.select().from(staffs).where(eq(staffs.id, id)).limit(1);
   if (!existing) {
@@ -670,8 +750,24 @@ export async function restoreStaffImpl(
   // Sessions left from a delete made before deletes revoked them do not come back either
   await revokeStaffSessions(db, tables.staffTokens, id, 'deleted', new Date().toISOString());
 
-  const auditOld = buildAuditPayload(existing, 'staff');
-  const auditNew = buildAuditPayload({ ...existing, isActive: true, deletedAt: null }, 'staff');
+  // A deleted staff member keeps their roles, and a role they hold may be deleted meanwhile (deleteRoleImpl counts only
+  // staff who are not deleted). The link to such a role is dropped here, so the restored account never gets the
+  // permissions of a deleted role. Restoring the role later does not give it back: assign it again on the staff form.
+  const droppedRoles = await dropDeletedRoles(db, staffRoles, roles, id);
+  const droppedRolesText = droppedRoles.length > 0 ? `. Bỏ vai trò đã xóa: ${droppedRoles.map((role) => role.name).join(', ')}` : '';
+
+  // When roles were dropped, the audit line shows the role list before and after
+  let auditRolesOld: Record<string, any> | undefined;
+  let auditRolesNew: Record<string, any> | undefined;
+  if (droppedRoles.length > 0) {
+    const keptRows = await db.select({ roleId: staffRoles.roleId }).from(staffRoles).where(eq(staffRoles.staffId, id));
+    const keptRoleIds = keptRows.map((row: any) => row.roleId);
+    auditRolesOld = { roleIds: [...keptRoleIds, ...droppedRoles.map((role) => role.id)] };
+    auditRolesNew = { roleIds: keptRoleIds };
+  }
+
+  const auditOld = buildAuditPayload(existing, 'staff', auditRolesOld);
+  const auditNew = buildAuditPayload({ ...existing, isActive: true, deletedAt: null }, 'staff', auditRolesNew);
 
   // Log audit action
   await logAuditAction(
@@ -680,7 +776,7 @@ export async function restoreStaffImpl(
     'restore',
     'staff',
     id,
-    `Restore nhân viên: ${existing.fullname} (${existing.email})`,
+    `Restore nhân viên: ${existing.fullname} (${existing.email})${droppedRolesText}`,
     caller?.id,
     caller?.email,
     caller?.fullname,

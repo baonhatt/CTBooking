@@ -443,7 +443,7 @@ export default function RolesPage() {
         <ConfirmDeleteDialog
           isOpen={isDeleteDialogOpen}
           onOpenChange={setIsDeleteDialogOpen}
-          description={<>Bạn có chắc chắn muốn xóa vai trò "{roleToDelete?.name}"? Hành động này không thể hoàn tác.</>}
+          description={<>Bạn có chắc chắn muốn xóa vai trò "{roleToDelete?.name}"? Bạn có thể khôi phục lại từ mục "Xem đã xóa".</>}
           onConfirm={handleDelete}
           isDeleting={deleteMutation.isPending}
         />

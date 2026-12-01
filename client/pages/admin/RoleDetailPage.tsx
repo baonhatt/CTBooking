@@ -145,7 +145,8 @@ export default function RoleDetailPage() {
       id: parseInt(id),
       data: {
         name: roleInfo.name.trim(),
-        description: roleInfo.description.trim() || undefined,
+        // An empty text is sent as it is, so the server clears the description (undefined would keep the old one)
+        description: roleInfo.description.trim(),
         level: parseInt(roleInfo.level),
         permissionIds
       }

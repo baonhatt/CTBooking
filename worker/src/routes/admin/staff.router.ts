@@ -244,7 +244,15 @@ staffRouter.post('/api/admin/staff/:id/restore', requireStaffAuth, requirePermis
     const db = drizzle(c.env.cinema_db, { schema });
     const r = await restoreStaffImpl(
       db,
-      { staffs: schema.staffs, staffBranches: schema.staffBranches, staffTokens: schema.staffTokens, auditLogs: schema.auditLogs },
+      {
+        staffs: schema.staffs,
+        staffBranches: schema.staffBranches,
+        // Links to roles deleted meanwhile are dropped, and sessions left from before the delete are revoked
+        staffRoles: schema.staffRoles,
+        roles: schema.roles,
+        staffTokens: schema.staffTokens,
+        auditLogs: schema.auditLogs
+      },
       id,
       getCaller(c)
     );

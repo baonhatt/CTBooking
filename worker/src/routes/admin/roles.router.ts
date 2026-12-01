@@ -188,6 +188,9 @@ rolesRouter.delete('/api/admin/roles/:id', requireStaffAuth, requirePermission('
 
         staffRoles: schema.staffRoles,
 
+        // Only staff who are not deleted keep a role from being deleted
+        staffs: schema.staffs,
+
         auditLogs: schema.auditLogs
       },
       id,

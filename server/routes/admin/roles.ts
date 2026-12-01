@@ -448,7 +448,7 @@ export async function deleteRoleImpl(
   id: number,
   staffInfo?: { id: number; email: string; fullname: string; isSuperAdmin?: boolean }
 ) {
-  const { roles, staffRoles } = tables;
+  const { roles, staffRoles, staffs } = tables;
 
   if (!staffInfo?.isSuperAdmin) {
     return { status: 'error', message: SUPER_ADMIN_ONLY_MESSAGE };
@@ -465,14 +465,19 @@ export async function deleteRoleImpl(
     return { status: 'error', message: 'Không thể xóa system role' };
   }
 
-  // Check if role is assigned to any staff
+  // A role still held by a staff member who is not deleted cannot be deleted. This counts the same staff as the
+  // "staff" number on the roles list (countStaffByRole), so a role showing 0 staff can always be deleted.
+  // Deleted staff keep their staff_roles row, so restoring them gives the role back. The role delete is a soft delete:
+  // restoring the role first keeps it on those staff, and restoring a staff member while the role is still deleted
+  // drops the link to it (restoreStaffImpl), so nobody gets the permissions of a deleted role back.
   const [staffCheck] = await db
-    .select({ count: staffRoles.staffId })
+    .select({ staffId: staffRoles.staffId })
     .from(staffRoles)
-    .where(eq(staffRoles.roleId, id))
+    .innerJoin(staffs, eq(staffRoles.staffId, staffs.id))
+    .where(and(eq(staffRoles.roleId, id), isNull(staffs.deletedAt)))
     .limit(1);
 
-  if (staffCheck && staffCheck.count > 0) {
+  if (staffCheck) {
     return { status: 'error', message: 'Role đang được gán cho nhân viên, không thể xóa' };
   }
 

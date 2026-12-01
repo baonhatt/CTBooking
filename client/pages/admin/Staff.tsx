@@ -380,9 +380,10 @@ export default function StaffPage() {
       setErrors(newErrors);
       return;
     }
-    const dataToSend: any = {
-      ...formData
-    };
+    // A Super Admin account can only have its name and phone changed here (the server refuses anything else)
+    const dataToSend: any = selectedStaff.isSuperAdmin
+      ? { fullname: formData.fullname, phone: formData.phone }
+      : { ...formData };
     if (!isSuperAdmin) {
       delete dataToSend.roleIds; // only a super admin can set roles
     }
@@ -926,7 +927,7 @@ export default function StaffPage() {
           onOpenChange={setIsDeleteDialogOpen}
           variant="danger"
           title="Xóa nhân viên"
-          description={<>Bạn có chắc chắn muốn xóa nhân viên "{selectedStaff?.fullname}"? Hành động này không thể hoàn tác.</>}
+          description={<>Bạn có chắc chắn muốn xóa nhân viên "{selectedStaff?.fullname}"? Bạn có thể khôi phục lại từ mục "Xem đã xóa".</>}
           onConfirm={handleDelete}
           busy={deleteMutation.isPending}
         />
@@ -971,8 +972,8 @@ export default function StaffPage() {
               </Button>
             </div>
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              Mật khẩu này chỉ hiển thị một lần. Hệ thống không lưu bản đọc được và không gửi qua email. Nhân viên sẽ phải đổi
-              mật khẩu ở lần đăng nhập đầu tiên.
+              Mật khẩu đã được gửi vào email của nhân viên. Mật khẩu chỉ hiển thị một lần tại đây, phòng khi thư chưa tới; hệ
+              thống không lưu bản đọc được. Nhân viên sẽ phải đổi mật khẩu ở lần đăng nhập đầu tiên.
             </p>
           </div>
         </AdminDialog>
