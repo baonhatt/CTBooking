@@ -1,13 +1,7 @@
-import { Film, Gamepad2, TicketIcon } from 'lucide-react';
+import { Gamepad2, TicketIcon } from 'lucide-react';
 import { formatVnd } from '@/lib/format';
-import {
-  type OrderItem,
-  isOrderItemDiscounted,
-  orderItemGross,
-  orderItemMovieTitles,
-  orderItemName,
-  orderItemTotal
-} from '@/lib/order-items';
+import { type OrderItem, isOrderItemDiscounted, orderItemGross, orderItemName, orderItemTotal } from '@/lib/order-items';
+import { OrderItemMovieList } from './OrderItemMovieList';
 
 /*
  * The lines of one kind (movie packages or VR packages) of an order, as a small invoice table.
@@ -40,7 +34,6 @@ function DiscountBadge() {
 /** Name, code and (movie lines) the movies the customer got with this package. */
 function LineNameCell({ item, size }: { item: OrderItem; size: 'compact' | 'regular' }) {
   const tone = TONE_BY_KIND[item.package_type === 'vr' ? 'vr' : 'movie'];
-  const movieTitles = orderItemMovieTitles(item);
   const Icon = item.package_type === 'vr' ? Gamepad2 : TicketIcon;
   return (
     <div className="flex items-start gap-1.5">
@@ -53,12 +46,7 @@ function LineNameCell({ item, size }: { item: OrderItem; size: 'compact' | 'regu
           {isOrderItemDiscounted(item) ? <DiscountBadge /> : null}
         </p>
         {item.package_code ? <p className="text-[11px] font-mono text-slate-400">{item.package_code}</p> : null}
-        {movieTitles.length > 0 ? (
-          <p className="mt-0.5 flex items-start gap-1 text-[11px] text-slate-500 leading-snug">
-            <Film className="w-3 h-3 mt-[1px] shrink-0" />
-            <span>{movieTitles.join(', ')}</span>
-          </p>
-        ) : null}
+        <OrderItemMovieList item={item} />
       </div>
     </div>
   );

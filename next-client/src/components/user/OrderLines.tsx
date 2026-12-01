@@ -1,9 +1,11 @@
 'use client';
 
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Film, Gamepad2 } from 'lucide-react';
 import { voucherScopeLabel } from '@shared/booking-invoice';
 import {
   type OrderItem,
+  type OrderItemMovie,
   discountKindOfItems,
   isOrderItemDiscounted,
   movieLinesOf,
@@ -25,6 +27,12 @@ import {
  */
 
 const formatMoney = (amount: number) => Number(amount || 0).toLocaleString('vi-VN');
+
+/** Space between the two movie columns of a package, in px (also used to work out the width of one column). */
+const MOVIE_GRID_GAP_PX = 16;
+
+/** A layout effect in the browser (no flash from two columns to one), a plain effect during server rendering. */
+const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 // ==================== LINE PARTS ====================
 
@@ -48,19 +56,90 @@ function LineAmount({ line, className }: { line: OrderItem; className: string })
   );
 }
 
-/** The movies one movie package gave the customer (a migrated old line may have none). */
+/** One movie of a package: icon, title and length ("(8p)" stays right after the title, also when the title wraps). */
+function MovieEntry({ movie }: { movie: OrderItemMovie }) {
+  return (
+    <span className="flex items-start gap-1.5 min-w-0">
+      <Film className="w-3 h-3 mt-[2px] shrink-0 text-slate-500" />
+      <span className="min-w-0 break-words">
+        {movie.title}
+        {movie.duration_min ? (
+          <span className="ml-1.5 text-slate-500 whitespace-nowrap">({movie.duration_min}p)</span>
+        ) : null}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * Whether every movie fits on one line in half of the grid. The movies are laid out once more, out of sight and
+ * without wrapping, to read their natural widths; the check runs again whenever the grid changes width.
+ */
+function useMoviesFitTwoColumns(moviesKey: string) {
+  const gridRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const [fitsTwoColumns, setFitsTwoColumns] = useState(true);
+
+  useBrowserLayoutEffect(() => {
+    const grid = gridRef.current;
+    const measure = measureRef.current;
+    if (!grid || !measure) return;
+    let active = true;
+    const check = () => {
+      if (!active) return;
+      const columnWidth = (grid.clientWidth - MOVIE_GRID_GAP_PX) / 2;
+      const widest = Array.from(measure.children).reduce(
+        (max, child) => Math.max(max, child.getBoundingClientRect().width),
+        0
+      );
+      setFitsTwoColumns(widest <= columnWidth);
+    };
+    check();
+    // The web font may arrive after the first check and make the titles wider
+    document.fonts?.ready.then(check);
+    const observer = new ResizeObserver(check);
+    observer.observe(grid);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [moviesKey]);
+
+  return { gridRef, measureRef, fitsTwoColumns };
+}
+
+/**
+ * The movies one movie package gave the customer (a migrated old line may have none): two per row in aligned columns,
+ * or one per row when a title is too long for half the width (a long title, a narrow phone screen).
+ */
 function LineMovies({ line }: { line: OrderItem }) {
   const titledMovies = (line.movies || []).filter((movie) => movie.title);
+  const { gridRef, measureRef, fitsTwoColumns } = useMoviesFitTwoColumns(
+    titledMovies.map((movie) => `${movie.title}|${movie.duration_min ?? ''}`).join('|')
+  );
   if (titledMovies.length === 0) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-4 text-xs text-slate-400">
-      {titledMovies.map((movie, movieIndex) => (
-        <span key={movie.movie_id ?? `title-${movieIndex}`} className="flex items-center gap-1.5">
-          <Film className="w-3 h-3 text-slate-500" />
-          <span>{movie.title}</span>
-          {movie.duration_min ? <span className="text-slate-500">({movie.duration_min}p)</span> : null}
-        </span>
-      ))}
+    <div className="relative pl-4 text-xs text-slate-400">
+      <div
+        ref={gridRef}
+        className={`grid gap-y-1 ${fitsTwoColumns ? 'grid-cols-2' : 'grid-cols-1'}`}
+        style={{ columnGap: MOVIE_GRID_GAP_PX }}
+      >
+        {titledMovies.map((movie, movieIndex) => (
+          <MovieEntry key={movie.movie_id ?? `title-${movieIndex}`} movie={movie} />
+        ))}
+      </div>
+      <div
+        ref={measureRef}
+        aria-hidden
+        className="invisible absolute left-0 top-0 h-0 overflow-hidden whitespace-nowrap"
+      >
+        {titledMovies.map((movie, movieIndex) => (
+          <div key={movie.movie_id ?? `measure-${movieIndex}`} className="w-max">
+            <MovieEntry movie={movie} />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

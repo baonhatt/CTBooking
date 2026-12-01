@@ -3,7 +3,8 @@ import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { getUserById, setUserActive } from '@/lib/api';
 import type { AdminUserDetail, AdminUserRecentBooking } from '@/lib/api/users';
-import { isOrderItemDiscounted, orderItemLabel, orderItemMovieTitles, orderItemsOf } from '@/lib/order-items';
+import { isOrderItemDiscounted, orderItemLabel, orderItemsOf } from '@/lib/order-items';
+import { OrderItemMovieList } from '@/components/admin/common/OrderItemMovieList';
 import { Search, RefreshCw, User, Copy, Lock, LockOpen } from 'lucide-react';
 import { formatVnDateTime, formatVnDate, formatVnd, paymentMethodLabel } from '@/lib/format';
 import { useHasStaffPermission } from '@/hooks/useStaffPermission';
@@ -76,20 +77,13 @@ function RecentBookingPackages({ booking }: { booking: AdminUserRecentBooking })
   }
   return (
     <div className="space-y-1">
-      {lines.map((line, position) => {
-        const movieTitles = orderItemMovieTitles(line);
-        return (
-          <div key={line.id ?? position} className="leading-tight">
-            <span>{orderItemLabel(line)}</span>
-            {isOrderItemDiscounted(line) ? (
-              <span className="ml-1.5 text-[11px] font-bold text-rose-600">Được giảm</span>
-            ) : null}
-            {movieTitles.length > 0 ? (
-              <p className="text-xs font-normal text-slate-500">{movieTitles.join(', ')}</p>
-            ) : null}
-          </div>
-        );
-      })}
+      {lines.map((line, position) => (
+        <div key={line.id ?? position} className="leading-tight">
+          <span>{orderItemLabel(line)}</span>
+          {isOrderItemDiscounted(line) ? <span className="ml-1.5 text-[11px] font-bold text-rose-600">Được giảm</span> : null}
+          <OrderItemMovieList item={line} className="text-xs" />
+        </div>
+      ))}
     </div>
   );
 }
