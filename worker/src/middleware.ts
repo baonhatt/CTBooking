@@ -55,6 +55,19 @@ export function isPublicAdminPath(pathname: string): boolean {
 }
 
 /**
+ * The only admin routes a staff member who must change their password may call: read the session (the admin app asks
+ * /me before showing anything), keep it alive, sign out, and the forced change itself (the screen in AdminGate.tsx).
+ */
+export const FORCE_PASSWORD_CHANGE_ALLOWED_PATHS = [
+  '/api/admin/auth/me',
+  '/api/admin/auth/extend-session',
+  '/api/admin/auth/logout',
+  '/api/admin/auth/force-change-password'
+];
+
+export const FORCE_PASSWORD_CHANGE_MESSAGE = 'Vui lòng đổi mật khẩu trước khi tiếp tục';
+
+/**
  * Middleware requireStaffAuth - Check staff session token
  * Sử dụng cho các admin routes cần staff authentication
  */
@@ -89,7 +102,8 @@ export async function requireStaffAuth(c: Context, next: Next) {
           email: staffs.email,
           fullname: staffs.fullname,
           isSuperAdmin: staffs.isSuperAdmin,
-          isActive: staffs.isActive
+          isActive: staffs.isActive,
+          forcePasswordChange: staffs.forcePasswordChange
         }
       })
       .from(staffTokens)
@@ -108,6 +122,12 @@ export async function requireStaffAuth(c: Context, next: Next) {
 
     if (!tokenRecord) {
       return c.json({ status: 'error', message: 'Unauthorized' }, 401);
+    }
+
+    // Signed in with a temporary password (new account or reset): nothing but the forced change until it is done.
+    // The admin app shows only the change screen, but the API must refuse the rest itself.
+    if (tokenRecord.staff.forcePasswordChange && !FORCE_PASSWORD_CHANGE_ALLOWED_PATHS.includes(c.req.path)) {
+      return c.json({ status: 'error', code: 'force_password_change', message: FORCE_PASSWORD_CHANGE_MESSAGE }, 403);
     }
 
     // Load permissions and branch assignments

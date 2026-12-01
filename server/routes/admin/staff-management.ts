@@ -4,6 +4,18 @@ import { generateStrongPassword, hashPassword, invalidateStaffPermissionCache } 
 import { canManageStaffTarget, type StaffScope } from '../../lib/branch-guard';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
+import { accountEmailIs, normalizeStaffEmail, staffEmailIs } from '../../lib/account-email';
+
+/**
+ * Revokes every open session of a staff member, so a token issued before a lock or a delete does not work again
+ * after an unlock or a restore. The staff member signs in again.
+ */
+async function revokeStaffSessions(db: any, staffTokens: any, staffId: number, reason: string, now: string) {
+  await db
+    .update(staffTokens)
+    .set({ revokedAt: now, revokeReason: reason })
+    .where(and(eq(staffTokens.staffId, staffId), eq(staffTokens.type, 'session'), isNull(staffTokens.revokedAt)));
+}
 
 export async function listStaffImpl(
   db: any,
@@ -210,13 +222,19 @@ export async function createStaffImpl(
   caller?: { isSuperAdmin?: boolean; branchIds?: number[]; id?: number; email?: string; fullname?: string }
 ) {
   const { staffs, staffRoles, staffBranches } = tables;
-  const { email, fullname, phone, roleIds = [], branchIds = [] } = body;
+  const { fullname, phone, roleIds = [], branchIds = [] } = body;
+  // Stored trimmed and in lower case, so the same person cannot get a second account by typing capitals
+  const email = normalizeStaffEmail(body.email);
   const callerBranchIds = caller?.branchIds || [];
   const callerIsSuperAdmin = !!caller?.isSuperAdmin;
   const now = new Date().toISOString();
 
-  // Check if email already exists in staffs
-  const [existingStaff] = await db.select().from(staffs).where(eq(staffs.email, email)).limit(1);
+  if (!email) {
+    return { status: 'error', message: 'Vui lòng nhập email nhân viên' };
+  }
+
+  // Check if email already exists in staffs (ignoring case and spaces: older rows may hold the email as it was typed)
+  const [existingStaff] = await db.select().from(staffs).where(staffEmailIs(staffs.email, email)).limit(1);
   if (existingStaff && !existingStaff.deletedAt) {
     return { status: 'error', message: 'Email đã tồn tại trong danh sách nhân viên đang hoạt động' };
   }
@@ -232,7 +250,7 @@ export async function createStaffImpl(
 
   // Check if email already exists in accounts (Users)
   const { accounts } = await import('../../../shared/schema');
-  const [existingUser] = await db.select().from(accounts).where(eq(accounts.email, email)).limit(1);
+  const [existingUser] = await db.select().from(accounts).where(accountEmailIs(accounts.email, email)).limit(1);
   if (existingUser) {
     return {
       status: 'error',
@@ -269,6 +287,7 @@ export async function createStaffImpl(
     await db
       .update(staffs)
       .set({
+        email,
         password: hashedPassword,
         fullname,
         phone: phone || null,
@@ -280,6 +299,9 @@ export async function createStaffImpl(
         updatedAt: now
       })
       .where(eq(staffs.id, targetStaffId));
+
+    // Sessions left from before the delete must not come back with the reactivated account
+    await revokeStaffSessions(db, tables.staffTokens, targetStaffId, 'deleted', now);
 
     // Clean old roles and branches
     await db.delete(staffRoles).where(eq(staffRoles.staffId, targetStaffId));
@@ -383,8 +405,10 @@ export async function updateStaffImpl(
   },
   caller?: { isSuperAdmin?: boolean; branchIds?: number[]; id?: number; email?: string; fullname?: string }
 ) {
-  const { staffs, staffRoles, staffBranches } = tables;
-  const { email, fullname, phone, isActive, roleIds, branchIds, forcePasswordChange } = body;
+  const { staffs, staffRoles, staffBranches, staffTokens } = tables;
+  const { fullname, phone, isActive, roleIds, branchIds, forcePasswordChange } = body;
+  // Stored trimmed and in lower case. The edit form always sends the email, so only a different address is a change.
+  const email = body.email === undefined ? undefined : normalizeStaffEmail(body.email);
   const callerBranchIds = caller?.branchIds || [];
   const callerIsSuperAdmin = !!caller?.isSuperAdmin;
   const now = new Date().toISOString();
@@ -405,6 +429,7 @@ export async function updateStaffImpl(
   }
 
   const oldBranchIds = await loadStaffBranchIds(db, staffBranches, id);
+  const emailChanged = Boolean(email) && email !== normalizeStaffEmail(existing.email);
 
   if (!callerIsSuperAdmin) {
     if (!canManageStaffTarget({ isSuperAdmin: false, branchIds: callerBranchIds }, existing, oldBranchIds, 'modify')) {
@@ -420,7 +445,7 @@ export async function updateStaffImpl(
     }
 
     // Changing someone else's email would let the caller take the account over through a password reset
-    if (email !== undefined && email !== existing.email) {
+    if (emailChanged) {
       return { status: 'error', message: 'Chỉ Super Admin mới được đổi email nhân viên' };
     }
 
@@ -443,15 +468,16 @@ export async function updateStaffImpl(
   }
 
   // Check email uniqueness if changing email
-  if (email && email !== existing.email) {
-    const [emailCheck] = await db.select().from(staffs).where(eq(staffs.email, email)).limit(1);
+  // (ignoring case and spaces: older rows may hold the email as it was typed)
+  if (emailChanged) {
+    const [emailCheck] = await db.select().from(staffs).where(staffEmailIs(staffs.email, email)).limit(1);
     if (emailCheck) {
       return { status: 'error', message: 'Email đã tồn tại trong danh sách nhân viên' };
     }
 
     // Check in accounts table
     const { accounts } = await import('../../../shared/schema');
-    const [userCheck] = await db.select().from(accounts).where(eq(accounts.email, email)).limit(1);
+    const [userCheck] = await db.select().from(accounts).where(accountEmailIs(accounts.email, email)).limit(1);
     if (userCheck) {
       return { status: 'error', message: 'Email này đang được sử dụng bởi một tài khoản khách hàng.' };
     }
@@ -466,7 +492,7 @@ export async function updateStaffImpl(
 
   // Update staff
   const updateData: any = { updatedAt: now };
-  if (email) updateData.email = email;
+  if (emailChanged) updateData.email = email;
   if (fullname) updateData.fullname = fullname;
   if (phone !== undefined) updateData.phone = phone;
   if (isActive !== undefined) updateData.isActive = isActive;
@@ -476,6 +502,16 @@ export async function updateStaffImpl(
   }
 
   await db.update(staffs).set(updateData).where(eq(staffs.id, id));
+
+  // A locked staff member is signed out everywhere. The middleware already refuses them while locked; revoking the
+  // tokens keeps an old session from working again after the unlock. An unlock also revokes what is left over, for
+  // staff locked before this rule. Turning on "force password change" signs them out too, so the next sign-in shows
+  // the change screen instead of a session whose every admin call is refused.
+  if (isActive === false || (isActive === true && !existing.isActive)) {
+    await revokeStaffSessions(db, staffTokens, id, 'locked', now);
+  } else if (forcePasswordChange === true && !existing.forcePasswordChange) {
+    await revokeStaffSessions(db, staffTokens, id, 'force_password_change', now);
+  }
 
   // Update roles if provided
   if (roleIds !== undefined) {
@@ -568,6 +604,9 @@ export async function deleteStaffImpl(
     .set({ isActive: false, deletedAt: deletionTimestamp, deleted_by_staff_id: caller?.id })
     .where(eq(staffs.id, id));
 
+  // A deleted staff member is signed out everywhere, so a restore does not bring an old session back
+  await revokeStaffSessions(db, tables.staffTokens, id, 'deleted', deletionTimestamp);
+
   const auditOld = buildAuditPayload(existing, 'staff');
   const auditNew = buildAuditPayload(
     {
@@ -627,6 +666,9 @@ export async function restoreStaffImpl(
 
   // Restore by setting isActive to true and deleted_at to null
   await db.update(staffs).set({ isActive: true, deletedAt: null }).where(eq(staffs.id, id));
+
+  // Sessions left from a delete made before deletes revoked them do not come back either
+  await revokeStaffSessions(db, tables.staffTokens, id, 'deleted', new Date().toISOString());
 
   const auditOld = buildAuditPayload(existing, 'staff');
   const auditNew = buildAuditPayload({ ...existing, isActive: true, deletedAt: null }, 'staff');

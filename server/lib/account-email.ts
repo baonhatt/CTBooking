@@ -15,3 +15,14 @@ export function normalizeAccountEmail(email: unknown): string {
 export function accountEmailIs(column: unknown, email: unknown): SQL {
   return sql`lower(trim(${column})) = ${normalizeAccountEmail(email)}`;
 }
+
+/*
+ * Staff emails follow the same rule: stored trimmed and in lower case from now on, compared without case and
+ * surrounding spaces, because older staff rows may still hold an email as it was typed.
+ */
+
+/** The email as stored for a staff member: trimmed, lower case */
+export const normalizeStaffEmail = normalizeAccountEmail;
+
+/** WHERE condition: the staff email column equals the given email, ignoring case and surrounding spaces */
+export const staffEmailIs = accountEmailIs;

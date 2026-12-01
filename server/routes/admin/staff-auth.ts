@@ -10,6 +10,7 @@ import {
   STAFF_SESSION_MAX_AGE_DAYS
 } from '../../lib/staff-auth';
 import { logAuditAction } from '../../lib/audit-logger';
+import { staffEmailIs } from '../../lib/account-email';
 import { buildAuditPayload } from '../../lib/audit-utils';
 import { sendStaffPasswordChangeOTP, validateStaffOTP, deleteStaffOTP, staffOtpCodeOf } from '../../lib/otp-utils';
 import { getGlobalSettingsImpl } from '../../lib/global-settings';
@@ -34,8 +35,8 @@ export async function staffLoginImpl(
   const { staffs, staffTokens } = tables;
   const { email, password } = body;
 
-  // Find staff by email
-  const [staff] = await db.select().from(staffs).where(eq(staffs.email, email)).limit(1);
+  // Find staff by email, ignoring case and surrounding spaces (older rows may hold the email as it was typed)
+  const [staff] = await db.select().from(staffs).where(staffEmailIs(staffs.email, email)).limit(1);
   if (!staff) {
     return { status: 'error', code: 'invalid_credentials', message: 'Email hoặc mật khẩu không đúng' };
   }
@@ -419,8 +420,8 @@ export async function staffForgotPasswordImpl(db: any, tables: any, body: { emai
   const { staffs, staffTokens } = tables;
   const { email } = body;
 
-  // Find staff by email
-  const [staff] = await db.select().from(staffs).where(eq(staffs.email, email)).limit(1);
+  // Find staff by email, ignoring case and surrounding spaces
+  const [staff] = await db.select().from(staffs).where(staffEmailIs(staffs.email, email)).limit(1);
   if (!staff) {
     return { status: 'error', message: 'Email không tồn tại' };
   }

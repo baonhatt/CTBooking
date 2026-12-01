@@ -156,6 +156,8 @@ staffRouter.post('/api/admin/staff', requireStaffAuth, requirePermission('staff'
         staffs: schema.staffs,
         staffRoles: schema.staffRoles,
         staffBranches: schema.staffBranches,
+        // Open sessions are revoked when a staff member is locked or an account is reactivated
+        staffTokens: schema.staffTokens,
         auditLogs: schema.auditLogs
       },
       null,
@@ -194,6 +196,8 @@ staffRouter.put('/api/admin/staff/:id', requireStaffAuth, requirePermission('sta
         staffs: schema.staffs,
         staffRoles: schema.staffRoles,
         staffBranches: schema.staffBranches,
+        // Open sessions are revoked when a staff member is locked or an account is reactivated
+        staffTokens: schema.staffTokens,
         auditLogs: schema.auditLogs
       },
       null,
@@ -220,7 +224,7 @@ staffRouter.delete('/api/admin/staff/:id', requireStaffAuth, requirePermission('
 
     const r = await deleteStaffImpl(
       db,
-      { staffs: schema.staffs, staffBranches: schema.staffBranches, auditLogs: schema.auditLogs },
+      { staffs: schema.staffs, staffBranches: schema.staffBranches, staffTokens: schema.staffTokens, auditLogs: schema.auditLogs },
       id,
       getCaller(c)
     );
@@ -240,7 +244,7 @@ staffRouter.post('/api/admin/staff/:id/restore', requireStaffAuth, requirePermis
     const db = drizzle(c.env.cinema_db, { schema });
     const r = await restoreStaffImpl(
       db,
-      { staffs: schema.staffs, staffBranches: schema.staffBranches, auditLogs: schema.auditLogs },
+      { staffs: schema.staffs, staffBranches: schema.staffBranches, staffTokens: schema.staffTokens, auditLogs: schema.auditLogs },
       id,
       getCaller(c)
     );

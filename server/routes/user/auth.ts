@@ -13,7 +13,7 @@ import {
   OTP_DEFAULT_MAX_FAILS,
   LOCKED_MESSAGE
 } from '../../lib/login-throttle';
-import { accountEmailIs } from '../../lib/account-email';
+import { accountEmailIs, staffEmailIs } from '../../lib/account-email';
 import { claimGuestOrders } from '../../lib/order-account';
 
 // Shown when a staff member has locked the customer account (accounts.is_active = false)
@@ -318,7 +318,7 @@ export async function checkEmailAvailableImpl(
   // The email of a staff member cannot be used for a customer account
   const { staffs } = await import('../../../shared/schema');
   const staffExist = await anyDb.query.staffs.findFirst({
-    where: eq(staffs.email, email)
+    where: staffEmailIs(staffs.email, email)
   });
   if (staffExist) {
     // The same answer as for a customer: nobody can use this form to find out who works here
