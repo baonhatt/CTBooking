@@ -174,9 +174,11 @@ export async function handleSePayWebhookImpl(
       return { success: true, message: 'Already recorded' };
     }
 
+    // No transfer text: no order can be named, the money waits for staff in "Chuyển khoản chưa khớp". It is stored, so
+    // the answer is "done" (SePay would otherwise keep sending it)
     if (!finalContent) {
       await recordTransfer(db, tables, body, null, 'unmatched');
-      return { success: false, message: 'No content' };
+      return { success: true, message: 'No content, saved for staff' };
     }
 
     // Banks often add their own text around the code. The payment code (CS + 12 digits) may sit anywhere in it;

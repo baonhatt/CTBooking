@@ -18,7 +18,8 @@ const sepayWebhookSchema = z.object({
   transferAmount: z.union([z.number(), z.string()]),
   referenceCode: z.string().optional(),
   description: z.string().optional(),
-  content: z.string(),
+  // May be missing: the transfer is still money that arrived, kept as "not matched" for staff (refusing it here lost it)
+  content: z.string().optional(),
   id: z.union([z.number(), z.string()]).optional()
 }).passthrough();
 

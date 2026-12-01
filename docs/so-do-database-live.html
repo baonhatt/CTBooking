@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sơ đồ database preview</title>
+<style>
+  :root {
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --border: #d9dee7;
+    --text: #1d2433;
+    --muted: #6b7384;
+    --row-hover: #eef3ff;
+    --line: #8a94a8;
+    --line-active: #2f6fed;
+    --unused-bg: #fdecec;
+    --unused-text: #c22a2a;
+    --tooltip-bg: #1d2433;
+    --tooltip-text: #f4f6fa;
+    --panel: #ffffff;
+    --g-catalog: #2f6fed;
+    --g-orders: #0f9d77;
+    --g-customers: #b06a00;
+    --g-staff: #7b4fd6;
+    --g-system: #6b7384;
+  }
+  /* Light by default; dark only when chosen with the Sáng / Tối button (remembered in this browser) */
+  :root[data-theme="dark"] {
+    --bg: #12151c;
+    --card: #1b2029;
+    --border: #303746;
+    --text: #e6e9ef;
+    --muted: #9aa3b5;
+    --row-hover: #243049;
+    --line: #6c768a;
+    --line-active: #6d9bff;
+    --unused-bg: #3a1d20;
+    --unused-text: #ff8a8a;
+    --tooltip-bg: #e6e9ef;
+    --tooltip-text: #12151c;
+    --panel: #1b2029;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+
+  /* TOOLBAR */
+  header { position: fixed; inset: 0 0 auto 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  header h1 { margin: 0; font-size: 15px; }
+  header .meta { color: var(--muted); font-size: 12px; }
+  header input[type="search"] { width: 220px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); }
+  header label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); cursor: pointer; }
+  header .zoom { display: inline-flex; gap: 4px; }
+  header button { padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); cursor: pointer; }
+  header button:hover { border-color: var(--line-active); }
+
+  /* LEGEND */
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .legend svg { overflow: visible; }
+
+  /* CANVAS */
+  #viewport { position: fixed; inset: 0; cursor: grab; }
+  #viewport.dragging { cursor: grabbing; }
+  #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  #links { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  #links path.hit { pointer-events: stroke; stroke: transparent; stroke-width: 12; fill: none; cursor: help; }
+  #links path.edge { fill: none; stroke: var(--line); stroke-width: 1.4; opacity: 0.55; transition: opacity .12s, stroke .12s; }
+  #links path.edge.logical { stroke-dasharray: 6 4; }
+  #links path.edge.old { stroke: var(--unused-text); stroke-dasharray: 3 4; opacity: 0.45; }
+  #links g.mark path { fill: none; stroke: var(--line); stroke-width: 1.4; opacity: 0.55; }
+  #links g.mark.old path { stroke: var(--unused-text); opacity: 0.45; }
+  #links.focus path.edge, #links.focus g.mark path { opacity: 0.08; }
+  #links.focus path.edge.on { opacity: 1; stroke: var(--line-active); stroke-width: 2.2; }
+  #links.focus path.edge.on.old { stroke: var(--unused-text); }
+  #links.focus g.mark.on path { opacity: 1; stroke: var(--line-active); stroke-width: 2; }
+  #links.focus g.mark.on.old path { stroke: var(--unused-text); }
+  #links.hide-old .old { display: none; }
+
+  /* GROUP LABELS */
+  .group-label { position: absolute; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+
+  /* TABLE CARDS */
+  .card { position: absolute; width: 260px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.08); overflow: hidden; transition: opacity .12s, box-shadow .12s; }
+  .card.dim { opacity: .25; }
+  .card.on { box-shadow: 0 0 0 2px var(--line-active), 0 6px 18px rgba(0,0,0,.15); }
+  .card.match { box-shadow: 0 0 0 2px #f2b200; }
+  .card .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 7px 10px; color: #fff; font-weight: 700; cursor: pointer; }
+  .card .head .rows { font-weight: 500; font-size: 11px; opacity: .85; }
+  .card.unused .head { background: var(--unused-text) !important; }
+  .card .col { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 6px; border-top: 1px solid var(--border); font-size: 12px; cursor: help; }
+  .card .col:hover { background: var(--row-hover); }
+  .card .col .key { font-size: 10px; text-align: center; color: var(--muted); }
+  .card .col .key.pk { color: #c89200; }
+  .card .col .key.fk { color: var(--line-active); }
+  .card .col .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .col .type { color: var(--muted); font-size: 11px; }
+  .card .col.unused { background: var(--unused-bg); color: var(--unused-text); }
+  .card .col.unused .name { text-decoration: line-through; text-decoration-thickness: 1px; }
+  .card .col.system { color: var(--muted); }
+
+  /* SIDE PANEL */
+  #panel { position: fixed; right: 12px; top: 92px; bottom: 12px; z-index: 15; width: 360px; max-width: calc(100vw - 24px); overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; box-shadow: 0 8px 24px rgba(0,0,0,.12); display: none; }
+  #panel.open { display: block; }
+  #panel h2 { margin: 0 0 4px; font-size: 16px; }
+  #panel .close { float: right; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+  #panel p { margin: 6px 0; }
+  #panel h3 { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  #panel ul { margin: 0; padding-left: 16px; }
+  #panel li { margin: 5px 0; }
+  #panel code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  #panel .red { color: var(--unused-text); }
+  #panel a { color: var(--line-active); cursor: pointer; text-decoration: none; }
+
+  /* TOOLTIP */
+  #tip { position: fixed; z-index: 30; max-width: 380px; padding: 8px 10px; border-radius: 8px; background: var(--tooltip-bg); color: var(--tooltip-text); font-size: 12px; line-height: 1.45; pointer-events: none; display: none; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  #tip b { font-weight: 700; }
+  #tip .t-red { color: #ff9b9b; }
+  :root[data-theme="dark"] #tip .t-red { color: #c22a2a; }
+  #tip .t-muted { opacity: .75; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sơ đồ database preview — <code>cinema-db-preview</code></h1>
+  <span class="meta" id="meta"></span>
+  <input type="search" id="search" placeholder="Tìm bảng hoặc cột…" aria-label="Tìm bảng hoặc cột" />
+  <label><input type="checkbox" id="showOld" checked /> Hiện liên kết cũ (không dùng)</label>
+  <span class="zoom">
+    <button id="zoomOut" title="Thu nhỏ">−</button>
+    <button id="zoomIn" title="Phóng to">+</button>
+    <button id="fit" title="Vừa màn hình">Vừa màn hình</button>
+    <button id="theme" title="Đổi nền sáng / tối">Nền tối</button>
+  </span>
+  <div class="legend" id="legend"></div>
+</header>
+
+<div id="viewport"><div id="world"><svg id="links"></svg></div></div>
+<aside id="panel" aria-live="polite"></aside>
+<div id="tip" role="tooltip"></div>
+
+<script>
+const DATA = {"takenAt":"2026-12-01T01:38:17.839Z","groups":[{"id":"catalog","name":"Chi nhánh & danh mục bán","desc":"Chi nhánh, phim, lịch chiếu, gói vé, voucher, bài viết, ảnh trang chủ — và các bảng nối cho biết mỗi thứ bán / hiện ở chi nhánh nào.","tables":["branches","branch_banners","branch_payment_accounts","movies","genres","movie_genres","movie_branches","showtimes","ticket_packages","package_features","package_branches","package_movies","vouchers","voucher_branches","voucher_packages","posts","post_branches","site_media","site_media_branches","toys"]},{"id":"orders","name":"Đơn hàng & thanh toán","desc":"Đơn đặt vé, các dòng trong đơn (gói phim / gói VR) và bản chụp phim của dòng, sổ tiền (mọi lần chuyển khoản / xác nhận tay), email đã gửi.","tables":["bookings","booking_items","booking_item_movies","payments","email_logs"]},{"id":"customers","name":"Khách hàng","desc":"Hồ sơ khách, tài khoản đăng nhập, phiên đăng nhập và đăng ký đang chờ mã OTP.","tables":["users","accounts","tokens","register_pending"]},{"id":"staff","name":"Nhân viên & phân quyền","desc":"Tài khoản nhân viên, vai trò, quyền, chi nhánh được gán, phiên đăng nhập admin và nhật ký thao tác.","tables":["staffs","staff_roles","roles","role_permissions","permissions","staff_branches","staff_tokens","audit_logs"]},{"id":"system","name":"Hệ thống","desc":"Bảng do Cloudflare D1 / wrangler quản lý.","tables":["d1_migrations"]}],"lanes":[["branch_banners","branch_payment_accounts","posts","post_branches","site_media","site_media_branches","toys"],["branches","staff_branches","showtimes"],["movie_branches","package_branches","voucher_branches","genres","movie_genres"],["movies","package_features","ticket_packages"],["package_movies","voucher_packages","vouchers"],["booking_items","booking_item_movies"],["bookings","payments","email_logs"],["users","accounts","tokens","register_pending"],["staffs","staff_tokens","staff_roles","roles","role_permissions","permissions","audit_logs","d1_migrations"]],"tables":[{"name":"accounts","group":"customers","rows":60,"desc":"Tài khoản đăng nhập của khách (email + mật khẩu băm); một hồ sơ users có thể có tài khoản đăng nhập.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"user_id","type":"integer","pk":false,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":24,"desc":"","unusedWhy":""},{"name":"email","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":146,"desc":"","unusedWhy":""},{"name":"password","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":47,"desc":"","unusedWhy":""},{"name":"login_type","type":"text","pk":false,"nn":true,"dflt":"'email'","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"","unusedWhy":""},{"name":"is_active","type":"boolean","pk":false,"nn":false,"dflt":"true","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":50,"desc":"Bật / tắt (ẩn khỏi khách khi tắt).","unusedWhy":""},{"name":"created_at","type":"datetime","pk":false,"nn":false,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"datetime","pk":false,"nn":false,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"audit_logs","group":"staff","rows":376,"desc":"Nhật ký thao tác admin: ai làm gì (action) trên bản ghi nào (entity_type + entity_id), giá trị trước / sau.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"staff_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":35,"desc":"","unusedWhy":""},{"name":"staff_email","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":23,"desc":"","unusedWhy":""},{"name":"staff_fullname","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":32,"desc":"","unusedWhy":""},{"name":"action","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":80,"desc":"","unusedWhy":""},{"name":"entity_type","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":15,"desc":"Loại bản ghi (booking, movie, voucher, roles…).","unusedWhy":""},{"name":"entity_id","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":13,"desc":"Id bản ghi trong bảng tương ứng với entity_type.","unusedWhy":""},{"name":"old_values","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":4,"desc":"Giá trị trước (hoặc dòng mô tả).","unusedWhy":""},{"name":"new_values","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":6,"desc":"Giá trị sau (JSON).","unusedWhy":""},{"name":"ip_address","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":2,"desc":"","unusedWhy":""},{"name":"user_agent","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":3,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":80,"desc":"Thời điểm tạo (UTC).","unusedWhy":""}]},{"name":"booking_item_movies","group":"orders","rows":531,"desc":"Bản chụp các phim thuộc một dòng đơn (tên, ảnh, thời lượng, thể loại lúc mua) — đơn cũ vẫn hiện đúng dù phim bị sửa / xóa sau này.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"item_id","type":"integer","pk":false,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["position"],"status":"used","files":1,"desc":"","unusedWhy":""},{"name":"position","type":"integer","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":["item_id"],"status":"used","files":12,"desc":"Thứ tự hiển thị trong danh sách.","unusedWhy":""},{"name":"movie_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":18,"desc":"","unusedWhy":""},{"name":"title","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":122,"desc":"","unusedWhy":""},{"name":"cover_image","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":31,"desc":"Ảnh đại diện (URL Cloudinary).","unusedWhy":""},{"name":"duration_min","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":28,"desc":"Thời lượng (phút).","unusedWhy":""},{"name":"genres","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":16,"desc":"","unusedWhy":""},{"name":"release_date","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":17,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"booking_items","group":"orders","rows":219,"desc":"Các dòng của một đơn: mỗi gói phim / gói VR khách mua, kèm bản chụp thông tin gói lúc mua (tên, giá, số lượng, giảm giá, thành tiền). source = order (code mới ghi) hoặc migrated (chuyển từ dữ liệu cũ).","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"booking_id","type":"integer","pk":false,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["position"],"status":"used","files":20,"desc":"","unusedWhy":""},{"name":"position","type":"integer","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":["booking_id"],"status":"used","files":12,"desc":"Thứ tự hiển thị trong danh sách.","unusedWhy":""},{"name":"package_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":15,"desc":"","unusedWhy":""},{"name":"package_type","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":10,"desc":"","unusedWhy":""},{"name":"package_code","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":4,"desc":"","unusedWhy":""},{"name":"package_name","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"","unusedWhy":""},{"name":"description","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":92,"desc":"","unusedWhy":""},{"name":"features","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":18,"desc":"","unusedWhy":""},{"name":"movie_scope","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":9,"desc":"","unusedWhy":""},{"name":"min_group_size","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"","unusedWhy":""},{"name":"max_group_size","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"","unusedWhy":""},{"name":"min_players","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":12,"desc":"","unusedWhy":""},{"name":"max_players","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":12,"desc":"","unusedWhy":""},{"name":"vr_genre","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":14,"desc":"","unusedWhy":""},{"name":"duration_min","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":28,"desc":"Thời lượng (phút).","unusedWhy":""},{"name":"cover_image","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":31,"desc":"Ảnh đại diện (URL Cloudinary).","unusedWhy":""},{"name":"unit_price","type":"real","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"","unusedWhy":""},{"name":"quantity","type":"integer","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":26,"desc":"","unusedWhy":""},{"name":"discounted_unit_price","type":"real","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":3,"desc":"","unusedWhy":""},{"name":"voucher_discount_amount","type":"real","pk":false,"nn":true,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":23,"desc":"Phần giảm giá của voucher chia cho dòng này.","unusedWhy":""},{"name":"line_total","type":"real","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":6,"desc":"Thành tiền dòng = đơn giá × số lượng − giảm giá.","unusedWhy":""},{"name":"branch_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":73,"desc":"","unusedWhy":""},{"name":"source","type":"text","pk":false,"nn":true,"dflt":"'order'","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":17,"desc":"order = do code mới ghi khi đặt; migrated = chuyển từ dữ liệu đơn cũ.","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"bookings","group":"orders","rows":216,"desc":"Đơn đặt vé: khách lúc đặt, chi nhánh, tiền (total_price, original_total_price, voucher_discount_amount), voucher lúc đặt, trạng thái và các mốc (tạo, hạn thanh toán, thanh toán, đóng), mã chuyển khoản, mã vé, soát vé. Nội dung mua ở booking_items, tiền nhận ở payments.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"user_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":24,"desc":"","unusedWhy":""},{"name":"name","type":"text","pk":false,"nn":true,"dflt":"''","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":142,"desc":"","unusedWhy":""},{"name":"phone","type":"text","pk":false,"nn":true,"dflt":"''","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":62,"desc":"","unusedWhy":""},{"name":"email","type":"text","pk":false,"nn":true,"dflt":"''","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":146,"desc":"","unusedWhy":""},{"name":"branch_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":73,"desc":"","unusedWhy":""},{"name":"booking_type","type":"text","pk":false,"nn":false,"dflt":"'movie'","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":20,"desc":"movie / vr / combo_vr.","unusedWhy":""},{"name":"ticket_count","type":"integer","pk":false,"nn":true,"dflt":"1","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":17,"desc":"Tổng số vé = tổng quantity của các dòng đơn.","unusedWhy":""},{"name":"total_price","type":"real","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":28,"desc":"Số tiền khách phải trả (sau giảm giá).","unusedWhy":""},{"name":"original_total_price","type":"real","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":14,"desc":"Tổng trước giảm giá.","unusedWhy":""},{"name":"voucher_discount_amount","type":"real","pk":false,"nn":false,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":23,"desc":"Tiền giảm do voucher.","unusedWhy":""},{"name":"voucher_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":14,"desc":"","unusedWhy":""},{"name":"voucher_code_snapshot","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":10,"desc":"Mã voucher lúc đặt (bản chụp).","unusedWhy":""},{"name":"payment_method","type":"text","pk":false,"nn":false,"dflt":"'cash'","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":20,"desc":"","unusedWhy":""},{"name":"payment_status","type":"text","pk":false,"nn":false,"dflt":"'pending'","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":40,"desc":"pending / paid / failed / cancelled / expired.","unusedWhy":""},{"name":"pay_txt_code","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":29,"desc":"Nội dung chuyển khoản (CS…) — SePay khớp đơn theo mã này.","unusedWhy":""},{"name":"booking_code","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":31,"desc":"Mã đặt vé đưa nhân viên soát vé (sinh khi đã thanh toán).","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""},{"name":"payment_expires_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":15,"desc":"Hạn thanh toán (10 phút); quá hạn → expired, cron dọn.","unusedWhy":""},{"name":"paid_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":19,"desc":"Thời điểm thanh toán (giờ ngân hàng ghi nhận khi SePay báo đúng hạn).","unusedWhy":""},{"name":"closed_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":4,"desc":"Thời điểm đơn bị hủy / hết hạn / thất bại (từ migration 0007; đơn đóng trước đó để trống).","unusedWhy":""},{"name":"confirmed_by_staff_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":4,"desc":"Nhân viên xác nhận thanh toán bằng tay (nếu có).","unusedWhy":""},{"name":"expiry_date","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":13,"desc":"Hạn dùng vé = lúc thanh toán + hạn vé của chi nhánh.","unusedWhy":""},{"name":"checked_in_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":12,"desc":"Thời điểm soát vé; có giá trị = vé đã dùng.","unusedWhy":""}]},{"name":"branch_banners","group":"catalog","rows":2,"desc":"Ảnh banner carousel đầu trang chủ của từng chi nhánh, theo thứ tự position.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"branch_id","type":"integer","pk":false,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":73,"desc":"","unusedWhy":""},{"name":"position","type":"integer","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":12,"desc":"Thứ tự hiển thị trong danh sách.","unusedWhy":""},{"name":"image_url","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"branch_payment_accounts","group":"catalog","rows":4,"desc":"Tài khoản ngân hàng nhận tiền của chi nhánh (mỗi chi nhánh 1 tài khoản): dùng để dựng mã VietQR ở trang thanh toán và để so tài khoản nhận tiền khi SePay báo.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"branch_id","type":"integer","pk":false,"nn":true,"dflt":null,"fk":true,"unique":true,"uniqueWith":null,"status":"used","files":73,"desc":"","unusedWhy":""},{"name":"bank_code","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":4,"desc":"","unusedWhy":""},{"name":"bank_name","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":4,"desc":"","unusedWhy":""},{"name":"account_number","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"Số tài khoản nhận tiền; SePay báo tiền vào tài khoản khác → vẫn paid nhưng ghi cảnh báo vào ghi chú dòng tiền (payments.note).","unusedWhy":""},{"name":"account_name","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":4,"desc":"","unusedWhy":""},{"name":"qr_code_url","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":4,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"branches","group":"catalog","rows":4,"desc":"Chi nhánh (rạp). Mọi dữ liệu bán hàng đều gắn chi nhánh. settings giữ cấu hình hiển thị (hotline, bản đồ, hạn vé, thông tin pháp lý); banner và tài khoản ngân hàng nay ở bảng riêng.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"name","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":142,"desc":"","unusedWhy":""},{"name":"code","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":89,"desc":"Mã chi nhánh (duy nhất, đã trim). Chỉ Super Admin đổi.","unusedWhy":""},{"name":"address","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":39,"desc":"","unusedWhy":""},{"name":"phone","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":62,"desc":"","unusedWhy":""},{"name":"email","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":146,"desc":"","unusedWhy":""},{"name":"is_default","type":"integer","pk":false,"nn":false,"dflt":"false","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":11,"desc":"Chi nhánh mặc định: khách chưa chọn chi nhánh được phục vụ bởi chi nhánh này; luôn hoạt động.","unusedWhy":""},{"name":"is_active","type":"integer","pk":false,"nn":false,"dflt":"true","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":50,"desc":"Bật / tắt (ẩn khỏi khách khi tắt).","unusedWhy":""},{"name":"is_open","type":"integer","pk":false,"nn":false,"dflt":"true","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"Đang mở cửa nhận đơn (chỉ Super Admin bật / tắt).","unusedWhy":""},{"name":"settings","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":43,"desc":"JSON cấu hình hiển thị: hotline, bản đồ, nút Zalo/gọi, hạn vé (ticket_expiry_days, 1–365, mặc định 10), thông tin pháp lý. Không còn chứa tài khoản ngân hàng.","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""},{"name":"deleted_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":32,"desc":"Xóa mềm: có giá trị = đã xóa (ẩn khỏi danh sách, khôi phục được ở mục \"đã xóa\").","unusedWhy":""},{"name":"deleted_by_staff_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"Nhân viên đã xóa mềm bản ghi.","unusedWhy":""}]},{"name":"d1_migrations","group":"system","rows":25,"desc":"Các migration đã áp lên DB (wrangler quản lý).","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"system","files":0,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"name","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"system","files":0,"desc":"","unusedWhy":""},{"name":"applied_at","type":"timestamp","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"system","files":0,"desc":"","unusedWhy":""}]},{"name":"email_logs","group":"orders","rows":122,"desc":"Nhật ký email đã gửi / gửi lỗi (xác nhận vé, OTP, quên mật khẩu…), gắn với khách, đơn hoặc nhân viên.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"recipient","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":13,"desc":"","unusedWhy":""},{"name":"subject","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":25,"desc":"","unusedWhy":""},{"name":"email_type","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":10,"desc":"","unusedWhy":""},{"name":"status","type":"text","pk":false,"nn":true,"dflt":"'pending'","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":138,"desc":"","unusedWhy":""},{"name":"provider","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":10,"desc":"","unusedWhy":""},{"name":"error_message","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":6,"desc":"","unusedWhy":""},{"name":"user_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":24,"desc":"","unusedWhy":""},{"name":"booking_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":20,"desc":"","unusedWhy":""},{"name":"metadata","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":15,"desc":"","unusedWhy":""},{"name":"sent_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":5,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""},{"name":"recipient_type","type":"text","pk":false,"nn":false,"dflt":"'user'","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":3,"desc":"","unusedWhy":""},{"name":"staff_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":5,"desc":"","unusedWhy":""}]},{"name":"genres","group":"catalog","rows":4,"desc":"Danh mục thể loại phim (một thể loại / slug).","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"name","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":142,"desc":"","unusedWhy":""},{"name":"slug","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":13,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"movie_branches","group":"catalog","rows":24,"desc":"Bảng nối: phim chiếu ở chi nhánh nào (khi movies.all_branches = 0).","unused":false,"unusedWhy":"","columns":[{"name":"movie_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["branch_id"],"status":"used","files":18,"desc":"","unusedWhy":""},{"name":"branch_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["movie_id"],"status":"used","files":73,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"movie_genres","group":"catalog","rows":14,"desc":"Bảng nối phim ↔ thể loại, có thứ tự hiển thị.","unused":false,"unusedWhy":"","columns":[{"name":"movie_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["genre_id"],"status":"used","files":18,"desc":"","unusedWhy":""},{"name":"genre_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["movie_id"],"status":"used","files":1,"desc":"","unusedWhy":""},{"name":"position","type":"integer","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":12,"desc":"Thứ tự hiển thị trong danh sách.","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"movies","group":"catalog","rows":19,"desc":"Phim. all_branches = 1: chiếu ở mọi chi nhánh; = 0: chỉ ở các chi nhánh trong movie_branches.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"title","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":122,"desc":"","unusedWhy":""},{"name":"description","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":92,"desc":"","unusedWhy":""},{"name":"cover_image","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":31,"desc":"Ảnh đại diện (URL Cloudinary).","unusedWhy":""},{"name":"detail_images","type":"jsonb","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":4,"desc":"Ảnh chi tiết (JSON danh sách URL).","unusedWhy":""},{"name":"rating","type":"decimal","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":12,"desc":"Điểm hiển thị (0–10).","unusedWhy":""},{"name":"duration_min","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":28,"desc":"Thời lượng (phút).","unusedWhy":""},{"name":"created_at","type":"datetime","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"datetime","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""},{"name":"is_active","type":"boolean","pk":false,"nn":false,"dflt":"true","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":50,"desc":"Bật / tắt (ẩn khỏi khách khi tắt).","unusedWhy":""},{"name":"release_date","type":"datetime","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":17,"desc":"Ngày phát hành.","unusedWhy":""},{"name":"branch_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"unused","files":0,"desc":"","unusedWhy":"Chi nhánh đơn lẻ kiểu cũ → nay ở all_branches + movie_branches. Còn trong DB vì là khóa ngoại: SQLite không xóa được nếu không dựng lại bảng movies và các bảng con."},{"name":"deleted_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":32,"desc":"Xóa mềm: có giá trị = đã xóa (ẩn khỏi danh sách, khôi phục được ở mục \"đã xóa\").","unusedWhy":""},{"name":"deleted_by_staff_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"Nhân viên đã xóa mềm bản ghi.","unusedWhy":""},{"name":"all_branches","type":"integer","pk":false,"nn":true,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":39,"desc":"1 = áp cho mọi chi nhánh (kể cả chi nhánh mở sau); 0 = chỉ các chi nhánh trong bảng nối.","unusedWhy":""}]},{"name":"package_branches","group":"catalog","rows":41,"desc":"Bảng nối: gói bán ở chi nhánh nào (khi ticket_packages.all_branches = 0).","unused":false,"unusedWhy":"","columns":[{"name":"package_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["branch_id"],"status":"used","files":15,"desc":"","unusedWhy":""},{"name":"branch_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["package_id"],"status":"used","files":73,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"package_features","group":"catalog","rows":0,"desc":"Các dòng \"tính năng\" hiển thị của gói (ghế đôi, nước uống…), theo thứ tự.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"package_id","type":"integer","pk":false,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":15,"desc":"","unusedWhy":""},{"name":"position","type":"integer","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":12,"desc":"Thứ tự hiển thị trong danh sách.","unusedWhy":""},{"name":"content","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":50,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"package_movies","group":"catalog","rows":60,"desc":"Bảng nối: gói phim gồm những phim nào (khi movie_scope = selected; all_at_branch = mọi phim của chi nhánh).","unused":false,"unusedWhy":"","columns":[{"name":"package_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["movie_id"],"status":"used","files":15,"desc":"","unusedWhy":""},{"name":"movie_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["package_id"],"status":"used","files":18,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"payments","group":"orders","rows":60,"desc":"Sổ tiền: mỗi lần SePay báo tiền vào và mỗi lần nhân viên xác nhận tay là một dòng. result = trạng thái hiện tại (matched = đã nhận cho đơn); issue = vì sao cần nhân viên (thiếu / dư / trễ / trùng / không khớp đơn), không đổi. Đơn chỉ tự thanh toán khi MỘT lần chuyển đúng bằng giá đơn trong 10 phút; dòng tiền và việc đổi đơn sang paid ghi cùng một batch. Nguồn cho Đơn cần xử lý, Chuyển khoản chưa khớp, đối soát.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"booking_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":20,"desc":"","unusedWhy":""},{"name":"source","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":17,"desc":"sepay = SePay báo; manual = nhân viên xác nhận tay (không có lần chuyển được báo, số tiền = giá đơn); free = đơn 0đ (voucher 100%); legacy = đơn đã thanh toán trước khi có sổ tiền.","unusedWhy":""},{"name":"sepay_id","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":5,"desc":"Id giao dịch SePay (duy nhất): SePay gửi lại báo cáo nhiều lần chỉ ghi một dòng.","unusedWhy":""},{"name":"bank_ref","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":11,"desc":"","unusedWhy":""},{"name":"gateway","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":4,"desc":"","unusedWhy":""},{"name":"account_number","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"","unusedWhy":""},{"name":"sub_account","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":2,"desc":"","unusedWhy":""},{"name":"amount","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":30,"desc":"Số tiền của lần chuyển (đồng). Trống chỉ ở dòng legacy = không rõ, không tính là 0.","unusedWhy":""},{"name":"content","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":50,"desc":"","unusedWhy":""},{"name":"transfer_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"Lúc ngân hàng ghi nhận (UTC).","unusedWhy":""},{"name":"result","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":48,"desc":"matched / insufficient / overpaid / late / duplicate / unmatched / ignored — trạng thái hiện tại.","unusedWhy":""},{"name":"note","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":21,"desc":"Lý do trễ, cảnh báo sai tài khoản nhận, ghi chú của nhân viên.","unusedWhy":""},{"name":"staff_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":5,"desc":"","unusedWhy":""},{"name":"staff_name","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":5,"desc":"","unusedWhy":""},{"name":"resolved_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"Lúc nhân viên xử lý (chấp nhận, gán, bỏ qua, đã xử lý); trống = còn chờ.","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"issue","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":9,"desc":"Vì sao khoản tiền cần nhân viên (migration 0008), không đổi sau khi ghi; trống với khoản tự trả đơn, manual, free, legacy.","unusedWhy":""}]},{"name":"permissions","group":"staff","rows":76,"desc":"Danh sách quyền (module + action), ví dụ movies:edit.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"module","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"","unusedWhy":""},{"name":"action","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":80,"desc":"","unusedWhy":""},{"name":"description","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":92,"desc":"","unusedWhy":""}]},{"name":"post_branches","group":"catalog","rows":0,"desc":"Bảng nối: bài viết hiện ở chi nhánh nào.","unused":false,"unusedWhy":"","columns":[{"name":"post_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["branch_id"],"status":"used","files":2,"desc":"","unusedWhy":""},{"name":"branch_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["post_id"],"status":"used","files":73,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"posts","group":"catalog","rows":3,"desc":"Bài viết / tin tức. all_branches / post_branches: hiện ở chi nhánh nào.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"title","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":122,"desc":"","unusedWhy":""},{"name":"slug","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":13,"desc":"","unusedWhy":""},{"name":"content","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":50,"desc":"","unusedWhy":""},{"name":"excerpt","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":11,"desc":"","unusedWhy":""},{"name":"featured_image","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":12,"desc":"","unusedWhy":""},{"name":"author_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":3,"desc":"","unusedWhy":""},{"name":"status","type":"text","pk":false,"nn":true,"dflt":"'draft'","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":138,"desc":"","unusedWhy":""},{"name":"is_featured","type":"integer","pk":false,"nn":false,"dflt":"false","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":10,"desc":"","unusedWhy":""},{"name":"view_count","type":"integer","pk":false,"nn":false,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"","unusedWhy":""},{"name":"published_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":10,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":false,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":false,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""},{"name":"meta_description","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"","unusedWhy":""},{"name":"meta_keywords","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"","unusedWhy":""},{"name":"seo_title","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"","unusedWhy":""},{"name":"og_image","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"","unusedWhy":""},{"name":"canonical_url","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"","unusedWhy":""},{"name":"schema_type","type":"text","pk":false,"nn":false,"dflt":"'Article'","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"","unusedWhy":""},{"name":"all_branches","type":"integer","pk":false,"nn":true,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":39,"desc":"1 = áp cho mọi chi nhánh (kể cả chi nhánh mở sau); 0 = chỉ các chi nhánh trong bảng nối.","unusedWhy":""}]},{"name":"register_pending","group":"customers","rows":0,"desc":"Đăng ký đang chờ nhập mã OTP gửi qua email; khi xác minh xong mới tạo users + accounts.","unused":false,"unusedWhy":"","columns":[{"name":"email","type":"text","pk":true,"nn":true,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":146,"desc":"","unusedWhy":""},{"name":"registration_id","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":3,"desc":"","unusedWhy":""},{"name":"name","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":142,"desc":"","unusedWhy":""},{"name":"phone","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":62,"desc":"","unusedWhy":""},{"name":"gender","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":11,"desc":"","unusedWhy":""},{"name":"dob","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":12,"desc":"","unusedWhy":""},{"name":"password_hash","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":2,"desc":"","unusedWhy":""},{"name":"code_hash","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":1,"desc":"","unusedWhy":""},{"name":"code_expires_at","type":"integer","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":1,"desc":"","unusedWhy":""},{"name":"sent_at","type":"integer","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":5,"desc":"","unusedWhy":""},{"name":"fails","type":"integer","pk":false,"nn":true,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"","unusedWhy":""},{"name":"expires_at","type":"integer","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":1,"desc":"","unusedWhy":""}]},{"name":"role_permissions","group":"staff","rows":76,"desc":"Bảng nối: vai trò có quyền nào.","unused":false,"unusedWhy":"","columns":[{"name":"role_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["permission_id"],"status":"used","files":8,"desc":"","unusedWhy":""},{"name":"permission_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["role_id"],"status":"used","files":4,"desc":"","unusedWhy":""}]},{"name":"roles","group":"staff","rows":3,"desc":"Vai trò: staff (Nhân viên rạp), manager (Quản lý rạp), admin (Quản trị chi nhánh) và vai trò tự tạo.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"name","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":142,"desc":"","unusedWhy":""},{"name":"description","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":92,"desc":"","unusedWhy":""},{"name":"is_system","type":"integer","pk":false,"nn":true,"dflt":"false","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"Vai trò mặc định (do nút Khởi tạo vai trò quản lý).","unusedWhy":""},{"name":"level","type":"integer","pk":false,"nn":true,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":10,"desc":"0 = Nhân viên rạp, 1 = Quản lý rạp, 2 = Quản trị chi nhánh.","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":80,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":57,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""},{"name":"deleted_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":32,"desc":"Xóa mềm: có giá trị = đã xóa (ẩn khỏi danh sách, khôi phục được ở mục \"đã xóa\").","unusedWhy":""},{"name":"deleted_by_staff_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"Nhân viên đã xóa mềm bản ghi.","unusedWhy":""}]},{"name":"showtimes","group":"catalog","rows":48,"desc":"Suất chiếu của một phim tại một chi nhánh (giờ bắt đầu / kết thúc). Giờ mở cửa hiện trên web = suất sớm nhất → suất muộn nhất.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"branch_id","type":"integer","pk":false,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":73,"desc":"","unusedWhy":""},{"name":"movie_id","type":"integer","pk":false,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":18,"desc":"","unusedWhy":""},{"name":"start_time","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"Giờ bắt đầu (HH:mm).","unusedWhy":""},{"name":"end_time","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"Giờ kết thúc (HH:mm).","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"site_media","group":"catalog","rows":6,"desc":"Ảnh / video các khu vực trang chủ (hero, công nghệ…). all_branches / site_media_branches: hiện ở chi nhánh nào.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"section","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":34,"desc":"","unusedWhy":""},{"name":"type","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":202,"desc":"","unusedWhy":""},{"name":"title","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":122,"desc":"","unusedWhy":""},{"name":"description","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":92,"desc":"","unusedWhy":""},{"name":"public_id","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":6,"desc":"","unusedWhy":""},{"name":"url","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":50,"desc":"","unusedWhy":""},{"name":"format","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":44,"desc":"","unusedWhy":""},{"name":"width","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":35,"desc":"","unusedWhy":""},{"name":"height","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":35,"desc":"","unusedWhy":""},{"name":"duration","type":"real","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":52,"desc":"","unusedWhy":""},{"name":"display_order","type":"integer","pk":false,"nn":false,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":15,"desc":"Thứ tự hiển thị.","unusedWhy":""},{"name":"is_active","type":"boolean","pk":false,"nn":false,"dflt":"true","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":50,"desc":"Bật / tắt (ẩn khỏi khách khi tắt).","unusedWhy":""},{"name":"created_at","type":"datetime","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"datetime","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""},{"name":"deleted_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":32,"desc":"Xóa mềm: có giá trị = đã xóa (ẩn khỏi danh sách, khôi phục được ở mục \"đã xóa\").","unusedWhy":""},{"name":"all_branches","type":"integer","pk":false,"nn":true,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":39,"desc":"1 = áp cho mọi chi nhánh (kể cả chi nhánh mở sau); 0 = chỉ các chi nhánh trong bảng nối.","unusedWhy":""}]},{"name":"site_media_branches","group":"catalog","rows":0,"desc":"Bảng nối: media hiện ở chi nhánh nào.","unused":false,"unusedWhy":"","columns":[{"name":"media_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["branch_id"],"status":"used","files":1,"desc":"","unusedWhy":""},{"name":"branch_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["media_id"],"status":"used","files":73,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"staff_branches","group":"staff","rows":3,"desc":"Bảng nối: nhân viên làm ở chi nhánh nào — mọi màn admin của nhân viên chỉ thấy / sửa dữ liệu các chi nhánh này.","unused":false,"unusedWhy":"","columns":[{"name":"staff_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["branch_id"],"status":"used","files":35,"desc":"","unusedWhy":""},{"name":"branch_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["staff_id"],"status":"used","files":87,"desc":"","unusedWhy":""}]},{"name":"staff_roles","group":"staff","rows":5,"desc":"Bảng nối: nhân viên có vai trò nào.","unused":false,"unusedWhy":"","columns":[{"name":"staff_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["role_id"],"status":"used","files":35,"desc":"","unusedWhy":""},{"name":"role_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["staff_id"],"status":"used","files":8,"desc":"","unusedWhy":""}]},{"name":"staff_tokens","group":"staff","rows":135,"desc":"Phiên đăng nhập admin của nhân viên (cookie HttpOnly), thu hồi khi đăng xuất / khóa.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"staff_id","type":"integer","pk":false,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":35,"desc":"","unusedWhy":""},{"name":"token","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":35,"desc":"","unusedWhy":""},{"name":"type","type":"text","pk":false,"nn":true,"dflt":"'session'","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":202,"desc":"","unusedWhy":""},{"name":"expired_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":6,"desc":"","unusedWhy":""},{"name":"revoked_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":4,"desc":"","unusedWhy":""},{"name":"revoke_reason","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":3,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":80,"desc":"Thời điểm tạo (UTC).","unusedWhy":""}]},{"name":"staffs","group":"staff","rows":5,"desc":"Tài khoản nhân viên admin. is_super_admin = 1: Super Admin (toàn quyền, không cần vai trò).","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"email","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":146,"desc":"","unusedWhy":""},{"name":"password","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":47,"desc":"","unusedWhy":""},{"name":"fullname","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":62,"desc":"","unusedWhy":""},{"name":"phone","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":62,"desc":"","unusedWhy":""},{"name":"avatar","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":6,"desc":"","unusedWhy":""},{"name":"is_super_admin","type":"integer","pk":false,"nn":true,"dflt":"false","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":56,"desc":"Super Admin: toàn quyền, không cần vai trò, không bị giới hạn chi nhánh.","unusedWhy":""},{"name":"is_active","type":"integer","pk":false,"nn":true,"dflt":"true","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":64,"desc":"Bật / tắt (ẩn khỏi khách khi tắt).","unusedWhy":""},{"name":"force_password_change","type":"integer","pk":false,"nn":true,"dflt":"false","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"Bắt đổi mật khẩu ở lần đăng nhập đầu.","unusedWhy":""},{"name":"last_login_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":6,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":80,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":57,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""},{"name":"deleted_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":33,"desc":"Xóa mềm: có giá trị = đã xóa (ẩn khỏi danh sách, khôi phục được ở mục \"đã xóa\").","unusedWhy":""},{"name":"deleted_by_staff_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"Nhân viên đã xóa mềm bản ghi.","unusedWhy":""}]},{"name":"ticket_packages","group":"catalog","rows":40,"desc":"Gói vé: gói phim (type movie) hoặc gói VR (type vr). all_branches / package_branches cho biết bán ở đâu; movie_scope + package_movies cho biết gói gồm phim nào.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"name","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":142,"desc":"","unusedWhy":""},{"name":"code","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":89,"desc":"Mã gói (duy nhất; để trống lưu NULL).","unusedWhy":""},{"name":"description","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":92,"desc":"","unusedWhy":""},{"name":"price","type":"decimal","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Giá bán.","unusedWhy":""},{"name":"type","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":202,"desc":"movie = gói phim, vr = gói trải nghiệm VR.","unusedWhy":""},{"name":"min_group_size","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"","unusedWhy":""},{"name":"max_group_size","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"","unusedWhy":""},{"name":"is_member_only","type":"boolean","pk":false,"nn":false,"dflt":"false","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":11,"desc":"Gói hội viên.","unusedWhy":""},{"name":"is_active","type":"boolean","pk":false,"nn":false,"dflt":"true","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":50,"desc":"Bật / tắt (ẩn khỏi khách khi tắt).","unusedWhy":""},{"name":"display_order","type":"integer","pk":false,"nn":false,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":15,"desc":"Thứ tự hiển thị.","unusedWhy":""},{"name":"created_at","type":"datetime","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"datetime","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""},{"name":"branch_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"unused","files":0,"desc":"","unusedWhy":"Chi nhánh đơn lẻ kiểu cũ → nay ở all_branches + package_branches. Còn trong DB vì là khóa ngoại (như movies.branch_id)."},{"name":"deleted_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":32,"desc":"Xóa mềm: có giá trị = đã xóa (ẩn khỏi danh sách, khôi phục được ở mục \"đã xóa\").","unusedWhy":""},{"name":"deleted_by_staff_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"Nhân viên đã xóa mềm bản ghi.","unusedWhy":""},{"name":"cover_image","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":31,"desc":"Ảnh đại diện (URL Cloudinary).","unusedWhy":""},{"name":"duration_min","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":28,"desc":"Thời lượng (phút).","unusedWhy":""},{"name":"vr_genre","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":14,"desc":"","unusedWhy":""},{"name":"min_players","type":"integer","pk":false,"nn":false,"dflt":"1","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":12,"desc":"","unusedWhy":""},{"name":"max_players","type":"integer","pk":false,"nn":false,"dflt":"1","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":12,"desc":"","unusedWhy":""},{"name":"all_branches","type":"integer","pk":false,"nn":true,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":39,"desc":"1 = áp cho mọi chi nhánh (kể cả chi nhánh mở sau); 0 = chỉ các chi nhánh trong bảng nối.","unusedWhy":""},{"name":"movie_scope","type":"text","pk":false,"nn":true,"dflt":"'selected'","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":9,"desc":"selected = chỉ các phim trong package_movies; all_at_branch = mọi phim đang chiếu ở chi nhánh.","unusedWhy":""}]},{"name":"tokens","group":"customers","rows":65,"desc":"Phiên đăng nhập / mã xác thực của tài khoản khách (đăng nhập, đặt lại mật khẩu…).","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"account_id","type":"integer","pk":false,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":5,"desc":"","unusedWhy":""},{"name":"type","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":202,"desc":"","unusedWhy":""},{"name":"token","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":35,"desc":"","unusedWhy":""},{"name":"expired_at","type":"datetime","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":4,"desc":"","unusedWhy":""},{"name":"created_at","type":"datetime","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""}]},{"name":"toys","group":"catalog","rows":0,"desc":"Đồ chơi / merchandise — module đang ẩn, bảng trống.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"name","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":142,"desc":"","unusedWhy":""},{"name":"category","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":6,"desc":"","unusedWhy":""},{"name":"price","type":"decimal","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"","unusedWhy":""},{"name":"stock","type":"integer","pk":false,"nn":true,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":6,"desc":"","unusedWhy":""},{"name":"status","type":"text","pk":false,"nn":true,"dflt":"'active'","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":138,"desc":"","unusedWhy":""},{"name":"image_url","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"","unusedWhy":""},{"name":"created_at","type":"datetime","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"datetime","pk":false,"nn":true,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"users","group":"customers","rows":61,"desc":"Hồ sơ khách hàng (tên, điện thoại, giới tính, ngày sinh).","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"fullname","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":62,"desc":"","unusedWhy":""},{"name":"phone","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":62,"desc":"","unusedWhy":""},{"name":"avatar","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":6,"desc":"","unusedWhy":""},{"name":"gender","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":11,"desc":"","unusedWhy":""},{"name":"dob","type":"datetime","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":12,"desc":"","unusedWhy":""},{"name":"created_at","type":"datetime","pk":false,"nn":false,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"datetime","pk":false,"nn":false,"dflt":"CURRENT_TIMESTAMP","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"voucher_branches","group":"catalog","rows":2,"desc":"Bảng nối: voucher dùng được ở chi nhánh nào.","unused":false,"unusedWhy":"","columns":[{"name":"voucher_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["branch_id"],"status":"used","files":14,"desc":"","unusedWhy":""},{"name":"branch_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["voucher_id"],"status":"used","files":73,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"voucher_packages","group":"catalog","rows":2,"desc":"Bảng nối: voucher áp cho gói nào.","unused":false,"unusedWhy":"","columns":[{"name":"voucher_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["package_id"],"status":"used","files":14,"desc":"","unusedWhy":""},{"name":"package_id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":true,"unique":false,"uniqueWith":["voucher_id"],"status":"used","files":15,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""}]},{"name":"vouchers","group":"catalog","rows":2,"desc":"Mã giảm giá. all_branches / voucher_branches: dùng ở chi nhánh nào; all_packages / voucher_packages: áp cho gói nào.","unused":false,"unusedWhy":"","columns":[{"name":"id","type":"integer","pk":true,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":195,"desc":"Khóa chính, tự tăng.","unusedWhy":""},{"name":"code","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":true,"uniqueWith":null,"status":"used","files":89,"desc":"Mã voucher (duy nhất, viết hoa).","unusedWhy":""},{"name":"name","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":142,"desc":"","unusedWhy":""},{"name":"description","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":92,"desc":"","unusedWhy":""},{"name":"scope","type":"text","pk":false,"nn":true,"dflt":"'vr'","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":62,"desc":"all / movie / vr: loại gói được áp.","unusedWhy":""},{"name":"discount_type","type":"text","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":9,"desc":"","unusedWhy":""},{"name":"discount_value","type":"real","pk":false,"nn":true,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":9,"desc":"","unusedWhy":""},{"name":"min_order_value","type":"real","pk":false,"nn":false,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"","unusedWhy":""},{"name":"max_discount","type":"real","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"","unusedWhy":""},{"name":"usage_limit","type":"integer","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":11,"desc":"","unusedWhy":""},{"name":"per_user_limit","type":"integer","pk":false,"nn":false,"dflt":"1","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"","unusedWhy":""},{"name":"used_count","type":"integer","pk":false,"nn":true,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":11,"desc":"Số lần đã dùng (giữ chỗ khi đặt, trả lại khi đơn hết hạn / hủy).","unusedWhy":""},{"name":"is_active","type":"integer","pk":false,"nn":true,"dflt":"1","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":50,"desc":"Bật / tắt (ẩn khỏi khách khi tắt).","unusedWhy":""},{"name":"valid_from","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"","unusedWhy":""},{"name":"valid_until","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":8,"desc":"","unusedWhy":""},{"name":"created_at","type":"text","pk":false,"nn":true,"dflt":"datetime('now')","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":69,"desc":"Thời điểm tạo (UTC).","unusedWhy":""},{"name":"updated_at","type":"text","pk":false,"nn":true,"dflt":"datetime('now')","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":49,"desc":"Thời điểm sửa gần nhất (UTC).","unusedWhy":""},{"name":"deleted_at","type":"text","pk":false,"nn":false,"dflt":null,"fk":false,"unique":false,"uniqueWith":null,"status":"used","files":32,"desc":"Xóa mềm: có giá trị = đã xóa (ẩn khỏi danh sách, khôi phục được ở mục \"đã xóa\").","unusedWhy":""},{"name":"deleted_by_staff_id","type":"integer","pk":false,"nn":false,"dflt":null,"fk":true,"unique":false,"uniqueWith":null,"status":"used","files":7,"desc":"Nhân viên đã xóa mềm bản ghi.","unusedWhy":""},{"name":"all_branches","type":"integer","pk":false,"nn":true,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":39,"desc":"1 = áp cho mọi chi nhánh (kể cả chi nhánh mở sau); 0 = chỉ các chi nhánh trong bảng nối.","unusedWhy":""},{"name":"all_packages","type":"integer","pk":false,"nn":true,"dflt":"0","fk":false,"unique":false,"uniqueWith":null,"status":"used","files":9,"desc":"1 = áp mọi gói (theo scope); 0 = chỉ các gói trong voucher_packages.","unusedWhy":""}]}],"links":[{"from":["accounts","user_id"],"to":["users","id"],"kind":"fk","onDelete":"CASCADE","desc":"Tài khoản đăng nhập thuộc hồ sơ khách nào. Xóa khách → xóa tài khoản (CASCADE).","old":false},{"from":["tokens","account_id"],"to":["accounts","id"],"kind":"fk","onDelete":"CASCADE","desc":"Phiên / mã của tài khoản khách. Xóa tài khoản → xóa phiên.","old":false},{"from":["movies","deleted_by_staff_id"],"to":["staffs","id"],"kind":"fk","onDelete":"SET NULL","desc":"Nhân viên đã xóa mềm phim.","old":false},{"from":["movies","branch_id"],"to":["branches","id"],"kind":"fk","onDelete":"RESTRICT","desc":"LIÊN KẾT CŨ: chi nhánh đơn lẻ của phim — không còn dùng (nay movie_branches).","old":true},{"from":["ticket_packages","deleted_by_staff_id"],"to":["staffs","id"],"kind":"fk","onDelete":"SET NULL","desc":"Nhân viên đã xóa mềm gói.","old":false},{"from":["ticket_packages","branch_id"],"to":["branches","id"],"kind":"fk","onDelete":"RESTRICT","desc":"LIÊN KẾT CŨ: chi nhánh đơn lẻ của gói — không còn dùng (nay package_branches).","old":true},{"from":["posts","author_id"],"to":["users","id"],"kind":"fk","onDelete":"SET NULL","desc":"Tác giả bài viết.","old":false},{"from":["roles","deleted_by_staff_id"],"to":["staffs","id"],"kind":"fk","onDelete":"SET NULL","desc":"Nhân viên đã xóa mềm vai trò.","old":false},{"from":["role_permissions","permission_id"],"to":["permissions","id"],"kind":"fk","onDelete":"CASCADE","desc":"Quyền được cấp cho vai trò.","old":false},{"from":["role_permissions","role_id"],"to":["roles","id"],"kind":"fk","onDelete":"CASCADE","desc":"Vai trò nhận quyền. \"Khởi tạo vai trò mặc định\" xóa và ghi lại các dòng này cho 3 vai trò trong một batch.","old":false},{"from":["staff_roles","role_id"],"to":["roles","id"],"kind":"fk","onDelete":"CASCADE","desc":"Vai trò gán cho nhân viên (chỉ Super Admin gán).","old":false},{"from":["staff_roles","staff_id"],"to":["staffs","id"],"kind":"fk","onDelete":"CASCADE","desc":"Nhân viên được gán vai trò.","old":false},{"from":["staff_branches","branch_id"],"to":["branches","id"],"kind":"fk","onDelete":"CASCADE","desc":"Chi nhánh nhân viên làm việc — giới hạn mọi dữ liệu nhân viên thấy / sửa.","old":false},{"from":["staff_branches","staff_id"],"to":["staffs","id"],"kind":"fk","onDelete":"CASCADE","desc":"Nhân viên được gán chi nhánh.","old":false},{"from":["staff_tokens","staff_id"],"to":["staffs","id"],"kind":"fk","onDelete":"CASCADE","desc":"Phiên đăng nhập admin của nhân viên.","old":false},{"from":["audit_logs","staff_id"],"to":["staffs","id"],"kind":"fk","onDelete":"SET NULL","desc":"Nhân viên thực hiện thao tác được ghi nhật ký.","old":false},{"from":["showtimes","movie_id"],"to":["movies","id"],"kind":"fk","onDelete":"RESTRICT","desc":"Phim của suất chiếu (không xóa được phim còn suất — RESTRICT).","old":false},{"from":["showtimes","branch_id"],"to":["branches","id"],"kind":"fk","onDelete":"RESTRICT","desc":"Chi nhánh của suất chiếu.","old":false},{"from":["vouchers","deleted_by_staff_id"],"to":["staffs","id"],"kind":"fk","onDelete":"SET NULL","desc":"Nhân viên đã xóa mềm voucher.","old":false},{"from":["movie_branches","branch_id"],"to":["branches","id"],"kind":"fk","onDelete":"RESTRICT","desc":"Chi nhánh chiếu phim.","old":false},{"from":["movie_branches","movie_id"],"to":["movies","id"],"kind":"fk","onDelete":"CASCADE","desc":"Phim được chiếu ở chi nhánh.","old":false},{"from":["package_branches","branch_id"],"to":["branches","id"],"kind":"fk","onDelete":"RESTRICT","desc":"Chi nhánh bán gói.","old":false},{"from":["package_branches","package_id"],"to":["ticket_packages","id"],"kind":"fk","onDelete":"CASCADE","desc":"Gói được bán ở chi nhánh.","old":false},{"from":["package_movies","movie_id"],"to":["movies","id"],"kind":"fk","onDelete":"CASCADE","desc":"Phim nằm trong gói.","old":false},{"from":["package_movies","package_id"],"to":["ticket_packages","id"],"kind":"fk","onDelete":"CASCADE","desc":"Gói chứa phim.","old":false},{"from":["voucher_branches","branch_id"],"to":["branches","id"],"kind":"fk","onDelete":"RESTRICT","desc":"Chi nhánh được dùng voucher.","old":false},{"from":["voucher_branches","voucher_id"],"to":["vouchers","id"],"kind":"fk","onDelete":"CASCADE","desc":"Voucher giới hạn theo chi nhánh.","old":false},{"from":["voucher_packages","package_id"],"to":["ticket_packages","id"],"kind":"fk","onDelete":"CASCADE","desc":"Gói được áp voucher.","old":false},{"from":["voucher_packages","voucher_id"],"to":["vouchers","id"],"kind":"fk","onDelete":"CASCADE","desc":"Voucher giới hạn theo gói.","old":false},{"from":["post_branches","branch_id"],"to":["branches","id"],"kind":"fk","onDelete":"RESTRICT","desc":"Chi nhánh hiện bài viết.","old":false},{"from":["post_branches","post_id"],"to":["posts","id"],"kind":"fk","onDelete":"CASCADE","desc":"Bài viết hiện ở chi nhánh.","old":false},{"from":["site_media_branches","branch_id"],"to":["branches","id"],"kind":"fk","onDelete":"RESTRICT","desc":"Chi nhánh hiện ảnh / video.","old":false},{"from":["site_media_branches","media_id"],"to":["site_media","id"],"kind":"fk","onDelete":"CASCADE","desc":"Ảnh / video hiện ở chi nhánh.","old":false},{"from":["movie_genres","genre_id"],"to":["genres","id"],"kind":"fk","onDelete":"CASCADE","desc":"Thể loại của phim.","old":false},{"from":["movie_genres","movie_id"],"to":["movies","id"],"kind":"fk","onDelete":"CASCADE","desc":"Phim có thể loại.","old":false},{"from":["package_features","package_id"],"to":["ticket_packages","id"],"kind":"fk","onDelete":"CASCADE","desc":"Gói có dòng tính năng.","old":false},{"from":["branch_payment_accounts","branch_id"],"to":["branches","id"],"kind":"fk","onDelete":"CASCADE","desc":"Tài khoản ngân hàng của chi nhánh (mỗi chi nhánh 1).","old":false},{"from":["branch_banners","branch_id"],"to":["branches","id"],"kind":"fk","onDelete":"CASCADE","desc":"Banner của chi nhánh.","old":false},{"from":["bookings","confirmed_by_staff_id"],"to":["staffs","id"],"kind":"fk","onDelete":"SET NULL","desc":"Nhân viên đã xác nhận thanh toán bằng tay cho đơn.","old":false},{"from":["bookings","voucher_id"],"to":["vouchers","id"],"kind":"fk","onDelete":"SET NULL","desc":"Voucher đã áp cho đơn (xóa voucher → để trống, đơn giữ voucher_code_snapshot).","old":false},{"from":["bookings","branch_id"],"to":["branches","id"],"kind":"fk","onDelete":"SET NULL","desc":"Chi nhánh của đơn: quyết định tài khoản nhận tiền, nhân viên nào thấy / soát được vé.","old":false},{"from":["bookings","user_id"],"to":["users","id"],"kind":"fk","onDelete":"SET NULL","desc":"Khách đã đăng nhập khi đặt (trống với khách vãng lai — đơn được nhận theo email). Xóa khách → đơn giữ nguyên, chỉ bỏ liên kết (SET NULL).","old":false},{"from":["booking_items","branch_id"],"to":["branches","id"],"kind":"fk","onDelete":"NO ACTION","desc":"Chi nhánh của dòng đơn (luôn = chi nhánh của đơn).","old":false},{"from":["booking_items","package_id"],"to":["ticket_packages","id"],"kind":"fk","onDelete":"SET NULL","desc":"Gói lúc mua (xóa gói → để trống; dòng vẫn giữ bản chụp tên, giá).","old":false},{"from":["booking_items","booking_id"],"to":["bookings","id"],"kind":"fk","onDelete":"CASCADE","desc":"Đơn chứa dòng. Tổng line_total của các dòng = total_price của đơn.","old":false},{"from":["booking_item_movies","movie_id"],"to":["movies","id"],"kind":"fk","onDelete":"SET NULL","desc":"Phim gốc (xóa phim → để trống; dòng vẫn giữ tên, ảnh lúc mua).","old":false},{"from":["booking_item_movies","item_id"],"to":["booking_items","id"],"kind":"fk","onDelete":"CASCADE","desc":"Dòng đơn chứa phim.","old":false},{"from":["payments","staff_id"],"to":["staffs","id"],"kind":"fk","onDelete":"SET NULL","desc":"Nhân viên đã xử lý khoản tiền (chấp nhận, gán, bỏ qua, đã xử lý).","old":false},{"from":["payments","booking_id"],"to":["bookings","id"],"kind":"fk","onDelete":"SET NULL","desc":"Đơn của khoản tiền (trống khi chưa khớp đơn nào). Một đơn có thể có nhiều khoản (thiếu, dư, trễ, trùng); đơn paid có đúng một khoản matched.","old":false},{"from":["email_logs","booking_id"],"to":["bookings","id"],"kind":"fk","onDelete":"SET NULL","desc":"Email gửi cho đơn nào (xác nhận vé…).","old":false},{"from":["email_logs","user_id"],"to":["users","id"],"kind":"fk","onDelete":"SET NULL","desc":"Email gửi cho khách nào.","old":false},{"from":["email_logs","staff_id"],"to":["staffs","id"],"kind":"logical","desc":"Email gửi cho nhân viên (mời tài khoản, đặt lại mật khẩu…).","many":false,"old":false},{"from":["staffs","deleted_by_staff_id"],"to":["staffs","id"],"kind":"logical","desc":"Nhân viên đã xóa mềm tài khoản nhân viên này.","many":false,"old":false},{"from":["branches","deleted_by_staff_id"],"to":["staffs","id"],"kind":"logical","desc":"Nhân viên đã xóa mềm chi nhánh.","many":false,"old":false},{"from":["register_pending","email"],"to":["accounts","email"],"kind":"logical","desc":"Khi khách nhập đúng mã OTP, đăng ký chờ trở thành users + accounts với email này.","many":false,"old":false},{"from":["audit_logs","entity_id"],"to":["bookings","id"],"kind":"logical","desc":"audit_logs.entity_id trỏ tới bản ghi của bảng ghi trong entity_type (booking, movie, voucher, branch, staff…) — ví dụ đơn hàng.","many":true,"old":false}]};
+
+// ==================== CONSTANTS ====================
+const CARD_WIDTH = 260;      // px, same as .card width
+const LANE_GAP = 110;        // space between lanes, room for the links
+const CARD_GAP = 34;         // vertical space between cards of one lane
+const TOP = 70;              // first card below the group labels
+const LEFT = 40;
+const ROW_HEIGHT = 20;       // .card .col height
+const HEAD_HEIGHT = 31;      // .card .head height (measured after render)
+const GROUP_COLORS = { catalog: 'var(--g-catalog)', orders: 'var(--g-orders)', customers: 'var(--g-customers)', staff: 'var(--g-staff)', system: 'var(--g-system)' };
+
+// ==================== HELPERS ====================
+const $ = (selector) => document.querySelector(selector);
+const esc = (text) => String(text ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+const tableByName = Object.fromEntries(DATA.tables.map((table) => [table.name, table]));
+const groupById = Object.fromEntries(DATA.groups.map((group) => [group.id, group]));
+const STATUS_TEXT = {
+  used: 'Đang dùng',
+  unused: 'KHÔNG CÒN DÙNG — code mới không đọc / ghi cột này',
+  'unused-table': 'KHÔNG CÒN DÙNG — cả bảng không còn được code dùng',
+  system: 'Bảng hệ thống (wrangler quản lý)',
+  'declared-only': 'Chỉ khai báo, chưa thấy code dùng'
+};
+const ON_DELETE_TEXT = {
+  CASCADE: 'xóa bản ghi cha → xóa luôn các dòng này',
+  'SET NULL': 'xóa bản ghi cha → cột này để trống',
+  RESTRICT: 'không cho xóa bản ghi cha khi còn dòng trỏ tới',
+  'NO ACTION': 'không cho xóa bản ghi cha khi còn dòng trỏ tới'
+};
+
+// ==================== HEADER ====================
+const unusedColumns = DATA.tables.flatMap((table) => table.columns.filter((column) => column.status === 'unused'));
+$('#meta').textContent =
+  `${DATA.tables.length} bảng · ${DATA.tables.reduce((sum, table) => sum + table.columns.length, 0)} cột · ` +
+  `${DATA.links.length} liên kết · ${unusedColumns.length} cột + ${DATA.tables.filter((table) => table.unused).length} bảng không dùng · ` +
+  `đọc lúc ${new Date(DATA.takenAt).toLocaleString('vi-VN')}`;
+$('#legend').innerHTML =
+  DATA.groups.map((group) => `<span><i class="swatch" style="background:${GROUP_COLORS[group.id]}"></i>${esc(group.name)}</span>`).join('') +
+  `<span><i class="swatch" style="background:var(--unused-bg);outline:1px solid var(--unused-text)"></i>Không còn dùng</span>` +
+  `<span><svg width="30" height="10"><path d="M0 5H30" stroke="var(--line)" stroke-width="1.6"/></svg>Khóa ngoại</span>` +
+  `<span><svg width="30" height="10"><path d="M0 5H30" stroke="var(--line)" stroke-width="1.6" stroke-dasharray="6 4"/></svg>Liên kết trong code (không khai báo)</span>` +
+  `<span><svg width="34" height="12"><path d="M2 1V11M2 6H24M24 6L32 1M24 6L32 11M24 6H32" stroke="var(--line)" stroke-width="1.4" fill="none"/></svg>một ─ nhiều</span>`;
+
+// ==================== CARDS ====================
+const world = $('#world');
+const cardOf = {};
+for (const table of DATA.tables) {
+  const card = document.createElement('div');
+  card.className = 'card' + (table.unused ? ' unused' : '');
+  card.dataset.table = table.name;
+  card.innerHTML =
+    `<div class="head" style="background:${GROUP_COLORS[table.group]}"><span>${esc(table.name)}</span><span class="rows">${table.rows} dòng</span></div>` +
+    table.columns
+      .map((column) => {
+        const key = column.pk ? '<span class="key pk" title="Khóa chính">🔑</span>' : column.fk ? '<span class="key fk">↗</span>' : '<span class="key"></span>';
+        const statusClass = column.status === 'unused' || column.status === 'unused-table' ? 'unused' : column.status === 'system' ? 'system' : '';
+        return `<div class="col ${statusClass}" data-col="${esc(column.name)}">${key}<span class="name">${esc(column.name)}</span><span class="type">${esc(column.type)}</span></div>`;
+      })
+      .join('');
+  world.appendChild(card);
+  cardOf[table.name] = card;
+}
+
+// ==================== LAYOUT ====================
+const position = {};
+let maxBottom = 0;
+DATA.lanes.forEach((lane, laneIndex) => {
+  const x = LEFT + laneIndex * (CARD_WIDTH + LANE_GAP);
+  let y = TOP;
+  for (const name of lane) {
+    const card = cardOf[name];
+    if (!card) continue;
+    card.style.left = x + 'px';
+    card.style.top = y + 'px';
+    position[name] = { x, y, lane: laneIndex };
+    y += card.offsetHeight + CARD_GAP;
+  }
+  maxBottom = Math.max(maxBottom, y);
+});
+// group labels above the first lane of each group
+const labelled = new Set();
+DATA.lanes.forEach((lane, laneIndex) => {
+  const group = tableByName[lane[0]]?.group;
+  if (!group || labelled.has(group)) return;
+  labelled.add(group);
+  const label = document.createElement('div');
+  label.className = 'group-label';
+  label.style.left = LEFT + laneIndex * (CARD_WIDTH + LANE_GAP) + 'px';
+  label.style.top = TOP - 36 + 'px';
+  label.style.color = GROUP_COLORS[group];
+  label.textContent = groupById[group].name;
+  label.title = groupById[group].desc;
+  world.appendChild(label);
+});
+const worldWidth = LEFT * 2 + DATA.lanes.length * (CARD_WIDTH + LANE_GAP);
+world.style.width = worldWidth + 'px';
+world.style.height = maxBottom + 'px';
+
+// ==================== LINKS ====================
+const svg = $('#links');
+svg.setAttribute('width', worldWidth);
+svg.setAttribute('height', maxBottom);
+const NS = 'http://www.w3.org/2000/svg';
+
+/** The middle of a column row, on the left or right edge of its card */
+function anchor(tableName, columnName, side) {
+  const card = cardOf[tableName];
+  const row = card?.querySelector(`.col[data-col="${CSS.escape(columnName)}"]`);
+  if (!card || !row) return null;
+  const x = position[tableName].x + (side === 'right' ? CARD_WIDTH : 0);
+  const y = position[tableName].y + row.offsetTop + ROW_HEIGHT / 2;
+  return { x, y };
+}
+
+/** Crow's foot (many) or bar (one) at a point, opening towards dir (+1 right, -1 left) */
+function marker(point, dir, kind) {
+  const group = document.createElementNS(NS, 'g');
+  group.setAttribute('class', 'mark');
+  const path = document.createElementNS(NS, 'path');
+  const x = point.x;
+  const y = point.y;
+  path.setAttribute(
+    'd',
+    kind === 'many'
+      ? `M${x + dir * 12} ${y}L${x} ${y - 6}M${x + dir * 12} ${y}L${x} ${y + 6}M${x + dir * 12} ${y}L${x} ${y}`
+      : `M${x + dir * 8} ${y - 6}V${y + 6}`
+  );
+  group.appendChild(path);
+  return group;
+}
+
+const linkEls = [];
+DATA.links.forEach((link, index) => {
+  const [fromTable, fromColumn] = link.from;
+  const [toTable, toColumn] = link.to;
+  if (!position[fromTable] || !position[toTable]) return;
+  const sameLane = position[fromTable].lane === position[toTable].lane;
+  const goesRight = position[toTable].lane > position[fromTable].lane;
+  const fromSide = sameLane ? 'right' : goesRight ? 'right' : 'left';
+  const toSide = sameLane ? 'right' : goesRight ? 'left' : 'right';
+  const a = anchor(fromTable, fromColumn, fromSide);
+  const b = anchor(toTable, toColumn, toSide);
+  if (!a || !b) return;
+  const da = fromSide === 'right' ? 1 : -1;
+  const db = toSide === 'right' ? 1 : -1;
+  const bend = sameLane ? 70 + Math.min(120, Math.abs(a.y - b.y) / 6) : Math.max(60, Math.abs(b.x - a.x) / 2.4);
+  const d = `M${a.x} ${a.y}C${a.x + da * bend} ${a.y} ${b.x + db * bend} ${b.y} ${b.x} ${b.y}`;
+  const classes = ['edge', link.kind === 'logical' ? 'logical' : '', link.old ? 'old' : ''].filter(Boolean).join(' ');
+  const edge = document.createElementNS(NS, 'path');
+  edge.setAttribute('d', d);
+  edge.setAttribute('class', classes);
+  const hit = document.createElementNS(NS, 'path');
+  hit.setAttribute('d', d);
+  hit.setAttribute('class', 'hit' + (link.old ? ' old' : ''));
+  hit.dataset.link = index;
+  const manyEnd = marker(a, da, 'many');
+  const oneEnd = marker(b, db, 'one');
+  if (link.old) {
+    manyEnd.classList.add('old');
+    oneEnd.classList.add('old');
+  }
+  svg.append(edge, manyEnd, oneEnd, hit);
+  linkEls[index] = { edge, marks: [manyEnd, oneEnd], link };
+});
+
+// ==================== TEXT FOR TOOLTIPS AND PANEL ====================
+function linkText(link) {
+  const [ft, fc] = link.from;
+  const [tt, tc] = link.to;
+  const kind =
+    link.kind === 'fk'
+      ? `Khóa ngoại: <b>${esc(ft)}.${esc(fc)}</b> → <b>${esc(tt)}.${esc(tc)}</b>`
+      : `Liên kết trong code (DB không khai báo khóa ngoại): <b>${esc(ft)}.${esc(fc)}</b> → <b>${esc(tt)}.${esc(tc)}</b>`;
+  const cardinality = `Một dòng <b>${esc(tt)}</b> có thể có nhiều dòng <b>${esc(ft)}</b> trỏ tới; mỗi dòng <b>${esc(ft)}</b> trỏ tới tối đa một dòng <b>${esc(tt)}</b>.`;
+  const onDelete = link.onDelete && ON_DELETE_TEXT[link.onDelete] ? `<br><span class="t-muted">Khi xóa: ${esc(link.onDelete)} — ${esc(ON_DELETE_TEXT[link.onDelete])}.</span>` : '';
+  const old = link.old ? '<br><span class="t-red">Liên kết cũ: cột nguồn không còn được code dùng.</span>' : '';
+  const many = link.many ? '<br><span class="t-muted">entity_id còn trỏ tới các bảng khác tùy entity_type; sơ đồ chỉ vẽ một đường làm ví dụ.</span>' : '';
+  return `${kind}<br>${esc(link.desc || '')}<br><span class="t-muted">${cardinality}</span>${onDelete}${old}${many}`;
+}
+
+function columnText(table, column) {
+  const flags = [column.pk ? 'khóa chính' : '', column.fk ? 'khóa ngoại' : '', column.unique ? 'duy nhất' : column.uniqueWith ? 'duy nhất cùng ' + column.uniqueWith.join(', ') : '', column.nn ? 'bắt buộc' : 'có thể trống']
+    .filter(Boolean)
+    .join(', ');
+  const outgoing = DATA.links.filter((link) => link.from[0] === table.name && link.from[1] === column.name);
+  const incoming = DATA.links.filter((link) => link.to[0] === table.name && link.to[1] === column.name);
+  const refs =
+    outgoing.map((link) => `→ trỏ tới <b>${esc(link.to[0])}.${esc(link.to[1])}</b>`).concat(
+      incoming.length ? [`← được ${incoming.length} cột trỏ tới: ${incoming.map((link) => esc(link.from.join('.'))).join(', ')}`] : []
+    );
+  const statusClass = column.status === 'unused' || column.status === 'unused-table' ? 't-red' : 't-muted';
+  return (
+    `<b>${esc(table.name)}.${esc(column.name)}</b> <span class="t-muted">${esc(column.type)} · ${flags}${column.dflt !== null && column.dflt !== undefined ? ' · mặc định ' + esc(column.dflt) : ''}</span>` +
+    (column.desc ? `<br>${esc(column.desc)}` : '') +
+    (refs.length ? `<br>${refs.join('<br>')}` : '') +
+    `<br><span class="${statusClass}">${esc(STATUS_TEXT[column.status] || column.status)}${column.status === 'used' && column.files ? ` (${column.files} file code)` : ''}</span>` +
+    (column.unusedWhy ? `<br><span class="t-red">${esc(column.unusedWhy)}</span>` : '')
+  );
+}
+
+function tableText(table) {
+  return (
+    `<b>${esc(table.name)}</b> <span class="t-muted">· ${table.rows} dòng · ${esc(groupById[table.group]?.name || '')}</span><br>${esc(table.desc)}` +
+    (table.unused ? `<br><span class="t-red">${esc(table.unusedWhy)}</span>` : '') +
+    '<br><span class="t-muted">Bấm để xem mọi liên kết của bảng.</span>'
+  );
+}
+
+// ==================== TOOLTIP ====================
+const tip = $('#tip');
+function showTip(html, event) {
+  tip.innerHTML = html;
+  tip.style.display = 'block';
+  moveTip(event);
+}
+function moveTip(event) {
+  const pad = 14;
+  const rect = tip.getBoundingClientRect();
+  let x = event.clientX + pad;
+  let y = event.clientY + pad;
+  if (x + rect.width > innerWidth - 8) x = event.clientX - rect.width - pad;
+  if (y + rect.height > innerHeight - 8) y = event.clientY - rect.height - pad;
+  tip.style.left = Math.max(8, x) + 'px';
+  tip.style.top = Math.max(8, y) + 'px';
+}
+function hideTip() {
+  tip.style.display = 'none';
+}
+
+world.addEventListener('mouseover', (event) => {
+  const row = event.target.closest('.col');
+  const head = event.target.closest('.head');
+  const card = event.target.closest('.card');
+  if (row && card) showTip(columnText(tableByName[card.dataset.table], tableByName[card.dataset.table].columns.find((c) => c.name === row.dataset.col)), event);
+  else if (head && card) showTip(tableText(tableByName[card.dataset.table]), event);
+  if (card && !selected) highlight(card.dataset.table);
+});
+world.addEventListener('mousemove', (event) => {
+  if (tip.style.display === 'block') moveTip(event);
+});
+world.addEventListener('mouseout', (event) => {
+  const card = event.target.closest('.card');
+  if (!event.relatedTarget || !event.relatedTarget.closest || event.relatedTarget.closest('.card') !== card) {
+    hideTip();
+    if (!selected) highlight(null);
+  }
+});
+svg.addEventListener('mouseover', (event) => {
+  const index = event.target.dataset?.link;
+  if (index === undefined) return;
+  showTip(linkText(DATA.links[index]), event);
+  highlightLinks([Number(index)]);
+});
+svg.addEventListener('mousemove', (event) => {
+  if (tip.style.display === 'block') moveTip(event);
+});
+svg.addEventListener('mouseout', () => {
+  hideTip();
+  if (selected) highlight(selected);
+  else highlight(null);
+});
+
+// ==================== HIGHLIGHT AND PANEL ====================
+let selected = null;
+function linksOf(tableName) {
+  return DATA.links.map((link, index) => ({ link, index })).filter(({ link }) => link.from[0] === tableName || link.to[0] === tableName);
+}
+function highlightLinks(indexes, tables) {
+  const on = new Set(indexes);
+  svg.classList.toggle('focus', indexes.length > 0 || Boolean(tables));
+  linkEls.forEach((entry, index) => {
+    if (!entry) return;
+    entry.edge.classList.toggle('on', on.has(index));
+    entry.marks.forEach((mark) => mark.classList.toggle('on', on.has(index)));
+  });
+}
+function highlight(tableName) {
+  document.querySelectorAll('.card.on, .card.dim').forEach((card) => card.classList.remove('on', 'dim'));
+  if (!tableName) {
+    highlightLinks([]);
+    return;
+  }
+  const related = linksOf(tableName);
+  const neighbours = new Set([tableName, ...related.flatMap(({ link }) => [link.from[0], link.to[0]])]);
+  Object.entries(cardOf).forEach(([name, card]) => card.classList.toggle('dim', !neighbours.has(name)));
+  cardOf[tableName].classList.add('on');
+  highlightLinks(related.map(({ index }) => index), true);
+}
+
+const panel = $('#panel');
+function openPanel(tableName) {
+  const table = tableByName[tableName];
+  const related = linksOf(tableName);
+  const outgoing = related.filter(({ link }) => link.from[0] === tableName);
+  const incoming = related.filter(({ link }) => link.to[0] === tableName && link.from[0] !== tableName);
+  const item = ({ link }, other) =>
+    `<li${link.old ? ' class="red"' : ''}><code>${esc(link.from.join('.'))}</code> → <code>${esc(link.to.join('.'))}</code>` +
+    `${link.kind === 'logical' ? ' <i>(trong code)</i>' : ''} · <a data-go="${esc(other)}">${esc(other)}</a><br>${esc(link.desc || '')}` +
+    `${link.onDelete && ON_DELETE_TEXT[link.onDelete] ? `<br><small>Khi xóa: ${esc(ON_DELETE_TEXT[link.onDelete])}</small>` : ''}</li>`;
+  const unused = table.columns.filter((column) => column.status === 'unused' || column.status === 'unused-table');
+  panel.innerHTML =
+    `<button class="close" aria-label="Đóng">×</button><h2>${esc(table.name)}</h2>` +
+    `<p style="color:var(--muted)">${table.rows} dòng · ${table.columns.length} cột · ${esc(groupById[table.group]?.name || '')}</p>` +
+    `<p>${esc(table.desc)}</p>` +
+    (table.unused ? `<p class="red">${esc(table.unusedWhy)}</p>` : '') +
+    `<h3>Trỏ tới (${outgoing.length})</h3>${outgoing.length ? `<ul>${outgoing.map((entry) => item(entry, entry.link.to[0])).join('')}</ul>` : '<p>—</p>'}` +
+    `<h3>Được trỏ tới bởi (${incoming.length})</h3>${incoming.length ? `<ul>${incoming.map((entry) => item(entry, entry.link.from[0])).join('')}</ul>` : '<p>—</p>'}` +
+    `<h3>Cột không còn dùng (${unused.length})</h3>${unused.length ? `<ul>${unused.map((column) => `<li class="red"><code>${esc(column.name)}</code> — ${esc(column.unusedWhy || 'không còn trong schema của code')}</li>`).join('')}</ul>` : '<p>—</p>'}`;
+  panel.classList.add('open');
+}
+world.addEventListener('click', (event) => {
+  const card = event.target.closest('.card');
+  if (!card || moved) return;
+  selected = card.dataset.table;
+  highlight(selected);
+  openPanel(selected);
+});
+panel.addEventListener('click', (event) => {
+  if (event.target.closest('.close')) {
+    panel.classList.remove('open');
+    selected = null;
+    highlight(null);
+    return;
+  }
+  const go = event.target.closest('[data-go]')?.dataset.go;
+  if (go) {
+    selected = go;
+    highlight(go);
+    openPanel(go);
+    centerOn(go);
+  }
+});
+
+// ==================== PAN AND ZOOM ====================
+const viewport = $('#viewport');
+let scale = 1;
+let offsetX = 0;
+let offsetY = 0;
+let moved = false;
+function apply() {
+  world.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
+}
+function zoomAt(factor, cx, cy) {
+  const next = Math.min(2, Math.max(0.2, scale * factor));
+  offsetX = cx - ((cx - offsetX) * next) / scale;
+  offsetY = cy - ((cy - offsetY) * next) / scale;
+  scale = next;
+  apply();
+}
+function fit() {
+  const headerHeight = $('header').offsetHeight;
+  const availableWidth = innerWidth - 20;
+  const availableHeight = innerHeight - headerHeight - 20;
+  scale = Math.min(1, availableWidth / world.offsetWidth, availableHeight / world.offsetHeight);
+  scale = Math.max(scale, 0.2);
+  offsetX = 10;
+  offsetY = headerHeight + 10;
+  apply();
+}
+function centerOn(tableName) {
+  const pos = position[tableName];
+  const card = cardOf[tableName];
+  if (scale < 0.6) scale = 0.8;
+  offsetX = innerWidth / 2 - (pos.x + CARD_WIDTH / 2) * scale;
+  offsetY = ($('header').offsetHeight + 20) - pos.y * scale + Math.max(0, (innerHeight - card.offsetHeight * scale) / 4);
+  apply();
+}
+viewport.addEventListener('wheel', (event) => {
+  event.preventDefault();
+  zoomAt(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX, event.clientY);
+}, { passive: false });
+let dragStart = null;
+viewport.addEventListener('pointerdown', (event) => {
+  dragStart = { x: event.clientX, y: event.clientY, ox: offsetX, oy: offsetY };
+  moved = false;
+});
+addEventListener('pointermove', (event) => {
+  if (!dragStart) return;
+  const dx = event.clientX - dragStart.x;
+  const dy = event.clientY - dragStart.y;
+  if (Math.abs(dx) + Math.abs(dy) > 4) {
+    moved = true;
+    viewport.classList.add('dragging');
+    hideTip();
+  }
+  offsetX = dragStart.ox + dx;
+  offsetY = dragStart.oy + dy;
+  apply();
+});
+addEventListener('pointerup', () => {
+  dragStart = null;
+  viewport.classList.remove('dragging');
+  setTimeout(() => (moved = false), 0);
+});
+$('#zoomIn').onclick = () => zoomAt(1.2, innerWidth / 2, innerHeight / 2);
+$('#zoomOut').onclick = () => zoomAt(1 / 1.2, innerWidth / 2, innerHeight / 2);
+$('#fit').onclick = fit;
+$('#showOld').onchange = (event) => svg.classList.toggle('hide-old', !event.target.checked);
+
+// ==================== SEARCH ====================
+$('#search').addEventListener('input', (event) => {
+  const query = event.target.value.trim().toLowerCase();
+  document.querySelectorAll('.card.match').forEach((card) => card.classList.remove('match'));
+  if (!query) return;
+  const matches = DATA.tables.filter((table) => table.name.includes(query) || table.columns.some((column) => column.name.includes(query)));
+  matches.forEach((table) => cardOf[table.name].classList.add('match'));
+  if (matches.length === 1) centerOn(matches[0].name);
+});
+$('#search').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  const query = event.target.value.trim().toLowerCase();
+  const match = DATA.tables.find((table) => table.name === query) || DATA.tables.find((table) => table.name.includes(query));
+  if (match) {
+    selected = match.name;
+    highlight(match.name);
+    openPanel(match.name);
+    centerOn(match.name);
+  }
+});
+
+// ==================== THEME (light by default) ====================
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $('#theme').textContent = theme === 'dark' ? 'Nền sáng' : 'Nền tối';
+  try {
+    localStorage.setItem('db-map-theme', theme);
+  } catch {
+    // storage blocked: the choice lasts until the page is closed
+  }
+}
+let savedTheme = 'light';
+try {
+  savedTheme = localStorage.getItem('db-map-theme') === 'dark' ? 'dark' : 'light';
+} catch {
+  savedTheme = 'light';
+}
+setTheme(savedTheme);
+$('#theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+
+// Opens readable (75 %) at the top left; "Vừa màn hình" shows the whole map
+scale = 0.75;
+offsetX = 10;
+offsetY = $('header').offsetHeight + 10;
+apply();
+</script>
+</body>
+</html>

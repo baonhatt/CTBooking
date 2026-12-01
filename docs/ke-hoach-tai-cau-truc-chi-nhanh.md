@@ -475,3 +475,71 @@ Preview trước (cùng ngày): migration → deploy backend `3cce842f` → admi
 | ~16:53 | `check` ba script | `check-payments`: 0 lỗi, không việc nào chờ nhân viên, 157 đơn đóng trước 0007 để trống `closed_at`; dòng đơn: 210/210 khớp; chi nhánh: 0 / 0 / 0 |
 
 Không tạo dữ liệu thử trên live. Còn theo dõi: giao dịch SePay thật đầu tiên phải có dòng `payments` `matched` cùng đơn paid (`node scripts/check-payments.cjs --remote`). `check-payments` thêm vào kiểm tra hằng tuần. Khôi phục nếu cần (chỉ khi user đồng ý): lỗi code → deploy lại bản `94cc857c` (backend) / `b791f349` (admin), bảng và cột mới để nguyên không ảnh hưởng code cũ; lỗi dữ liệu → Time Travel về bookmark trên.
+
+### 12.14 Đợt 2+3 sổ tiền: preview (01/12/2026) và kế hoạch live
+Đợt 2+3 gộp của `docs/thiet-ke-database-dat-ve.md` (commit `eeeb8cf`; user chốt 30/11: không giữ đường quay về code cũ): code chỉ đọc / ghi sổ tiền `payments` (+ cột `issue`, migration 0008), xác nhận tay chọn khoản, voucher đếm từ `bookings`, thôi ghi `transaction_id` / `is_used` / `unmatched_transfers` / `voucher_redemption_logs` / audit `sepay_*`; migration 0009 dựng lại `bookings` (bảng con chép ra bảng tạm trước: xóa bảng cha chạy ON DELETE dù bật `defer_foreign_keys`), bỏ 3 bảng và 12 cột cũ. **0009 chỉ nằm ở `scripts/migration-0009-cleanup.sql`**; nó chỉ vào `worker/migrations/` (và commit) sau khi live đã áp 0008 và chạy code mới.
+
+Diễn tập trên bản sao live (`db_backup/live-20261201-0817-rehearsal.sql`, nạp vào DB local riêng): 13 bảng cùng số dòng, tiền theo trạng thái và liên kết trước = sau 0009; 0 lỗi khóa ngoại; 3 `check` OK; giả lập SePay đúng.
+
+| Giờ | Bước (preview) | Kết quả |
+|---|---|---|
+| 08:31 | Sao lưu | `db_backup/preview-20261201-0831-before-step23.sql` |
+| ~08:31 | Migration 0008 + `backfill-payments-issue.sql` | `issue`: 1 `duplicate`; 53 `legacy` để trống |
+| ~08:32 | Deploy | backend `4110eaae`, admin `0a3d898c` (commit `eeeb8cf`) |
+| 08:32 | Sao lưu + Time Travel | `db_backup/preview-20261201-0832-before-0009.sql`; bookmark `00001672-0000000a-00005134-6a8f79017cd985f2b5ae56cc43284acb` |
+| ~08:33 | 0009 | chép tạm vào `worker/migrations/0009_cleanup_old_structures.sql`, `migrations apply`, gỡ file ra (không commit). 211 đơn / 214 dòng / 531 phim dòng / 54 dòng tiền / 121 email; 0 lỗi khóa ngoại; `bookings.user_id` SET NULL; không còn bảng cũ / bảng tạm |
+| ~08:34 | 3 `check` | sổ tiền 0 lỗi (53 dòng `legacy` "không rõ số tiền" đếm riêng); dòng đơn 211/211; chi nhánh 0 / 0 / 0 |
+| ~08:36 | Tình huống qua API (worker trên máy nối DB preview, email tắt; đơn VR 80.000 chi nhánh 2, email `preview-sim@example.com`) | A `CS640029731622` đúng tiền → paid + `matched`, chuyển thêm → `duplicate`; B `CS062657653598` thiếu 50.000 → `insufficient`, dư 90.000 → `overpaid`, đơn giữ pending; C `CS855578844298` khách hủy → `cancelled` + `closed_at`; D `CS421827099634` để hết hạn; F `CS526660954619` chờ gán; U1 80.000 và U2 30.000 không mã → `unmatched`. Không dòng audit `sepay_*`; email vé của A `failed` (khóa Brevo tắt). `check` dòng đơn 216/216 |
+| ~08:48 | Hết hạn + khoản trễ | tác vụ hết hạn của preview đóng B, D, F (`expired` + `closed_at`); khoản 80.000 cho D sau khi đóng → dòng `late` "đơn đã hết hạn thanh toán" |
+| 08:39 | Sơ đồ | `docs/so-do-database-live.html` dựng từ preview sau 0009: 38 bảng, 56 liên kết, 2 cột còn đỏ (`movies.branch_id`, `ticket_packages.branch_id`: khóa ngoại, giữ lại). Dựng lại từ live sau khi live chạy 0009 |
+
+Rà code SePay theo tình huống (user chốt 01/12: không giả lập SePay trên local / preview nữa; kiểm tra thật khi khách chuyển khoản). Dòng = `server/routes/webhook/sepay.ts` (commit `eeeb8cf`); ghi tiền = `server/lib/payment-ledger.ts`.
+
+| Tình huống | Dòng code | Kết quả mong đợi |
+|---|---|---|
+| Tiền ra (transferType out) | 165 | Bỏ qua, `success:true`, không ghi gì |
+| SePay gửi lại cùng `id` | 172 (`alreadyRecorded`) | `Already recorded`, không ghi thêm, không có "Chuyển trùng" giả |
+| Không có nội dung | 177 | Dòng `unmatched`; trả `success:false` (lần gửi lại → `Already recorded`) |
+| Nội dung không có mã CS + 12 số / mã không thuộc đơn nào / 2 mã của 2 đơn | 185, 202, 197 | Dòng `unmatched` (`issue` unmatched) → "Chuyển khoản chưa khớp" |
+| Đơn đã paid | 215 | Dòng `duplicate` → "Đơn cần xử lý" (hoàn tiền) |
+| Thiếu / dư, kể cả 1đ; số tiền không đọc được = thiếu | 223–228 | Dòng `insufficient` / `overpaid`, đơn giữ nguyên, không cộng dồn |
+| Đúng tiền nhưng đơn đã hủy / thất bại / hết hạn (trừ trường hợp dưới) | 242, 258 | Dòng `late` kèm lý do, đơn giữ trạng thái đóng |
+| Đúng tiền, đơn còn pending nhưng giờ ngân hàng quá 10 phút | 267 | Đơn → expired (+ `closed_at`), dòng `late` |
+| Đúng tiền, đơn bị cron đóng nhưng giờ ngân hàng còn trong hạn, không voucher | 241, 291 | Đơn paid (bỏ `closed_at`), dòng `matched` |
+| … như trên nhưng có voucher | 241, 263 | Dòng `late` ("đã hết hạn và có dùng voucher"), nhân viên xác nhận tay |
+| Đúng tiền, trong hạn | 282–292 | Đơn paid + dòng `matched` cùng một batch (`ledgerStatementsOnPaid`), email vé |
+| Tiền vào tài khoản khác tài khoản chi nhánh | 274, 292 | Vẫn paid; cảnh báo trong `payments.note` |
+| Đơn hết hạn / bị hủy đúng lúc tiền về | 309 | Batch không ghi gì (điều kiện pending + hạn trong lệnh UPDATE) → dòng `late` |
+| Hai lần gửi cùng lúc của một khoản đúng tiền | 313 + `onConflictDoNothing(sepay_id)` | Một lần thắng (paid + `matched`); lần kia không thêm dòng |
+| Batch đơn + dòng tiền lỗi | 304 | Không ghi gì; `success:false` → SePay gửi lại |
+| Ghi dòng thiếu / dư / trễ / trùng / không khớp lỗi | 320 (ném lỗi lên `catch`) | `success:false` → SePay gửi lại; lần sau ghi lại bình thường |
+
+Rà code không thấy chỗ sai; giả lập ở local tìm thấy 1 lỗi (báo cáo thiếu trường `content`, xem bảng dưới), đã sửa. Các tình huống trên đã có test đơn vị (`server/lib/payment-ledger.db.test.ts`, `server/routes/webhook/sepay-*.test.ts`) chạy trên SQLite thật và mock.
+
+Giả lập ở local (user chốt 01/12: local giả lập bằng dữ liệu giả; preview và live bỏ phần thử SePay). Bản sao riêng của live (`db_backup/live-20261201-0854-before-step23.sql`) đã chạy 0008 + `issue` + 0009; đơn và webhook qua worker local (email tắt, khóa SePay thử, đơn VR 80.000 chi nhánh 2, email `local-sim@example.com`); thao tác nhân viên gọi đúng các hàm server mà API admin dùng (`confirmBookingImpl`, `confirmOrderIssueImpl`, `assignUnmatchedTransferImpl`, `ignoreUnmatchedTransferImpl`, `resolveActionItemImpl`) trên cùng file DB.
+
+| # | Tình huống | Kết quả |
+|---|---|---|
+| 1–3 | Đúng tiền trong 10 phút; SePay gửi lại cùng id; chuyển thêm cho đơn đã paid | paid + `matched`; `Already recorded` (không thêm dòng); `duplicate` |
+| 4–5 | Thiếu 1đ; dư 1đ | `insufficient`, `overpaid`; đơn giữ pending |
+| 6–7 | Khách hủy; đúng tiền cho đơn đã hủy | `cancelled` + `closed_at`; `late` "đơn đã bị hủy" |
+| 8 | Đúng tiền, đơn pending nhưng quá 10 phút | đơn `expired` + `closed_at`, `late` |
+| 9 | Đúng tiền vào tài khoản khác tài khoản chi nhánh | paid, cảnh báo trong `note` |
+| 10 | Đơn bị đóng nhưng giờ ngân hàng còn trong hạn, không voucher | paid |
+| 11–17 | Không mã (U1, U2); gửi lại U1; mã CS không thuộc đơn nào; **thiếu hẳn nội dung**; 2 mã của 2 đơn; tiền ra | `unmatched` ×5 (gửi lại → `Already recorded`); tiền ra bỏ qua. **Lỗi tìm thấy:** báo cáo thiếu trường `content` bị router trả 400 và không được ghi (có từ trước). Đã sửa: `content` không bắt buộc, khoản tiền ghi `unmatched`, trả `success:true`; có test |
+| 18–19 | Soát vé B hiện 2 khoản chờ; xác nhận tay chỉ chọn khoản dư | B paid; khoản dư `matched` + tên nhân viên; khoản thiếu vẫn chờ |
+| 20–21 | "Xác nhận vé" ở Đơn cần xử lý cho khoản trễ của D, của C (đã hủy) | D, C paid; đúng khoản đó `matched` |
+| 22–25 | Gán U1 vào F; gán lần nữa; bỏ qua U2; gán vào đơn đã paid | F paid; 409; `ignored` + ghi chú; 409 |
+| 26–28 | "Đã xử lý" khoản thiếu của B, khoản trùng của A; xác nhận tay đơn đã paid | ghi chú + nhân viên, kết quả giữ nguyên; 409 |
+| 29–30 | Còn chờ | Đơn cần xử lý 0; Chuyển khoản chưa khớp 3 (U3, khoản không nội dung, khoản 2 mã); cảnh báo đỏ 3 |
+| — | 3 `check` sau giả lập | sổ tiền 0 lỗi; dòng đơn 217/217; chi nhánh 0 / 0 / 0 |
+
+Kế hoạch live (hỏi user trước mỗi bước, kèm đúng lệnh):
+1. Sao lưu: export + nạp vào DB local trống so 40 bảng và tiền theo trạng thái + bookmark Time Travel.
+2. Chỉ 0008: `migrations list` phải chỉ có `0008_payments_issue.sql` → `npx wrangler d1 migrations apply cinema-db --remote --config worker/wrangler.toml` → `npx wrangler d1 execute cinema-db --remote --config worker/wrangler.toml --file scripts/backfill-payments-issue.sql`.
+3. Deploy backend (`npm run deploy:prod`) → admin (`npm run pages:deploy:prod`).
+4. Push `main` (fast-forward, không force).
+5. ~~Chờ 1 giao dịch SePay thật~~ — bỏ (user 01/12): kiểm tra SePay thật để sau, khi khách chuyển khoản.
+6. Sao lưu mới như bước 1.
+7. Chuyển `scripts/migration-0009-cleanup.sql` thành `worker/migrations/0009_cleanup_old_structures.sql`, commit → `migrations list` chỉ có 0009 → `npx wrangler d1 migrations apply cinema-db --remote --config worker/wrangler.toml`.
+8. 3 `check` + kiểm tra cấu trúc (0 lỗi khóa ngoại, số dòng = trước) → dựng lại sơ đồ từ live → biên bản, commit, push.

@@ -32,8 +32,9 @@ describe('SePay Webhook Logic (Auth removed to route)', () => {
       undefined
     );
     
-    expect(result.success).toBe(false);
-    expect(result.message).toBe('No content');
+    // stored as an unmatched transfer for staff, so SePay is told it is done
+    expect(result.success).toBe(true);
+    expect(result.message).toBe('No content, saved for staff');
     expect(updatePaymentImpl).not.toHaveBeenCalled(); // Critical assertion retained
   });
 

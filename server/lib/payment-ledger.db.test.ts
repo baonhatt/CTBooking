@@ -179,6 +179,13 @@ describe('payment ledger: SePay reports', () => {
     expect(ledgerRows().map((row: any) => row.result)).toEqual(['matched', 'duplicate']);
   });
 
+  it('a transfer with no text at all is an unmatched row, answered as done', async () => {
+    const { content, ...withoutText } = transfer();
+    const result: any = await webhook(withoutText);
+    expect(result).toMatchObject({ success: true, message: 'No content, saved for staff' });
+    expect(ledgerRows()).toMatchObject([{ booking_id: null, result: 'unmatched', issue: 'unmatched', content: null }]);
+  });
+
   it('a transfer that names no order is an unmatched row', async () => {
     await webhook(transfer({ content: 'chuyen tien ve phim' }));
     expect(ledgerRows()).toMatchObject([{ booking_id: null, result: 'unmatched', issue: 'unmatched', amount: 200000 }]);
