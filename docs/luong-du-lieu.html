@@ -355,8 +355,8 @@ const DB = /*DB-START*/{"takenAt":"2026-12-01T06:19:43.928Z","groups":[{"id":"ca
 // ==================== DOC ====================
 const DOC = {
   written: '01/12/2026',
-  commit: '47e3587',
-  commitNote: 'nhánh main = code đang chạy live, sau migration 0012 (ghi chú bắt buộc khi xử lý tiền tay, sai tài khoản chi nhánh)'
+  commit: '3e7379b',
+  commitNote: 'nhánh main = code đang chạy live, sau đợt sửa lỗi 3e7379b (OTP nhân viên, email khách, voucher, xóa phim)'
 };
 
 // ==================== SHARED ====================
@@ -1021,7 +1021,7 @@ const MODULES = [
               "method": "GET",
               "path": "/api/admin/movies/:id",
               "perm": "movies:view",
-              "note": "Form gọi một lần khi mở để lấy mô tả, thể loại, chi nhánh {{client/components/admin/dialogs/MovieEditModal.tsx:83-85}}. Chỉ đọc {{worker/src/routes/admin/movies.router.ts:348-370}}."
+              "note": "Form gọi một lần khi mở để lấy mô tả, thể loại, chi nhánh {{client/components/admin/dialogs/MovieEditModal.tsx:83-85}}. Chỉ đọc {{worker/src/routes/admin/movies.router.ts:349-371}}."
             }
           ],
           "body": "// Như Thêm mới: form gửi cùng payload {{client/components/admin/dialogs/MovieEditModal.tsx:245-259}}\n// Server chỉ ghi khóa CÓ trong body {{server/routes/admin/movies.ts:196-226}}\n// Form luôn gửi genres, all_branches/branch_ids, is_active → ba phần này luôn được kiểm và ghi lại",
@@ -1175,7 +1175,7 @@ const MODULES = [
             "type": "số",
             "req": false,
             "form": "Lỗi tải → nút “Thử lại” {{client/components/admin/content/MoviesContent.tsx:516-524}}.",
-            "server": "Phim ngoài phạm vi chi nhánh → 404 “Không tìm thấy phim” {{server/routes/admin/movies.ts:622-627}}, {{worker/src/routes/admin/movies.router.ts:365}}.",
+            "server": "Phim ngoài phạm vi chi nhánh → 404 “Không tìm thấy phim” {{server/routes/admin/movies.ts:622-627}}, {{worker/src/routes/admin/movies.router.ts:366}}.",
             "role": "Xem bảng “Đọc từ đâu”."
           }
         ],
@@ -1191,13 +1191,13 @@ const MODULES = [
               "method": "GET",
               "path": "/api/admin/movies/:id",
               "perm": "movies:view",
-              "note": "Chi tiết + gói vé áp dụng + người tạo / sửa {{worker/src/routes/admin/movies.router.ts:348-370}}."
+              "note": "Chi tiết + gói vé áp dụng + người tạo / sửa {{worker/src/routes/admin/movies.router.ts:349-371}}."
             },
             {
               "method": "GET",
               "path": "/api/admin/deleted/movies?page&pageSize&search&sort&dir",
               "perm": "movies:view_deleted",
-              "note": "Trang “Phim đã xóa” {{client/pages/admin/DeletedMovies.tsx:61-77}}, {{worker/src/routes/admin/movies.router.ts:320-344}}."
+              "note": "Trang “Phim đã xóa” {{client/pages/admin/DeletedMovies.tsx:61-77}}, {{worker/src/routes/admin/movies.router.ts:321-345}}."
             }
           ],
           "body": "// Không có body; tham số trên URL {{client/lib/api/movies.ts:31-46}}",
@@ -1386,13 +1386,13 @@ const MODULES = [
               "method": "DELETE",
               "path": "/api/admin/movies/:id",
               "perm": "movies:delete",
-              "note": "Trả { ok: true } {{worker/src/routes/admin/movies.router.ts:249-286}}."
+              "note": "Trả { ok: true } {{worker/src/routes/admin/movies.router.ts:249-287}}."
             },
             {
               "method": "POST",
               "path": "/api/admin/movies/:id/restore",
               "perm": "movies:restore",
-              "note": "Trang gọi bằng `fetch` trực tiếp {{client/pages/admin/DeletedMovies.tsx:98-101}}; router {{worker/src/routes/admin/movies.router.ts:288-318}}."
+              "note": "Trang gọi bằng `fetch` trực tiếp {{client/pages/admin/DeletedMovies.tsx:98-101}}; router {{worker/src/routes/admin/movies.router.ts:289-319}}."
             },
             {
               "method": "GET",
@@ -1469,7 +1469,7 @@ const MODULES = [
           ]
         },
         "notes": [
-          "**Lỗi “gói vé đang dùng phim” trả 500 thay vì 400**: hàm xóa ném lỗi mã 400 {{server/routes/admin/movies.ts:25-35}}, nhưng router chỉ giữ mã 403 / 404, còn lại trả 500 “Lỗi máy chủ nội bộ” {{worker/src/routes/admin/movies.router.ts:279-285}} — người dùng không thấy tên gói.",
+          "Gói vé đang dùng phim → 400 kèm tên gói: hàm xóa ném lỗi mã 400 {{server/routes/admin/movies.ts:25-35}}, router giữ mã 400 / 403 / 404 và câu báo, lỗi khác mới là 500 {{worker/src/routes/admin/movies.router.ts:279-286}} (sửa ở 3e7379b, 01/12/2026).",
           "Chỉ gói **đang bật, chưa xóa, chọn riêng phim** mới chặn {{server/lib/catalog-scope.ts:386-391}}; gói đang tắt vẫn giữ dòng [[package_movies]] tới phim đã xóa.",
           "Khôi phục không kiểm phim có đang bị xóa hay không, luôn đặt is_active = true và không xóa [[movies.deleted_by_staff_id]] {{server/routes/admin/movies.ts:361}}.",
           "Đơn cũ không bị ảnh hưởng: tên và thời lượng phim được chụp vào [[booking_item_movies]] lúc mua {{server/lib/order-lines.ts:180-185}}."
@@ -2308,8 +2308,8 @@ const MODULES = [
             "type": "chữ",
             "req": true,
             "form": "Tự điền 6 ký tự A–Z / 0–9 ngẫu nhiên khi mở form {{client/pages/admin/Vouchers.tsx:53-60}}, {{client/pages/admin/Vouchers.tsx:188}}. Chỉ nhận chữ, số, `_`, `-` {{client/components/admin/content/VouchersContent.tsx:1337}}, tối đa 30 ký tự {{client/components/admin/content/VouchersContent.tsx:1340}}. Không trống {{client/components/admin/content/VouchersContent.tsx:654}}; viết hoa, bỏ khoảng trắng trước khi gửi {{client/components/admin/content/VouchersContent.tsx:699}}.",
-            "server": "Bỏ khoảng trắng, viết hoa; trống → 400 “Mã voucher không được trống” {{server/routes/admin/vouchers.ts:548-549}}. Trùng mã voucher khác (kể cả voucher đã xóa, vì cột UNIQUE) → 400 “Mã voucher \"…\" đã tồn tại, vui lòng chọn mã khác” {{server/routes/admin/vouchers.ts:619-629}}; form hiện lỗi này ngay dưới ô mã {{client/components/admin/content/VouchersContent.tsx:612-616}}. Không kiểm ký tự / độ dài.",
-            "role": "Lưu vào [[vouchers.code]] {{server/routes/admin/vouchers.ts:569}}. Khách gõ mã nào cũng được viết hoa trước khi tìm {{server/routes/user/vouchers.ts:68-71}}."
+            "server": "Bỏ khoảng trắng, viết hoa; trống → 400 “Mã voucher không được trống” {{server/routes/admin/vouchers.ts:551-552}}. Trùng mã voucher khác (kể cả voucher đã xóa, vì cột UNIQUE) → 400 “Mã voucher \"…\" đã tồn tại, vui lòng chọn mã khác” {{server/routes/admin/vouchers.ts:622-632}}; form hiện lỗi này ngay dưới ô mã {{client/components/admin/content/VouchersContent.tsx:612-616}}. Không kiểm ký tự / độ dài.",
+            "role": "Lưu vào [[vouchers.code]] {{server/routes/admin/vouchers.ts:572}}. Khách gõ mã nào cũng được viết hoa trước khi tìm {{server/routes/user/vouchers.ts:68-71}}."
           },
           {
             "label": "Tên chương trình",
@@ -2318,7 +2318,7 @@ const MODULES = [
             "req": true,
             "form": "Không trống (sau khi bỏ khoảng trắng) {{client/components/admin/content/VouchersContent.tsx:655}}; tối đa 150 ký tự {{client/components/admin/content/VouchersContent.tsx:1391}}. Gửi nguyên chữ, không cắt khoảng trắng {{client/components/admin/content/VouchersContent.tsx:683}}.",
             "server": "Không kiểm trong code server. Cột NOT NULL ([[vouchers.name]]).",
-            "role": "Lưu vào [[vouchers.name]] nguyên văn {{server/routes/admin/vouchers.ts:570}}."
+            "role": "Lưu vào [[vouchers.name]] nguyên văn {{server/routes/admin/vouchers.ts:573}}."
           },
           {
             "label": "Nhân viên Sale phụ trách",
@@ -2328,7 +2328,7 @@ const MODULES = [
             "req": false,
             "form": "Danh sách lấy từ `GET /api/admin/staff?pageSize=100` {{client/lib/api/admin.ts:297-299}}, route cần quyền `staff:view` {{worker/src/routes/admin/staff.router.ts:75}}. Chọn một người thì trình duyệt chép luôn tên + email của người đó vào form {{client/components/admin/content/VouchersContent.tsx:1398-1409}}.",
             "server": "Không kiểm nhân viên có tồn tại (trừ voucher 100%, xem ghi chú). Tên / email lưu đúng như trình duyệt gửi {{server/routes/admin/vouchers.ts:59-77}}.",
-            "role": "Không có cột riêng: gộp cùng ghi chú thành JSON `{note, sale_staff_id, sale_name, sale_email}` lưu vào [[vouchers.description]] {{server/routes/admin/vouchers.ts:68-74}}, {{server/routes/admin/vouchers.ts:561-565}}."
+            "role": "Không có cột riêng: gộp cùng ghi chú thành JSON `{note, sale_staff_id, sale_name, sale_email}` lưu vào [[vouchers.description]] {{server/routes/admin/vouchers.ts:68-74}}, {{server/routes/admin/vouchers.ts:564-568}}."
           },
           {
             "label": "Ghi chú / Mô tả (tùy chọn)",
@@ -2346,8 +2346,8 @@ const MODULES = [
             "type": "`all` | `vr` | `movie`",
             "req": true,
             "form": "Form mới mặc định `all` {{client/pages/admin/Vouchers.tsx:195}}; thiếu thì gửi `all` {{client/components/admin/content/VouchersContent.tsx:700}}.",
-            "server": "Phải là `vr`, `movie` hoặc `all` → 400 “Phạm vi áp dụng không hợp lệ” {{server/lib/voucher-input.ts:54-56}}. Khi tạo, thiếu thì coi là `all` {{server/routes/admin/vouchers.ts:550}}.",
-            "role": "Lưu vào [[vouchers.scope]] {{server/routes/admin/vouchers.ts:572}}. `all` thì voucher luôn áp mọi gói ([[vouchers.all_packages]] = 1) {{server/routes/admin/vouchers.ts:159}}."
+            "server": "Phải là `vr`, `movie` hoặc `all` → 400 “Phạm vi áp dụng không hợp lệ” {{server/lib/voucher-input.ts:54-56}}. Khi tạo, thiếu thì coi là `all` {{server/routes/admin/vouchers.ts:553}}.",
+            "role": "Lưu vào [[vouchers.scope]] {{server/routes/admin/vouchers.ts:575}}. `all` thì voucher luôn áp mọi gói ([[vouchers.all_packages]] = 1) {{server/routes/admin/vouchers.ts:159}}."
           },
           {
             "label": "Theo % / Theo VND",
@@ -2357,7 +2357,7 @@ const MODULES = [
             "req": true,
             "form": "Form mới mặc định `percent` {{client/pages/admin/Vouchers.tsx:196}}; khác hai giá trị → báo “Loại giảm giá không hợp lệ” {{client/components/admin/content/VouchersContent.tsx:684-687}}.",
             "server": "Khác `percent` / `fixed` → 400 {{server/lib/voucher-input.ts:51-53}}.",
-            "role": "Lưu vào [[vouchers.discount_type]] {{server/routes/admin/vouchers.ts:573}}."
+            "role": "Lưu vào [[vouchers.discount_type]] {{server/routes/admin/vouchers.ts:576}}."
           },
           {
             "label": "Giá trị giảm (1-100 %) / Giá trị giảm (VNĐ)",
@@ -2366,8 +2366,8 @@ const MODULES = [
             "type": "số",
             "req": true,
             "form": "Chỉ nhận chữ số {{client/components/admin/content/VouchersContent.tsx:1504}}. > 0; loại % thì từ 1 đến 100 {{client/components/admin/content/VouchersContent.tsx:656-660}}. Form mới mặc định 10 {{client/pages/admin/Vouchers.tsx:197}}.",
-            "server": "> 0, loại % không quá 100 → 400 {{server/lib/voucher-input.ts:58-64}}. Loại % với giá trị ≥ 100 là “voucher 100%” → thêm luật riêng {{server/lib/free-voucher.ts:13-15}}, {{server/routes/admin/vouchers.ts:506-517}}.",
-            "role": "Lưu vào [[vouchers.discount_value]] (chữ của số) {{server/routes/admin/vouchers.ts:574}}."
+            "server": "> 0, loại % không quá 100 → 400 {{server/lib/voucher-input.ts:58-64}}. Loại % với giá trị ≥ 100 là “voucher 100%” → thêm luật riêng {{server/lib/free-voucher.ts:13-15}}, {{server/routes/admin/vouchers.ts:509-520}}.",
+            "role": "Lưu vào [[vouchers.discount_value]] (chữ của số) {{server/routes/admin/vouchers.ts:577}}."
           },
           {
             "label": "Giảm tối đa / đơn (để trống = không giới hạn)",
@@ -2377,7 +2377,7 @@ const MODULES = [
             "req": false,
             "form": "Chỉ chữ số; trống hoặc ≤ 0 → null {{client/components/admin/content/VouchersContent.tsx:1518-1522}}, {{client/components/admin/content/VouchersContent.tsx:706-711}}.",
             "server": "Nếu có: số ≥ 0 {{server/lib/voucher-input.ts:67}}.",
-            "role": "Lưu vào [[vouchers.max_discount]]; trống → NULL {{server/routes/admin/vouchers.ts:577}}. Chỉ dùng cho loại % khi tính tiền giảm {{server/routes/user/vouchers.ts:350-354}}."
+            "role": "Lưu vào [[vouchers.max_discount]]; trống → NULL {{server/routes/admin/vouchers.ts:580}}. Chỉ dùng cho loại % khi tính tiền giảm {{server/routes/user/vouchers.ts:350-354}}."
           },
           {
             "label": "Đơn hàng tối thiểu (VNĐ)",
@@ -2386,7 +2386,7 @@ const MODULES = [
             "req": false,
             "form": "Chỉ chữ số; trống hoặc ≤ 0 → 0 {{client/components/admin/content/VouchersContent.tsx:1535-1539}}, {{client/components/admin/content/VouchersContent.tsx:712}}.",
             "server": "Nếu có: số ≥ 0 {{server/lib/voucher-input.ts:66}}.",
-            "role": "Lưu vào [[vouchers.min_order_value]]; thiếu → 0 {{server/routes/admin/vouchers.ts:575}}."
+            "role": "Lưu vào [[vouchers.min_order_value]]; thiếu → 0 {{server/routes/admin/vouchers.ts:578}}."
           },
           {
             "label": "Tổng lượt / hệ thống",
@@ -2396,7 +2396,7 @@ const MODULES = [
             "req": false,
             "form": "Ô số, `min=\"0\"`; trống → null {{client/components/admin/content/VouchersContent.tsx:1559-1563}}. Khi gửi, 0 cũng thành null {{client/components/admin/content/VouchersContent.tsx:713}}.",
             "server": "Nếu có: số nguyên ≥ 0 {{server/lib/voucher-input.ts:68}}.",
-            "role": "Lưu vào [[vouchers.usage_limit]]; null = không giới hạn {{server/routes/admin/vouchers.ts:578}}. So với [[vouchers.used_count]] khi áp mã {{server/routes/user/vouchers.ts:105-113}} và khi giữ lượt lúc tạo đơn {{server/routes/user/booking/create.ts:78}}."
+            "role": "Lưu vào [[vouchers.usage_limit]]; null = không giới hạn {{server/routes/admin/vouchers.ts:581}}. So với [[vouchers.used_count]] khi áp mã {{server/routes/user/vouchers.ts:105-113}} và khi giữ lượt lúc tạo đơn {{server/routes/user/booking/create.ts:78}}."
           },
           {
             "label": "Lượt / 1 người dùng",
@@ -2405,7 +2405,7 @@ const MODULES = [
             "req": false,
             "form": "Mặc định 1; trống, lỗi hoặc ≤ 0 → 1 {{client/components/admin/content/VouchersContent.tsx:1572-1579}}.",
             "server": "Nếu có: số nguyên ≥ 0 {{server/lib/voucher-input.ts:69}}.",
-            "role": "Lưu vào [[vouchers.per_user_limit]]; thiếu → 1 {{server/routes/admin/vouchers.ts:579}}. Cách đếm: xem module “Voucher (áp mã)”."
+            "role": "Lưu vào [[vouchers.per_user_limit]]; thiếu → 1 {{server/routes/admin/vouchers.ts:582}}. Cách đếm: xem module “Voucher (áp mã)”."
           },
           {
             "label": "Áp dụng vĩnh viễn",
@@ -2425,7 +2425,7 @@ const MODULES = [
             "req": false,
             "form": "Giờ nhập hiểu là giờ VN (+07:00), đổi sang ISO UTC {{client/lib/utils.ts:30-40}}. Form mới điền sẵn 00:00 → 23:59:59 hôm nay {{client/components/admin/content/VouchersContent.tsx:255-281}}, {{client/components/admin/content/VouchersContent.tsx:408-417}}. Hết hạn phải sau Bắt đầu {{client/components/admin/content/VouchersContent.tsx:661-665}}.",
             "server": "Phải đọc được thành ngày; Ngày kết thúc phải sau ngày bắt đầu → 400 {{server/lib/voucher-input.ts:71-75}}.",
-            "role": "Lưu vào [[vouchers.valid_from]], [[vouchers.valid_until]]; trống → NULL {{server/routes/admin/vouchers.ts:581-582}}."
+            "role": "Lưu vào [[vouchers.valid_from]], [[vouchers.valid_until]]; trống → NULL {{server/routes/admin/vouchers.ts:584-585}}."
           },
           {
             "label": "Áp dụng cho gói VR cụ thể / Áp dụng cho gói phim cụ thể",
@@ -2455,7 +2455,7 @@ const MODULES = [
             "req": false,
             "form": "Form mới đặt `true` {{client/pages/admin/Vouchers.tsx:212}}; gửi `!!is_active` {{client/components/admin/content/VouchersContent.tsx:714}}.",
             "server": "—",
-            "role": "Lưu vào [[vouchers.is_active]]; không gửi → 1 {{server/routes/admin/vouchers.ts:580}}. Voucher tắt bị từ chối khi áp mã {{server/routes/user/vouchers.ts:77-79}}."
+            "role": "Lưu vào [[vouchers.is_active]]; không gửi → 1 {{server/routes/admin/vouchers.ts:583}}. Voucher tắt bị từ chối khi áp mã {{server/routes/user/vouchers.ts:77-79}}."
           }
         ],
         "request": {
@@ -2470,73 +2470,73 @@ const MODULES = [
               "method": "GET",
               "path": "/api/admin/vouchers/package-options?type",
               "perm": "vouchers:view",
-              "note": "Danh sách gói cho form: gói chưa xóa (bật hoặc tắt) theo loại; người bị giới hạn chỉ thấy gói “tất cả chi nhánh” và gói của chi nhánh mình {{worker/src/routes/admin/vouchers.router.ts:68-84}}, {{server/routes/admin/vouchers.ts:369-398}}. Chỉ đọc."
+              "note": "Danh sách gói cho form: gói chưa xóa (bật hoặc tắt) theo loại; người bị giới hạn chỉ thấy gói “tất cả chi nhánh” và gói của chi nhánh mình {{worker/src/routes/admin/vouchers.router.ts:68-84}}, {{server/routes/admin/vouchers.ts:372-401}}. Chỉ đọc."
             }
           ],
-          "body": "// client/components/admin/content/VouchersContent.tsx:683-726 (payload = cả object form, rồi chỉnh vài khóa)\n{\n  id: 0, code, name, note, description,\n  sale_staff_id, sale_name, sale_email,   // null khi không gán Sale\n  scope: \"all\" | \"vr\" | \"movie\",\n  discount_type: \"percent\" | \"fixed\", discount_value,\n  max_discount,        // null = không giới hạn\n  min_order_value,     // 0 = không yêu cầu\n  usage_limit,         // null = không giới hạn\n  per_user_limit,\n  valid_from, valid_until,   // ISO UTC hoặc null (vĩnh viễn)\n  is_active,\n  all_branches, branch_ids?,   // { all_branches: true } hoặc { all_branches: false, branch_ids: [..] }\n  all_packages, package_ids?   // phạm vi \"all\" luôn gửi all_packages: true\n}\n// Server chỉ đọc các khóa có tên trong server/routes/admin/vouchers.ts:522-544",
+          "body": "// client/components/admin/content/VouchersContent.tsx:683-726 (payload = cả object form, rồi chỉnh vài khóa)\n{\n  id: 0, code, name, note, description,\n  sale_staff_id, sale_name, sale_email,   // null khi không gán Sale\n  scope: \"all\" | \"vr\" | \"movie\",\n  discount_type: \"percent\" | \"fixed\", discount_value,\n  max_discount,        // null = không giới hạn\n  min_order_value,     // 0 = không yêu cầu\n  usage_limit,         // null = không giới hạn\n  per_user_limit,\n  valid_from, valid_until,   // ISO UTC hoặc null (vĩnh viễn)\n  is_active,\n  all_branches, branch_ids?,   // { all_branches: true } hoặc { all_branches: false, branch_ids: [..] }\n  all_packages, package_ids?   // phạm vi \"all\" luôn gửi all_packages: true\n}\n// Server chỉ đọc các khóa có tên trong server/routes/admin/vouchers.ts:525-547",
           "who": "Quyền `vouchers:create`: Quản lý rạp, Quản trị chi nhánh, Super Admin {{server/lib/rbac-seed.ts:158}}.",
-          "scope": "Super Admin: chọn được “Tất cả chi nhánh”, nhiều chi nhánh hoặc không chi nhánh nào. Người khác: chỉ chi nhánh của mình, ít nhất một, không được “tất cả” → 403 {{server/lib/catalog-scope.ts:192-203}}, gọi ở {{server/routes/admin/vouchers.ts:553-556}}. Voucher 100%: người tạo phải là Super Admin {{server/routes/admin/vouchers.ts:513-516}}."
+          "scope": "Super Admin: chọn được “Tất cả chi nhánh”, nhiều chi nhánh hoặc không chi nhánh nào. Người khác: chỉ chi nhánh của mình, ít nhất một, không được “tất cả” → 403 {{server/lib/catalog-scope.ts:192-203}}, gọi ở {{server/routes/admin/vouchers.ts:556-559}}. Voucher 100%: người tạo phải là Super Admin {{server/routes/admin/vouchers.ts:516-519}}."
         },
         "writes": [
           {
             "from": "Mã voucher",
             "to": "[[vouchers.code]]",
-            "how": "`trim().toUpperCase()` {{server/routes/admin/vouchers.ts:548}}."
+            "how": "`trim().toUpperCase()` {{server/routes/admin/vouchers.ts:551}}."
           },
           {
             "from": "Tên chương trình",
             "to": "[[vouchers.name]]",
-            "how": "Giữ nguyên chữ gửi lên {{server/routes/admin/vouchers.ts:570}}."
+            "how": "Giữ nguyên chữ gửi lên {{server/routes/admin/vouchers.ts:573}}."
           },
           {
             "from": "Nhân viên Sale phụ trách + Ghi chú / Mô tả",
             "to": "[[vouchers.description]]",
-            "how": "Có Sale: JSON `{\"note\",\"sale_staff_id\",\"sale_name\",\"sale_email\"}`; không Sale: ghi chú đã bỏ khoảng trắng, trống → NULL {{server/routes/admin/vouchers.ts:59-77}}, {{server/routes/admin/vouchers.ts:561-565}}."
+            "how": "Có Sale: JSON `{\"note\",\"sale_staff_id\",\"sale_name\",\"sale_email\"}`; không Sale: ghi chú đã bỏ khoảng trắng, trống → NULL {{server/routes/admin/vouchers.ts:59-77}}, {{server/routes/admin/vouchers.ts:564-568}}."
           },
           {
             "from": "Phạm vi áp dụng",
             "to": "[[vouchers.scope]]",
-            "how": "Thiếu → `all` {{server/routes/admin/vouchers.ts:572}}."
+            "how": "Thiếu → `all` {{server/routes/admin/vouchers.ts:575}}."
           },
           {
             "from": "Theo % / Theo VND",
             "to": "[[vouchers.discount_type]]",
-            "how": "{{server/routes/admin/vouchers.ts:573}}"
+            "how": "{{server/routes/admin/vouchers.ts:576}}"
           },
           {
             "from": "Giá trị giảm",
             "to": "[[vouchers.discount_value]]",
-            "how": "`String(Number(...))` {{server/routes/admin/vouchers.ts:551}}, {{server/routes/admin/vouchers.ts:574}}."
+            "how": "`String(Number(...))` {{server/routes/admin/vouchers.ts:554}}, {{server/routes/admin/vouchers.ts:577}}."
           },
           {
             "from": "Giảm tối đa / đơn",
             "to": "[[vouchers.max_discount]]",
-            "how": "Trống / null → NULL, còn lại `String(Number(...))` {{server/routes/admin/vouchers.ts:577}}."
+            "how": "Trống / null → NULL, còn lại `String(Number(...))` {{server/routes/admin/vouchers.ts:580}}."
           },
           {
             "from": "Đơn hàng tối thiểu",
             "to": "[[vouchers.min_order_value]]",
-            "how": "Thiếu → 0 {{server/routes/admin/vouchers.ts:575}}."
+            "how": "Thiếu → 0 {{server/routes/admin/vouchers.ts:578}}."
           },
           {
             "from": "Tổng lượt / hệ thống",
             "to": "[[vouchers.usage_limit]]",
-            "how": "null → NULL {{server/routes/admin/vouchers.ts:578}}."
+            "how": "null → NULL {{server/routes/admin/vouchers.ts:581}}."
           },
           {
             "from": "Lượt / 1 người dùng",
             "to": "[[vouchers.per_user_limit]]",
-            "how": "Thiếu / null → 1 {{server/routes/admin/vouchers.ts:579}}."
+            "how": "Thiếu / null → 1 {{server/routes/admin/vouchers.ts:582}}."
           },
           {
             "from": "Bắt đầu từ / Hết hạn",
             "to": "[[vouchers.valid_from]], [[vouchers.valid_until]]",
-            "how": "Chữ ISO như form gửi; trống → NULL {{server/routes/admin/vouchers.ts:581-582}}."
+            "how": "Chữ ISO như form gửi; trống → NULL {{server/routes/admin/vouchers.ts:584-585}}."
           },
           {
             "from": "Trạng thái kích hoạt",
             "to": "[[vouchers.is_active]]",
-            "how": "true → 1, false → 0, thiếu → 1 {{server/routes/admin/vouchers.ts:580}}."
+            "how": "true → 1, false → 0, thiếu → 1 {{server/routes/admin/vouchers.ts:583}}."
           },
           {
             "from": "Chi nhánh áp dụng",
@@ -2558,22 +2558,22 @@ const MODULES = [
           {
             "col": "[[vouchers.used_count]]",
             "kind": "dflt",
-            "how": "Không có trong câu INSERT {{server/routes/admin/vouchers.ts:568-587}} → mặc định 0 {{worker/migrations/0001_init.sql:299}}."
+            "how": "Không có trong câu INSERT {{server/routes/admin/vouchers.ts:571-590}} → mặc định 0 {{worker/migrations/0001_init.sql:299}}."
           },
           {
             "col": "[[vouchers.created_at]], [[vouchers.updated_at]]",
             "kind": "now",
-            "how": "Giờ máy chủ ISO UTC {{server/routes/admin/vouchers.ts:567}}, {{server/routes/admin/vouchers.ts:585-586}}, {{server/lib/date-utils.ts:1-8}}."
+            "how": "Giờ máy chủ ISO UTC {{server/routes/admin/vouchers.ts:570}}, {{server/routes/admin/vouchers.ts:588-589}}, {{server/lib/date-utils.ts:1-8}}."
           },
           {
             "col": "[[vouchers.deleted_at]], [[vouchers.deleted_by_staff_id]]",
             "kind": "null",
-            "how": "Không ghi khi tạo; chỉ có giá trị khi xóa {{server/routes/admin/vouchers.ts:845-846}}."
+            "how": "Không ghi khi tạo; chỉ có giá trị khi xóa {{server/routes/admin/vouchers.ts:848-849}}."
           },
           {
             "col": "[[voucher_branches.voucher_id]], [[voucher_packages.voucher_id]]",
             "kind": "calc",
-            "how": "Id của voucher vừa tạo {{server/routes/admin/vouchers.ts:596-599}}."
+            "how": "Id của voucher vừa tạo {{server/routes/admin/vouchers.ts:599-602}}."
           },
           {
             "col": "created_at, updated_at của [[voucher_branches]], [[voucher_packages]]",
@@ -2582,17 +2582,17 @@ const MODULES = [
           }
         ],
         "extras": [
-          "[[audit_logs]]: một dòng `action` = `create`, `entity_type` = `voucher`, [[audit_logs.entity_id]] = id voucher {{server/routes/admin/vouchers.ts:602-617}}. staff_id / staff_email / staff_fullname = người đăng nhập (đặt ở middleware {{worker/src/middleware.ts:130-132}}). [[audit_logs.old_values]] = câu “Tạo voucher: <MÃ>” vì không truyền giá trị cũ {{server/lib/audit-logger.ts:67}}; [[audit_logs.new_values]] = JSON dòng voucher + all_branches, branch_ids, all_packages, package_ids {{server/routes/admin/vouchers.ts:164-166}}, {{server/routes/admin/vouchers.ts:600-602}}. [[audit_logs.ip_address]], [[audit_logs.user_agent]] không được ghi {{server/lib/audit-logger.ts:59-72}}.",
-          "Email: không gửi (không có lời gọi gửi mail trong {{server/routes/admin/vouchers.ts:519-624}})."
+          "[[audit_logs]]: một dòng `action` = `create`, `entity_type` = `voucher`, [[audit_logs.entity_id]] = id voucher {{server/routes/admin/vouchers.ts:605-620}}. staff_id / staff_email / staff_fullname = người đăng nhập (đặt ở middleware {{worker/src/middleware.ts:130-132}}). [[audit_logs.old_values]] = câu “Tạo voucher: <MÃ>” vì không truyền giá trị cũ {{server/lib/audit-logger.ts:67}}; [[audit_logs.new_values]] = JSON dòng voucher + all_branches, branch_ids, all_packages, package_ids {{server/routes/admin/vouchers.ts:164-166}}, {{server/routes/admin/vouchers.ts:603-605}}. [[audit_logs.ip_address]], [[audit_logs.user_agent]] không được ghi {{server/lib/audit-logger.ts:59-72}}.",
+          "Email: không gửi (không có lời gọi gửi mail trong {{server/routes/admin/vouchers.ts:522-627}})."
         ],
-        "batch": "① INSERT [[vouchers]] chạy riêng {{server/routes/admin/vouchers.ts:590}}. ② Một batch D1 {{server/lib/catalog-scope.ts:768-771}}: đặt all_branches + thêm [[voucher_branches]], đặt all_packages + thêm [[voucher_packages]] {{server/routes/admin/vouchers.ts:596-599}}. ③ Ghi [[audit_logs]]; lỗi ghi nhật ký chỉ in log {{server/lib/audit-logger.ts:73-76}}. Bước ① và ② không chung batch: nếu ② lỗi thì voucher đã có (cờ all_branches / all_packages đã ghi ở ① {{server/routes/admin/vouchers.ts:583-584}}) nhưng thiếu dòng nối.",
+        "batch": "① INSERT [[vouchers]] chạy riêng {{server/routes/admin/vouchers.ts:593}}. ② Một batch D1 {{server/lib/catalog-scope.ts:768-771}}: đặt all_branches + thêm [[voucher_branches]], đặt all_packages + thêm [[voucher_packages]] {{server/routes/admin/vouchers.ts:599-602}}. ③ Ghi [[audit_logs]]; lỗi ghi nhật ký chỉ in log {{server/lib/audit-logger.ts:73-76}}. Bước ① và ② không chung batch: nếu ② lỗi thì voucher đã có (cờ all_branches / all_packages đã ghi ở ① {{server/routes/admin/vouchers.ts:586-587}}) nhưng thiếu dòng nối.",
         "life": {
           "change": [
             "Sau khi tạo: xem thao tác “Sửa”."
           ],
           "locked": [
             "Mã voucher: giao diện chỉ cho đổi khi id = 0 {{client/components/admin/content/VouchersContent.tsx:1354-1355}}.",
-            "[[vouchers.used_count]]: không có ô nhập, server không nhận khi tạo / sửa {{server/routes/admin/vouchers.ts:568-587}}, {{server/routes/admin/vouchers.ts:717-732}}."
+            "[[vouchers.used_count]]: không có ô nhập, server không nhận khi tạo / sửa {{server/routes/admin/vouchers.ts:571-590}}, {{server/routes/admin/vouchers.ts:720-735}}."
           ],
           "remove": [
             "Xem thao tác “Xóa”."
@@ -2603,7 +2603,7 @@ const MODULES = [
         },
         "notes": [
           "Mã voucher do **trình duyệt** sinh {{client/pages/admin/Vouchers.tsx:53-60}}, server không sinh; trùng thì server trả 400.",
-          "Voucher 100% (loại %, giá trị ≥ 100 {{server/lib/free-voucher.ts:13-15}}): server đòi người lưu là Super Admin **và** người Sale được chọn là nhân viên Super Admin đang hoạt động, nếu không → 403 “Voucher giảm 100% chỉ dùng để test: chỉ Super Admin được tạo, và mục Sales phải chọn một Super Admin.” {{server/lib/free-voucher.ts:18-25}}, {{server/routes/admin/vouchers.ts:506-517}}.",
+          "Voucher 100% (loại %, giá trị ≥ 100 {{server/lib/free-voucher.ts:13-15}}): server đòi người lưu là Super Admin **và** người Sale được chọn là nhân viên Super Admin đang hoạt động, nếu không → 403 “Voucher giảm 100% chỉ dùng để test: chỉ Super Admin được tạo, và mục Sales phải chọn một Super Admin.” {{server/lib/free-voucher.ts:18-25}}, {{server/routes/admin/vouchers.ts:509-520}}.",
           "Ô “Tổng lượt / hệ thống” nhập 0 được gửi thành null = **không giới hạn** {{client/components/admin/content/VouchersContent.tsx:713}}."
         ]
       },
@@ -2627,8 +2627,8 @@ const MODULES = [
             "type": "chữ",
             "req": true,
             "form": "Không sửa được trên giao diện; form gửi lại mã đang có {{client/components/admin/content/VouchersContent.tsx:683}}, {{client/components/admin/content/VouchersContent.tsx:699}}.",
-            "server": "Nếu gửi mã khác qua API: viết hoa rồi ghi {{server/routes/admin/vouchers.ts:718}}; trùng → 400 {{server/routes/admin/vouchers.ts:745-747}}.",
-            "role": "Lưu vào [[vouchers.code]] {{server/routes/admin/vouchers.ts:569}}. Khách gõ mã nào cũng được viết hoa trước khi tìm {{server/routes/user/vouchers.ts:68-71}}."
+            "server": "Nếu gửi mã khác qua API: viết hoa rồi ghi {{server/routes/admin/vouchers.ts:721}}; trùng → 400 {{server/routes/admin/vouchers.ts:748-750}}.",
+            "role": "Lưu vào [[vouchers.code]] {{server/routes/admin/vouchers.ts:572}}. Khách gõ mã nào cũng được viết hoa trước khi tìm {{server/routes/user/vouchers.ts:68-71}}."
           },
           {
             "label": "Tên chương trình",
@@ -2637,7 +2637,7 @@ const MODULES = [
             "req": true,
             "form": "Không trống (sau khi bỏ khoảng trắng) {{client/components/admin/content/VouchersContent.tsx:655}}; tối đa 150 ký tự {{client/components/admin/content/VouchersContent.tsx:1391}}. Gửi nguyên chữ, không cắt khoảng trắng {{client/components/admin/content/VouchersContent.tsx:683}}.",
             "server": "Không kiểm trong code server. Cột NOT NULL ([[vouchers.name]]).",
-            "role": "Lưu vào [[vouchers.name]] nguyên văn {{server/routes/admin/vouchers.ts:570}}."
+            "role": "Lưu vào [[vouchers.name]] nguyên văn {{server/routes/admin/vouchers.ts:573}}."
           },
           {
             "label": "Nhân viên Sale phụ trách",
@@ -2647,7 +2647,7 @@ const MODULES = [
             "req": false,
             "form": "Danh sách lấy từ `GET /api/admin/staff?pageSize=100` {{client/lib/api/admin.ts:297-299}}, route cần quyền `staff:view` {{worker/src/routes/admin/staff.router.ts:75}}. Chọn một người thì trình duyệt chép luôn tên + email của người đó vào form {{client/components/admin/content/VouchersContent.tsx:1398-1409}}.",
             "server": "Không kiểm nhân viên có tồn tại (trừ voucher 100%, xem ghi chú). Tên / email lưu đúng như trình duyệt gửi {{server/routes/admin/vouchers.ts:59-77}}.",
-            "role": "Không có cột riêng: gộp cùng ghi chú thành JSON `{note, sale_staff_id, sale_name, sale_email}` lưu vào [[vouchers.description]] {{server/routes/admin/vouchers.ts:68-74}}, {{server/routes/admin/vouchers.ts:561-565}}."
+            "role": "Không có cột riêng: gộp cùng ghi chú thành JSON `{note, sale_staff_id, sale_name, sale_email}` lưu vào [[vouchers.description]] {{server/routes/admin/vouchers.ts:68-74}}, {{server/routes/admin/vouchers.ts:564-568}}."
           },
           {
             "label": "Ghi chú / Mô tả (tùy chọn)",
@@ -2665,8 +2665,8 @@ const MODULES = [
             "type": "`all` | `vr` | `movie`",
             "req": true,
             "form": "Form mới mặc định `all` {{client/pages/admin/Vouchers.tsx:195}}; thiếu thì gửi `all` {{client/components/admin/content/VouchersContent.tsx:700}}.",
-            "server": "Phải là `vr`, `movie` hoặc `all` → 400 “Phạm vi áp dụng không hợp lệ” {{server/lib/voucher-input.ts:54-56}}. Khi tạo, thiếu thì coi là `all` {{server/routes/admin/vouchers.ts:550}}.",
-            "role": "Lưu vào [[vouchers.scope]] {{server/routes/admin/vouchers.ts:572}}. `all` thì voucher luôn áp mọi gói ([[vouchers.all_packages]] = 1) {{server/routes/admin/vouchers.ts:159}}."
+            "server": "Phải là `vr`, `movie` hoặc `all` → 400 “Phạm vi áp dụng không hợp lệ” {{server/lib/voucher-input.ts:54-56}}. Khi tạo, thiếu thì coi là `all` {{server/routes/admin/vouchers.ts:553}}.",
+            "role": "Lưu vào [[vouchers.scope]] {{server/routes/admin/vouchers.ts:575}}. `all` thì voucher luôn áp mọi gói ([[vouchers.all_packages]] = 1) {{server/routes/admin/vouchers.ts:159}}."
           },
           {
             "label": "Theo % / Theo VND",
@@ -2676,7 +2676,7 @@ const MODULES = [
             "req": true,
             "form": "Form mới mặc định `percent` {{client/pages/admin/Vouchers.tsx:196}}; khác hai giá trị → báo “Loại giảm giá không hợp lệ” {{client/components/admin/content/VouchersContent.tsx:684-687}}.",
             "server": "Khác `percent` / `fixed` → 400 {{server/lib/voucher-input.ts:51-53}}.",
-            "role": "Lưu vào [[vouchers.discount_type]] {{server/routes/admin/vouchers.ts:573}}."
+            "role": "Lưu vào [[vouchers.discount_type]] {{server/routes/admin/vouchers.ts:576}}."
           },
           {
             "label": "Giá trị giảm (1-100 %) / Giá trị giảm (VNĐ)",
@@ -2685,8 +2685,8 @@ const MODULES = [
             "type": "số",
             "req": true,
             "form": "Chỉ nhận chữ số {{client/components/admin/content/VouchersContent.tsx:1504}}. > 0; loại % thì từ 1 đến 100 {{client/components/admin/content/VouchersContent.tsx:656-660}}. Form mới mặc định 10 {{client/pages/admin/Vouchers.tsx:197}}. Đổi loại giảm / mức giảm / giảm tối đa / đơn tối thiểu → hộp “Xác nhận thay đổi voucher” trước khi gửi {{client/components/admin/content/VouchersContent.tsx:728-762}}, {{client/components/admin/content/VouchersContent.tsx:2309-2335}}.",
-            "server": "> 0, loại % không quá 100 → 400 {{server/lib/voucher-input.ts:58-64}}. Loại % với giá trị ≥ 100 là “voucher 100%” → thêm luật riêng {{server/lib/free-voucher.ts:13-15}}, {{server/routes/admin/vouchers.ts:506-517}}.",
-            "role": "Lưu vào [[vouchers.discount_value]] (chữ của số) {{server/routes/admin/vouchers.ts:574}}."
+            "server": "> 0, loại % không quá 100 → 400 {{server/lib/voucher-input.ts:58-64}}. Loại % với giá trị ≥ 100 là “voucher 100%” → thêm luật riêng {{server/lib/free-voucher.ts:13-15}}, {{server/routes/admin/vouchers.ts:509-520}}.",
+            "role": "Lưu vào [[vouchers.discount_value]] (chữ của số) {{server/routes/admin/vouchers.ts:577}}."
           },
           {
             "label": "Giảm tối đa / đơn (để trống = không giới hạn)",
@@ -2696,7 +2696,7 @@ const MODULES = [
             "req": false,
             "form": "Chỉ chữ số; trống hoặc ≤ 0 → null {{client/components/admin/content/VouchersContent.tsx:1518-1522}}, {{client/components/admin/content/VouchersContent.tsx:706-711}}.",
             "server": "Nếu có: số ≥ 0 {{server/lib/voucher-input.ts:67}}.",
-            "role": "Lưu vào [[vouchers.max_discount]]; trống → NULL {{server/routes/admin/vouchers.ts:577}}. Chỉ dùng cho loại % khi tính tiền giảm {{server/routes/user/vouchers.ts:350-354}}."
+            "role": "Lưu vào [[vouchers.max_discount]]; trống → NULL {{server/routes/admin/vouchers.ts:580}}. Chỉ dùng cho loại % khi tính tiền giảm {{server/routes/user/vouchers.ts:350-354}}."
           },
           {
             "label": "Đơn hàng tối thiểu (VNĐ)",
@@ -2705,7 +2705,7 @@ const MODULES = [
             "req": false,
             "form": "Chỉ chữ số; trống hoặc ≤ 0 → 0 {{client/components/admin/content/VouchersContent.tsx:1535-1539}}, {{client/components/admin/content/VouchersContent.tsx:712}}.",
             "server": "Nếu có: số ≥ 0 {{server/lib/voucher-input.ts:66}}.",
-            "role": "Lưu vào [[vouchers.min_order_value]]; thiếu → 0 {{server/routes/admin/vouchers.ts:575}}."
+            "role": "Lưu vào [[vouchers.min_order_value]]; thiếu → 0 {{server/routes/admin/vouchers.ts:578}}."
           },
           {
             "label": "Tổng lượt / hệ thống",
@@ -2715,7 +2715,7 @@ const MODULES = [
             "req": false,
             "form": "Ô số, `min=\"0\"`; trống → null {{client/components/admin/content/VouchersContent.tsx:1559-1563}}. Khi gửi, 0 cũng thành null {{client/components/admin/content/VouchersContent.tsx:713}}.",
             "server": "Nếu có: số nguyên ≥ 0 {{server/lib/voucher-input.ts:68}}.",
-            "role": "Lưu vào [[vouchers.usage_limit]]; null = không giới hạn {{server/routes/admin/vouchers.ts:578}}. So với [[vouchers.used_count]] khi áp mã {{server/routes/user/vouchers.ts:105-113}} và khi giữ lượt lúc tạo đơn {{server/routes/user/booking/create.ts:78}}."
+            "role": "Lưu vào [[vouchers.usage_limit]]; null = không giới hạn {{server/routes/admin/vouchers.ts:581}}. So với [[vouchers.used_count]] khi áp mã {{server/routes/user/vouchers.ts:105-113}} và khi giữ lượt lúc tạo đơn {{server/routes/user/booking/create.ts:78}}."
           },
           {
             "label": "Lượt / 1 người dùng",
@@ -2724,7 +2724,7 @@ const MODULES = [
             "req": false,
             "form": "Mặc định 1; trống, lỗi hoặc ≤ 0 → 1 {{client/components/admin/content/VouchersContent.tsx:1572-1579}}.",
             "server": "Nếu có: số nguyên ≥ 0 {{server/lib/voucher-input.ts:69}}.",
-            "role": "Lưu vào [[vouchers.per_user_limit]]; thiếu → 1 {{server/routes/admin/vouchers.ts:579}}. Cách đếm: xem module “Voucher (áp mã)”."
+            "role": "Lưu vào [[vouchers.per_user_limit]]; thiếu → 1 {{server/routes/admin/vouchers.ts:582}}. Cách đếm: xem module “Voucher (áp mã)”."
           },
           {
             "label": "Áp dụng vĩnh viễn",
@@ -2744,7 +2744,7 @@ const MODULES = [
             "req": false,
             "form": "Giờ nhập hiểu là giờ VN (+07:00), đổi sang ISO UTC {{client/lib/utils.ts:30-40}}. Form mới điền sẵn 00:00 → 23:59:59 hôm nay {{client/components/admin/content/VouchersContent.tsx:255-281}}, {{client/components/admin/content/VouchersContent.tsx:408-417}}. Hết hạn phải sau Bắt đầu {{client/components/admin/content/VouchersContent.tsx:661-665}}.",
             "server": "Phải đọc được thành ngày; Ngày kết thúc phải sau ngày bắt đầu → 400 {{server/lib/voucher-input.ts:71-75}}.",
-            "role": "Lưu vào [[vouchers.valid_from]], [[vouchers.valid_until]]; trống → NULL {{server/routes/admin/vouchers.ts:581-582}}."
+            "role": "Lưu vào [[vouchers.valid_from]], [[vouchers.valid_until]]; trống → NULL {{server/routes/admin/vouchers.ts:584-585}}."
           },
           {
             "label": "Áp dụng cho gói VR cụ thể / Áp dụng cho gói phim cụ thể",
@@ -2774,7 +2774,7 @@ const MODULES = [
             "req": false,
             "form": "Form mới đặt `true` {{client/pages/admin/Vouchers.tsx:212}}; gửi `!!is_active` {{client/components/admin/content/VouchersContent.tsx:714}}.",
             "server": "—",
-            "role": "Lưu vào [[vouchers.is_active]]; không gửi → 1 {{server/routes/admin/vouchers.ts:580}}. Voucher tắt bị từ chối khi áp mã {{server/routes/user/vouchers.ts:77-79}}."
+            "role": "Lưu vào [[vouchers.is_active]]; không gửi → 1 {{server/routes/admin/vouchers.ts:583}}. Voucher tắt bị từ chối khi áp mã {{server/routes/user/vouchers.ts:77-79}}."
           }
         ],
         "request": {
@@ -2783,23 +2783,23 @@ const MODULES = [
               "method": "PUT",
               "path": "/api/admin/vouchers/:id",
               "perm": "vouchers:edit",
-              "note": "Trả voucher sau khi sửa (kèm phạm vi); không tìm thấy → 404 {{worker/src/routes/admin/vouchers.router.ts:138-163}}, {{server/routes/admin/vouchers.ts:661-666}}."
+              "note": "Trả voucher sau khi sửa (kèm phạm vi); không tìm thấy → 404 {{worker/src/routes/admin/vouchers.router.ts:138-163}}, {{server/routes/admin/vouchers.ts:664-669}}."
             }
           ],
-          "body": "// Như Thêm mới: cùng payload client/components/admin/content/VouchersContent.tsx:683-726, cộng các khóa chỉ đọc của dòng danh sách (used_count, total_revenue…)\n// Server chỉ đọc khóa có tên; khóa không gửi giữ nguyên server/routes/admin/vouchers.ts:717-732",
+          "body": "// Như Thêm mới: cùng payload client/components/admin/content/VouchersContent.tsx:683-726, cộng các khóa chỉ đọc của dòng danh sách (used_count, total_revenue…)\n// Server chỉ đọc khóa có tên; khóa không gửi giữ nguyên server/routes/admin/vouchers.ts:720-735",
           "who": "Quyền `vouchers:edit`: Quản lý rạp, Quản trị chi nhánh, Super Admin {{server/lib/rbac-seed.ts:159}}.",
-          "scope": "Người không phải Super Admin chỉ thao tác được voucher mà **mọi** chi nhánh của voucher đều thuộc mình; voucher “Tất cả chi nhánh” hoặc chưa gắn chi nhánh nào: chỉ Super Admin (403) {{server/lib/catalog-scope.ts:209-213}}. Danh sách chi nhánh của người đăng nhập lấy ở middleware; Super Admin = không giới hạn {{worker/src/routes/admin/admin-helpers.ts:6-9}}. Kiểm trên chi nhánh hiện tại của voucher {{server/routes/admin/vouchers.ts:667-677}}; chi nhánh mới chọn kiểm như Thêm mới {{server/routes/admin/vouchers.ts:705-709}}. Giao diện khóa nút Lưu theo cùng luật {{client/components/admin/content/VouchersContent.tsx:303-308}}, {{client/components/admin/content/VouchersContent.tsx:625}}."
+          "scope": "Người không phải Super Admin chỉ thao tác được voucher mà **mọi** chi nhánh của voucher đều thuộc mình; voucher “Tất cả chi nhánh” hoặc chưa gắn chi nhánh nào: chỉ Super Admin (403) {{server/lib/catalog-scope.ts:209-213}}. Danh sách chi nhánh của người đăng nhập lấy ở middleware; Super Admin = không giới hạn {{worker/src/routes/admin/admin-helpers.ts:6-9}}. Kiểm trên chi nhánh hiện tại của voucher {{server/routes/admin/vouchers.ts:670-680}}; chi nhánh mới chọn kiểm như Thêm mới {{server/routes/admin/vouchers.ts:708-712}}. Giao diện khóa nút Lưu theo cùng luật {{client/components/admin/content/VouchersContent.tsx:303-308}}, {{client/components/admin/content/VouchersContent.tsx:625}}."
         },
         "writes": [
           {
             "from": "Từng ô của form",
             "to": "Cột tương ứng như Thêm mới",
-            "how": "Chỉ ghi khóa có trong body {{server/routes/admin/vouchers.ts:718-732}}. Kiểm giá trị trên bộ “giá trị cũ + giá trị mới” {{server/routes/admin/vouchers.ts:692-703}}."
+            "how": "Chỉ ghi khóa có trong body {{server/routes/admin/vouchers.ts:721-735}}. Kiểm giá trị trên bộ “giá trị cũ + giá trị mới” {{server/routes/admin/vouchers.ts:695-706}}."
           },
           {
             "from": "Nhân viên Sale + Ghi chú",
             "to": "[[vouchers.description]]",
-            "how": "Luôn ghi lại: lấy giá trị gửi lên, thiếu thì lấy từ JSON cũ {{server/routes/admin/vouchers.ts:679-690}}, {{server/routes/admin/vouchers.ts:720}}."
+            "how": "Luôn ghi lại: lấy giá trị gửi lên, thiếu thì lấy từ JSON cũ {{server/routes/admin/vouchers.ts:682-693}}, {{server/routes/admin/vouchers.ts:723}}."
           },
           {
             "from": "Chi nhánh áp dụng",
@@ -2809,19 +2809,19 @@ const MODULES = [
           {
             "from": "Áp dụng cho gói …",
             "to": "[[vouchers.all_packages]], [[voucher_packages]]",
-            "how": "Như chi nhánh {{server/lib/catalog-scope.ts:685-714}}. Phạm vi (mới hoặc cũ) là `all` → luôn “mọi gói” {{server/routes/admin/vouchers.ts:733-736}}."
+            "how": "Như chi nhánh {{server/lib/catalog-scope.ts:685-714}}. Phạm vi (mới hoặc cũ) là `all` → luôn “mọi gói” {{server/routes/admin/vouchers.ts:736-739}}."
           }
         ],
         "auto": [
           {
             "col": "[[vouchers.updated_at]]",
             "kind": "now",
-            "how": "ISO UTC {{server/routes/admin/vouchers.ts:717}}."
+            "how": "ISO UTC {{server/routes/admin/vouchers.ts:720}}."
           },
           {
             "col": "[[vouchers.used_count]], [[vouchers.created_at]], [[vouchers.id]]",
             "kind": "other",
-            "how": "Không có trong câu UPDATE {{server/routes/admin/vouchers.ts:717-732}}: giữ nguyên."
+            "how": "Không có trong câu UPDATE {{server/routes/admin/vouchers.ts:720-735}}: giữ nguyên."
           },
           {
             "col": "created_at, updated_at của dòng [[voucher_branches]] / [[voucher_packages]] mới thêm",
@@ -2830,21 +2830,21 @@ const MODULES = [
           }
         ],
         "extras": [
-          "[[audit_logs]]: `action` = `update`, `entity_type` = `voucher`; [[audit_logs.old_values]] = JSON trước (dòng + chi nhánh + gói), [[audit_logs.new_values]] = JSON sau {{server/routes/admin/vouchers.ts:749-769}}. Hộp chi tiết lấy “người cập nhật” từ dòng `update` mới nhất {{server/routes/admin/vouchers.ts:469-480}}.",
+          "[[audit_logs]]: `action` = `update`, `entity_type` = `voucher`; [[audit_logs.old_values]] = JSON trước (dòng + chi nhánh + gói), [[audit_logs.new_values]] = JSON sau {{server/routes/admin/vouchers.ts:752-772}}. Hộp chi tiết lấy “người cập nhật” từ dòng `update` mới nhất {{server/routes/admin/vouchers.ts:472-483}}.",
           "Email: không gửi."
         ],
-        "batch": "UPDATE [[vouchers]] + thay [[voucher_branches]] + thay [[voucher_packages]] trong **một** batch {{server/routes/admin/vouchers.ts:738-744}}: cùng thành công hoặc cùng không. Mã trùng → 400 {{server/routes/admin/vouchers.ts:746}}. [[audit_logs]] ghi sau {{server/routes/admin/vouchers.ts:755-769}}.",
+        "batch": "UPDATE [[vouchers]] + thay [[voucher_branches]] + thay [[voucher_packages]] trong **một** batch {{server/routes/admin/vouchers.ts:741-747}}: cùng thành công hoặc cùng không. Mã trùng → 400 {{server/routes/admin/vouchers.ts:749}}. [[audit_logs]] ghi sau {{server/routes/admin/vouchers.ts:758-772}}.",
         "life": {
           "change": [
-            "Tên, Sale, Ghi chú, Phạm vi, Loại / mức giảm, Giảm tối đa, Đơn tối thiểu, Tổng lượt, Lượt / người, Ngày, Gói, Chi nhánh, Trạng thái {{server/routes/admin/vouchers.ts:718-736}}.",
-            "Xóa trắng có tác dụng: form gửi `null` cho Giảm tối đa, Tổng lượt, hai ngày {{client/components/admin/content/VouchersContent.tsx:706-721}} và server ghi NULL {{server/routes/admin/vouchers.ts:725-732}}.",
+            "Tên, Sale, Ghi chú, Phạm vi, Loại / mức giảm, Giảm tối đa, Đơn tối thiểu, Tổng lượt, Lượt / người, Ngày, Gói, Chi nhánh, Trạng thái {{server/routes/admin/vouchers.ts:721-739}}.",
+            "Xóa trắng có tác dụng: form gửi `null` cho Giảm tối đa, Tổng lượt, hai ngày {{client/components/admin/content/VouchersContent.tsx:706-721}} và server ghi NULL {{server/routes/admin/vouchers.ts:728-735}}.",
             "Mã voucher: chỉ qua API (ô bị khóa khi sửa {{client/components/admin/content/VouchersContent.tsx:1338}}, {{client/components/admin/content/VouchersContent.tsx:1355}})."
           ],
           "locked": [
             "[[vouchers.used_count]] — không sửa được ở đâu trên giao diện admin; chỉ đổi theo đơn đặt vé {{server/routes/user/booking/create.ts:71-88}}, {{server/routes/scheduled/booking-expiry.ts:80-90}}.",
             "[[vouchers.id]], [[vouchers.created_at]].",
             "Theo vai trò: Nhân viên rạp không có `vouchers:edit` {{server/lib/rbac-seed.ts:131-137}}. Người không phải Super Admin chỉ thao tác được voucher mà **mọi** chi nhánh của voucher đều thuộc mình; voucher “Tất cả chi nhánh” hoặc chưa gắn chi nhánh nào: chỉ Super Admin (403) {{server/lib/catalog-scope.ts:209-213}}. Danh sách chi nhánh của người đăng nhập lấy ở middleware; Super Admin = không giới hạn {{worker/src/routes/admin/admin-helpers.ts:6-9}}.",
-            "Voucher 100%: mọi lần sửa (kể cả chỉ đổi tên) bởi người không phải Super Admin, hoặc đổi Sale sang người không phải Super Admin → 403 {{server/routes/admin/vouchers.ts:710-715}}."
+            "Voucher 100%: mọi lần sửa (kể cả chỉ đổi tên) bởi người không phải Super Admin, hoặc đổi Sale sang người không phải Super Admin → 403 {{server/routes/admin/vouchers.ts:713-718}}."
           ],
           "remove": [
             "Không xóa dòng voucher. Chỉ xóa thật các dòng [[voucher_branches]] / [[voucher_packages]] bị bỏ chọn."
@@ -2854,9 +2854,9 @@ const MODULES = [
           ]
         },
         "notes": [
-          "Sửa không kiểm voucher đã xóa hay chưa {{server/routes/admin/vouchers.ts:661}}; trang “đã xóa” chỉ ẩn nút sửa {{client/components/admin/content/VouchersContent.tsx:1226}}.",
+          "Sửa không kiểm voucher đã xóa hay chưa {{server/routes/admin/vouchers.ts:664}}; trang “đã xóa” chỉ ẩn nút sửa {{client/components/admin/content/VouchersContent.tsx:1226}}.",
           "Hộp xác nhận so với dòng trong danh sách đang hiện {{client/components/admin/content/VouchersContent.tsx:729}}, chỉ với 4 thông số: loại giảm, mức giảm, giảm tối đa, đơn tối thiểu {{client/components/admin/content/VouchersContent.tsx:732-755}}.",
-          "Có thể gửi `per_user_limit: null` qua API {{server/routes/admin/vouchers.ts:728-729}}; khi đó bước kiểm “lượt / khách” bị bỏ qua {{server/routes/user/vouchers.ts:116}}."
+          "Có thể gửi `per_user_limit: null` qua API {{server/routes/admin/vouchers.ts:731-732}}; khi đó bước kiểm “lượt / khách” bị bỏ qua {{server/routes/user/vouchers.ts:116}}."
         ]
       },
       {
@@ -2927,7 +2927,7 @@ const MODULES = [
             "type": "id | all",
             "req": false,
             "form": "—",
-            "server": "Tìm chuỗi `\"sale_staff_id\":<id>` trong [[vouchers.description]] {{server/routes/admin/vouchers.ts:210-216}}.",
+            "server": "Đọc `sale_staff_id` trong JSON của [[vouchers.description]] thành số và so bằng (`json_valid` / `json_extract`); mô tả là chữ thường (không phải JSON) thì không có Sale; id không phải số → không ra voucher nào {{server/routes/admin/vouchers.ts:210-219}}.",
             "role": "—"
           },
           {
@@ -2955,7 +2955,7 @@ const MODULES = [
             "type": "số",
             "req": false,
             "form": "—",
-            "server": "{{server/routes/admin/vouchers.ts:255-271}}",
+            "server": "{{server/routes/admin/vouchers.ts:258-274}}",
             "role": "Đã dùng = số lớn hơn giữa [[vouchers.used_count]] và số đơn đã thanh toán có mã; Thu = tổng [[bookings.total_price]] các đơn đó."
           },
           {
@@ -2965,8 +2965,8 @@ const MODULES = [
             "type": "số",
             "req": false,
             "form": "—",
-            "server": "Tối đa 200 {{server/routes/admin/vouchers.ts:400-408}}.",
-            "role": "Mỗi dòng: [[bookings.booking_code]], [[bookings.voucher_discount_amount]], [[bookings.paid_at]] {{server/routes/admin/vouchers.ts:438-448}}."
+            "server": "Tối đa 200 {{server/routes/admin/vouchers.ts:403-411}}.",
+            "role": "Mỗi dòng: [[bookings.booking_code]], [[bookings.voucher_discount_amount]], [[bookings.paid_at]] {{server/routes/admin/vouchers.ts:441-451}}."
           }
         ],
         "request": {
@@ -2981,25 +2981,25 @@ const MODULES = [
               "method": "GET",
               "path": "/api/admin/vouchers/:id?redemption_limit",
               "perm": "vouchers:view",
-              "note": "Chi tiết: ghi chú + Sale tách từ JSON, lịch sử dùng, người tạo / người cập nhật; không thấy → 404 {{worker/src/routes/admin/vouchers.router.ts:87-110}}, {{server/routes/admin/vouchers.ts:410-500}}."
+              "note": "Chi tiết: ghi chú + Sale tách từ JSON, lịch sử dùng, người tạo / người cập nhật; không thấy → 404 {{worker/src/routes/admin/vouchers.router.ts:87-110}}, {{server/routes/admin/vouchers.ts:413-503}}."
             },
             {
               "method": "GET",
               "path": "/api/admin/deleted/vouchers",
               "perm": "vouchers:view_deleted",
-              "note": "Trang “Quản lý mã giảm giá đã xóa” {{client/components/admin/content/VouchersContent.tsx:831}}, kèm tên người xóa {{worker/src/routes/admin/vouchers.router.ts:255-287}}, {{server/routes/admin/vouchers.ts:344-356}}."
+              "note": "Trang “Quản lý mã giảm giá đã xóa” {{client/components/admin/content/VouchersContent.tsx:831}}, kèm tên người xóa {{worker/src/routes/admin/vouchers.router.ts:255-287}}, {{server/routes/admin/vouchers.ts:347-359}}."
             }
           ],
           "body": "// Không có body; tham số trên URL {{client/lib/api/admin.ts:237-249}}",
           "who": "Quyền `vouchers:view`: Quản lý rạp, Quản trị chi nhánh, Super Admin {{server/lib/rbac-seed.ts:157}}.",
-          "scope": "Người không phải Super Admin thấy voucher “Tất cả chi nhánh” và voucher có **ít nhất một** chi nhánh của mình {{server/lib/catalog-scope.ts:85-94}}, {{server/routes/admin/vouchers.ts:221-229}}; chi tiết theo cùng luật {{server/lib/catalog-scope.ts:216-220}}, {{server/routes/admin/vouchers.ts:422}} — rộng hơn quyền sửa. Doanh thu và lịch sử dùng chỉ tính đơn ở chi nhánh của mình {{server/routes/admin/vouchers.ts:291-293}}, {{server/routes/admin/vouchers.ts:428-431}}."
+          "scope": "Người không phải Super Admin thấy voucher “Tất cả chi nhánh” và voucher có **ít nhất một** chi nhánh của mình {{server/lib/catalog-scope.ts:85-94}}, {{server/routes/admin/vouchers.ts:224-232}}; chi tiết theo cùng luật {{server/lib/catalog-scope.ts:216-220}}, {{server/routes/admin/vouchers.ts:425}} — rộng hơn quyền sửa. Doanh thu và lịch sử dùng chỉ tính đơn ở chi nhánh của mình {{server/routes/admin/vouchers.ts:294-296}}, {{server/routes/admin/vouchers.ts:431-434}}."
         },
         "writesTitle": "Đọc từ đâu (thao tác này không ghi)",
         "writes": [
           {
             "from": "Mã, Tên, Mức giảm, Hạn, Trạng thái, Lượt / người",
             "to": "[[vouchers]] (cả dòng)",
-            "how": "`findMany` {{server/routes/admin/vouchers.ts:235-240}}."
+            "how": "`findMany` {{server/routes/admin/vouchers.ts:238-243}}."
           },
           {
             "from": "Ghi chú, Sale",
@@ -3014,17 +3014,17 @@ const MODULES = [
           {
             "from": "Đã dùng (số đơn), Thu",
             "to": "[[bookings.voucher_id]], [[bookings.payment_status]], [[bookings.total_price]]",
-            "how": "Chỉ đơn `paid` có voucher {{server/routes/admin/vouchers.ts:278}}, {{server/routes/admin/vouchers.ts:284-299}}."
+            "how": "Chỉ đơn `paid` có voucher {{server/routes/admin/vouchers.ts:281}}, {{server/routes/admin/vouchers.ts:287-302}}."
           },
           {
             "from": "Lịch sử giao dịch",
             "to": "[[bookings.booking_code]], [[bookings.paid_at]], [[bookings.voucher_discount_amount]]",
-            "how": "Mới nhất trước {{server/routes/admin/vouchers.ts:438-448}}."
+            "how": "Mới nhất trước {{server/routes/admin/vouchers.ts:441-451}}."
           },
           {
             "from": "Tạo lúc … bởi / Cập nhật lần cuối … bởi",
             "to": "[[vouchers.created_at]], [[vouchers.updated_at]], [[audit_logs.staff_fullname]]",
-            "how": "Dòng `create` đầu tiên / dòng `update` mới nhất của `voucher` {{server/routes/admin/vouchers.ts:456-480}}, {{client/components/admin/content/VouchersContent.tsx:2286-2298}}."
+            "how": "Dòng `create` đầu tiên / dòng `update` mới nhất của `voucher` {{server/routes/admin/vouchers.ts:459-483}}, {{client/components/admin/content/VouchersContent.tsx:2286-2298}}."
           },
           {
             "from": "Danh sách gói trong hộp chi tiết",
@@ -3037,34 +3037,34 @@ const MODULES = [
           {
             "col": "`used_count` (trên màn hình)",
             "kind": "calc",
-            "how": "max([[vouchers.used_count]], số đơn paid) {{server/routes/admin/vouchers.ts:257-264}}."
+            "how": "max([[vouchers.used_count]], số đơn paid) {{server/routes/admin/vouchers.ts:260-267}}."
           },
           {
             "col": "`total_revenue`",
             "kind": "calc",
-            "how": "{{server/routes/admin/vouchers.ts:256-261}}"
+            "how": "{{server/routes/admin/vouchers.ts:259-264}}"
           },
           {
             "col": "`redemption_total_count`, `recent_redemptions`",
             "kind": "calc",
-            "how": "{{server/routes/admin/vouchers.ts:434-454}}"
+            "how": "{{server/routes/admin/vouchers.ts:437-457}}"
           },
           {
             "col": "`created_by_staff_name`, `updated_by_staff_name`",
             "kind": "other",
-            "how": "Từ [[audit_logs]] {{server/routes/admin/vouchers.ts:497-498}}."
+            "how": "Từ [[audit_logs]] {{server/routes/admin/vouchers.ts:500-501}}."
           }
         ],
         "extras": [
-          "Không ghi [[audit_logs]], không gửi email (các hàm chỉ có câu SELECT {{server/routes/admin/vouchers.ts:168-275}}, {{server/routes/admin/vouchers.ts:410-500}})."
+          "Không ghi [[audit_logs]], không gửi email (các hàm chỉ có câu SELECT {{server/routes/admin/vouchers.ts:168-278}}, {{server/routes/admin/vouchers.ts:413-503}})."
         ],
         "life": {
           "na": "Chỉ đọc."
         },
         "notes": [
-          "Lọc Sale dùng `LIKE '%\"sale_staff_id\":<id>%'` {{server/routes/admin/vouchers.ts:214}}: chọn Sale id 1 cũng khớp voucher của Sale id 10, 11, 12… (chuỗi bắt đầu bằng 1).",
-          "“Cập nhật lần cuối” lấy giờ từ [[vouchers.updated_at]] nhưng tên người từ nhật ký {{client/components/admin/content/VouchersContent.tsx:2291-2297}}; giờ này cũng đổi khi khách tạo đơn giữ lượt {{server/routes/user/booking/create.ts:74}} hoặc đơn hết hạn trả lượt {{server/routes/scheduled/booking-expiry.ts:84-85}}, nên giờ và người có thể không khớp. Bật / tắt cũng ghi `update` {{server/routes/admin/vouchers.ts:808}} nên được tính là “người cập nhật”.",
-          "[[vouchers.used_count]] gồm cả lượt đang giữ cho đơn chờ thanh toán; số đơn paid chỉ đếm đơn đã thanh toán. Màn hình lấy số lớn hơn {{server/routes/admin/vouchers.ts:262-264}}."
+          "Lọc Sale so đúng số id {{server/routes/admin/vouchers.ts:216}}: chọn Sale 1 không ra voucher của Sale 10, 11 (sửa ở 3e7379b, 01/12/2026).",
+          "“Cập nhật lần cuối” lấy giờ từ [[vouchers.updated_at]] nhưng tên người từ nhật ký {{client/components/admin/content/VouchersContent.tsx:2291-2297}}; giờ này cũng đổi khi khách tạo đơn giữ lượt {{server/routes/user/booking/create.ts:74}} hoặc đơn hết hạn trả lượt {{server/routes/scheduled/booking-expiry.ts:84-85}}, nên giờ và người có thể không khớp. Bật / tắt cũng ghi `update` {{server/routes/admin/vouchers.ts:811}} nên được tính là “người cập nhật”.",
+          "[[vouchers.used_count]] gồm cả lượt đang giữ cho đơn chờ thanh toán; số đơn paid chỉ đếm đơn đã thanh toán. Màn hình lấy số lớn hơn {{server/routes/admin/vouchers.ts:265-267}}."
         ]
       },
       {
@@ -3086,7 +3086,7 @@ const MODULES = [
             "type": "—",
             "req": false,
             "form": "Hộp xác nhận đóng chỉ khi server trả thành công {{client/components/admin/content/VouchersContent.tsx:549-561}}.",
-            "server": "Voucher phải tồn tại → 404 {{server/routes/admin/vouchers.ts:780-785}}.",
+            "server": "Voucher phải tồn tại → 404 {{server/routes/admin/vouchers.ts:783-788}}.",
             "role": "Đảo [[vouchers.is_active]]."
           }
         ],
@@ -3096,32 +3096,32 @@ const MODULES = [
               "method": "POST",
               "path": "/api/admin/vouchers/:id/toggle-status",
               "perm": "vouchers:toggle_status",
-              "note": "Trả { ok, is_active } {{worker/src/routes/admin/vouchers.router.ts:166-194}}, {{server/routes/admin/vouchers.ts:819}}."
+              "note": "Trả { ok, is_active } {{worker/src/routes/admin/vouchers.router.ts:166-194}}, {{server/routes/admin/vouchers.ts:822}}."
             }
           ],
           "body": "// Không có body {{client/lib/api/admin.ts:277-281}}",
           "who": "Quyền `vouchers:toggle_status`: Quản lý rạp, Quản trị chi nhánh, Super Admin {{server/lib/rbac-seed.ts:160}}.",
-          "scope": "Người không phải Super Admin chỉ thao tác được voucher mà **mọi** chi nhánh của voucher đều thuộc mình; voucher “Tất cả chi nhánh” hoặc chưa gắn chi nhánh nào: chỉ Super Admin (403) {{server/lib/catalog-scope.ts:209-213}}. Danh sách chi nhánh của người đăng nhập lấy ở middleware; Super Admin = không giới hạn {{worker/src/routes/admin/admin-helpers.ts:6-9}}. Gọi ở {{server/routes/admin/vouchers.ts:787-795}}. Giao diện không khóa công tắc theo chi nhánh: người không đủ quyền chỉ thấy lỗi 403 sau khi xác nhận {{client/components/admin/content/VouchersContent.tsx:1207}}."
+          "scope": "Người không phải Super Admin chỉ thao tác được voucher mà **mọi** chi nhánh của voucher đều thuộc mình; voucher “Tất cả chi nhánh” hoặc chưa gắn chi nhánh nào: chỉ Super Admin (403) {{server/lib/catalog-scope.ts:209-213}}. Danh sách chi nhánh của người đăng nhập lấy ở middleware; Super Admin = không giới hạn {{worker/src/routes/admin/admin-helpers.ts:6-9}}. Gọi ở {{server/routes/admin/vouchers.ts:790-798}}. Giao diện không khóa công tắc theo chi nhánh: người không đủ quyền chỉ thấy lỗi 403 sau khi xác nhận {{client/components/admin/content/VouchersContent.tsx:1207}}."
         },
         "writes": [
           {
             "from": "(không có ô nhập)",
             "to": "[[vouchers.is_active]]",
-            "how": "= NOT giá trị hiện tại {{server/routes/admin/vouchers.ts:796-800}}."
+            "how": "= NOT giá trị hiện tại {{server/routes/admin/vouchers.ts:799-803}}."
           }
         ],
         "auto": [
           {
             "col": "[[vouchers.updated_at]]",
             "kind": "now",
-            "how": "{{server/routes/admin/vouchers.ts:799}}"
+            "how": "{{server/routes/admin/vouchers.ts:802}}"
           }
         ],
         "extras": [
-          "[[audit_logs]]: `action` = `update` {{server/routes/admin/vouchers.ts:808}}, old_values / new_values = JSON dòng voucher trước / sau (không kèm chi nhánh, gói) {{server/routes/admin/vouchers.ts:802-803}}. Câu “Kích hoạt / Vô hiệu hóa voucher: …” {{server/routes/admin/vouchers.ts:811}} không được lưu vì old_values đã có giá trị {{server/lib/audit-logger.ts:67}}.",
+          "[[audit_logs]]: `action` = `update` {{server/routes/admin/vouchers.ts:811}}, old_values / new_values = JSON dòng voucher trước / sau (không kèm chi nhánh, gói) {{server/routes/admin/vouchers.ts:805-806}}. Câu “Kích hoạt / Vô hiệu hóa voucher: …” {{server/routes/admin/vouchers.ts:814}} không được lưu vì old_values đã có giá trị {{server/lib/audit-logger.ts:67}}.",
           "Email: không gửi."
         ],
-        "batch": "Một câu UPDATE rồi ghi [[audit_logs]] {{server/routes/admin/vouchers.ts:797-818}}.",
+        "batch": "Một câu UPDATE rồi ghi [[audit_logs]] {{server/routes/admin/vouchers.ts:800-821}}.",
         "life": {
           "change": [
             "Chỉ [[vouchers.is_active]] và updated_at."
@@ -3137,7 +3137,7 @@ const MODULES = [
           ]
         },
         "notes": [
-          "Không kiểm voucher đã xóa hay chưa {{server/routes/admin/vouchers.ts:780}}; trang “đã xóa” không hiện công tắc {{client/components/admin/content/VouchersContent.tsx:1195-1204}}."
+          "Không kiểm voucher đã xóa hay chưa {{server/routes/admin/vouchers.ts:783}}; trang “đã xóa” không hiện công tắc {{client/components/admin/content/VouchersContent.tsx:1195-1204}}."
         ]
       },
       {
@@ -3158,7 +3158,7 @@ const MODULES = [
             "type": "—",
             "req": false,
             "form": "Hộp xác nhận báo voucher “sẽ được chuyển vào danh sách đã xóa” {{client/components/admin/content/VouchersContent.tsx:2378-2386}}. Không đếm đơn trước khi xóa.",
-            "server": "Voucher phải tồn tại → 404 {{server/routes/admin/vouchers.ts:829-830}}, {{worker/src/routes/admin/vouchers.router.ts:215}}. Không kiểm đơn đang dùng mã.",
+            "server": "Voucher phải tồn tại → 404 {{server/routes/admin/vouchers.ts:832-833}}, {{worker/src/routes/admin/vouchers.router.ts:215}}. Không kiểm đơn đang dùng mã.",
             "role": "Xóa mềm voucher."
           },
           {
@@ -3168,7 +3168,7 @@ const MODULES = [
             "type": "—",
             "req": false,
             "form": "Hộp “Khôi phục voucher?” {{client/components/admin/content/VouchersContent.tsx:2393-2407}}.",
-            "server": "Voucher phải có và đã bị xóa → 404 “Không tìm thấy voucher hoặc voucher chưa bị xóa” {{server/routes/admin/vouchers.ts:878-885}}.",
+            "server": "Voucher phải có và đã bị xóa → 404 “Không tìm thấy voucher hoặc voucher chưa bị xóa” {{server/routes/admin/vouchers.ts:881-888}}.",
             "role": "Bỏ dấu xóa; voucher vẫn **tắt**."
           }
         ],
@@ -3190,58 +3190,58 @@ const MODULES = [
               "method": "GET",
               "path": "/api/admin/deleted/vouchers",
               "perm": "vouchers:view_deleted",
-              "note": "Kèm tên người xóa từ [[staffs.fullname]] {{server/routes/admin/vouchers.ts:347}}, {{server/routes/admin/vouchers.ts:353-356}}."
+              "note": "Kèm tên người xóa từ [[staffs.fullname]] {{server/routes/admin/vouchers.ts:350}}, {{server/routes/admin/vouchers.ts:356-359}}."
             }
           ],
           "body": "// Không có body {{client/lib/api/admin.ts:265-275}}",
           "who": "`vouchers:delete`, `vouchers:view_deleted`, `vouchers:restore`: Quản trị chi nhánh và Super Admin; Quản lý rạp không có {{server/lib/rbac-seed.ts:180-189}}.",
-          "scope": "Người không phải Super Admin chỉ thao tác được voucher mà **mọi** chi nhánh của voucher đều thuộc mình; voucher “Tất cả chi nhánh” hoặc chưa gắn chi nhánh nào: chỉ Super Admin (403) {{server/lib/catalog-scope.ts:209-213}}. Danh sách chi nhánh của người đăng nhập lấy ở middleware; Super Admin = không giới hạn {{worker/src/routes/admin/admin-helpers.ts:6-9}}. Kiểm khi xóa {{server/routes/admin/vouchers.ts:832-840}}; kiểm khi khôi phục {{server/routes/admin/vouchers.ts:887-895}}."
+          "scope": "Người không phải Super Admin chỉ thao tác được voucher mà **mọi** chi nhánh của voucher đều thuộc mình; voucher “Tất cả chi nhánh” hoặc chưa gắn chi nhánh nào: chỉ Super Admin (403) {{server/lib/catalog-scope.ts:209-213}}. Danh sách chi nhánh của người đăng nhập lấy ở middleware; Super Admin = không giới hạn {{worker/src/routes/admin/admin-helpers.ts:6-9}}. Kiểm khi xóa {{server/routes/admin/vouchers.ts:835-843}}; kiểm khi khôi phục {{server/routes/admin/vouchers.ts:890-898}}."
         },
         "writes": [
           {
             "from": "Xóa",
             "to": "[[vouchers.is_active]]",
-            "how": "= 0 {{server/routes/admin/vouchers.ts:844}}."
+            "how": "= 0 {{server/routes/admin/vouchers.ts:847}}."
           },
           {
             "from": "Xóa",
             "to": "[[vouchers.deleted_at]]",
-            "how": "= giờ hiện tại ISO {{server/routes/admin/vouchers.ts:845}}."
+            "how": "= giờ hiện tại ISO {{server/routes/admin/vouchers.ts:848}}."
           },
           {
             "from": "Xóa",
             "to": "[[vouchers.deleted_by_staff_id]]",
-            "how": "= id người xóa {{server/routes/admin/vouchers.ts:846}}."
+            "how": "= id người xóa {{server/routes/admin/vouchers.ts:849}}."
           },
           {
             "from": "Khôi phục",
             "to": "[[vouchers.deleted_at]], [[vouchers.deleted_by_staff_id]], [[vouchers.is_active]]",
-            "how": "deleted_at = NULL, deleted_by_staff_id = NULL, is_active = 0 {{server/routes/admin/vouchers.ts:896-899}}."
+            "how": "deleted_at = NULL, deleted_by_staff_id = NULL, is_active = 1 (dùng lại được ngay, như phim / gói / chi nhánh) {{server/routes/admin/vouchers.ts:899-903}}."
           }
         ],
         "auto": [
           {
             "col": "[[vouchers.deleted_at]]",
             "kind": "now",
-            "how": "{{server/routes/admin/vouchers.ts:845}}"
+            "how": "{{server/routes/admin/vouchers.ts:848}}"
           },
           {
             "col": "[[vouchers.deleted_by_staff_id]]",
             "kind": "session",
-            "how": "Nhân viên của phiên đăng nhập {{worker/src/routes/admin/vouchers.router.ts:203}}, {{server/routes/admin/vouchers.ts:846}}."
+            "how": "Nhân viên của phiên đăng nhập {{worker/src/routes/admin/vouchers.router.ts:203}}, {{server/routes/admin/vouchers.ts:849}}."
           },
           {
             "col": "[[vouchers.updated_at]]",
             "kind": "now",
-            "how": "Khi xóa {{server/routes/admin/vouchers.ts:847}} và khi khôi phục {{server/routes/admin/vouchers.ts:898}}."
+            "how": "Khi xóa {{server/routes/admin/vouchers.ts:850}} và khi khôi phục {{server/routes/admin/vouchers.ts:901}}."
           }
         ],
         "extras": [
-          "[[audit_logs]] khi xóa: `action` = `delete`, old_values = JSON dòng voucher trước khi xóa, new_values trống {{server/routes/admin/vouchers.ts:851-866}}.",
-          "[[audit_logs]] khi khôi phục: `action` = `restore`, old_values / new_values = JSON trước / sau {{server/routes/admin/vouchers.ts:901-917}}.",
+          "[[audit_logs]] khi xóa: `action` = `delete`, old_values = JSON dòng voucher trước khi xóa, new_values trống {{server/routes/admin/vouchers.ts:854-869}}.",
+          "[[audit_logs]] khi khôi phục: `action` = `restore`, old_values / new_values = JSON trước / sau {{server/routes/admin/vouchers.ts:905-921}}.",
           "Email: không gửi."
         ],
-        "batch": "Một câu UPDATE rồi ghi [[audit_logs]] {{server/routes/admin/vouchers.ts:841-866}}.",
+        "batch": "Một câu UPDATE rồi ghi [[audit_logs]] {{server/routes/admin/vouchers.ts:844-869}}.",
         "life": {
           "change": [
             "Chỉ is_active, deleted_at, deleted_by_staff_id, updated_at."
@@ -3250,7 +3250,7 @@ const MODULES = [
             "Theo vai trò: chỉ Quản trị chi nhánh và Super Admin. Người không phải Super Admin chỉ thao tác được voucher mà **mọi** chi nhánh của voucher đều thuộc mình; voucher “Tất cả chi nhánh” hoặc chưa gắn chi nhánh nào: chỉ Super Admin (403) {{server/lib/catalog-scope.ts:209-213}}. Danh sách chi nhánh của người đăng nhập lấy ở middleware; Super Admin = không giới hạn {{worker/src/routes/admin/admin-helpers.ts:6-9}}."
           ],
           "remove": [
-            "**Xóa mềm** (UPDATE, không DELETE) {{server/routes/admin/vouchers.ts:841-849}}. Giao diện không có xóa thật.",
+            "**Xóa mềm** (UPDATE, không DELETE) {{server/routes/admin/vouchers.ts:844-852}}. Giao diện không có xóa thật.",
             "Voucher đã xóa không áp được nữa: khách nhận “Mã giảm giá không tồn tại” {{server/routes/user/vouchers.ts:69-75}}."
           ],
           "cascade": [
@@ -3260,8 +3260,8 @@ const MODULES = [
           ]
         },
         "notes": [
-          "Mã của voucher đã xóa vẫn bị giữ vì [[vouchers.code]] là UNIQUE {{worker/migrations/0001_init.sql:289}}: tạo voucher mới trùng mã bị từ chối {{server/routes/admin/vouchers.ts:626-629}}.",
-          "Khôi phục đặt is_active = 0 {{server/routes/admin/vouchers.ts:898}}, trong khi hộp xác nhận nói voucher “sẽ được đưa trở lại danh sách đang dùng” {{client/components/admin/content/VouchersContent.tsx:2400-2401}}; danh sách mặc định bật “Chỉ hiện khả dụng” {{client/pages/admin/Vouchers.tsx:95}} nên voucher vừa khôi phục không hiện cho tới khi tắt bộ lọc hoặc bật lại.",
+          "Mã của voucher đã xóa vẫn bị giữ vì [[vouchers.code]] là UNIQUE {{worker/migrations/0001_init.sql:289}}: tạo voucher mới trùng mã bị từ chối {{server/routes/admin/vouchers.ts:629-632}}.",
+          "Khôi phục đặt is_active = 1 {{server/routes/admin/vouchers.ts:901}}, đúng với câu “sẽ được đưa trở lại danh sách đang dùng” {{client/components/admin/content/VouchersContent.tsx:2400-2401}}; voucher hiện ngay trong danh sách mặc định “Chỉ hiện khả dụng” {{client/pages/admin/Vouchers.tsx:95}} (sửa ở 3e7379b, 01/12/2026).",
           "Đơn chờ thanh toán đang giữ lượt của voucher vừa xóa vẫn được trả lượt khi hết hạn (cập nhật theo id, không xét deleted_at) {{server/routes/scheduled/booking-expiry.ts:80-87}}."
         ]
       }
@@ -5881,8 +5881,8 @@ const MODULES = [
         },
         "notes": [
           "**Hộp mật khẩu nói sai về email**: hộp hiện mật khẩu ghi “Hệ thống không lưu bản đọc được và không gửi qua email.” {{client/pages/admin/Staff.tsx:973-976}}, nhưng router luôn xếp email chứa mật khẩu cho nhân viên {{worker/src/routes/admin/staff.router.ts:47-56}}, {{server/lib/staff-credentials-mail.ts:37}}.",
-          "Router cũ có ghi chú “email nhân viên là địa chỉ giả, không gửi được link” {{worker/src/routes/admin/auth.router.ts:466-468}} trong khi tạo / đặt lại mật khẩu đều gửi mật khẩu qua email: nếu email là địa chỉ giả thì thư không tới, chỉ còn bản hiện trên màn hình (Super Admin).",
-          "Server không kiểm định dạng email, không trim họ tên / email {{server/routes/admin/staff-management.ts:213}}, {{server/routes/admin/staff-management.ts:292-302}}. Đăng nhập tìm email đúng từng chữ {{server/routes/admin/staff-auth.ts:36}}."
+          "Router cũ có ghi chú “email nhân viên là địa chỉ giả, không gửi được link” {{worker/src/routes/admin/auth.router.ts:470-472}} trong khi tạo / đặt lại mật khẩu đều gửi mật khẩu qua email: nếu email là địa chỉ giả thì thư không tới, chỉ còn bản hiện trên màn hình (Super Admin).",
+          "Server không kiểm định dạng email, không trim họ tên / email {{server/routes/admin/staff-management.ts:213}}, {{server/routes/admin/staff-management.ts:292-302}}. Đăng nhập tìm email đúng từng chữ {{server/routes/admin/staff-auth.ts:38}}."
         ]
       },
       {
@@ -6118,7 +6118,7 @@ const MODULES = [
         ],
         "extras": [
           "[[audit_logs]]: như Sửa, `action` = `update`, JSON trước / sau cho thấy is_active đổi {{server/routes/admin/staff-management.ts:509-521}}.",
-          "Tác dụng khi khóa: mỗi yêu cầu admin đòi [[staffs.is_active]] = 1 {{worker/src/middleware.ts:97-107}} → phiên đang mở bị 401 ngay ở yêu cầu kế tiếp; đăng nhập bị từ chối “Tài khoản đã bị vô hiệu hóa” {{server/routes/admin/staff-auth.ts:41-44}}; bước nhập OTP cũng từ chối {{server/routes/admin/staff-auth.ts:156-159}}.",
+          "Tác dụng khi khóa: mỗi yêu cầu admin đòi [[staffs.is_active]] = 1 {{worker/src/middleware.ts:97-107}} → phiên đang mở bị 401 ngay ở yêu cầu kế tiếp; đăng nhập bị từ chối “Tài khoản đã bị vô hiệu hóa” {{server/routes/admin/staff-auth.ts:43-46}}; bước nhập OTP cũng từ chối {{server/routes/admin/staff-auth.ts:161-164}}.",
           "Email: không gửi."
         ],
         "batch": "Như Sửa (một câu UPDATE [[staffs]] rồi [[audit_logs]]).",
@@ -6531,7 +6531,7 @@ const MODULES = [
             "type": "chữ",
             "req": true,
             "form": "Ô `type=\"email\"`, bắt buộc {{client/admin/auth/AdminGate.tsx:253-262}}.",
-            "server": "Tìm đúng từng chữ {{server/routes/admin/staff-auth.ts:36}}. Sai 5 lần / (email, IP) hoặc 20 lần / IP trong 15 phút → “Bạn đã nhập sai quá nhiều lần…” {{server/lib/login-throttle.ts:18-30}}, {{worker/src/routes/admin/auth.router.ts:178-182}}, {{worker/src/routes/admin/auth.router.ts:201-206}}.",
+            "server": "Tìm đúng từng chữ {{server/routes/admin/staff-auth.ts:38}}. Sai 5 lần / (email, IP) hoặc 20 lần / IP trong 15 phút → “Bạn đã nhập sai quá nhiều lần…” {{server/lib/login-throttle.ts:18-30}}, {{worker/src/routes/admin/auth.router.ts:178-182}}, {{worker/src/routes/admin/auth.router.ts:205-210}}.",
             "role": "Đọc [[staffs.email]]. Bộ đếm sai lưu ở KV `SETTINGS_KV`, khóa `login_fail:pair:<email>|<ip>` và `login_fail:ip:<ip>` {{server/lib/login-throttle.ts:48-54}} (không phải bảng DB)."
           },
           {
@@ -6541,7 +6541,7 @@ const MODULES = [
             "type": "chữ",
             "req": true,
             "form": "Bắt buộc {{client/admin/auth/AdminGate.tsx:289}}.",
-            "server": "Tài khoản bị khóa / đã xóa → “Tài khoản đã bị vô hiệu hóa” {{server/routes/admin/staff-auth.ts:41-44}}; so bcrypt {{server/routes/admin/staff-auth.ts:47-50}}, {{server/lib/staff-auth.ts:8-10}}.",
+            "server": "Tài khoản bị khóa / đã xóa → “Tài khoản đã bị vô hiệu hóa” {{server/routes/admin/staff-auth.ts:43-46}}; so bcrypt {{server/routes/admin/staff-auth.ts:49-52}}, {{server/lib/staff-auth.ts:8-10}}.",
             "role": "So với [[staffs.password]]."
           },
           {
@@ -6561,8 +6561,8 @@ const MODULES = [
             "type": "4–8 chữ số + chuỗi ký",
             "req": "khi 2FA bật",
             "form": "Nút khóa khi dưới 4 ký tự {{client/admin/auth/AdminGate.tsx:231}}.",
-            "server": "Id nhân viên chỉ lấy từ chuỗi ký ở bước mật khẩu {{server/routes/admin/staff-auth.ts:148-154}}; 2FA tắt hoặc Super Admin → từ chối {{server/routes/admin/staff-auth.ts:163-168}}; sai quá `max_otp_attempts` → khóa {{server/routes/admin/staff-auth.ts:170-179}}; mọi lỗi chung một câu “OTP không hợp lệ hoặc đã hết hạn” {{server/routes/admin/staff-auth.ts:146}}.",
-            "role": "So với [[staff_tokens.token]] = `otp:<id>:<mã>`, [[staff_tokens.type]] = `otp` {{server/lib/otp-utils.ts:159-161}}, {{server/lib/otp-utils.ts:304-337}}. Đúng → xóa OTP, tạo phiên {{server/routes/admin/staff-auth.ts:184-197}}."
+            "server": "Id nhân viên chỉ lấy từ chuỗi ký ở bước mật khẩu {{server/routes/admin/staff-auth.ts:153-159}}; 2FA tắt hoặc Super Admin → từ chối {{server/routes/admin/staff-auth.ts:168-173}}; sai quá `max_otp_attempts` → khóa {{server/routes/admin/staff-auth.ts:175-184}}; mọi lỗi chung một câu “OTP không hợp lệ hoặc đã hết hạn” {{server/routes/admin/staff-auth.ts:151}}.",
+            "role": "So với [[staff_tokens.token]] = `otp:<id>:<mã>`, [[staff_tokens.type]] = `otp` {{server/lib/otp-utils.ts:163-165}}, {{server/lib/otp-utils.ts:304-337}}. Đúng → xóa OTP, tạo phiên {{server/routes/admin/staff-auth.ts:189-202}}."
           },
           {
             "label": "Mật khẩu mới / Xác nhận mật khẩu mới",
@@ -6571,8 +6571,8 @@ const MODULES = [
             "type": "chữ",
             "req": true,
             "form": "Hai ô khớp; ít nhất 12 ký tự, có chữ và số {{client/admin/auth/AdminGate.tsx:676-683}}.",
-            "server": "Phải đang bị bắt đổi {{server/routes/admin/staff-auth.ts:666-669}}; 12–72 ký tự, có chữ và số {{server/routes/admin/staff-auth.ts:671-674}}, {{server/lib/staff-auth.ts:22-36}}; khác mật khẩu hiện tại {{server/routes/admin/staff-auth.ts:675-677}}.",
-            "role": "Băm bcrypt vào [[staffs.password]], [[staffs.force_password_change]] = 0 {{server/routes/admin/staff-auth.ts:682-692}}."
+            "server": "Phải đang bị bắt đổi {{server/routes/admin/staff-auth.ts:671-674}}; 12–72 ký tự, có chữ và số {{server/routes/admin/staff-auth.ts:676-679}}, {{server/lib/staff-auth.ts:22-36}}; khác mật khẩu hiện tại {{server/routes/admin/staff-auth.ts:680-682}}.",
+            "role": "Băm bcrypt vào [[staffs.password]], [[staffs.force_password_change]] = 0 {{server/routes/admin/staff-auth.ts:687-697}}."
           },
           {
             "label": "Mật khẩu cũ * + nút “Gửi OTP”",
@@ -6581,8 +6581,8 @@ const MODULES = [
             "type": "chữ",
             "req": true,
             "form": "Không trống {{client/pages/admin/Profile.tsx:79-85}}.",
-            "server": "Mật khẩu cũ sai → 400 {{server/routes/admin/staff-auth.ts:541-545}}. Đúng: xóa OTP cũ, tạo OTP 6 số hạn **5 phút** (cố định) và gửi email {{server/routes/admin/staff-auth.ts:547-557}}, {{server/lib/otp-utils.ts:178-226}}.",
-            "role": "Một dòng [[staff_tokens]] `type` = `otp` {{server/lib/otp-utils.ts:184-190}}."
+            "server": "Mật khẩu cũ sai → 400 {{server/routes/admin/staff-auth.ts:546-550}}. Đúng: xóa OTP cũ, tạo OTP 6 số hạn **5 phút** (cố định) và gửi email {{server/routes/admin/staff-auth.ts:552-562}}, {{server/lib/otp-utils.ts:182-228}}.",
+            "role": "Một dòng [[staff_tokens]] `type` = `otp` {{server/lib/otp-utils.ts:188-194}}."
           },
           {
             "label": "Mật khẩu mới * / Xác nhận mật khẩu mới * / Mã OTP *",
@@ -6591,8 +6591,8 @@ const MODULES = [
             "type": "chữ",
             "req": true,
             "form": "Đủ 4 ô; hai ô khớp; ≥ 12 ký tự, có chữ và số {{client/pages/admin/Profile.tsx:87-101}}.",
-            "server": "Luật 12–72, chữ + số; khác mật khẩu cũ {{server/routes/admin/staff-auth.ts:576-582}}; mật khẩu cũ đúng {{server/routes/admin/staff-auth.ts:590-594}}; OTP đúng, chưa hết hạn {{server/routes/admin/staff-auth.ts:596-600}}.",
-            "role": "[[staffs.password]] (bcrypt), [[staffs.force_password_change]] = 0 {{server/routes/admin/staff-auth.ts:603-614}}; thu hồi mọi token {{server/routes/admin/staff-auth.ts:619-623}}."
+            "server": "Luật 12–72, chữ + số; khác mật khẩu cũ {{server/routes/admin/staff-auth.ts:581-587}}; mật khẩu cũ đúng {{server/routes/admin/staff-auth.ts:595-599}}; OTP đúng, chưa hết hạn {{server/routes/admin/staff-auth.ts:601-605}}.",
+            "role": "[[staffs.password]] (bcrypt), [[staffs.force_password_change]] = 0 {{server/routes/admin/staff-auth.ts:608-619}}; thu hồi mọi token {{server/routes/admin/staff-auth.ts:624-628}}."
           },
           {
             "label": "Đăng xuất / “Gia hạn phiên”",
@@ -6601,8 +6601,8 @@ const MODULES = [
             "type": "—",
             "req": false,
             "form": "—",
-            "server": "Đăng xuất: thu hồi token của phiên {{server/routes/admin/staff-auth.ts:232-243}}. Gia hạn: +1 ngày, chỉ khi phiên tạo chưa quá 7 ngày {{server/routes/admin/staff-auth.ts:267-284}}.",
-            "role": "[[staff_tokens.revoked_at]], [[staff_tokens.revoke_reason]] = `logout`; gia hạn ghi [[staff_tokens.expired_at]] và [[staffs.last_login_at]] {{server/routes/admin/staff-auth.ts:281-287}}."
+            "server": "Đăng xuất: thu hồi token của phiên {{server/routes/admin/staff-auth.ts:237-248}}. Gia hạn: +1 ngày, chỉ khi phiên tạo chưa quá 7 ngày {{server/routes/admin/staff-auth.ts:272-289}}.",
+            "role": "[[staff_tokens.revoked_at]], [[staff_tokens.revoke_reason]] = `logout`; gia hạn ghi [[staff_tokens.expired_at]] và [[staffs.last_login_at]] {{server/routes/admin/staff-auth.ts:286-292}}."
           }
         ],
         "request": {
@@ -6611,142 +6611,142 @@ const MODULES = [
               "method": "POST",
               "path": "/api/admin/auth/login",
               "perm": "không cần đăng nhập",
-              "note": "Đường công khai {{worker/src/middleware.ts:44-51}}. Trả `require_otp` + otpChallenge, hoặc `success` + đặt cookie `staff_session` HttpOnly 1 ngày {{worker/src/routes/admin/auth.router.ts:139-223}}."
+              "note": "Đường công khai {{worker/src/middleware.ts:44-51}}. Trả `require_otp` + otpChallenge, hoặc `success` + đặt cookie `staff_session` HttpOnly 1 ngày {{worker/src/routes/admin/auth.router.ts:139-227}}."
             },
             {
               "method": "POST",
               "path": "/api/admin/auth/verify-login-otp",
               "perm": "không cần đăng nhập",
-              "note": "Đặt cookie khi đúng {{worker/src/routes/admin/auth.router.ts:225-266}}."
+              "note": "Đặt cookie khi đúng {{worker/src/routes/admin/auth.router.ts:229-270}}."
             },
             {
               "method": "POST",
               "path": "/api/admin/auth/force-change-password",
               "perm": "đăng nhập, không cần quyền",
-              "note": "{{worker/src/routes/admin/auth.router.ts:385-411}}"
+              "note": "{{worker/src/routes/admin/auth.router.ts:389-415}}"
             },
             {
               "method": "POST",
               "path": "/api/admin/auth/request-password-change-otp",
               "perm": "đăng nhập, không cần quyền",
-              "note": "Có truyền hàm gửi mail {{worker/src/routes/admin/auth.router.ts:415-438}}."
+              "note": "Có truyền hàm gửi mail {{worker/src/routes/admin/auth.router.ts:419-442}}."
             },
             {
               "method": "POST",
               "path": "/api/admin/auth/change-password-with-otp",
               "perm": "đăng nhập, không cần quyền",
-              "note": "{{worker/src/routes/admin/auth.router.ts:442-464}}"
+              "note": "{{worker/src/routes/admin/auth.router.ts:446-468}}"
             },
             {
               "method": "POST",
               "path": "/api/admin/auth/logout",
               "perm": "đăng nhập",
-              "note": "Xóa cookie {{worker/src/routes/admin/auth.router.ts:269-289}}."
+              "note": "Xóa cookie {{worker/src/routes/admin/auth.router.ts:273-293}}."
             },
             {
               "method": "POST",
               "path": "/api/admin/auth/extend-session",
               "perm": "đăng nhập",
-              "note": "{{worker/src/routes/admin/auth.router.ts:292-321}}"
+              "note": "{{worker/src/routes/admin/auth.router.ts:296-325}}"
             },
             {
               "method": "POST",
               "path": "/api/admin/auth/forgot-password, /reset-password",
               "perm": "không cần đăng nhập",
-              "note": "Đã tắt: luôn 404 {{worker/src/routes/admin/auth.router.ts:466-475}}."
+              "note": "Đã tắt: luôn 404 {{worker/src/routes/admin/auth.router.ts:470-479}}."
             }
           ],
           "body": "// client/lib/api/auth.ts:20-62, client/lib/api/admin.ts:212-224\nlogin:                { email, password, turnstileToken }\nverify-login-otp:     { otpChallenge, otp }\nforce-change-password:{ newPassword }\nrequest-…-otp:        { oldPassword }\nchange-password-with-otp: { oldPassword, newPassword, otp }",
           "who": "Đăng nhập: mọi nhân viên đang hoạt động. Các route khác chỉ cần phiên hợp lệ; nhân viên chưa có chi nhánh vẫn gọi được `/api/admin/auth/*` {{worker/src/middleware.ts:120-127}}.",
-          "scope": "Chỉ trên tài khoản của chính người đăng nhập (id lấy từ phiên {{worker/src/routes/admin/auth.router.ts:354}}, {{worker/src/routes/admin/auth.router.ts:387}}, {{worker/src/routes/admin/auth.router.ts:417}}, {{worker/src/routes/admin/auth.router.ts:444}}). Super Admin không bị hỏi OTP {{server/routes/admin/staff-auth.ts:57}}."
+          "scope": "Chỉ trên tài khoản của chính người đăng nhập (id lấy từ phiên {{worker/src/routes/admin/auth.router.ts:358}}, {{worker/src/routes/admin/auth.router.ts:391}}, {{worker/src/routes/admin/auth.router.ts:421}}, {{worker/src/routes/admin/auth.router.ts:448}}). Super Admin không bị hỏi OTP {{server/routes/admin/staff-auth.ts:59}}."
         },
         "writes": [
           {
             "from": "Đăng nhập (2FA bật, không phải Super Admin)",
             "to": "[[staff_tokens]]",
-            "how": "Xóa OTP cũ, thêm 1 dòng `type` = `otp`, token `otp:<id>:<mã 6 số>`, hạn = `otp_expiry_minutes` (mặc định 5) {{server/routes/admin/staff-auth.ts:57-69}}, {{server/lib/otp-utils.ts:244-260}}."
+            "how": "Xóa OTP cũ, thêm 1 dòng `type` = `otp`, token `otp:<id>:<mã 6 số>`, hạn = `otp_expiry_minutes` (mặc định 5) {{server/routes/admin/staff-auth.ts:59-74}}, {{server/lib/otp-utils.ts:246-262}}."
           },
           {
             "from": "Đăng nhập thành công (2FA tắt / Super Admin / OTP đúng)",
             "to": "[[staff_tokens]]",
-            "how": "1 dòng `type` = `session`, token 64 ký tự hex, hạn +1 ngày {{server/routes/admin/staff-auth.ts:89-99}}, {{server/routes/admin/staff-auth.ts:186-197}}, {{server/lib/staff-auth.ts:84-98}}."
+            "how": "1 dòng `type` = `session`, token 64 ký tự hex, hạn +1 ngày {{server/routes/admin/staff-auth.ts:94-104}}, {{server/routes/admin/staff-auth.ts:191-202}}, {{server/lib/staff-auth.ts:84-98}}."
           },
           {
             "from": "Đăng nhập thành công",
             "to": "[[staffs.last_login_at]]",
-            "how": "= giờ hiện tại {{server/routes/admin/staff-auth.ts:101}}, {{server/routes/admin/staff-auth.ts:199}}."
+            "how": "= giờ hiện tại {{server/routes/admin/staff-auth.ts:106}}, {{server/routes/admin/staff-auth.ts:204}}."
           },
           {
             "from": "Mật khẩu mới (lần đầu)",
             "to": "[[staffs.password]], [[staffs.force_password_change]]",
-            "how": "bcrypt; force = false {{server/routes/admin/staff-auth.ts:684-692}}. Không thu hồi phiên."
+            "how": "bcrypt; force = false {{server/routes/admin/staff-auth.ts:689-697}}. Không thu hồi phiên."
           },
           {
             "from": "Đổi mật khẩu ở Hồ sơ",
             "to": "[[staffs.password]], [[staffs.force_password_change]], [[staff_tokens]]",
-            "how": "bcrypt; force = false {{server/routes/admin/staff-auth.ts:606-614}}; xóa OTP {{server/routes/admin/staff-auth.ts:617}}; thu hồi **mọi** token chưa thu hồi, reason `password_change` {{server/routes/admin/staff-auth.ts:619-623}}."
+            "how": "bcrypt; force = false {{server/routes/admin/staff-auth.ts:611-619}}; xóa OTP {{server/routes/admin/staff-auth.ts:622}}; thu hồi **mọi** token chưa thu hồi, reason `password_change` {{server/routes/admin/staff-auth.ts:624-628}}."
           },
           {
             "from": "Đăng xuất",
             "to": "[[staff_tokens.revoked_at]], [[staff_tokens.revoke_reason]]",
-            "how": "reason = `logout`, chỉ token của phiên này {{server/routes/admin/staff-auth.ts:237-240}}."
+            "how": "reason = `logout`, chỉ token của phiên này {{server/routes/admin/staff-auth.ts:242-245}}."
           }
         ],
         "auto": [
           {
             "col": "[[staff_tokens.token]]",
             "kind": "gen",
-            "how": "Phiên: 32 byte ngẫu nhiên dạng hex {{server/lib/staff-auth.ts:84-89}}; OTP: `otp:<id>:<6 số>` {{server/lib/otp-utils.ts:13-21}}, {{server/lib/otp-utils.ts:159-161}}. Cả hai lưu dạng rõ, không băm."
+            "how": "Phiên: 32 byte ngẫu nhiên dạng hex {{server/lib/staff-auth.ts:84-89}}; OTP: `otp:<id>:<6 số>` {{server/lib/otp-utils.ts:13-21}}, {{server/lib/otp-utils.ts:163-165}}. Cả hai lưu dạng rõ, không băm."
           },
           {
             "col": "[[staff_tokens.expired_at]]",
             "kind": "calc",
-            "how": "Phiên: +1 ngày {{server/lib/staff-auth.ts:94-98}}; OTP: + số phút {{server/lib/otp-utils.ts:245-246}}."
+            "how": "Phiên: +1 ngày {{server/lib/staff-auth.ts:94-98}}; OTP: + số phút {{server/lib/otp-utils.ts:247-248}}."
           },
           {
             "col": "[[staff_tokens.created_at]]",
             "kind": "now",
-            "how": "{{server/routes/admin/staff-auth.ts:98}}, {{server/lib/otp-utils.ts:259}}"
+            "how": "{{server/routes/admin/staff-auth.ts:103}}, {{server/lib/otp-utils.ts:261}}"
           },
           {
             "col": "[[staff_tokens.staff_id]]",
             "kind": "session",
-            "how": "Nhân viên đăng nhập {{server/routes/admin/staff-auth.ts:192}}."
+            "how": "Nhân viên đăng nhập {{server/routes/admin/staff-auth.ts:197}}."
           },
           {
             "col": "[[staffs.updated_at]]",
             "kind": "now",
-            "how": "Khi đổi mật khẩu {{server/routes/admin/staff-auth.ts:612}}, {{server/routes/admin/staff-auth.ts:690}}."
+            "how": "Khi đổi mật khẩu {{server/routes/admin/staff-auth.ts:617}}, {{server/routes/admin/staff-auth.ts:695}}."
           }
         ],
         "extras": [
-          "[[audit_logs]]: đăng nhập `action` = `login`, `entity_type` = `staff`, old_values = câu “Staff đăng nhập thành công (KHÔNG QUA 2FA)” / “(CÓ XÁC THỰC 2FA)”, new_values trống {{server/routes/admin/staff-auth.ts:103-113}}, {{server/routes/admin/staff-auth.ts:201-211}}. Đổi mật khẩu ở Hồ sơ: `change_password` {{server/routes/admin/staff-auth.ts:632-644}}; đổi lần đầu: `force_change_password` {{server/routes/admin/staff-auth.ts:700-712}} (JSON trước / sau, bỏ password). Đăng xuất, gia hạn, gửi OTP: không ghi.",
-          "Email OTP đổi mật khẩu: “Mã Xác Thực Thay Đổi Mật Khẩu”, [[email_logs.email_type]] = `staff_otp`, [[email_logs.recipient_type]] = `staff` {{server/lib/otp-utils.ts:200-226}}.",
-          "Email OTP đăng nhập: xem ghi chú — theo code, thư **không được gửi** nhưng [[email_logs]] vẫn ghi `sent`.",
+          "[[audit_logs]]: đăng nhập `action` = `login`, `entity_type` = `staff`, old_values = câu “Staff đăng nhập thành công (KHÔNG QUA 2FA)” / “(CÓ XÁC THỰC 2FA)”, new_values trống {{server/routes/admin/staff-auth.ts:108-118}}, {{server/routes/admin/staff-auth.ts:206-216}}. Đổi mật khẩu ở Hồ sơ: `change_password` {{server/routes/admin/staff-auth.ts:637-649}}; đổi lần đầu: `force_change_password` {{server/routes/admin/staff-auth.ts:705-717}} (JSON trước / sau, bỏ password). Đăng xuất, gia hạn, gửi OTP: không ghi.",
+          "Email OTP đổi mật khẩu: “Mã Xác Thực Thay Đổi Mật Khẩu”, [[email_logs.email_type]] = `staff_otp`, [[email_logs.recipient_type]] = `staff` {{server/lib/otp-utils.ts:204-228}}.",
+          "Email OTP đăng nhập: gửi qua hàm gửi mail của router {{worker/src/routes/admin/auth.router.ts:195-202}}, [[email_logs.email_type]] = `staff_otp`, [[email_logs.recipient_type]] = `staff` {{server/lib/otp-utils.ts:272-297}}; không có hàm gửi thì việc gửi báo lỗi, [[email_logs]] ghi `failed` {{server/lib/otp-utils.ts:278}}.",
           "KV `SETTINGS_KV` (không phải bảng DB): bộ đếm đăng nhập sai và OTP sai `otp_fail:staff:<id>`, tự hết sau 15 phút {{server/lib/login-throttle.ts:27-58}}."
         ],
-        "batch": "Không có batch: từng câu INSERT / UPDATE nối tiếp {{server/routes/admin/staff-auth.ts:186-211}}.",
+        "batch": "Không có batch: từng câu INSERT / UPDATE nối tiếp {{server/routes/admin/staff-auth.ts:191-216}}.",
         "life": {
           "change": [
             "[[staffs.password]]: chỉ chính nhân viên (đổi lần đầu / Hồ sơ) hoặc Super Admin (đặt lại).",
-            "[[staff_tokens]]: phiên gia hạn được tới 7 ngày kể từ lúc tạo {{server/lib/staff-auth.ts:91-92}}, {{server/routes/admin/staff-auth.ts:267-275}}."
+            "[[staff_tokens]]: phiên gia hạn được tới 7 ngày kể từ lúc tạo {{server/lib/staff-auth.ts:91-92}}, {{server/routes/admin/staff-auth.ts:272-280}}."
           ],
           "locked": [
-            "Quên mật khẩu tự phục vụ đã tắt {{worker/src/routes/admin/auth.router.ts:466-475}}."
+            "Quên mật khẩu tự phục vụ đã tắt {{worker/src/routes/admin/auth.router.ts:470-479}}."
           ],
           "remove": [
-            "Token OTP dùng xong bị **xóa thật** {{server/lib/otp-utils.ts:339-344}}; token phiên chỉ đánh dấu thu hồi {{server/routes/admin/staff-auth.ts:236-240}}."
+            "Token OTP dùng xong bị **xóa thật** {{server/lib/otp-utils.ts:339-344}}; token phiên chỉ đánh dấu thu hồi {{server/routes/admin/staff-auth.ts:241-245}}."
           ],
           "cascade": [
             "Xóa thật nhân viên → [[staff_tokens]] CASCADE {{worker/migrations/0001_init.sql:238}}."
           ]
         },
         "notes": [
-          "**OTP đăng nhập không được gửi email**: `staffLoginImpl` gọi `sendStaffLoginOTP` không truyền hàm gửi mail {{server/routes/admin/staff-auth.ts:62-69}}; khi thiếu hàm gửi, hàng đợi chỉ in cảnh báo {{server/lib/otp-utils.ts:274-280}} và không báo lỗi, nên [[email_logs]] đi `pending` → `sent` {{server/lib/mail-queue.ts:86-102}}. Bảng email_logs được lấy dự phòng từ schema vì router không truyền `emailLogs` {{worker/src/routes/admin/auth.router.ts:186-195}}, {{server/lib/mail-queue.ts:52-59}}. Mặc định 2FA nhân viên đang **bật** {{server/lib/global-settings.ts:10}}, {{server/routes/admin/staff-auth.ts:55}}; giá trị thật trong KV: chưa xác định.",
+          "OTP đăng nhập được gửi email: router truyền hàm gửi mail, execution context và bảng [[email_logs]] {{worker/src/routes/admin/auth.router.ts:186-203}}, `staffLoginImpl` chuyển tiếp cho `sendStaffLoginOTP` {{server/routes/admin/staff-auth.ts:63-74}}. Thiếu hàm gửi → việc gửi báo lỗi, [[email_logs]] ghi `failed` thay vì `sent` {{server/lib/otp-utils.ts:278}} (sửa ở 3e7379b, 01/12/2026). Mặc định 2FA nhân viên đang **bật** {{server/lib/global-settings.ts:10}}, {{server/routes/admin/staff-auth.ts:57}}; bản cài đặt live 30/11 đang tắt.",
           "Bắt đổi mật khẩu lần đầu chỉ chặn ở giao diện {{client/admin/auth/AdminGate.tsx:412-415}}: middleware không đọc [[staffs.force_password_change]] {{worker/src/middleware.ts:83-107}}, nên API vẫn dùng được trước khi đổi.",
-          "Đổi mật khẩu ở Hồ sơ thu hồi cả phiên đang dùng {{server/routes/admin/staff-auth.ts:619-623}} → yêu cầu kế tiếp bị 401. Đổi mật khẩu lần đầu thì không thu hồi phiên nào {{server/routes/admin/staff-auth.ts:649-715}}.",
-          "Route `POST /api/admin/auth/change-password` (không OTP) có ở server {{worker/src/routes/admin/auth.router.ts:352-383}} nhưng giao diện không gọi (Hồ sơ dùng route có OTP {{client/pages/admin/Profile.tsx:14}}).",
-          "Mã OTP nhân viên luôn 6 số: `generateOTP()` mặc định 6 {{server/lib/otp-utils.ts:13}}, gọi không truyền độ dài {{server/lib/otp-utils.ts:244}}, bất kể cài đặt “Độ dài mã”."
+          "Đổi mật khẩu ở Hồ sơ thu hồi cả phiên đang dùng {{server/routes/admin/staff-auth.ts:624-628}} → yêu cầu kế tiếp bị 401. Đổi mật khẩu lần đầu thì không thu hồi phiên nào {{server/routes/admin/staff-auth.ts:654-720}}.",
+          "Route `POST /api/admin/auth/change-password` (không OTP) có ở server {{worker/src/routes/admin/auth.router.ts:356-387}} nhưng giao diện không gọi (Hồ sơ dùng route có OTP {{client/pages/admin/Profile.tsx:14}}).",
+          "Mã OTP nhân viên luôn 6 số: `generateOTP()` mặc định 6 {{server/lib/otp-utils.ts:13}}, gọi không truyền độ dài {{server/lib/otp-utils.ts:246}}, bất kể cài đặt “Độ dài mã”."
         ]
       }
     ]
@@ -9289,7 +9289,7 @@ const MODULES = [
       {
         "id": "assign",
         "name": "Gán vào đơn",
-        "summary": "Nút “Gán vào đơn” {{client/components/admin/content/UnmatchedTransfersContent.tsx:182-188}} → hộp “Gán chuyển khoản vào đơn”: mã đơn, dòng nhận / giá đơn / thiếu – dư, ô tiền hoàn khi dư, ô “Ghi chú lý do gán” bắt buộc, nút “Gán & xác nhận” {{client/components/admin/content/UnmatchedTransfersContent.tsx:275-365}} → `POST /api/admin/unmatched-transfers/:id/assign` {{client/lib/api/admin.ts:366-371}}. Server tìm đơn theo mã `CS…`, rồi gọi luồng xác nhận tay chấp nhận đúng khoản này, **thiếu hay dư đều được** khi có ghi chú {{server/routes/admin/unmatched-transfers.ts:126-147}}.",
+        "summary": "Nút “Gán vào đơn” {{client/components/admin/content/UnmatchedTransfersContent.tsx:182-188}} → hộp “Gán chuyển khoản vào đơn”: mã đơn, dòng nhận / giá đơn / thiếu – dư, ô tiền hoàn khi dư, ô “Ghi chú lý do gán” bắt buộc, nút “Gán & xác nhận” {{client/components/admin/content/UnmatchedTransfersContent.tsx:275-368}} → `POST /api/admin/unmatched-transfers/:id/assign` {{client/lib/api/admin.ts:366-371}}. Server tìm đơn theo mã `CS…`, rồi gọi luồng xác nhận tay chấp nhận đúng khoản này, **thiếu hay dư đều được** khi có ghi chú {{server/routes/admin/unmatched-transfers.ts:126-147}}.",
         "flow": [
           "Hộp Gán chuyển khoản vào đơn",
           "GET /api/admin/bookings-code/:code (xem giá đơn)",
@@ -9542,7 +9542,7 @@ const MODULES = [
       {
         "id": "ignore",
         "name": "Bỏ qua",
-        "summary": "Nút “Bỏ qua” {{client/components/admin/content/UnmatchedTransfersContent.tsx:189-195}} → hộp “Bỏ qua chuyển khoản”, ô tích “Đã hoàn tiền cho khách” + 3 ô tiền hoàn, ô “Lý do”, nút “Bỏ qua” {{client/components/admin/content/UnmatchedTransfersContent.tsx:399-435}} → `POST /api/admin/unmatched-transfers/:id/ignore` {{client/lib/api/admin.ts:373-378}}.",
+        "summary": "Nút “Bỏ qua” {{client/components/admin/content/UnmatchedTransfersContent.tsx:189-195}} → hộp “Bỏ qua chuyển khoản”, ô tích “Đã hoàn tiền cho khách” + 3 ô tiền hoàn, ô “Lý do”, nút “Bỏ qua” {{client/components/admin/content/UnmatchedTransfersContent.tsx:402-438}} → `POST /api/admin/unmatched-transfers/:id/ignore` {{client/lib/api/admin.ts:373-378}}.",
         "flow": [
           "Hộp Bỏ qua chuyển khoản",
           "ignoreUnmatchedTransferApi",
@@ -9568,7 +9568,7 @@ const MODULES = [
             "code": "refund.refund_amount",
             "type": "số (đồng)",
             "req": "khi đã tích",
-            "form": "Chỉ giữ chữ số khi gõ {{client/components/admin/common/RefundFields.tsx:112}}; trống → “Nhập số tiền đã hoàn.”; phải là số nguyên > 0; không lớn hơn số tiền của giao dịch {{client/components/admin/content/UnmatchedTransfersContent.tsx:377}}, {{client/components/admin/content/UnmatchedTransfersContent.tsx:421}} (dòng gợi ý “Tối đa …”) {{client/components/admin/common/RefundFields.tsx:43-53}}, {{client/components/admin/common/RefundFields.tsx:106}}; còn lỗi thì nút “Bỏ qua” khóa.",
+            "form": "Chỉ giữ chữ số khi gõ {{client/components/admin/common/RefundFields.tsx:112}}; trống → “Nhập số tiền đã hoàn.”; phải là số nguyên > 0; không lớn hơn số tiền của giao dịch {{client/components/admin/content/UnmatchedTransfersContent.tsx:380}}, {{client/components/admin/content/UnmatchedTransfersContent.tsx:424}} (dòng gợi ý “Tối đa …”) {{client/components/admin/common/RefundFields.tsx:43-53}}, {{client/components/admin/common/RefundFields.tsx:106}}; còn lỗi thì nút “Bỏ qua” khóa.",
             "server": "Bỏ dấu chấm, phẩy, khoảng trắng {{server/lib/payment-ledger.ts:309}}; trống mà có ngày / mã → 400 “Vui lòng nhập số tiền đã hoàn.” {{server/lib/payment-ledger.ts:312}}; không nguyên hoặc ≤ 0 → 400 {{server/lib/payment-ledger.ts:314-315}}; lớn hơn [[payments.amount]] của dòng (đọc trước khi ghi) {{server/routes/admin/unmatched-transfers.ts:184-190}} → 400 {{server/lib/payment-ledger.ts:316-318}}.",
             "role": "Lưu vào [[payments.refund_amount]] (đồng, số nguyên) {{server/routes/admin/unmatched-transfers.ts:197}}."
           },
@@ -9594,11 +9594,11 @@ const MODULES = [
           },
           {
             "label": "Lý do",
-            "sub": "{{client/components/admin/content/UnmatchedTransfersContent.tsx:422-432}}",
+            "sub": "{{client/components/admin/content/UnmatchedTransfersContent.tsx:425-435}}",
             "code": "note",
             "type": "chữ nhiều dòng",
             "req": true,
-            "form": "Gửi bản đã bỏ khoảng trắng {{client/components/admin/content/UnmatchedTransfersContent.tsx:388}}; nút khóa khi < 3 ký tự hoặc ô tiền hoàn còn lỗi {{client/components/admin/content/UnmatchedTransfersContent.tsx:415}}; tối đa 300 ký tự {{client/components/admin/content/UnmatchedTransfersContent.tsx:431}}.",
+            "form": "Gửi bản đã bỏ khoảng trắng {{client/components/admin/content/UnmatchedTransfersContent.tsx:391}}; nút khóa khi < 3 ký tự hoặc ô tiền hoàn còn lỗi {{client/components/admin/content/UnmatchedTransfersContent.tsx:418}}; tối đa 300 ký tự {{client/components/admin/content/UnmatchedTransfersContent.tsx:434}}.",
             "server": "Bỏ khoảng trắng; < 3 → 400 “Vui lòng ghi lý do (ít nhất 3 ký tự).”; > 300 → 400 {{server/routes/admin/unmatched-transfers.ts:180-182}}.",
             "role": "**Thay** [[payments.note]] (không nối) {{server/routes/admin/unmatched-transfers.ts:197}}."
           },
@@ -9727,7 +9727,7 @@ const MODULES = [
         },
         "notes": [
           "Tiền hoàn chỉ là **ghi nhận**: hệ thống không chuyển tiền; nhân viên hoàn qua ngân hàng rồi ghi lại số tiền, ngày, mã giao dịch. Mục đích: đối soát tháng “tiền vào − tiền hoàn = doanh thu” {{worker/migrations/0011_payments_refund.sql:1-4}}.",
-          "Gợi ý ở ô Lý do vẫn là “Không phải tiền vé / Đã hoàn tiền cho khách ngày …” {{client/components/admin/content/UnmatchedTransfersContent.tsx:429}}; số tiền, ngày, mã hoàn nay nằm ở 3 cột riêng, không cần gõ vào lý do."
+          "Gợi ý ở ô Lý do vẫn là “Không phải tiền vé / Đã hoàn tiền cho khách ngày …” {{client/components/admin/content/UnmatchedTransfersContent.tsx:432}}; số tiền, ngày, mã hoàn nay nằm ở 3 cột riêng, không cần gõ vào lý do."
         ]
       }
     ]
@@ -9743,7 +9743,7 @@ const MODULES = [
     "intro": [
       "Trang “Quản lý người dùng” {{client/components/admin/content/UsersContent.tsx:527}}, mục menu “Tài khoản khách hàng” {{client/admin/layouts/AdminLayout.tsx:167}}. Một khách = một dòng [[users]] (hồ sơ: tên, SĐT, giới tính, ngày sinh) + dòng [[accounts]] (email, mật khẩu băm, [[accounts.is_active]]); phiên đăng nhập của khách ở [[tokens]]. Danh sách chỉ gồm hồ sơ có tài khoản (INNER JOIN) {{server/routes/admin/users.ts:47-48}}.",
       "Ba quyền: `users:view`, `users:view_detail`, `users:lock` {{server/lib/rbac-seed.ts:33-35}}. Không vai trò mặc định nào có ba quyền này {{server/lib/rbac-seed.ts:139-142}}, {{server/lib/rbac-seed.ts:175-179}} → mặc định chỉ **Super Admin** (bỏ qua kiểm quyền {{worker/src/middleware.ts:184-187}}). Nút được ẩn theo quyền {{client/components/admin/content/UsersContent.tsx:114}}, {{client/components/admin/content/UsersContent.tsx:254}}, nhưng server vẫn kiểm bằng `requirePermission` {{worker/src/routes/admin/logs.router.ts:62}}, {{worker/src/routes/admin/logs.router.ts:92}}, {{worker/src/routes/admin/logs.router.ts:126}}.",
-      "Admin chỉ xem và khóa / mở khóa. Không có route thêm, sửa hồ sơ hay xóa khách (router chỉ có ba route trên). Trong code, [[users]] / [[accounts]] chỉ được thêm khi khách đăng ký {{server/routes/user/auth.ts:371-372}}, {{server/routes/user/auth.ts:388}} và [[users]] chỉ được sửa ở trang tài khoản của khách {{server/routes/user/users.ts:63-64}}."
+      "Admin chỉ xem và khóa / mở khóa. Không có route thêm, sửa hồ sơ hay xóa khách (router chỉ có ba route trên). Trong code, [[users]] / [[accounts]] chỉ được thêm khi khách đăng ký {{server/routes/user/auth.ts:372-373}}, {{server/routes/user/auth.ts:389}} và [[users]] chỉ được sửa ở trang tài khoản của khách {{server/routes/user/users.ts:63-64}}."
     ],
     "files": [
       "client/pages/admin/Users.tsx",
@@ -10035,8 +10035,8 @@ const MODULES = [
           ]
         },
         "notes": [
-          "Tác dụng của khóa ([[accounts.is_active]] = false): đăng nhập → 403 “Tài khoản đã bị khóa, vui lòng liên hệ hỗ trợ”, kiểm **sau** mật khẩu {{server/routes/user/auth.ts:17-18}}, {{server/routes/user/auth.ts:75-78}}; phiên còn sót bị từ chối 401 kèm câu đó {{server/routes/user/auth.ts:159-162}}, {{worker/src/middleware.ts:26-29}}; mã OTP 2FA → 403 {{server/routes/user/auth.ts:188-190}}; link đặt lại mật khẩu báo không hợp lệ {{server/routes/user/password.ts:115}}, lưu mật khẩu → 403 {{server/routes/user/password.ts:149-152}}.",
-          "Khách bị khóa vẫn nhận được email “Quên mật khẩu” (forgetPassImpl không kiểm is_active, cố ý để không lộ việc bị khóa) {{server/routes/user/password.ts:28-43}}, {{server/routes/user/password.ts:149}}."
+          "Tác dụng của khóa ([[accounts.is_active]] = false): đăng nhập → 403 “Tài khoản đã bị khóa, vui lòng liên hệ hỗ trợ”, kiểm **sau** mật khẩu {{server/routes/user/auth.ts:18-19}}, {{server/routes/user/auth.ts:76-79}}; phiên còn sót bị từ chối 401 kèm câu đó {{server/routes/user/auth.ts:160-163}}, {{worker/src/middleware.ts:26-29}}; mã OTP 2FA → 403 {{server/routes/user/auth.ts:189-191}}; link đặt lại mật khẩu báo không hợp lệ {{server/routes/user/password.ts:116}}, lưu mật khẩu → 403 {{server/routes/user/password.ts:150-153}}.",
+          "Khách bị khóa vẫn nhận được email “Quên mật khẩu” (forgetPassImpl không kiểm is_active, cố ý để không lộ việc bị khóa) {{server/routes/user/password.ts:29-44}}, {{server/routes/user/password.ts:150}}."
         ]
       }
     ]
@@ -10092,7 +10092,7 @@ const MODULES = [
             "req": false,
             "form": "Hiện giá trị đã lưu {{client/pages/admin/Settings.tsx:76-80}}; khóa khi không có `settings:manage` {{client/pages/admin/Settings.tsx:276}}.",
             "server": "—",
-            "role": "KV `global_settings` → `admin_otp_settings.enable_2fa` / `otp_settings.enable_2fa`. Nhân viên (trừ Super Admin) phải nhập OTP khi đăng nhập {{server/routes/admin/staff-auth.ts:53-57}}; khách: {{server/routes/user/auth.ts:84-90}}."
+            "role": "KV `global_settings` → `admin_otp_settings.enable_2fa` / `otp_settings.enable_2fa`. Nhân viên (trừ Super Admin) phải nhập OTP khi đăng nhập {{server/routes/admin/staff-auth.ts:55-59}}; khách: {{server/routes/user/auth.ts:85-91}}."
           },
           {
             "label": "Hết hạn sau (phút)",
@@ -10101,7 +10101,7 @@ const MODULES = [
             "req": true,
             "form": "Hiện giá trị đã lưu {{client/pages/admin/Settings.tsx:76-80}}; khóa khi không có `settings:manage` {{client/pages/admin/Settings.tsx:276}}.",
             "server": "—",
-            "role": "Nhân viên: hạn OTP đăng nhập {{server/routes/admin/staff-auth.ts:59}} (OTP đổi mật khẩu luôn 5 phút {{server/routes/admin/staff-auth.ts:554}}). Khách: đăng nhập {{server/routes/user/auth.ts:87}}, gửi lại {{server/routes/user/auth.ts:268}}, đăng ký {{server/routes/user/register-otp.ts:51}}."
+            "role": "Nhân viên: hạn OTP đăng nhập {{server/routes/admin/staff-auth.ts:61}} (OTP đổi mật khẩu luôn 5 phút {{server/routes/admin/staff-auth.ts:559}}). Khách: đăng nhập {{server/routes/user/auth.ts:88}}, gửi lại {{server/routes/user/auth.ts:269}}, đăng ký {{server/routes/user/register-otp.ts:51}}."
           },
           {
             "label": "Độ dài mã (ký tự)",
@@ -10110,7 +10110,7 @@ const MODULES = [
             "req": true,
             "form": "Hiện giá trị đã lưu {{client/pages/admin/Settings.tsx:76-80}}; khóa khi không có `settings:manage` {{client/pages/admin/Settings.tsx:276}}.",
             "server": "—",
-            "role": "Chỉ khách: {{server/routes/user/auth.ts:88}}, {{server/routes/user/auth.ts:269}}, {{server/routes/user/register-otp.ts:50}}. Nhân viên: **không dùng**, mã luôn 6 số {{server/lib/otp-utils.ts:13}}, {{server/lib/otp-utils.ts:244}}."
+            "role": "Chỉ khách: {{server/routes/user/auth.ts:89}}, {{server/routes/user/auth.ts:270}}, {{server/routes/user/register-otp.ts:50}}. Nhân viên: **không dùng**, mã luôn 6 số {{server/lib/otp-utils.ts:13}}, {{server/lib/otp-utils.ts:246}}."
           },
           {
             "label": "Chờ giữa 2 lần gửi (giây)",
@@ -10119,7 +10119,7 @@ const MODULES = [
             "req": true,
             "form": "Hiện giá trị đã lưu {{client/pages/admin/Settings.tsx:76-80}}; khóa khi không có `settings:manage` {{client/pages/admin/Settings.tsx:276}}.",
             "server": "—",
-            "role": "Chỉ khách gửi lại OTP {{server/routes/user/auth.ts:267}}. Nhân viên: **không dùng** (server chỉ đọc `admin_otp_settings` ở {{server/routes/admin/staff-auth.ts:55}}, {{server/routes/admin/staff-auth.ts:59}}, {{server/routes/admin/staff-auth.ts:165}}, {{server/routes/admin/staff-auth.ts:170}})."
+            "role": "Chỉ khách gửi lại OTP {{server/routes/user/auth.ts:268}}. Nhân viên: **không dùng** (server chỉ đọc `admin_otp_settings` ở {{server/routes/admin/staff-auth.ts:57}}, {{server/routes/admin/staff-auth.ts:61}}, {{server/routes/admin/staff-auth.ts:170}}, {{server/routes/admin/staff-auth.ts:175}})."
           },
           {
             "label": "Số lần nhập sai tối đa (lần)",
@@ -10128,7 +10128,7 @@ const MODULES = [
             "req": true,
             "form": "Hiện giá trị đã lưu {{client/pages/admin/Settings.tsx:76-80}}; khóa khi không có `settings:manage` {{client/pages/admin/Settings.tsx:276}}.",
             "server": "—",
-            "role": "Nhân viên: khóa nhập OTP đăng nhập 15 phút {{server/routes/admin/staff-auth.ts:170-173}}, {{server/lib/login-throttle.ts:27-30}}. Khách: {{server/routes/user/auth.ts:194}}, {{server/routes/user/register-otp.ts:52}}."
+            "role": "Nhân viên: khóa nhập OTP đăng nhập 15 phút {{server/routes/admin/staff-auth.ts:175-178}}, {{server/lib/login-throttle.ts:27-30}}. Khách: {{server/routes/user/auth.ts:195}}, {{server/routes/user/register-otp.ts:52}}."
           }
         ],
         "request": {
@@ -10188,7 +10188,7 @@ const MODULES = [
             "req": false,
             "form": "Đổi công tắc → hộp “Thay đổi xác thực 2 lớp” trước khi lưu; bật cho nhân viên cảnh báo “Chỉ bật khi TẤT CẢ nhân viên (trừ Super Admin) có email thật…” {{client/pages/admin/Settings.tsx:207-221}}, {{client/pages/admin/Settings.tsx:291-305}}.",
             "server": "Phải là boolean → 400 {{server/lib/settings-validation.ts:52-56}}.",
-            "role": "KV `global_settings` → `admin_otp_settings.enable_2fa` / `otp_settings.enable_2fa`. Nhân viên (trừ Super Admin) phải nhập OTP khi đăng nhập {{server/routes/admin/staff-auth.ts:53-57}}; khách: {{server/routes/user/auth.ts:84-90}}."
+            "role": "KV `global_settings` → `admin_otp_settings.enable_2fa` / `otp_settings.enable_2fa`. Nhân viên (trừ Super Admin) phải nhập OTP khi đăng nhập {{server/routes/admin/staff-auth.ts:55-59}}; khách: {{server/routes/user/auth.ts:85-91}}."
           },
           {
             "label": "Hết hạn sau (phút)",
@@ -10197,7 +10197,7 @@ const MODULES = [
             "req": true,
             "form": "Số nguyên 1–60 {{client/pages/admin/Settings.tsx:37}}, {{client/pages/admin/Settings.tsx:88-95}}.",
             "server": "Số nguyên **1–30** → 400 {{server/lib/settings-validation.ts:13}}, {{server/lib/settings-validation.ts:57-63}}.",
-            "role": "Nhân viên: hạn OTP đăng nhập {{server/routes/admin/staff-auth.ts:59}} (OTP đổi mật khẩu luôn 5 phút {{server/routes/admin/staff-auth.ts:554}}). Khách: đăng nhập {{server/routes/user/auth.ts:87}}, gửi lại {{server/routes/user/auth.ts:268}}, đăng ký {{server/routes/user/register-otp.ts:51}}."
+            "role": "Nhân viên: hạn OTP đăng nhập {{server/routes/admin/staff-auth.ts:61}} (OTP đổi mật khẩu luôn 5 phút {{server/routes/admin/staff-auth.ts:559}}). Khách: đăng nhập {{server/routes/user/auth.ts:88}}, gửi lại {{server/routes/user/auth.ts:269}}, đăng ký {{server/routes/user/register-otp.ts:51}}."
           },
           {
             "label": "Độ dài mã (ký tự)",
@@ -10206,7 +10206,7 @@ const MODULES = [
             "req": true,
             "form": "4–8 {{client/pages/admin/Settings.tsx:38}}.",
             "server": "4–8 {{server/lib/settings-validation.ts:12}}.",
-            "role": "Chỉ khách: {{server/routes/user/auth.ts:88}}, {{server/routes/user/auth.ts:269}}, {{server/routes/user/register-otp.ts:50}}. Nhân viên: **không dùng**, mã luôn 6 số {{server/lib/otp-utils.ts:13}}, {{server/lib/otp-utils.ts:244}}."
+            "role": "Chỉ khách: {{server/routes/user/auth.ts:89}}, {{server/routes/user/auth.ts:270}}, {{server/routes/user/register-otp.ts:50}}. Nhân viên: **không dùng**, mã luôn 6 số {{server/lib/otp-utils.ts:13}}, {{server/lib/otp-utils.ts:246}}."
           },
           {
             "label": "Chờ giữa 2 lần gửi (giây)",
@@ -10215,7 +10215,7 @@ const MODULES = [
             "req": true,
             "form": "10–300 {{client/pages/admin/Settings.tsx:39}}.",
             "server": "10–300 {{server/lib/settings-validation.ts:14}}.",
-            "role": "Chỉ khách gửi lại OTP {{server/routes/user/auth.ts:267}}. Nhân viên: **không dùng** (server chỉ đọc `admin_otp_settings` ở {{server/routes/admin/staff-auth.ts:55}}, {{server/routes/admin/staff-auth.ts:59}}, {{server/routes/admin/staff-auth.ts:165}}, {{server/routes/admin/staff-auth.ts:170}})."
+            "role": "Chỉ khách gửi lại OTP {{server/routes/user/auth.ts:268}}. Nhân viên: **không dùng** (server chỉ đọc `admin_otp_settings` ở {{server/routes/admin/staff-auth.ts:57}}, {{server/routes/admin/staff-auth.ts:61}}, {{server/routes/admin/staff-auth.ts:170}}, {{server/routes/admin/staff-auth.ts:175}})."
           },
           {
             "label": "Số lần nhập sai tối đa (lần)",
@@ -10224,7 +10224,7 @@ const MODULES = [
             "req": true,
             "form": "3–10 {{client/pages/admin/Settings.tsx:40}}.",
             "server": "3–10 {{server/lib/settings-validation.ts:15}}.",
-            "role": "Nhân viên: khóa nhập OTP đăng nhập 15 phút {{server/routes/admin/staff-auth.ts:170-173}}, {{server/lib/login-throttle.ts:27-30}}. Khách: {{server/routes/user/auth.ts:194}}, {{server/routes/user/register-otp.ts:52}}."
+            "role": "Nhân viên: khóa nhập OTP đăng nhập 15 phút {{server/routes/admin/staff-auth.ts:175-178}}, {{server/lib/login-throttle.ts:27-30}}. Khách: {{server/routes/user/auth.ts:195}}, {{server/routes/user/register-otp.ts:52}}."
           }
         ],
         "request": {
@@ -10277,7 +10277,7 @@ const MODULES = [
           "Form cho “Hết hạn sau” 1–60 {{client/pages/admin/Settings.tsx:37}} nhưng server chỉ nhận 1–30 {{server/lib/settings-validation.ts:13}} (ghi chú trên form nói hai bên giống nhau {{client/pages/admin/Settings.tsx:35}}): nhập 31–60 bị server trả 400.",
           "Với thẻ nhân viên, “Độ dài mã” và “Chờ giữa 2 lần gửi” lưu được nhưng không có tác dụng (xem Phần 1).",
           "Lưu khi không có gì đổi vẫn ghi lại KV {{server/routes/admin/settings.ts:27}} nhưng không ghi nhật ký {{server/routes/admin/settings.ts:30}}; nút Lưu bị khóa khi chưa đổi {{client/pages/admin/Settings.tsx:152}}.",
-          "Bật 2FA nhân viên kéo theo lỗi ở thao tác Nhân viên › “Đăng nhập / đổi mật khẩu”: OTP đăng nhập không được gửi email {{server/routes/admin/staff-auth.ts:62-69}}."
+          "Bật 2FA nhân viên: nhân viên (trừ Super Admin) nhận OTP đăng nhập qua email {{server/routes/admin/staff-auth.ts:63-74}}; trước 3e7379b mã không được gửi."
         ]
       }
     ]
@@ -10295,7 +10295,7 @@ const MODULES = [
     "intro": [
       "Ba hộp thoại của đầu trang {{next-client/src/components/user/Header.tsx:413-447}}: Đăng nhập, Đăng ký, Quên mật khẩu; trang `/reset-password` mở từ link trong email. Mọi route ở `userRouter` (gắn ở {{worker/src/index.ts:266}}) và không cần đăng nhập.",
       "Phiên khách = một dòng [[tokens]] có [[tokens.type]] = `session`, mã 64 ký tự hex {{worker/src/utils.ts:317-323}}, hạn 30 ngày {{worker/src/utils.ts:338-342}}; trình duyệt giữ ở cookie HttpOnly `session_token` {{worker/src/routes/userRouter.ts:132-138}}. Trang web chỉ lưu `userProfile` (email, tên, SĐT) để vẽ đầu trang {{next-client/src/lib/customer-session.ts:34-48}}.",
-      "[[tokens.type]] có ba loại: `session`, `otp` (mã 2FA khi đăng nhập) {{server/lib/otp-utils.ts:84-85}}, `reset_password` {{server/routes/user/password.ts:39}}. Đăng ký dùng bảng riêng [[register_pending]]: chưa có tài khoản cho tới khi nhập đúng mã gửi qua email {{server/routes/user/register-otp.ts:9-23}}.",
+      "[[tokens.type]] có ba loại: `session`, `otp` (mã 2FA khi đăng nhập) {{server/lib/otp-utils.ts:88-89}}, `reset_password` {{server/routes/user/password.ts:40}}. Đăng ký dùng bảng riêng [[register_pending]]: chưa có tài khoản cho tới khi nhập đúng mã gửi qua email {{server/routes/user/register-otp.ts:9-23}}.",
       "Cài đặt OTP của khách lấy từ KV `global_settings` (`otp_settings`); mặc định: **tắt 2FA**, mã 6 số, hạn 5 phút, chờ gửi lại 30 giây, sai tối đa 5 lần {{server/lib/global-settings.ts:1-7}}, {{server/lib/global-settings.ts:17-45}}."
     ],
     "files": [
@@ -10346,8 +10346,8 @@ const MODULES = [
             "type": "email",
             "req": true,
             "form": "Đúng dạng {{next-client/src/components/RegisterDialog.tsx:83}}; tối đa 50 ký tự {{next-client/src/components/RegisterDialog.tsx:217}}.",
-            "server": "`/api/check-email`: đúng dạng; mỗi IP tối đa 20 lần / phút, đếm trong bộ nhớ một máy worker {{worker/src/routes/userRouter.ts:374-401}}. `/api/register`: đúng dạng, ≤ 254 {{worker/src/routes/userRouter.ts:359}}; trim + chữ thường {{server/routes/user/register-otp.ts:34}}, {{server/routes/user/register-otp.ts:70}}; đã có trong [[accounts.email]] hoặc là email nhân viên → 400 “Email đã tồn tại” {{server/routes/user/auth.ts:306-327}}.",
-            "role": "Lưu vào [[register_pending.email]] {{server/routes/user/register-otp.ts:91}}; mã đúng thì vào [[accounts.email]] {{server/routes/user/auth.ts:390}}."
+            "server": "`/api/check-email`: đúng dạng; mỗi IP tối đa 20 lần / phút, đếm trong bộ nhớ một máy worker {{worker/src/routes/userRouter.ts:374-401}}. `/api/register`: đúng dạng, ≤ 254 {{worker/src/routes/userRouter.ts:359}}; trim + chữ thường {{server/routes/user/register-otp.ts:34}}, {{server/routes/user/register-otp.ts:70}}; đã có trong [[accounts.email]] hoặc là email nhân viên → 400 “Email đã tồn tại” {{server/routes/user/auth.ts:307-328}}.",
+            "role": "Lưu vào [[register_pending.email]] {{server/routes/user/register-otp.ts:91}}; mã đúng thì vào [[accounts.email]] {{server/routes/user/auth.ts:391}}."
           },
           {
             "label": "Họ và tên",
@@ -10356,7 +10356,7 @@ const MODULES = [
             "req": true,
             "form": "Không trống {{next-client/src/components/RegisterDialog.tsx:84}}; tối đa 50 ký tự {{next-client/src/components/RegisterDialog.tsx:236}}.",
             "server": "Trim, 1–100 ký tự, không có < > {{worker/src/routes/userRouter.ts:361-366}}; trống thì lấy phần trước @ {{server/routes/user/register-otp.ts:93}}.",
-            "role": "Lưu vào [[register_pending.name]] {{server/routes/user/register-otp.ts:93}} → [[users.fullname]] {{server/routes/user/auth.ts:374}}."
+            "role": "Lưu vào [[register_pending.name]] {{server/routes/user/register-otp.ts:93}} → [[users.fullname]] {{server/routes/user/auth.ts:375}}."
           },
           {
             "label": "Mật khẩu",
@@ -10366,7 +10366,7 @@ const MODULES = [
             "req": true,
             "form": "8–72 ký tự, có chữ và số, chỉ các ký tự trong mẫu {{next-client/src/components/constants.ts:1}}, {{next-client/src/components/RegisterDialog.tsx:85}}.",
             "server": "8–72 ký tự, có chữ và số {{worker/src/routes/userRouter.ts:360}}, {{server/lib/password-rule.ts:7-15}}.",
-            "role": "Băm bcrypt 10 vòng vào [[register_pending.password_hash]] {{server/routes/user/register-otp.ts:97}} → [[accounts.password]] {{server/routes/user/auth.ts:353}}, {{server/routes/user/auth.ts:391}}."
+            "role": "Băm bcrypt 10 vòng vào [[register_pending.password_hash]] {{server/routes/user/register-otp.ts:97}} → [[accounts.password]] {{server/routes/user/auth.ts:354}}, {{server/routes/user/auth.ts:392}}."
           },
           {
             "label": "Nhập lại mật khẩu",
@@ -10424,7 +10424,7 @@ const MODULES = [
             "req": false,
             "form": "Hộp không có các ô này và không gửi {{next-client/src/components/RegisterDialog.tsx:155}}, {{next-client/src/hooks/useAuth.ts:13-21}}.",
             "server": "Route nhận nếu có, không kiểm {{worker/src/routes/userRouter.ts:367-369}}.",
-            "role": "[[register_pending.phone]], [[register_pending.gender]], [[register_pending.dob]] = NULL {{server/routes/user/register-otp.ts:94-96}} → [[users.phone]], [[users.gender]], [[users.dob]] trống {{server/routes/user/auth.ts:375-377}}."
+            "role": "[[register_pending.phone]], [[register_pending.gender]], [[register_pending.dob]] = NULL {{server/routes/user/register-otp.ts:94-96}} → [[users.phone]], [[users.gender]], [[users.dob]] trống {{server/routes/user/auth.ts:376-378}}."
           }
         ],
         "request": {
@@ -10467,7 +10467,7 @@ const MODULES = [
           {
             "from": "Bấm “Đăng ký” / “Gửi lại OTP”",
             "to": "[[email_logs]]",
-            "how": "Một dòng `email_type` = `otp` mỗi lần gửi mã {{server/routes/user/register-otp.ts:110}}, {{server/routes/user/register-otp.ts:229}}, {{server/lib/otp-utils.ts:51-56}}."
+            "how": "Một dòng `email_type` = `otp` mỗi lần gửi mã {{server/routes/user/register-otp.ts:110}}, {{server/routes/user/register-otp.ts:229}}, {{server/lib/otp-utils.ts:55-60}}."
           },
           {
             "from": "Mã đúng",
@@ -10477,12 +10477,12 @@ const MODULES = [
           {
             "from": "Họ và tên (+ SĐT, giới tính, ngày sinh nếu có)",
             "to": "[[users.fullname]], [[users.phone]], [[users.gender]], [[users.dob]]",
-            "how": "INSERT [[users]] {{server/routes/user/auth.ts:371-381}}; ngày sinh nếu có → ISO {{server/routes/user/auth.ts:360-363}}."
+            "how": "INSERT [[users]] {{server/routes/user/auth.ts:372-382}}; ngày sinh nếu có → ISO {{server/routes/user/auth.ts:361-364}}."
           },
           {
             "from": "Email, Mật khẩu",
             "to": "[[accounts.user_id]], [[accounts.email]], [[accounts.password]]",
-            "how": "INSERT [[accounts]] với user_id của hồ sơ vừa tạo {{server/routes/user/auth.ts:388-396}}."
+            "how": "INSERT [[accounts]] với user_id của hồ sơ vừa tạo {{server/routes/user/auth.ts:389-397}}."
           },
           {
             "from": "Mã đúng",
@@ -10492,7 +10492,7 @@ const MODULES = [
           {
             "from": "Mã đúng",
             "to": "[[email_logs]]",
-            "how": "Thư chào mừng: `email_type` = `welcome`, [[email_logs.user_id]] = id hồ sơ mới {{server/routes/user/auth.ts:415-439}}."
+            "how": "Thư chào mừng: `email_type` = `welcome`, [[email_logs.user_id]] = id hồ sơ mới {{server/routes/user/auth.ts:416-440}}."
           }
         ],
         "auto": [
@@ -10524,12 +10524,12 @@ const MODULES = [
           {
             "col": "[[users.created_at]], [[users.updated_at]], [[accounts.created_at]], [[accounts.updated_at]]",
             "kind": "now",
-            "how": "ISO UTC {{server/routes/user/auth.ts:368}}, {{server/routes/user/auth.ts:378-379}}, {{server/routes/user/auth.ts:394-395}}."
+            "how": "ISO UTC {{server/routes/user/auth.ts:369}}, {{server/routes/user/auth.ts:379-380}}, {{server/routes/user/auth.ts:395-396}}."
           },
           {
             "col": "[[accounts.login_type]], [[accounts.is_active]]",
             "kind": "const",
-            "how": "`email`, true {{server/routes/user/auth.ts:392-393}}."
+            "how": "`email`, true {{server/routes/user/auth.ts:393-394}}."
           },
           {
             "col": "[[tokens.id]]",
@@ -10554,7 +10554,7 @@ const MODULES = [
           {
             "col": "[[tokens.account_id]]",
             "kind": "other",
-            "how": "Id tài khoản vừa tạo, đọc lại theo email {{server/routes/user/auth.ts:450}}, {{server/routes/user/register-otp.ts:185}}."
+            "how": "Id tài khoản vừa tạo, đọc lại theo email {{server/routes/user/auth.ts:451}}, {{server/routes/user/register-otp.ts:185}}."
           },
           {
             "col": "[[email_logs.status]], [[email_logs.sent_at]]",
@@ -10564,7 +10564,7 @@ const MODULES = [
           {
             "col": "[[email_logs.user_id]] của thư mã OTP",
             "kind": "null",
-            "how": "sendOTPEmail không truyền userId {{server/lib/otp-utils.ts:51-56}}."
+            "how": "sendOTPEmail không truyền userId {{server/lib/otp-utils.ts:55-60}}."
           },
           {
             "col": "[[email_logs.recipient_type]]",
@@ -10573,11 +10573,11 @@ const MODULES = [
           }
         ],
         "extras": [
-          "Email: thư mã OTP mỗi lần bấm “Đăng ký” hoặc “Gửi lại OTP” {{server/routes/user/register-otp.ts:110}}, {{server/routes/user/register-otp.ts:229}}; thư chào mừng sau khi tạo tài khoản, gửi nền {{server/routes/user/auth.ts:400-439}}. Mỗi thư một dòng [[email_logs]] pending → sent / failed {{server/lib/mail-queue.ts:61-120}}.",
+          "Email: thư mã OTP mỗi lần bấm “Đăng ký” hoặc “Gửi lại OTP” {{server/routes/user/register-otp.ts:110}}, {{server/routes/user/register-otp.ts:229}}; thư chào mừng sau khi tạo tài khoản, gửi nền {{server/routes/user/auth.ts:401-440}}. Mỗi thư một dòng [[email_logs]] pending → sent / failed {{server/lib/mail-queue.ts:61-120}}.",
           "Không ghi [[audit_logs]] (code phía khách không gọi `logAuditAction`).",
           "Số lần nhập sai nằm ở [[register_pending.fails]] (một câu UPDATE … RETURNING) {{server/routes/user/register-otp.ts:131-144}}, không dùng KV."
         ],
-        "batch": "Không có batch. Khi mã đúng: xóa [[register_pending]] {{server/routes/user/register-otp.ts:153}} → INSERT [[users]] {{server/routes/user/auth.ts:371}} → INSERT [[accounts]] {{server/routes/user/auth.ts:388}} → thư chào mừng (nền) → INSERT [[tokens]] {{server/routes/user/register-otp.ts:184}}. Nếu INSERT [[accounts]] lỗi: dòng [[users]] đã tạo vẫn nằm lại, dòng chờ đã bị xóa, khách nhận 500 “Không tạo được tài khoản, vui lòng thử lại” {{server/routes/user/auth.ts:453-455}}, {{server/routes/user/register-otp.ts:176-181}}.",
+        "batch": "Không có batch. Khi mã đúng: xóa [[register_pending]] {{server/routes/user/register-otp.ts:153}} → INSERT [[users]] {{server/routes/user/auth.ts:372}} → INSERT [[accounts]] {{server/routes/user/auth.ts:389}} → thư chào mừng (nền) → INSERT [[tokens]] {{server/routes/user/register-otp.ts:184}}. Nếu INSERT [[accounts]] lỗi: dòng [[users]] đã tạo vẫn nằm lại, dòng chờ đã bị xóa, khách nhận 500 “Không tạo được tài khoản, vui lòng thử lại” {{server/routes/user/auth.ts:454-456}}, {{server/routes/user/register-otp.ts:176-181}}.",
         "life": {
           "change": [
             "[[register_pending]]: thay khi gửi lại mã hoặc đăng ký lại cùng email {{server/routes/user/register-otp.ts:105-108}}, {{server/routes/user/register-otp.ts:220-228}}.",
@@ -10594,7 +10594,7 @@ const MODULES = [
           ]
         },
         "notes": [
-          "Email được lưu chữ thường {{server/routes/user/register-otp.ts:70}}, nhưng đăng nhập và quên mật khẩu so khớp đúng từng chữ (`eq`, không đổi chữ thường) {{server/routes/user/auth.ts:61}}, {{server/routes/user/auth.ts:65-67}}, {{server/routes/user/password.ts:28-30}}: gõ email có chữ hoa khi đăng nhập → “Email hoặc mật khẩu không đúng!”.",
+          "Email lưu chữ thường {{server/routes/user/register-otp.ts:70}}; đăng nhập, kiểm email trống và quên mật khẩu so khớp **không phân biệt hoa / thường và khoảng trắng** (`lower(trim(email))`) {{server/lib/account-email.ts:14-17}}, {{server/routes/user/auth.ts:66-68}}, {{server/routes/user/password.ts:29-31}} (sửa ở 3e7379b, 01/12/2026). Đặt vé (tìm tài khoản theo email) vẫn so đúng từng ký tự {{server/routes/user/booking/validate.ts:70-79}}.",
           "Mỗi lần “Gửi lại OTP” đặt [[register_pending.fails]] về 0 {{server/routes/user/register-otp.ts:226}}: giới hạn số lần sai tính cho từng mã, không cho cả lượt đăng ký.",
           "Lần thử đúng cũng được đếm (đếm trước khi so) {{server/routes/user/register-otp.ts:131-150}}.",
           "Hộp mã đếm ngược cố định 5 phút và chờ gửi lại 30 giây {{next-client/src/components/OTPDialog.tsx:36-38}}, không đọc cài đặt của server."
@@ -10619,7 +10619,7 @@ const MODULES = [
             "type": "email",
             "req": true,
             "form": "Đúng dạng {{next-client/src/components/LoginDialog.tsx:85-88}}; tối đa 50 ký tự {{next-client/src/components/LoginDialog.tsx:175}}.",
-            "server": "Đúng dạng {{worker/src/routes/userRouter.ts:69}}. Tìm [[accounts.email]] đúng từng chữ {{server/routes/user/auth.ts:65-67}}; không có → 400 “Email hoặc mật khẩu không đúng!” {{server/routes/user/auth.ts:20-22}}, {{server/routes/user/auth.ts:68-70}}.",
+            "server": "Đúng dạng {{worker/src/routes/userRouter.ts:69}}. Tìm [[accounts.email]] không phân biệt hoa / thường, bỏ khoảng trắng {{server/lib/account-email.ts:14-17}}, {{server/routes/user/auth.ts:66-68}}; không có → 400 “Email hoặc mật khẩu không đúng!” {{server/routes/user/auth.ts:21-23}}, {{server/routes/user/auth.ts:69-71}}.",
             "role": "Tìm dòng [[accounts]] theo [[accounts.email]]; không ghi."
           },
           {
@@ -10628,7 +10628,7 @@ const MODULES = [
             "type": "chữ",
             "req": true,
             "form": "Chỉ kiểm không trống {{next-client/src/components/LoginDialog.tsx:90-94}}.",
-            "server": "Không trống {{worker/src/routes/userRouter.ts:70}}; bcrypt so với mật khẩu băm → sai: cùng câu 400 {{server/routes/user/auth.ts:71-74}}; tài khoản bị khóa → 403 {{server/routes/user/auth.ts:75-78}}.",
+            "server": "Không trống {{worker/src/routes/userRouter.ts:70}}; bcrypt so với mật khẩu băm → sai: cùng câu 400 {{server/routes/user/auth.ts:72-75}}; tài khoản bị khóa → 403 {{server/routes/user/auth.ts:76-79}}.",
             "role": "So với [[accounts.password]]; không ghi."
           },
           {
@@ -10647,8 +10647,8 @@ const MODULES = [
             "type": "6 chữ số + vé ký",
             "req": "khi bật 2FA",
             "form": "Đủ 6 số {{next-client/src/components/OTPDialog.tsx:147-150}}; không cần CAPTCHA {{next-client/src/components/OTPDialog.tsx:143}}.",
-            "server": "Vé ký HMAC chứa id tài khoản, còn hạn 15 phút → nếu không 401 {{worker/src/routes/userRouter.ts:251-254}}, {{server/lib/otp-challenge.ts:14}}, {{server/lib/otp-challenge.ts:28-46}}; tài khoản khóa → 403 {{server/routes/user/auth.ts:188-190}}; sai quá `max_otp_attempts` (KV `otp_fail:customer:<id>`, 15 phút) → 429 {{server/routes/user/auth.ts:193-197}}, {{server/lib/login-throttle.ts:81-103}}; sai / hết hạn → 400 {{server/lib/otp-utils.ts:95-120}}.",
-            "role": "So với [[tokens.token]] của dòng `otp` của tài khoản {{server/lib/otp-utils.ts:101-103}}."
+            "server": "Vé ký HMAC chứa id tài khoản, còn hạn 15 phút → nếu không 401 {{worker/src/routes/userRouter.ts:251-254}}, {{server/lib/otp-challenge.ts:14}}, {{server/lib/otp-challenge.ts:28-46}}; tài khoản khóa → 403 {{server/routes/user/auth.ts:189-191}}; sai quá `max_otp_attempts` (KV `otp_fail:customer:<id>`, 15 phút) → 429 {{server/routes/user/auth.ts:194-198}}, {{server/lib/login-throttle.ts:81-103}}; sai / hết hạn → 400 {{server/lib/otp-utils.ts:99-124}}.",
+            "role": "So với [[tokens.token]] của dòng `otp` của tài khoản {{server/lib/otp-utils.ts:105-107}}."
           },
           {
             "label": "Gửi lại OTP",
@@ -10657,8 +10657,8 @@ const MODULES = [
             "type": "—",
             "req": false,
             "form": "Chờ 30 giây, cần CAPTCHA {{next-client/src/components/OTPDialog.tsx:205-212}}.",
-            "server": "CAPTCHA {{worker/src/routes/userRouter.ts:315-320}}; cách mã trước (theo [[tokens.created_at]]) < `otp_resend_cooldown_seconds` → 429 {{server/routes/user/auth.ts:264-279}}, {{server/lib/otp-utils.ts:126-153}}.",
-            "role": "Xóa dòng [[tokens]] `otp` cũ, thêm dòng mới {{server/lib/otp-utils.ts:77-90}}."
+            "server": "CAPTCHA {{worker/src/routes/userRouter.ts:315-320}}; cách mã trước (theo [[tokens.created_at]]) < `otp_resend_cooldown_seconds` → 429 {{server/routes/user/auth.ts:265-280}}, {{server/lib/otp-utils.ts:130-157}}.",
+            "role": "Xóa dòng [[tokens]] `otp` cũ, thêm dòng mới {{server/lib/otp-utils.ts:81-94}}."
           }
         ],
         "request": {
@@ -10690,7 +10690,7 @@ const MODULES = [
           {
             "from": "Đăng nhập đúng (2FA tắt)",
             "to": "[[tokens]]",
-            "how": "Một dòng `session` {{server/routes/user/auth.ts:114-124}}; cookie `session_token` HttpOnly, Secure (trừ localhost), SameSite=Lax, 30 ngày {{worker/src/routes/userRouter.ts:132-138}}."
+            "how": "Một dòng `session` {{server/routes/user/auth.ts:115-125}}; cookie `session_token` HttpOnly, Secure (trừ localhost), SameSite=Lax, 30 ngày {{worker/src/routes/userRouter.ts:132-138}}."
           },
           {
             "from": "Đăng nhập đúng (trình duyệt)",
@@ -10700,17 +10700,17 @@ const MODULES = [
           {
             "from": "Đăng nhập đúng (2FA bật)",
             "to": "[[tokens.token]]",
-            "how": "Xóa dòng `otp` cũ, thêm dòng `otp` với token = **mã 6 số nguyên văn** {{server/lib/otp-utils.ts:77-90}}."
+            "how": "Xóa dòng `otp` cũ, thêm dòng `otp` với token = **mã 6 số nguyên văn** {{server/lib/otp-utils.ts:81-94}}."
           },
           {
             "from": "Đăng nhập đúng (2FA bật)",
             "to": "[[email_logs]]",
-            "how": "Một dòng `otp` {{server/routes/user/auth.ts:94-103}}."
+            "how": "Một dòng `otp` {{server/routes/user/auth.ts:95-104}}."
           },
           {
             "from": "Mã OTP đúng",
             "to": "[[tokens]]",
-            "how": "Xóa dòng `otp` {{server/routes/user/auth.ts:211}}, thêm dòng `session` {{server/routes/user/auth.ts:214-223}}. Mã sai: +1 bộ đếm KV {{server/routes/user/auth.ts:201}}."
+            "how": "Xóa dòng `otp` {{server/routes/user/auth.ts:212}}, thêm dòng `session` {{server/routes/user/auth.ts:215-224}}. Mã sai: +1 bộ đếm KV {{server/routes/user/auth.ts:202}}."
           }
         ],
         "auto": [
@@ -10737,52 +10737,52 @@ const MODULES = [
           {
             "col": "[[tokens.account_id]]",
             "kind": "other",
-            "how": "Id tài khoản tìm theo email {{server/routes/user/auth.ts:119}}."
+            "how": "Id tài khoản tìm theo email {{server/routes/user/auth.ts:120}}."
           },
           {
             "col": "[[tokens.created_at]]",
             "kind": "now",
-            "how": "ISO UTC {{server/routes/user/auth.ts:123}}."
+            "how": "ISO UTC {{server/routes/user/auth.ts:124}}."
           },
           {
             "col": "[[tokens.expired_at]] của dòng `otp`",
             "kind": "calc",
-            "how": "Bây giờ + `otp_expiry_minutes`, ISO {{server/lib/otp-utils.ts:74-75}}, {{server/lib/otp-utils.ts:87}}."
+            "how": "Bây giờ + `otp_expiry_minutes`, ISO {{server/lib/otp-utils.ts:78-79}}, {{server/lib/otp-utils.ts:91}}."
           },
           {
             "col": "[[email_logs.user_id]] của thư mã OTP",
             "kind": "null",
-            "how": "Không truyền {{server/lib/otp-utils.ts:51-56}}."
+            "how": "Không truyền {{server/lib/otp-utils.ts:55-60}}."
           },
           {
             "col": "[[accounts]]",
             "kind": "other",
-            "how": "Không ghi: đăng nhập không lưu giờ đăng nhập (không có câu ghi [[accounts]] trong {{server/routes/user/auth.ts:51-132}})."
+            "how": "Không ghi: đăng nhập không lưu giờ đăng nhập (không có câu ghi [[accounts]] trong {{server/routes/user/auth.ts:52-133}})."
           }
         ],
         "extras": [
-          "Email: chỉ khi bật 2FA, thư mã OTP + [[email_logs]] `otp` {{server/routes/user/auth.ts:90-103}}.",
+          "Email: chỉ khi bật 2FA, thư mã OTP + [[email_logs]] `otp` {{server/routes/user/auth.ts:91-104}}.",
           "Không ghi [[audit_logs]] (code phía khách không gọi `logAuditAction`).",
-          "KV: bộ đếm mã sai `otp_fail:customer:<id tài khoản>`, sống 15 phút, xóa khi đúng {{server/lib/login-throttle.ts:28}}, {{server/lib/login-throttle.ts:81-103}}, {{server/routes/user/auth.ts:204}}.",
+          "KV: bộ đếm mã sai `otp_fail:customer:<id tài khoản>`, sống 15 phút, xóa khi đúng {{server/lib/login-throttle.ts:28}}, {{server/lib/login-throttle.ts:81-103}}, {{server/routes/user/auth.ts:205}}.",
           "**Không có giới hạn đăng nhập sai mật khẩu cho khách.** Bộ đếm sai mật khẩu theo (email, IP) và theo IP trong login-throttle.ts chỉ dùng cho nhân viên {{server/lib/login-throttle.ts:1-2}}, {{server/lib/login-throttle.ts:60-79}}; phần khách chỉ nhập các hàm đếm OTP {{server/routes/user/auth.ts:9-15}}. Chặn đoán mật khẩu duy nhất là CAPTCHA {{worker/src/routes/userRouter.ts:86-90}}."
         ],
         "batch": "Không có batch; mỗi câu chạy riêng.",
         "life": {
           "change": [
-            "Phiên không được gia hạn khi dùng (validateSessionTokenImpl chỉ đọc) {{server/routes/user/auth.ts:134-169}}."
+            "Phiên không được gia hạn khi dùng (validateSessionTokenImpl chỉ đọc) {{server/routes/user/auth.ts:135-170}}."
           ],
           "locked": [
-            "Tài khoản bị khóa không đăng nhập được (403) {{server/routes/user/auth.ts:75-78}}."
+            "Tài khoản bị khóa không đăng nhập được (403) {{server/routes/user/auth.ts:76-79}}."
           ],
           "remove": [
-            "Phiên hết hạn bị xóa thật khi được dùng lại lần đầu {{server/routes/user/auth.ts:149-157}}; phiên bị xóa khi đăng xuất, đổi / đặt lại mật khẩu, bị khóa. Không có cron dọn [[tokens]] (cron chỉ xử lý đơn) {{worker/src/index.ts:272-286}}."
+            "Phiên hết hạn bị xóa thật khi được dùng lại lần đầu {{server/routes/user/auth.ts:150-158}}; phiên bị xóa khi đăng xuất, đổi / đặt lại mật khẩu, bị khóa. Không có cron dọn [[tokens]] (cron chỉ xử lý đơn) {{worker/src/index.ts:272-286}}."
           ],
           "cascade": [
             "[[tokens]] CASCADE khi xóa [[accounts]] {{worker/migrations/0001_init.sql:43}}."
           ]
         },
         "notes": [
-          "Mã OTP lưu nguyên văn ở [[tokens.token]], cột UNIQUE {{worker/migrations/0001_init.sql:332}}: hai tài khoản cùng lúc nhận trùng mã 6 số thì INSERT thứ hai lỗi → 500 “Lỗi máy chủ nội bộ” {{worker/src/routes/userRouter.ts:157-159}}. Mã OTP của nhân viên tránh việc này bằng tiền tố {{server/lib/otp-utils.ts:155-161}}.",
+          "Mã OTP lưu nguyên văn ở [[tokens.token]], cột UNIQUE {{worker/migrations/0001_init.sql:332}}: hai tài khoản cùng lúc nhận trùng mã 6 số thì INSERT thứ hai lỗi → 500 “Lỗi máy chủ nội bộ” {{worker/src/routes/userRouter.ts:157-159}}. Mã OTP của nhân viên tránh việc này bằng tiền tố {{server/lib/otp-utils.ts:159-165}}.",
           "2FA của khách mặc định tắt {{server/lib/global-settings.ts:2}}."
         ]
       },
@@ -10807,8 +10807,8 @@ const MODULES = [
             "type": "email",
             "req": true,
             "form": "Đúng dạng {{next-client/src/components/ForgetPasswordDialog.tsx:43-46}}; tối đa 50 ký tự {{next-client/src/components/ForgetPasswordDialog.tsx:105}}.",
-            "server": "Không kiểm dạng, không trim {{worker/src/routes/userRouter.ts:485}}; tìm [[accounts.email]] đúng từng chữ; không có vẫn trả 200 cùng câu “Nếu email đã được đăng ký…” {{server/routes/user/password.ts:11-12}}, {{server/routes/user/password.ts:28-34}}.",
-            "role": "Có tài khoản → thêm dòng [[tokens]] `reset_password` {{server/routes/user/password.ts:37-43}}."
+            "server": "Không kiểm dạng, không trim {{worker/src/routes/userRouter.ts:485}}; tìm [[accounts.email]] không phân biệt hoa / thường {{server/lib/account-email.ts:14-17}}; không có vẫn trả 200 cùng câu “Nếu email đã được đăng ký…” {{server/routes/user/password.ts:12-13}}, {{server/routes/user/password.ts:29-35}}.",
+            "role": "Có tài khoản → thêm dòng [[tokens]] `reset_password` {{server/routes/user/password.ts:38-44}}."
           },
           {
             "label": "CAPTCHA",
@@ -10835,7 +10835,7 @@ const MODULES = [
             "type": "64 ký tự hex",
             "req": true,
             "form": "Không có token → “Liên kết không còn hiệu lực” {{next-client/src/app/reset-password/page.tsx:66-70}}, {{next-client/src/app/reset-password/page.tsx:147-176}}.",
-            "server": "Kiểm khi mở trang: đúng loại, chưa hết hạn, tài khoản chưa khóa {{server/routes/user/password.ts:100-117}}. Khi lưu: không có / hết hạn → 400 “Token không hợp lệ hoặc đã hết hạn!” {{server/routes/user/password.ts:129-138}}; tài khoản khóa → 403 {{server/routes/user/password.ts:149-152}}.",
+            "server": "Kiểm khi mở trang: đúng loại, chưa hết hạn, tài khoản chưa khóa {{server/routes/user/password.ts:101-118}}. Khi lưu: không có / hết hạn → 400 “Token không hợp lệ hoặc đã hết hạn!” {{server/routes/user/password.ts:130-139}}; tài khoản khóa → 403 {{server/routes/user/password.ts:150-153}}.",
             "role": "So với [[tokens.token]] (type `reset_password`) và [[tokens.expired_at]]."
           },
           {
@@ -10845,8 +10845,8 @@ const MODULES = [
             "type": "chữ",
             "req": true,
             "form": "8–72, có chữ và số {{next-client/src/app/reset-password/page.tsx:100-104}}; tối đa 50 ký tự trong ô {{next-client/src/app/reset-password/page.tsx:234}}.",
-            "server": "8–72, có chữ và số → 400 {{server/routes/user/password.ts:125-127}}; trùng mật khẩu hiện tại → 400 {{server/routes/user/password.ts:154-159}}.",
-            "role": "Băm bcrypt 10 vòng vào [[accounts.password]] {{server/routes/user/password.ts:161-165}}."
+            "server": "8–72, có chữ và số → 400 {{server/routes/user/password.ts:126-128}}; trùng mật khẩu hiện tại → 400 {{server/routes/user/password.ts:155-160}}.",
+            "role": "Băm bcrypt 10 vòng vào [[accounts.password]] {{server/routes/user/password.ts:162-166}}."
           },
           {
             "label": "Nhập lại mật khẩu mới",
@@ -10887,73 +10887,73 @@ const MODULES = [
           {
             "from": "Email (có tài khoản)",
             "to": "[[tokens]]",
-            "how": "Một dòng `reset_password`, hạn 60 phút {{server/routes/user/password.ts:35-43}}."
+            "how": "Một dòng `reset_password`, hạn 60 phút {{server/routes/user/password.ts:36-44}}."
           },
           {
             "from": "Email (có tài khoản)",
             "to": "[[email_logs]]",
-            "how": "Một dòng `reset_password` {{server/routes/user/password.ts:61-84}}. Link = địa chỉ web gửi yêu cầu (nếu thuộc danh sách cho phép, nếu không thì VITE_CLIENT_BASE_URL) + `/reset-password?token=…` {{worker/src/routes/userRouter.ts:489-521}}."
+            "how": "Một dòng `reset_password` {{server/routes/user/password.ts:62-85}}. Link = địa chỉ web gửi yêu cầu (nếu thuộc danh sách cho phép, nếu không thì VITE_CLIENT_BASE_URL) + `/reset-password?token=…` {{worker/src/routes/userRouter.ts:489-521}}."
           },
           {
             "from": "Mật khẩu mới",
             "to": "[[accounts.password]]",
-            "how": "bcrypt 10 vòng {{server/routes/user/password.ts:161-165}}."
+            "how": "bcrypt 10 vòng {{server/routes/user/password.ts:162-166}}."
           },
           {
             "from": "Mật khẩu mới",
             "to": "[[tokens]]",
-            "how": "Xóa thật dòng reset vừa dùng và mọi dòng `session` của tài khoản {{server/routes/user/password.ts:167-174}}."
+            "how": "Xóa thật dòng reset vừa dùng và mọi dòng `session` của tài khoản {{server/routes/user/password.ts:168-175}}."
           }
         ],
         "auto": [
           {
             "col": "[[tokens.token]] (reset)",
             "kind": "gen",
-            "how": "32 byte ngẫu nhiên, hex {{server/routes/user/password.ts:14-18}}."
+            "how": "32 byte ngẫu nhiên, hex {{server/routes/user/password.ts:15-19}}."
           },
           {
             "col": "[[tokens.expired_at]] (reset)",
             "kind": "calc",
-            "how": "Bây giờ + 60 phút, ISO {{server/routes/user/password.ts:36}}, {{server/routes/user/password.ts:41}}."
+            "how": "Bây giờ + 60 phút, ISO {{server/routes/user/password.ts:37}}, {{server/routes/user/password.ts:42}}."
           },
           {
             "col": "[[tokens.created_at]]",
             "kind": "now",
-            "how": "{{server/routes/user/password.ts:42}}"
+            "how": "{{server/routes/user/password.ts:43}}"
           },
           {
             "col": "[[accounts.updated_at]]",
             "kind": "now",
-            "how": "{{server/routes/user/password.ts:164}}"
+            "how": "{{server/routes/user/password.ts:165}}"
           },
           {
             "col": "[[email_logs.user_id]]",
             "kind": "other",
-            "how": "= **id tài khoản** ([[accounts.id]]), không phải id hồ sơ [[users.id]] {{server/routes/user/password.ts:80}}."
+            "how": "= **id tài khoản** ([[accounts.id]]), không phải id hồ sơ [[users.id]] {{server/routes/user/password.ts:81}}."
           }
         ],
         "extras": [
-          "Email đặt lại mật khẩu (hạn link 60 phút) qua mail queue; [[email_logs]] pending → sent / failed {{server/routes/user/password.ts:61-84}}, {{server/lib/mail-queue.ts:61-120}}.",
-          "Đặt lại xong: không gửi email báo, không ghi [[audit_logs]] (không có lời gọi trong {{server/routes/user/password.ts:119-177}})."
+          "Email đặt lại mật khẩu (hạn link 60 phút) qua mail queue; [[email_logs]] pending → sent / failed {{server/routes/user/password.ts:62-85}}, {{server/lib/mail-queue.ts:61-120}}.",
+          "Đặt lại xong: không gửi email báo, không ghi [[audit_logs]] (không có lời gọi trong {{server/routes/user/password.ts:120-178}})."
         ],
-        "batch": "Không có batch: UPDATE [[accounts]] → DELETE token reset → DELETE các phiên {{server/routes/user/password.ts:162-174}}.",
+        "batch": "Không có batch: UPDATE [[accounts]] → DELETE token reset → DELETE các phiên {{server/routes/user/password.ts:163-175}}.",
         "life": {
           "change": [
             "[[accounts.password]], [[accounts.updated_at]]."
           ],
           "locked": [
-            "Tài khoản bị khóa không đặt lại được (403) {{server/routes/user/password.ts:149-152}}."
+            "Tài khoản bị khóa không đặt lại được (403) {{server/routes/user/password.ts:150-153}}."
           ],
           "remove": [
-            "Token reset đã dùng: xóa thật {{server/routes/user/password.ts:168}}. Các link reset khác của cùng tài khoản (khi bấm gửi nhiều lần) **không** bị xóa, vẫn dùng được tới hết 60 phút.",
-            "Mọi phiên bị xóa: khách bị đăng xuất mọi thiết bị {{server/routes/user/password.ts:169-174}}. Token hết hạn không có chỗ nào dọn {{worker/src/index.ts:272-286}}."
+            "Token reset đã dùng: xóa thật {{server/routes/user/password.ts:169}}. Các link reset khác của cùng tài khoản (khi bấm gửi nhiều lần) **không** bị xóa, vẫn dùng được tới hết 60 phút.",
+            "Mọi phiên bị xóa: khách bị đăng xuất mọi thiết bị {{server/routes/user/password.ts:170-175}}. Token hết hạn không có chỗ nào dọn {{worker/src/index.ts:272-286}}."
           ],
           "cascade": [
             "Không có bảng con bị đụng."
           ]
         },
         "notes": [
-          "[[email_logs.user_id]] nhận id tài khoản thay vì id hồ sơ {{server/routes/user/password.ts:80}}, trong khi cột trỏ tới [[users]] {{worker/migrations/0009_cleanup_old_structures.sql:173}}: nhật ký có thể gắn sai khách khi hai id khác nhau; nếu không có [[users]] trùng id, việc khóa ngoại có từ chối INSERT hay không: chưa xác định (lỗi ghi nhật ký chỉ in log, thư vẫn gửi {{server/lib/mail-queue.ts:80-82}}).",
+          "[[email_logs.user_id]] nhận id tài khoản thay vì id hồ sơ {{server/routes/user/password.ts:81}}, trong khi cột trỏ tới [[users]] {{worker/migrations/0009_cleanup_old_structures.sql:173}}: nhật ký có thể gắn sai khách khi hai id khác nhau; nếu không có [[users]] trùng id, việc khóa ngoại có từ chối INSERT hay không: chưa xác định (lỗi ghi nhật ký chỉ in log, thư vẫn gửi {{server/lib/mail-queue.ts:80-82}}).",
           "Đặt lại xong không tự đăng nhập: trang chờ 3 giây rồi mở hộp đăng nhập `/?login=1` {{next-client/src/app/reset-password/page.tsx:16-17}}, {{next-client/src/app/reset-password/page.tsx:88-92}}."
         ]
       },
@@ -11648,7 +11648,7 @@ const MODULES = [
             "type": "chữ",
             "req": true,
             "form": "Không trống {{next-client/src/components/user/account/ChangePasswordDialog.tsx:40-43}}.",
-            "server": "Thiếu → 400 “Thiếu thông tin đổi mật khẩu” {{server/routes/user/password.ts:185-187}}; sai → 400 “Mật khẩu hiện tại không đúng” {{server/routes/user/password.ts:195-196}}.",
+            "server": "Thiếu → 400 “Thiếu thông tin đổi mật khẩu” {{server/routes/user/password.ts:186-188}}; sai → 400 “Mật khẩu hiện tại không đúng” {{server/routes/user/password.ts:196-197}}.",
             "role": "So với [[accounts.password]]."
           },
           {
@@ -11657,8 +11657,8 @@ const MODULES = [
             "type": "chữ",
             "req": true,
             "form": "8–72, có chữ và số {{next-client/src/components/user/account/ChangePasswordDialog.tsx:44-47}}; khác mật khẩu hiện tại {{next-client/src/components/user/account/ChangePasswordDialog.tsx:52-55}}.",
-            "server": "8–72, có chữ và số → 400 {{server/routes/user/password.ts:188-190}}; trùng mật khẩu cũ → 400 {{server/routes/user/password.ts:199-202}}.",
-            "role": "Băm bcrypt 10 vòng vào [[accounts.password]] {{server/routes/user/password.ts:204-209}}."
+            "server": "8–72, có chữ và số → 400 {{server/routes/user/password.ts:189-191}}; trùng mật khẩu cũ → 400 {{server/routes/user/password.ts:200-203}}.",
+            "role": "Băm bcrypt 10 vòng vào [[accounts.password]] {{server/routes/user/password.ts:205-210}}."
           },
           {
             "label": "Xác nhận mật khẩu mới",
@@ -11687,26 +11687,26 @@ const MODULES = [
           {
             "from": "Mật khẩu mới",
             "to": "[[accounts.password]]",
-            "how": "bcrypt 10 vòng {{server/routes/user/password.ts:204-209}}."
+            "how": "bcrypt 10 vòng {{server/routes/user/password.ts:205-210}}."
           },
           {
             "from": "Đổi xong",
             "to": "[[tokens]]",
-            "how": "Xóa thật mọi dòng `session` của tài khoản {{server/routes/user/password.ts:211-223}}."
+            "how": "Xóa thật mọi dòng `session` của tài khoản {{server/routes/user/password.ts:212-224}}."
           }
         ],
         "auto": [
           {
             "col": "[[accounts.updated_at]]",
             "kind": "now",
-            "how": "ISO UTC {{server/routes/user/password.ts:205-208}}."
+            "how": "ISO UTC {{server/routes/user/password.ts:206-209}}."
           }
         ],
         "extras": [
           "Không gửi email báo đổi mật khẩu.",
-          "Không ghi [[audit_logs]] (code phía khách không gọi `logAuditAction`). (hàm {{server/routes/user/password.ts:179-226}})."
+          "Không ghi [[audit_logs]] (code phía khách không gọi `logAuditAction`). (hàm {{server/routes/user/password.ts:180-227}})."
         ],
-        "batch": "UPDATE [[accounts]] rồi DELETE [[tokens]]; lỗi DELETE chỉ in cảnh báo {{server/routes/user/password.ts:206-222}}.",
+        "batch": "UPDATE [[accounts]] rồi DELETE [[tokens]]; lỗi DELETE chỉ in cảnh báo {{server/routes/user/password.ts:207-223}}.",
         "life": {
           "change": [
             "[[accounts.password]], [[accounts.updated_at]]."
@@ -11715,14 +11715,14 @@ const MODULES = [
             "[[accounts.email]]."
           ],
           "remove": [
-            "Xóa thật mọi phiên, **kể cả phiên đang dùng** {{server/routes/user/password.ts:214-219}}. Dòng `otp` / `reset_password` giữ nguyên."
+            "Xóa thật mọi phiên, **kể cả phiên đang dùng** {{server/routes/user/password.ts:215-220}}. Dòng `otp` / `reset_password` giữ nguyên."
           ],
           "cascade": [
             "Không có bảng con bị đụng."
           ]
         },
         "notes": [
-          "Vì phiên đang dùng cũng bị xóa {{server/routes/user/password.ts:214-219}}: hộp báo “Đã cập nhật mật khẩu” {{next-client/src/components/user/account/ChangePasswordDialog.tsx:60}}, nhưng yêu cầu kế tiếp nhận 401 → trang xóa `userProfile` và mở hộp đăng nhập “Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.” {{next-client/src/lib/api/http.ts:50-73}}."
+          "Vì phiên đang dùng cũng bị xóa {{server/routes/user/password.ts:215-220}}: hộp báo “Đã cập nhật mật khẩu” {{next-client/src/components/user/account/ChangePasswordDialog.tsx:60}}, nhưng yêu cầu kế tiếp nhận 401 → trang xóa `userProfile` và mở hộp đăng nhập “Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.” {{next-client/src/lib/api/http.ts:50-73}}."
         ]
       },
       {
