@@ -317,6 +317,8 @@ export async function createPostImpl(
       savedImage = uploadResult.url;
     } catch (e) {
       console.error('Upload post image failed', e);
+      // A failed upload stops the save: the user is told, never "saved" without the image
+      throw e;
     }
   }
 
@@ -490,6 +492,8 @@ export async function updatePostImpl(
       data.featured_image = uploadResult.url;
     } catch (e) {
       console.error('Upload post image failed', e);
+      // A failed upload stops the save: the user is told, never "saved" without the new image
+      throw e;
     }
   }
 

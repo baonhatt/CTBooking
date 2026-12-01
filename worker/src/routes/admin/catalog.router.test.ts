@@ -3,6 +3,7 @@ import moviesRouter from './movies.router';
 import vouchersRouter from './vouchers.router';
 import branchesRouter from './branches.router';
 import sitemediaRouter from './site-media.router';
+import { cloudinarySignedParams } from '../../utils';
 import { deleteMovieImpl, listAdminMoviesImpl, updateMovieStatusImpl } from '../../../../server/routes/admin/movies';
 import { listVoucherPackageOptionsImpl, getVoucherImpl } from '../../../../server/routes/admin/vouchers';
 import {
@@ -245,6 +246,52 @@ describe('site media and Cloudinary signing', () => {
     });
     expect(good.status).toBe(200);
     expect(await good.json()).toHaveProperty('signature');
+  });
+
+  it('signs a unique file name and no overwrite, and hands the browser exactly the params it signed', async () => {
+    for (const [folder, resourceType] of [
+      ['ctbooking/images/hero_section', 'image'],
+      ['ctbooking/videos/hero_section', 'video']
+    ]) {
+      const res = await call(sitemediaRouter, '/api/admin/cloudinary/sign', {
+        method: 'POST',
+        body: { folder, resource_type: resourceType }
+      });
+      expect(res.status).toBe(200);
+      const signed: any = await res.json();
+      expect(signed.upload_params).toMatchObject({ use_filename: 'true', unique_filename: 'true', overwrite: 'false' });
+      expect(signed.upload_params).not.toHaveProperty('public_id');
+      // The browser (client/lib/api/uploads.ts) posts folder, timestamp and upload_params: the signature covers them all
+      const expected = await cloudinarySignedParams(env, { timestamp: signed.timestamp, folder, ...signed.upload_params });
+      expect(signed.signature).toBe(expected.signature);
+    }
+  });
+
+  it('the server-side video upload also asks for a unique file name and no overwrite (Cloudinary stubbed)', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: any) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ public_id: 'ctbooking/videos/hero_section/clip_x1y2', secure_url: 'https://res.cloudinary.com/v.mp4' })
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const form = new FormData();
+      form.append('folder', 'hero_section');
+      form.append('file', new File([new Uint8Array([1, 2, 3])], 'clip.mp4', { type: 'video/mp4' }));
+      const res = await sitemediaRouter.request('/api/admin/uploads/video', { method: 'POST', body: form }, env as any, executionContext);
+      expect(res.status).toBe(200);
+      const posted = (fetchMock.mock.calls[0] as any)[1].body as FormData;
+      expect(posted.get('use_filename')).toBe('true');
+      expect(posted.get('unique_filename')).toBe('true');
+      expect(posted.get('overwrite')).toBe('false');
+      const signedFields: Record<string, string> = {};
+      posted.forEach((value, name) => {
+        if (!['file', 'api_key', 'signature'].includes(name)) signedFields[name] = String(value);
+      });
+      expect(posted.get('signature')).toBe((await cloudinarySignedParams(env, signedFields)).signature);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('branch staff may add media: the create gets their branches, and its refusals keep their status', async () => {

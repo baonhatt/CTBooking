@@ -119,10 +119,13 @@ export function uploadDirectToCloudinary(
           body: JSON.stringify({ folder, resource_type: resourceType })
         });
         if (!data?.signature || !data?.timestamp || !data?.api_key) return null;
+        // The upload options the server signed (unique file name, never overwrite): posted exactly as signed
+        if (!data?.upload_params || typeof data.upload_params !== 'object') return null;
         return {
           signature: String(data.signature),
           timestamp: Number(data.timestamp),
-          api_key: String(data.api_key)
+          api_key: String(data.api_key),
+          upload_params: data.upload_params as Record<string, string>
         };
       } catch {
         return null;
@@ -163,10 +166,9 @@ export function uploadDirectToCloudinary(
         form.append('api_key', signed.api_key);
         form.append('timestamp', String(signed.timestamp));
         form.append('signature', signed.signature);
-        form.append('use_filename', 'true');
-        form.append('unique_filename', 'false');
-        form.append('overwrite', 'true');
-        form.append('allowed_formats', isVideo ? 'mp4,webm,mov' : 'jpg,jpeg,png,webp,gif');
+        for (const [name, value] of Object.entries(signed.upload_params)) {
+          form.append(name, String(value));
+        }
       } else {
         reject(new Error('Lỗi ký gửi signature từ Server, không thể upload file ảnh.'));
         return;

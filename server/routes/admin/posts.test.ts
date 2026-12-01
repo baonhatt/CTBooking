@@ -298,3 +298,35 @@ describe('loadPostStaffNames', () => {
     expect((await loadPostStaffNames(db, tables, [])).size).toBe(0);
   });
 });
+
+describe('a failed image upload stops the save', () => {
+  const failingUploader = vi.fn(async () => {
+    throw Object.assign(new Error('Tải ảnh lên thất bại, vui lòng thử lại'), { statusCode: 502 });
+  });
+  const IMAGE = 'data:image/png;base64,iVBORw0KGgo=';
+
+  it('create: the error reaches the caller and no post is written', async () => {
+    const { db, writes } = makeDb(undefined);
+    await expect(
+      createPostImpl(
+        db,
+        tables,
+        { title: 'T', content: '<p>x</p>', all_branches: true, image_base64: IMAGE } as any,
+        undefined,
+        failingUploader,
+        staff
+      )
+    ).rejects.toMatchObject({ statusCode: 502 });
+    expect(postWrites(writes)).toHaveLength(0);
+  });
+
+  it('update: the error reaches the caller, the post is not changed and the old image is not deleted', async () => {
+    const { db, writes } = makeDb(postRow({ featured_image: 'https://res.cloudinary.com/c/image/upload/v1/old.webp' }));
+    const deleter = vi.fn(async () => undefined);
+    await expect(
+      updatePostImpl(db, tables, 7, { title: 'New', image_base64: IMAGE } as any, undefined, failingUploader, deleter, staff)
+    ).rejects.toMatchObject({ statusCode: 502 });
+    expect(postWrites(writes)).toHaveLength(0);
+    expect(deleter).not.toHaveBeenCalled();
+  });
+});

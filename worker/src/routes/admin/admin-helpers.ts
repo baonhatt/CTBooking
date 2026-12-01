@@ -18,18 +18,32 @@ export function getMailer(c: Context) {
   };
 }
 
+export const UPLOAD_FAILED_MESSAGE = 'Tải ảnh lên thất bại, vui lòng thử lại';
+export const UPLOAD_NOT_CONFIGURED_MESSAGE = 'Chưa cấu hình nơi lưu ảnh (Cloudinary), không thể tải ảnh lên';
+
+function uploadError(statusCode: number, message: string) {
+  return Object.assign(new Error(message), { statusCode });
+}
+
 export const getCloudHelpers = (c: Context, env: any) => {
   return {
+    // Uploads the image and answers its Cloudinary url. A failure throws (502, or 503 without Cloudinary) so the
+    // caller saves nothing and the user sees the error; the base64 data is never returned to be stored as the url.
     uploader: async (base64: string, folder: string) => {
+      if (!hasCloudinary(env)) throw uploadError(503, UPLOAD_NOT_CONFIGURED_MESSAGE);
+      let url = '';
       try {
-        if (hasCloudinary(env)) {
-          const res = await uploadCloudinaryImageDataURI(env, base64, folder);
-          return { url: res.url };
-        }
+        const res = await uploadCloudinaryImageDataURI(env, base64, folder);
+        url = res.url;
       } catch (err) {
-        console.warn('[Uploader] Cloudinary upload failed, using Data URI fallback:', err);
+        console.error('[Uploader] Cloudinary upload failed:', err);
+        throw uploadError(502, UPLOAD_FAILED_MESSAGE);
       }
-      return { url: base64 };
+      if (!/^https?:\/\//i.test(url)) {
+        console.error('[Uploader] Cloudinary answered without an image url');
+        throw uploadError(502, UPLOAD_FAILED_MESSAGE);
+      }
+      return { url };
     },
     deleter: async (url: string, type: 'image' | 'video' = 'image') => {
       try {

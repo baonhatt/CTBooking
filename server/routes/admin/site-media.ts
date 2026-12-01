@@ -93,7 +93,9 @@ export async function createSiteMediaImpl(
     is_active
   } = args;
 
-  // 1. Check for existing item with same section + public_id (or url)
+  // 1. Check for an existing item with the same section + public_id (or url). Uploads never overwrite and every
+  // upload gets its own public_id (CLOUDINARY_UPLOAD_NAMING), so re-uploading a file with the same name makes a new
+  // file and a new row. A match here is only the SAME stored file sent again (e.g. a retried save), never another file.
   const conditions: any[] = [eq(tables.site_media.section, String(section))];
   if (public_id) conditions.push(eq(tables.site_media.public_id, String(public_id)));
   else conditions.push(eq(tables.site_media.url, String(url)));
@@ -103,8 +105,8 @@ export async function createSiteMediaImpl(
   });
 
   if (existing) {
-    // Upsert: the same file again updates the existing row, which keeps its own branches. Staff may only touch it
-    // when it is fully theirs.
+    // The same stored file again updates its existing row instead of adding a duplicate; the row keeps its own
+    // branches. Staff may only touch it when it is fully theirs.
     if (!staffMayModify(await readBranchScope(anyDb, 'media', existing.id), restrictToBranchIds)) {
       throw Object.assign(new Error('Bạn không có quyền với media của chi nhánh khác hoặc media dùng chung'), { statusCode: 403 });
     }
@@ -201,8 +203,8 @@ export async function listSiteMediaImpl(
 
 /**
  * Whether saving points the row at a DIFFERENT stored file, so the old one can be deleted. The storage id (public_id)
- * decides: the same id means the file was overwritten in place (only the version in the url changed), and deleting
- * "the old file" would delete the new one. Rows without a storage id compare the url.
+ * decides: uploads never overwrite, so a new upload always has a new id, and the same id means the same file (deleting
+ * "the old file" would delete the one still in use). Rows without a storage id compare the url.
  */
 export function isAssetReplaced(
   existing: { url?: string | null; public_id?: string | null },

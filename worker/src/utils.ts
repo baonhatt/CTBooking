@@ -236,24 +236,34 @@ export function optimizeCloudinaryVideoUrl(url: string, width?: number, quality:
   return `${parts[0]}/upload/${transformations.join(',')}/${parts[1]}`;
 }
 
+/**
+ * Naming options sent (and signed) with every Cloudinary upload. Cloudinary keeps the file name but adds a random
+ * suffix, and never replaces an existing file: an upload of "banner.jpg" by one branch can never change the
+ * "banner.jpg" another branch (or every branch) already shows. Each upload gets its own public_id, so deleting the
+ * file a record used before deletes only that file.
+ */
+export const CLOUDINARY_UPLOAD_NAMING = {
+  use_filename: 'true',
+  unique_filename: 'true',
+  overwrite: 'false'
+} as const;
+
 export async function uploadCloudinaryImageDataURI(env: any, dataUri: string, folder: string) {
   const cloudName = String(env.CLOUDINARY_CLOUD_NAME || '');
   const timestamp = Math.floor(Date.now() / 1000);
   const params = {
     timestamp,
     folder,
-    use_filename: 'true',
-    unique_filename: 'false',
-    overwrite: 'true',
+    ...CLOUDINARY_UPLOAD_NAMING,
     transformation: 'q_auto,f_webp,w_1280,c_limit'
   };
   const signed = await cloudinarySignedParams(env, params);
   const form = new FormData();
   form.append('file', dataUri);
   form.append('folder', folder);
-  form.append('use_filename', 'true');
-  form.append('unique_filename', 'false');
-  form.append('overwrite', 'true');
+  form.append('use_filename', CLOUDINARY_UPLOAD_NAMING.use_filename);
+  form.append('unique_filename', CLOUDINARY_UPLOAD_NAMING.unique_filename);
+  form.append('overwrite', CLOUDINARY_UPLOAD_NAMING.overwrite);
   form.append('timestamp', String(timestamp));
   form.append('api_key', signed.api_key);
   form.append('signature', signed.signature);

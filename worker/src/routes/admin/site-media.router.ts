@@ -4,7 +4,7 @@ import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../../../../shared/schema';
 import { requireStaffAuth, requirePermission } from '../../middleware';
 import { getRestrictBranchIds, getCloudHelpers } from './admin-helpers';
-import { hasCloudinary, parseMediaUrl, pingIndexNow, cloudinarySignedParams } from '../../utils';
+import { hasCloudinary, parseMediaUrl, pingIndexNow, cloudinarySignedParams, CLOUDINARY_UPLOAD_NAMING } from '../../utils';
 
 
 
@@ -70,28 +70,24 @@ sitemediaRouter.post('/api/admin/cloudinary/sign', requireStaffAuth, requirePerm
 
     if (!folder || !resourceType) return c.json({ message: 'Thiếu tham số cần thiết' }, 400);
 
-    // Only the folders the admin screens upload into: a signature allows overwriting any file of the signed folder
+    // Only the folders the admin screens upload into: a signature allows adding files to the signed folder
     if (!isAllowedUploadFolder(folder, resourceType)) return c.json({ message: 'Thư mục tải lên không hợp lệ' }, 400);
 
     const timestamp = Math.floor(Date.now() / 1000);
 
     const isVideo = resourceType === 'video';
 
-    const params = {
-      timestamp,
-
-      folder,
-
-      use_filename: 'true',
-
-      unique_filename: 'false',
-
-      overwrite: 'true',
+    // Everything the browser must post besides file, folder, timestamp, api_key and signature. The browser posts
+    // exactly these (upload_params), so the signature always matches and an upload never overwrites a file.
+    const uploadParams: Record<string, string> = {
+      ...CLOUDINARY_UPLOAD_NAMING,
 
       ...(isVideo
         ? { allowed_formats: 'mp4,webm,mov' } // 100MB for video
         : { allowed_formats: 'jpg,jpeg,png,webp,gif' }) // 5MB for images
-    } as Record<string, string | number>;
+    };
+
+    const params = { timestamp, folder, ...uploadParams } as Record<string, string | number>;
 
     const signed = await cloudinarySignedParams(env, params);
 
@@ -100,7 +96,9 @@ sitemediaRouter.post('/api/admin/cloudinary/sign', requireStaffAuth, requirePerm
 
       signature: signed.signature,
 
-      api_key: signed.api_key
+      api_key: signed.api_key,
+
+      upload_params: uploadParams
     });
   } catch (err: any) {
     return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
@@ -132,12 +130,12 @@ sitemediaRouter.post('/api/admin/uploads/video', requireStaffAuth, requirePermis
 
       const timestamp = Math.floor(Date.now() / 1000);
 
-      // Determine folder with clean overwrite logic
+      // Determine the folder (uploads never overwrite: CLOUDINARY_UPLOAD_NAMING)
 
       let folder = String(env.CLOUDINARY_UPLOAD_FOLDER || 'ctbooking/videos');
 
       if (folderParam) {
-        // Only the folders the admin screens use (uploads overwrite a file of the same name in the folder)
+        // Only the folders the admin screens use
         const safeFolder = String(folderParam);
         if (!CLOUDINARY_UPLOAD_SUBFOLDERS.includes(safeFolder)) {
           return c.json({ message: 'Thư mục tải lên không hợp lệ' }, 400);
@@ -151,11 +149,7 @@ sitemediaRouter.post('/api/admin/uploads/video', requireStaffAuth, requirePermis
 
         folder,
 
-        use_filename: 'true',
-
-        unique_filename: 'false',
-
-        overwrite: 'true',
+        ...CLOUDINARY_UPLOAD_NAMING,
 
         eager: 'q_auto,w_1280,h_720,c_limit,f_mp4,vc_h264',
 
@@ -170,11 +164,11 @@ sitemediaRouter.post('/api/admin/uploads/video', requireStaffAuth, requirePermis
 
       cf.append('folder', folder);
 
-      cf.append('use_filename', 'true');
+      cf.append('use_filename', CLOUDINARY_UPLOAD_NAMING.use_filename);
 
-      cf.append('unique_filename', 'false');
+      cf.append('unique_filename', CLOUDINARY_UPLOAD_NAMING.unique_filename);
 
-      cf.append('overwrite', 'true');
+      cf.append('overwrite', CLOUDINARY_UPLOAD_NAMING.overwrite);
 
       cf.append('timestamp', String(timestamp));
 

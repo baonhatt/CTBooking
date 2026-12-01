@@ -201,7 +201,8 @@ export async function updateMovieImpl(
       payload.cover_image = uploadResult.url;
     } catch (error) {
       console.error('Lỗi khi upload ảnh:', error);
-      // Có thể throw lỗi hoặc bỏ qua
+      // A failed upload stops the save: the user is told, never "saved" without the new image
+      throw error;
     }
   } else if (data.cover_image !== undefined) {
     payload.cover_image = data.cover_image;
