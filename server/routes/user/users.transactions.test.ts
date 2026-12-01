@@ -22,7 +22,6 @@ const BOOKING = {
   booking_type: 'combo_vr',
   ticket_count: 3,
   total_price: 140000,
-  original_total_price: 150000,
   voucher_discount_amount: 10000,
   voucher_code_snapshot: 'SALE10',
   voucher_id: 7,
@@ -83,10 +82,9 @@ function historyDb() {
       package_name: 'Vé 1 người',
       unit_price: 50000,
       quantity: 2,
-      branch_id: 2,
       movies: [
-        { movie_id: 11, title: 'Phim A', cover_image: 'a.jpg', duration_min: 90 },
-        { movie_id: 12, title: 'Phim B', cover_image: 'b.jpg', duration_min: 100 }
+        { movie_id: 11, title: 'Phim A', duration_min: 90 },
+        { movie_id: 12, title: 'Phim B', duration_min: 100 }
       ]
     },
     {
@@ -96,8 +94,7 @@ function historyDb() {
       package_name: 'VR',
       unit_price: 50000,
       quantity: 1,
-      voucher_discount_amount: 10000,
-      branch_id: 2
+      voucher_discount_amount: 10000
     }
   ]);
   return { db, raw };

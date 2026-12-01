@@ -33,7 +33,6 @@ export interface AdminUserDetail {
   fullname: string;
   phone: string;
   email: string;
-  avatar: string | null;
   gender: string | null;
   dob: string | null;
   is_active: boolean;

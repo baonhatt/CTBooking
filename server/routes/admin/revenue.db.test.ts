@@ -538,8 +538,7 @@ describe('transaction detail', () => {
         package_name: 'VR 30',
         unit_price: 50000,
         quantity: 2,
-        voucher_discount_amount: 10000,
-        discounted_unit_price: 45000
+        voucher_discount_amount: 10000
       }
     ]);
     insertRows(detailDb.raw, 'auditLogs', [{ id: 1, staff_fullname: 'Nhan vien A', action: 'create', entity_type: 'booking', entity_id: '701', created_at: 'x' }]);
@@ -558,7 +557,6 @@ describe('transaction detail', () => {
       package_name: 'VR 30',
       quantity: 2,
       unit_price: 50000,
-      discounted_unit_price: 45000,
       voucher_discount_amount: 10000,
       line_total: 90000
     });

@@ -24,7 +24,7 @@ import {
 
 const NOW = '2026-11-01T00:00:00.000Z';
 
-const ACCOUNT = { bank_code: 'VCB', bank_name: 'Vietcombank', account_number: '0071000123', account_name: 'CINE', qr_code_url: '' };
+const ACCOUNT = { bank_code: 'VCB', bank_name: 'Vietcombank', account_number: '0071000123', account_name: 'CINE' };
 
 function listsDb() {
   const { db, raw } = makeSqliteDb(['movies', 'genres', 'movie_genres', 'package_features', 'branches', 'branch_banners', 'branch_payment_accounts']);
@@ -173,7 +173,6 @@ describe('branch bank account', () => {
       bank_name: '',
       account_number: '123',
       account_name: '',
-      qr_code_url: ''
     });
     expect(paymentConfigOf({ hotline: '1' })).toBeUndefined();
     expect(paymentConfigOf('{broken')).toBeUndefined();

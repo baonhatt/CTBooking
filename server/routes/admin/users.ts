@@ -84,7 +84,7 @@ export async function getUserByIdImpl(
   // Only the columns the detail shows (the account's password hash is never read)
   const user = await anyDb.query.users.findFirst({
     where: eq(tables.users.id, id),
-    columns: { id: true, fullname: true, phone: true, avatar: true, gender: true, dob: true, created_at: true, updated_at: true },
+    columns: { id: true, fullname: true, phone: true, gender: true, dob: true, created_at: true, updated_at: true },
     with: {
       accounts: { columns: { email: true, is_active: true, login_type: true, created_at: true } }
     }
@@ -163,7 +163,6 @@ export async function getUserByIdImpl(
     id: user.id,
     fullname: user.fullname || '',
     phone: user.phone || '',
-    avatar: user.avatar || null,
     gender: user.gender || null,
     dob: user.dob || null,
     email: user.accounts[0]?.email || '',

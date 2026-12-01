@@ -1,5 +1,28 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { eq, and, gte, lte, desc, count, or, like } from 'drizzle-orm';
 import { clampPage } from './paging';
+
+// ==================== WHERE THE REQUEST CAME FROM ====================
+
+/** Longest browser text kept on an audit line. */
+const USER_AGENT_MAX_LENGTH = 500;
+
+type RequestOrigin = { ipAddress: string | null; userAgent: string | null };
+
+/** The address and browser of the request being served; set once per request by the worker (runWithRequestOrigin). */
+const requestOrigin = new AsyncLocalStorage<RequestOrigin>();
+
+/**
+ * Runs the rest of a request with its address and browser known, so every audit line it writes records them without
+ * each caller passing them. Outside a request (scheduled jobs, tests) both stay empty.
+ */
+export function runWithRequestOrigin<T>(ipAddress: string | null | undefined, userAgent: string | null | undefined, next: () => T): T {
+  const origin: RequestOrigin = {
+    ipAddress: (ipAddress || '').trim() || null,
+    userAgent: (userAgent || '').trim().slice(0, USER_AGENT_MAX_LENGTH) || null
+  };
+  return requestOrigin.run(origin, next);
+}
 
 /**
  * Log an audit action
@@ -43,6 +66,8 @@ export async function logAuditAction(
       entityId: entityId === null || entityId === undefined || entityId === '' ? null : String(entityId),
       oldValues: oldValues || details,
       newValues: newValues,
+      ipAddress: requestOrigin.getStore()?.ipAddress ?? null,
+      userAgent: requestOrigin.getStore()?.userAgent ?? null,
       createdAt: now
     });
   } catch (error) {

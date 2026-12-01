@@ -6,7 +6,6 @@ interface Staff {
   email: string;
   fullname: string;
   phone?: string;
-  avatar?: string;
   isSuperAdmin: boolean;
   forcePasswordChange: boolean;
   lastLoginAt?: string;

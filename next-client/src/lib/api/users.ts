@@ -20,7 +20,6 @@ export async function getUserById(id: number) {
     fullname: string;
     phone: string;
     email: string;
-    avatar: string | null;
     is_active: boolean;
     login_type: string;
     account_created_at: string;

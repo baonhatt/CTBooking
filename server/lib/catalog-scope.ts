@@ -443,8 +443,6 @@ function customerPackageColumns() {
     type: packages.type,
     is_member_only: packages.is_member_only,
     movie_scope: packages.movie_scope,
-    min_group_size: packages.min_group_size,
-    max_group_size: packages.max_group_size,
     cover_image: packages.cover_image,
     duration_min: packages.duration_min,
     vr_genre: packages.vr_genre,

@@ -17,10 +17,7 @@
 export type OrderItemMovie = {
   movie_id: number | null;
   title: string | null;
-  cover_image: string | null;
   duration_min: number | null;
-  genres: string[];
-  release_date: string | null;
 };
 
 /** One line of an order: one package (movie or VR) with its quantity and its share of the voucher discount. */
@@ -30,18 +27,11 @@ export type OrderItem = {
   package_id: number | null;
   package_code: string | null;
   package_name: string | null;
-  description: string | null;
-  features: string[];
   unit_price: number;
   quantity: number;
-  discounted_unit_price: number | null;
   voucher_discount_amount: number;
   line_total: number;
-  vr_genre: string | null;
   duration_min: number | null;
-  cover_image: string | null;
-  min_players: number | null;
-  max_players: number | null;
   movies: OrderItemMovie[];
 };
 

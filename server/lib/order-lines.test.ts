@@ -41,9 +41,9 @@ describe('priceOrderLines', () => {
     const lines = [line(1, 'movie', 100000, 2), line(5, 'vr', 50000, 3)];
 
     for (const priced of [priceOrderLines(lines, null, 0), priceOrderLines(lines, undefined, 0)]) {
-      expect(priced.map((entry) => [entry.voucher_discount_amount, entry.line_total, entry.discounted_unit_price])).toEqual([
-        [0, 200000, 100000],
-        [0, 150000, 50000]
+      expect(priced.map((entry) => [entry.voucher_discount_amount, entry.line_total])).toEqual([
+        [0, 200000],
+        [0, 150000]
       ]);
     }
   });
@@ -56,7 +56,7 @@ describe('priceOrderLines', () => {
 
     const vr = priceOrderLines(lines, { scope: 'vr', applicable_ids: [] }, 10000);
     expect(vr.map((entry) => entry.voucher_discount_amount)).toEqual([0, 10000]);
-    expect(vr[1].discounted_unit_price).toBe(45000);
+    expect(vr[1].line_total).toBe(90000);
   });
 
   it('a voucher for every type shares the discount in proportion to the line prices', () => {
@@ -127,7 +127,7 @@ describe('priceOrderLines', () => {
     const priced = priceOrderLines(lines, { scope: 'vr', applicable_ids: [] }, 10000);
 
     expect(priced.map((entry) => entry.voucher_discount_amount)).toEqual([0, 10000]);
-    expect(priced[0].discounted_unit_price).toBe(0);
+    expect(priced[0].line_total).toBe(0);
   });
 
   it('always: the lines add up to gross - discount, and the shares to the discount (many random orders)', () => {
@@ -172,21 +172,13 @@ describe('priceOrderLines', () => {
 
 // ==================== WRITING AND READING ====================
 
-const ORDER_TABLES = ['bookings', 'booking_items', 'booking_item_movies', 'movies', 'genres', 'movie_genres'];
+const ORDER_TABLES = ['bookings', 'booking_items', 'booking_item_movies', 'movies'];
 
 function orderDb(tableNames = ORDER_TABLES) {
   const { db, raw } = makeSqliteDb(tableNames);
   insertRows(raw, 'movies', [
     { id: 8, title: 'Phim A', release_date: '2026-10-01', all_branches: 1, created_at: NOW, updated_at: NOW },
     { id: 9, title: 'Phim B', release_date: '2026-10-02', all_branches: 1, created_at: NOW, updated_at: NOW }
-  ]);
-  insertRows(raw, 'genres', [
-    { id: 1, name: 'Hài', slug: 'hai', created_at: NOW, updated_at: NOW },
-    { id: 2, name: 'Hành động', slug: 'hanh-dong', created_at: NOW, updated_at: NOW }
-  ]);
-  insertRows(raw, 'movie_genres', [
-    { movie_id: 8, genre_id: 2, position: 0, created_at: NOW, updated_at: NOW },
-    { movie_id: 8, genre_id: 1, position: 1, created_at: NOW, updated_at: NOW }
   ]);
   return { db, raw };
 }
@@ -200,17 +192,17 @@ async function storeOrder(db: any, payTxtCode: string, lines: OrderLineInput[], 
       .insert(schema.bookings)
       .values({ pay_txt_code: payTxtCode, total_price: total, ticket_count: 3, name: 'A', phone: '1', email: 'a@b.co', created_at: NOW, updated_at: NOW })
       .returning(),
-    ...(await orderLinesStatements(db, payTxtCode, priced, 2, NOW))
+    ...orderLinesStatements(db, payTxtCode, priced, NOW)
   ];
   return db.batch(statements);
 }
 
 const COMBO = () => [
   line(1, 'movie', 100000, 1, [
-    { id: 8, title: 'Phim A', cover_image: 'a.jpg', duration_min: 90 },
-    { id: 9, title: 'Phim B', cover_image: 'b.jpg', duration_min: 100 }
+    { id: 8, title: 'Phim A', duration_min: 90 },
+    { id: 9, title: 'Phim B', duration_min: 100 }
   ]),
-  line(2, 'movie', 60000, 1, [{ id: 9, title: 'Phim B', cover_image: 'b.jpg', duration_min: 100 }]),
+  line(2, 'movie', 60000, 1, [{ id: 9, title: 'Phim B', duration_min: 100 }]),
   line(5, 'vr', 50000, 1)
 ];
 
@@ -230,10 +222,10 @@ describe('orderLinesStatements and loadOrderItems', () => {
     ]);
     expect(sum(items.map((item) => item.line_total))).toBe(order.total_price);
     expect(sum(items.map((item) => item.voucher_discount_amount))).toBe(21000);
-    expect(items.every((item) => item.branch_id === 2 && item.source === 'order')).toBe(true);
+    expect(items.every((item) => item.source === 'order')).toBe(true);
     expect(items[0].movies).toEqual([
-      { movie_id: 8, title: 'Phim A', cover_image: 'a.jpg', duration_min: 90, genres: ['Hành động', 'Hài'], release_date: '2026-10-01' },
-      { movie_id: 9, title: 'Phim B', cover_image: 'b.jpg', duration_min: 100, genres: [], release_date: '2026-10-02' }
+      { movie_id: 8, title: 'Phim A', duration_min: 90 },
+      { movie_id: 9, title: 'Phim B', duration_min: 100 }
     ]);
     expect(items[1].movies.map((movie) => movie.title)).toEqual(['Phim B']);
     expect(items[2].movies).toEqual([]);

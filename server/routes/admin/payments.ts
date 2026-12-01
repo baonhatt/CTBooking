@@ -4,6 +4,7 @@ import { voucherInvoicePackageIds } from '../user/vouchers';
 import { formatDateForDb } from '../../../server/lib/date-utils';
 import { vnRangeFromInputs, sqlPaidInRange, sqlListedInRange, sqlCreatedInRange } from '../../../server/lib/vn-time';
 import { loadOrderItems, orderLineFields } from '../../lib/order-lines';
+import { originalTotalSql } from '../../lib/booking-utils';
 import { loadOrderPayments, orderBankRefSql } from '../../lib/payment-ledger';
 
 export async function listTransactionsImpl(
@@ -122,7 +123,7 @@ export async function listTransactionsImpl(
     ticket_count: tables.bookings.ticket_count,
     is_used: sql<boolean>`${tables.bookings.checked_in_at} is not null`,
     total_price: tables.bookings.total_price,
-    original_total_price: tables.bookings.original_total_price,
+    original_total_price: originalTotalSql(tables.bookings),
     payment_method: tables.bookings.payment_method,
     payment_status: tables.bookings.payment_status,
     created_at: tables.bookings.created_at,
@@ -210,7 +211,7 @@ export async function listTransactionsImpl(
       ticketCount: finalTicketCount,
       is_used: Boolean(tx.is_used),
       totalPrice: Number(tx.total_price),
-      originalTotalPrice: Number(tx.original_total_price || tx.total_price || 0),
+      originalTotalPrice: Number(tx.original_total_price || 0),
       paymentMethod: tx.payment_method,
       paymentStatus: tx.payment_status,
       createdAt: tx.created_at,
@@ -280,7 +281,7 @@ export async function getTransactionByIdImpl(
         branch_id: tables.bookings.branch_id,
         ticket_count: tables.bookings.ticket_count,
         total_price: tables.bookings.total_price,
-        original_total_price: tables.bookings.original_total_price,
+        original_total_price: originalTotalSql(tables.bookings),
         voucher_id: tables.bookings.voucher_id,
         voucher_code_snapshot: tables.bookings.voucher_code_snapshot,
         voucher_discount_amount: tables.bookings.voucher_discount_amount,
@@ -422,7 +423,7 @@ export async function getTransactionByIdImpl(
       voucher_id: booking.voucher_id,
       voucher_code: booking.voucher_code_snapshot || null,
       voucher_discount_amount: Number(booking.voucher_discount_amount || 0),
-      original_total_price: Number(booking.original_total_price || booking.total_price || 0),
+      original_total_price: Number(booking.original_total_price || 0),
       scope: voucher_scope,
       applicable_ids: voucher_applicable_ids,
       sale_name,
@@ -431,7 +432,7 @@ export async function getTransactionByIdImpl(
     booking_details: {
       ticket_count: booking.ticket_count,
       total_price: Number(booking.total_price),
-      original_total_price: Number(booking.original_total_price || booking.total_price || 0),
+      original_total_price: Number(booking.original_total_price || 0),
       pay_txt_code: booking?.pay_txt_code,
       booking_code: booking?.booking_code,
       confirmed_by_staff_name: confirmedByStaffName,

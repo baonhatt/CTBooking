@@ -23,7 +23,6 @@ function staff(id: number, overrides: Record<string, unknown> = {}) {
     email: 'staff' + id + '@example.com',
     password: 'hash',
     fullname: 'Staff ' + id,
-    avatar: 'data:image/png;base64,AAAA',
     is_super_admin: 0,
     is_active: 1,
     force_password_change: 0,

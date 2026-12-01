@@ -4,6 +4,7 @@ import { logAuditAction } from '../../../lib/audit-logger';
 import { readVoucherScope } from '../../../lib/catalog-scope';
 import { voucherInvoicePackageIds } from '../vouchers';
 import { loadOrderItems, orderLineFields } from '../../../lib/order-lines';
+import { originalTotalOf } from '../../../lib/booking-utils';
 import { ACCEPTABLE_RESULTS, loadOrderPayments } from '../../../lib/payment-ledger';
 
 export async function getBookingImpl(anyDb: any, id: number, tables: { bookings: any }) {
@@ -104,7 +105,6 @@ const TICKET_CHECK_COLUMNS: Record<string, true> = {
   email: true,
   ticket_count: true,
   total_price: true,
-  original_total_price: true,
   voucher_id: true,
   voucher_discount_amount: true,
   voucher_code_snapshot: true,
@@ -248,7 +248,7 @@ export async function getBookingByCodeImpl(
     email: booking.email,
     ticket_count: Number(booking.ticket_count),
     total_price: Number(booking.total_price),
-    original_total_price: booking.original_total_price,
+    original_total_price: originalTotalOf(booking),
     voucher_discount_amount: booking.voucher_discount_amount,
     voucher_code_snapshot: booking.voucher_code_snapshot,
     booking_type: booking.booking_type,

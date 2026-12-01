@@ -261,7 +261,6 @@ export async function createVRBookingImpl(
               user_id,
               booking_type,
               ticket_count: validated.total_quantity,
-              original_total_price: String(validated.original_total_price),
               voucher_id: voucher_applied?.voucher_details?.id || null,
               voucher_code_snapshot: voucher_applied?.voucher_details?.code || null,
               voucher_discount_amount: String(validated.voucher_discount_amount),
@@ -277,7 +276,7 @@ export async function createVRBookingImpl(
               updated_at: now
             })
             .returning(),
-          ...(await orderLinesStatements(anyDb, payTxtCode, lines, branch_id, now))
+          ...orderLinesStatements(anyDb, payTxtCode, lines, now)
         ]);
         bookingRow = Array.isArray(inserted) ? inserted[0] : inserted;
       } catch (insertError) {

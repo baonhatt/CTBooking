@@ -48,7 +48,7 @@ function catalogDb() {
     { branch_id: 1, position: 0, image_url: 'a.jpg', created_at: NOW, updated_at: NOW }
   ]);
   insertRows(raw, 'branch_payment_accounts', [
-    { branch_id: 2, bank_code: 'VCB', bank_name: 'Vietcombank', account_number: '123', account_name: 'CINE', qr_code_url: '', created_at: NOW, updated_at: NOW }
+    { branch_id: 2, bank_code: 'VCB', bank_name: 'Vietcombank', account_number: '123', account_name: 'CINE', created_at: NOW, updated_at: NOW }
   ]);
   return { db, raw };
 }
@@ -68,7 +68,7 @@ describe('public branches', () => {
     expect(JSON.parse(list[1].banner_images)).toEqual([]);
     expect(JSON.parse(list[1].settings)).toEqual({
       hotline: '0911',
-      payment_config: { bank_code: 'VCB', bank_name: 'Vietcombank', account_number: '123', account_name: 'CINE', qr_code_url: '' }
+      payment_config: { bank_code: 'VCB', bank_name: 'Vietcombank', account_number: '123', account_name: 'CINE' }
     });
   });
 
@@ -90,7 +90,7 @@ describe('public branches', () => {
       id: 2,
       name: 'Chi nhánh 2',
       settings: JSON.stringify({
-        payment_config: { bank_code: 'VCB', bank_name: 'Vietcombank', account_number: '123', account_name: 'CINE', qr_code_url: '' }
+        payment_config: { bank_code: 'VCB', bank_name: 'Vietcombank', account_number: '123', account_name: 'CINE' }
       })
     });
   });

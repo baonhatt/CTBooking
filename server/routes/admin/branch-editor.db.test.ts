@@ -18,7 +18,6 @@ const ACCOUNT = {
   bank_name: 'Ngân Hàng OCB',
   account_number: 'VRVPTH65408',
   account_name: 'CONG TY VR',
-  qr_code_url: ''
 };
 const SETTINGS = {
   hotline: '0900000000',

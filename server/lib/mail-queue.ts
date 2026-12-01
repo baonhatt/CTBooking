@@ -10,8 +10,6 @@ export type EmailMetadata = {
   userId?: number;
   staffId?: number;
   bookingId?: number;
-  provider?: string;
-  additionalData?: any;
   emailLogsTable?: any;
   runtimeEnv?: string;
 };
@@ -44,8 +42,6 @@ export class MailQueue {
       userId,
       staffId,
       bookingId,
-      provider,
-      additionalData,
       emailLogsTable,
       runtimeEnv
     } = metadata;
@@ -71,12 +67,10 @@ export class MailQueue {
               subject,
               email_type: emailType,
               status: 'pending',
-              provider: provider || null,
               recipient_type: recipientType,
               user_id: userId || null,
               staff_id: staffId || null,
               booking_id: bookingId || null,
-              metadata: additionalData ? JSON.stringify(additionalData) : null,
               created_at: formatDateForDb(new Date()),
               updated_at: formatDateForDb(new Date())
             })

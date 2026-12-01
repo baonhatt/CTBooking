@@ -1,5 +1,5 @@
 import { lineGross, loadOrderItems, orderLineFields, type OrderItem } from '../../../lib/order-lines';
-import { getBookingEmailTemplate } from '../../../lib/booking-utils';
+import { getBookingEmailTemplate, originalTotalOf } from '../../../lib/booking-utils';
 import { EMAIL_SUBJECTS } from '../../../lib/email-templates';
 import type { ItemLine } from '../../../lib/email-layout';
 import { mailQueue } from '../../../lib/mail-queue';
@@ -42,7 +42,7 @@ export function queueBookingConfirmationEmail(args: {
         try {
           // The lines of the order (packages as bought, with their movies)
           const lines = orderLineFields((await loadOrderItems(anyDb, [Number(booking.id)])).get(Number(booking.id)) || []);
-          const originalTotal = Number(booking.original_total_price || booking.total_price || 0);
+          const originalTotal = originalTotalOf(booking);
           const discountAmt = Number(booking.voucher_discount_amount || 0);
           const voucherCode = booking.voucher_code_snapshot || null;
 

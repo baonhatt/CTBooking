@@ -980,7 +980,6 @@ function sectionValuesFrom(section: PullSection, parsed: any): Record<string, an
     return {
       ticket_expiry_days: parsed?.ticket_expiry_days || 10,
       payment_config: {
-        qr_code_url: parsed?.payment_config?.qr_code_url || '',
         bank_name: parsed?.payment_config?.bank_name || '',
         bank_code: parsed?.payment_config?.bank_code || '',
         account_number: parsed?.payment_config?.account_number || '',
@@ -1045,7 +1044,6 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
   const [manualBannerUrl, setManualBannerUrl] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isCodeEditable, setIsCodeEditable] = useState(false);
-  const [showQrUrlField, setShowQrUrlField] = useState(false);
   // The form as it was loaded, to tell whether the user changed anything before closing
   const loadedFormJsonRef = useRef('');
   const [settingsData, setSettingsData] = useState<any>({
@@ -1058,7 +1056,6 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
     show_phone_button: true,
     ticket_expiry_days: 10, // Default 10 days
     payment_config: {
-      qr_code_url: '',
       bank_name: '',
       bank_code: '',
       account_number: '',
@@ -1120,7 +1117,6 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
           show_phone_button: parsed.show_phone_button ?? true,
           ticket_expiry_days: parsed.ticket_expiry_days || 10,
           payment_config: parsed.payment_config || {
-            qr_code_url: '',
             bank_name: '',
             bank_code: '',
             account_number: '',
@@ -1676,51 +1672,6 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       placeholder="10"
                     />
                   </FormField>
-                  <div className="md:col-span-2">
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <span className="text-sm font-medium text-slate-700">Cấu hình QR code</span>
-                      <button
-                        type="button"
-                        onClick={() => setShowQrUrlField(!showQrUrlField)}
-                        className="flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700"
-                      >
-                        {showQrUrlField ? 'Ẩn' : 'Tùy chọn nâng cao'}
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="12"
-                          height="12"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          className={showQrUrlField ? 'rotate-180' : ''}
-                        >
-                          <polyline points="6 9 12 15 18 9" />
-                        </svg>
-                      </button>
-                    </div>
-                    {showQrUrlField && (
-                      <FormField
-                        label="Link ảnh QR code"
-                        helper="Link ảnh QR code có sẵn (nếu đã tạo từ app ngân hàng). Nếu để trống, hệ thống sẽ tự tạo từ thông tin ngân hàng bên dưới."
-                      >
-                        <Input
-                          type="text"
-                          value={settingsData.payment_config?.qr_code_url || ''}
-                          onChange={(e) =>
-                            handleSettingsChange('payment_config', {
-                              ...settingsData.payment_config,
-                              qr_code_url: e.target.value
-                            })
-                          }
-                          className={ADMIN_INPUT}
-                          placeholder="https://img.vietqr.io/image/..."
-                        />
-                      </FormField>
-                    )}
-                  </div>
                   <FormField label="Tên ngân hàng">
                     <Input
                       type="text"

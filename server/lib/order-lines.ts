@@ -1,6 +1,5 @@
 import { asc, inArray, sql } from 'drizzle-orm';
 import * as schema from '../../shared/schema';
-import { loadMovieGenres } from './catalog-lists';
 
 /*
  * The lines of an order (booking_items) and the movies of each movie line (booking_item_movies), QĐ 20.
@@ -11,8 +10,10 @@ import { loadMovieGenres } from './catalog-lists';
  *   WRITING           - the statements that store the lines in the same batch as the order
  *   READING           - the lines of orders, with their movies, and the old fields the screens still read
  *
- * A line keeps the package as it was when bought (name, code, price, features, VR details) and the movies as they
- * were (title, poster, duration, genres), so a later change of the package or movie never changes an old order.
+ * A line keeps what the screens and emails show of the package as it was when bought (code, name, VR duration, price)
+ * and of its movies (title, duration), so a later change of the package or movie never changes an old order. The
+ * other package and movie details (features, VR genre and players, posters, genres...) are not kept: nothing showed
+ * them (migration 0010).
  */
 
 // ==================== TYPES ====================
@@ -21,14 +22,13 @@ import { loadMovieGenres } from './catalog-lists';
 export type OrderLineMovie = {
   id: number;
   title?: string | null;
-  cover_image?: string | null;
   duration_min?: number | null;
 };
 
 /** A line as the order logic builds it: the package as sold at the order's branch, its quantity and its movies. */
 export type OrderLineInput = {
   package_type: 'movie' | 'vr';
-  /** The package row as sold at the branch (packageAtBranch): id, code, name, price, features, VR fields... */
+  /** The package row as sold at the branch (packageAtBranch): id, code, name, duration_min (VR)... */
   package: any;
   unit_price: number;
   quantity: number;
@@ -40,7 +40,6 @@ export type OrderLineInput = {
 export type PricedOrderLine = OrderLineInput & {
   voucher_discount_amount: number;
   line_total: number;
-  discounted_unit_price: number;
 };
 
 /** A stored line as the screens read it. */
@@ -52,30 +51,16 @@ export type OrderItem = {
   package_type: 'movie' | 'vr';
   package_code: string | null;
   package_name: string | null;
-  description: string | null;
-  features: string[];
-  movie_scope: string | null;
-  min_group_size: number | null;
-  max_group_size: number | null;
-  min_players: number | null;
-  max_players: number | null;
-  vr_genre: string | null;
   duration_min: number | null;
-  cover_image: string | null;
   unit_price: number;
   quantity: number;
-  discounted_unit_price: number | null;
   voucher_discount_amount: number;
   line_total: number;
-  branch_id: number | null;
   source: string;
   movies: Array<{
     movie_id: number | null;
     title: string | null;
-    cover_image: string | null;
     duration_min: number | null;
-    genres: string[];
-    release_date: string | null;
   }>;
 };
 
@@ -151,37 +136,14 @@ export function priceOrderLines(lines: OrderLineInput[], voucher: VoucherSplitRu
     }
   }
 
-  return lines.map((line, index) => {
-    const lineTotal = gross[index] - shares[index];
-    const quantity = Math.max(1, Number(line.quantity || 1));
-    return {
-      ...line,
-      voucher_discount_amount: shares[index],
-      line_total: lineTotal,
-      discounted_unit_price: Math.round((lineTotal / quantity) * 100) / 100
-    };
-  });
+  return lines.map((line, index) => ({
+    ...line,
+    voucher_discount_amount: shares[index],
+    line_total: gross[index] - shares[index]
+  }));
 }
 
 // ==================== WRITING ====================
-
-/** The details of the movies of the lines that the line keeps (release date and genres), keyed by movie id. */
-async function movieSnapshots(db: any, lines: OrderLineInput[]) {
-  const movieIds = [...new Set(lines.flatMap((line) => line.movies.map((movie) => Number(movie.id))))].filter(
-    (id) => Number.isInteger(id) && id > 0
-  );
-  const result = new Map<number, { release_date: string | null; genres: string[] }>();
-  if (!movieIds.length) return result;
-  const rows = await db
-    .select({ id: schema.movies.id, release_date: schema.movies.release_date })
-    .from(schema.movies)
-    .where(inArray(schema.movies.id, movieIds));
-  const genres = await loadMovieGenres(db, movieIds);
-  for (const row of rows) {
-    result.set(Number(row.id), { release_date: row.release_date ?? null, genres: genres.get(Number(row.id)) || [] });
-  }
-  return result;
-}
 
 /** A value for raw SQL: null stays NULL. */
 function sqlValue(value: unknown) {
@@ -193,41 +155,33 @@ function sqlValue(value: unknown) {
  * by its pay_txt_code (unique) and each movie line by (order, position), so nothing needs the new ids first and a
  * failure stores neither the order nor its lines.
  */
-export async function orderLinesStatements(
+export function orderLinesStatements(
   db: any,
   payTxtCode: string,
   lines: PricedOrderLine[],
-  branchId: number,
   now: string
-): Promise<any[]> {
-  const snapshots = await movieSnapshots(db, lines);
+): any[] {
   const bookings = schema.bookings;
   const items = schema.booking_items;
   const statements: any[] = [];
 
   lines.forEach((line, position) => {
     const pkg = line.package || {};
-    const features = Array.isArray(pkg.features) ? JSON.stringify(pkg.features) : null;
     // Columns in the table's order (id first, filled by the database)
     statements.push(
       db.insert(items).select(
         sql`SELECT NULL, ${bookings.id}, ${position}, ${sqlValue(pkg.id)}, ${line.package_type},
-          ${sqlValue(pkg.code)}, ${sqlValue(pkg.name)}, ${sqlValue(pkg.description)}, ${sqlValue(features)},
-          ${sqlValue(line.package_type === 'movie' ? pkg.movie_scope : null)},
-          ${sqlValue(pkg.min_group_size)}, ${sqlValue(pkg.max_group_size)}, ${sqlValue(pkg.min_players)},
-          ${sqlValue(pkg.max_players)}, ${sqlValue(pkg.vr_genre)}, ${sqlValue(pkg.duration_min)}, ${sqlValue(pkg.cover_image)},
-          ${Number(line.unit_price)}, ${Number(line.quantity)}, ${line.discounted_unit_price},
-          ${line.voucher_discount_amount}, ${line.line_total}, ${branchId}, 'order', ${now}, ${now}
+          ${sqlValue(pkg.code)}, ${sqlValue(pkg.name)}, ${sqlValue(line.package_type === 'vr' ? pkg.duration_min : null)},
+          ${Number(line.unit_price)}, ${Number(line.quantity)}, ${line.voucher_discount_amount}, ${line.line_total},
+          'order', ${now}, ${now}
         FROM ${bookings} WHERE ${bookings.pay_txt_code} = ${payTxtCode}`
       )
     );
     line.movies.forEach((movie, moviePosition) => {
-      const snapshot = snapshots.get(Number(movie.id));
       statements.push(
         db.insert(schema.booking_item_movies).select(
           sql`SELECT NULL, ${items.id}, ${moviePosition}, ${sqlValue(movie.id)}, ${sqlValue(movie.title)},
-            ${sqlValue(movie.cover_image)}, ${sqlValue(movie.duration_min)},
-            ${JSON.stringify(snapshot?.genres || [])}, ${sqlValue(snapshot?.release_date)}, ${now}, ${now}
+            ${sqlValue(movie.duration_min)}, ${now}, ${now}
           FROM ${items} INNER JOIN ${bookings} ON ${bookings.id} = ${items.booking_id}
           WHERE ${bookings.pay_txt_code} = ${payTxtCode} AND ${items.position} = ${position}`
         )
@@ -238,17 +192,6 @@ export async function orderLinesStatements(
 }
 
 // ==================== READING ====================
-
-/** A JSON list stored as text, as a list of texts. */
-function storedList(value: unknown): string[] {
-  if (typeof value !== 'string' || !value) return [];
-  try {
-    const parsed = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed.map((entry) => String(entry)) : [];
-  } catch {
-    return [];
-  }
-}
 
 /** The lines of each order (with their movies), in order, keyed by order id. Orders without lines are absent. */
 export async function loadOrderItems(db: any, bookingIds: number[]): Promise<Map<number, OrderItem[]>> {
@@ -286,10 +229,7 @@ export async function loadOrderItems(db: any, bookingIds: number[]): Promise<Map
       {
         movie_id: row.movie_id ?? null,
         title: row.title ?? null,
-        cover_image: row.cover_image ?? null,
-        duration_min: row.duration_min ?? null,
-        genres: storedList(row.genres),
-        release_date: row.release_date ?? null
+        duration_min: row.duration_min ?? null
       }
     ]);
   }
@@ -299,10 +239,8 @@ export async function loadOrderItems(db: any, bookingIds: number[]): Promise<Map
     const item: OrderItem = {
       ...row,
       package_type: row.package_type === 'vr' ? 'vr' : 'movie',
-      features: storedList(row.features),
       unit_price: Number(row.unit_price || 0),
       quantity: Number(row.quantity || 0),
-      discounted_unit_price: row.discounted_unit_price === null ? null : Number(row.discounted_unit_price),
       voucher_discount_amount: Number(row.voucher_discount_amount || 0),
       line_total: Number(row.line_total || 0),
       movies: moviesByItem.get(Number(row.id)) || []

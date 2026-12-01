@@ -127,11 +127,11 @@ describe('creating a movie + VR order', () => {
     const result: any = await createPaymentImpl(db, payload({ voucher_code: 'VR10' }), tables);
 
     expect(result.status).toBe(201);
+    expect(result.booking.original_total_price).toBe(350000);
     const [order] = orders();
     expect(order).toMatchObject({
       branch_id: 1,
       booking_type: 'combo_vr',
-      original_total_price: 350000,
       voucher_discount_amount: 10000,
       total_price: 340000,
       voucher_id: 11,
@@ -154,13 +154,11 @@ describe('creating a movie + VR order', () => {
     await createPaymentImpl(db, payload(), tables);
 
     const [movieLine, vrLine] = lines();
-    expect(movieLine).toMatchObject({ package_code: 'DOI', package_name: 'Vé đôi', movie_scope: 'selected', branch_id: 1 });
-    expect(JSON.parse(movieLine.features)).toEqual(['Bắp nước']);
-    expect(vrLine).toMatchObject({ package_code: 'VR30', vr_genre: 'Hành động', duration_min: 30 });
-    expect(lineMovies().map((movie) => [movie.item_id, movie.movie_id, movie.title, movie.release_date])).toEqual([
-      [movieLine.id, 8, 'Phim A', '2026-10-01']
+    expect(movieLine).toMatchObject({ package_code: 'DOI', package_name: 'Vé đôi', duration_min: null });
+    expect(vrLine).toMatchObject({ package_code: 'VR30', package_name: 'VR 30', duration_min: 30 });
+    expect(lineMovies().map((movie) => [movie.item_id, movie.movie_id, movie.title, movie.duration_min])).toEqual([
+      [movieLine.id, 8, 'Phim A', 90]
     ]);
-    expect(JSON.parse(lineMovies()[0].genres)).toEqual(['Hài']);
   });
 
   it('a voucher for every type spreads its discount over both lines in proportion', async () => {
@@ -232,7 +230,7 @@ describe('creating a VR order', () => {
     expect(result.success).toBe(true);
     const [order] = orders();
     expect(order).toMatchObject({ booking_type: 'vr', branch_id: 1, ticket_count: 3, voucher_id: 11 });
-    expect(Number(order.original_total_price)).toBe(180000);
+    expect(Number(result.booking.original_total_price)).toBe(180000);
     expect(Number(order.voucher_discount_amount)).toBe(10000);
     expect(Number(order.total_price)).toBe(170000);
     const stored = lines();

@@ -450,7 +450,7 @@ describe('branches', () => {
       { branch_id: 1, position: 0, image_url: 'first.jpg', created_at: NOW, updated_at: NOW }
     ]);
     insertRows(raw, 'branch_payment_accounts', [
-      { branch_id: 1, bank_code: 'VCB', bank_name: 'VCB', account_number: '123', account_name: 'CINE', qr_code_url: '', created_at: NOW, updated_at: NOW }
+      { branch_id: 1, bank_code: 'VCB', bank_name: 'VCB', account_number: '123', account_name: 'CINE', created_at: NOW, updated_at: NOW }
     ]);
     const r = await listBranchOptionsImpl(db, { branches: S.branches }, { onlyOpen: true });
     const hanoi = r.items.find((b: any) => b.id === 1);

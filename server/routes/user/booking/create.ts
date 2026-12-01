@@ -6,6 +6,7 @@ import { generatePayTxtCode, isPayCodeCollision } from '../../../lib/pay-code';
 import { releaseVoucherForCancelledBooking } from '../../scheduled/booking-expiry';
 import { runBatch } from '../../../lib/catalog-scope';
 import { orderLinesStatements, priceOrderLines, withOrderLines } from '../../../lib/order-lines';
+import { originalTotalOf } from '../../../lib/booking-utils';
 
 /** How many fresh random pay_txt_code values are tried if one happens to collide with an existing order. */
 const PAY_CODE_MAX_ATTEMPTS = 5;
@@ -45,7 +46,7 @@ export async function createPaymentImpl(
 
   try {
     const validation = await validateBookingInput(anyDb, payload, tables);
-    const { user, totalPrice, originalTotalPrice, voucherDiscountAmount, voucherDetails } = validation;
+    const { user, totalPrice, voucherDiscountAmount, voucherDetails } = validation;
     // The payment reference is generated here. Any pay_txt_code sent by the browser is ignored.
     const { emailBook, phone, name, paymentMethod, voucher_code } = payload;
     const userId = user?.id ? Number(user.id) : null;
@@ -99,7 +100,6 @@ export async function createPaymentImpl(
               user_id: userId,
               ticket_count: ticketCount,
               total_price: Number(totalPrice),
-              original_total_price: Number(originalTotalPrice || totalPrice),
               voucher_id: voucherDetails?.id || null,
               voucher_code_snapshot: voucher_code || null,
               voucher_discount_amount: Number(voucherDiscountAmount || 0),
@@ -115,7 +115,7 @@ export async function createPaymentImpl(
               updated_at: now
             })
             .returning(),
-          ...(await orderLinesStatements(anyDb, payTxtCode, lines, branchIdToSave, now))
+          ...orderLinesStatements(anyDb, payTxtCode, lines, now)
         ]);
         bookingRow = Array.isArray(insertedBooking) ? insertedBooking[0] : insertedBooking;
       } catch (insertError) {
@@ -140,7 +140,7 @@ export async function createPaymentImpl(
         user_id: bookingRow.user_id,
         ticket_count: bookingRow.ticket_count,
         total_price: bookingRow.total_price,
-        original_total_price: bookingRow.original_total_price,
+        original_total_price: originalTotalOf(bookingRow),
         voucher_discount_amount: bookingRow.voucher_discount_amount,
         booking_type: bookingRow.booking_type,
         payment_method: bookingRow.payment_method,

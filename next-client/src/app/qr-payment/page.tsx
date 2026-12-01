@@ -51,7 +51,6 @@ interface BankInfo {
     accountNumber: string;
     accountName: string;
     bankCode: string;
-    qrCodeUrl: string;
 }
 
 // Same hotline as the other pages
@@ -59,7 +58,7 @@ const HOTLINE = '036 643 1179';
 // The countdown turns red and warns when this many seconds are left
 const LOW_TIME_SECONDS = 120;
 
-const EMPTY_BANK_INFO: BankInfo = { bankName: '', accountNumber: '', accountName: '', bankCode: '', qrCodeUrl: '' };
+const EMPTY_BANK_INFO: BankInfo = { bankName: '', accountNumber: '', accountName: '', bankCode: '' };
 
 const BANK_NAME_TO_CODE: { [key: string]: string } = {
     'MB Bank': 'MB',
@@ -81,8 +80,8 @@ const BANK_NAME_TO_CODE: { [key: string]: string } = {
 
 /**
  * Reads the bank account out of a branch's settings. Returns null unless the account is complete (bank, number and
- * holder), or the branch supplies its own QR image. There is deliberately no built-in fallback account: a QR that
- * sends money to the wrong account is worse than no QR.
+ * holder). There is deliberately no built-in fallback account: a QR that sends money to the wrong account is worse
+ * than no QR.
  */
 function extractBankInfoFromSettings(settingsStrOrObj: any): BankInfo | null {
     if (!settingsStrOrObj) return null;
@@ -95,10 +94,9 @@ function extractBankInfoFromSettings(settingsStrOrObj: any): BankInfo | null {
         const bankCode = (pc.bank_code || BANK_NAME_TO_CODE[bankName] || '').toUpperCase().trim();
         const accountNumber = (pc.account_number || '').trim();
         const accountName = (pc.account_name || '').trim();
-        const qrCodeUrl = (pc.qr_code_url || '').trim();
 
-        if (qrCodeUrl || (bankCode && accountNumber && accountName)) {
-            return { bankName: bankName || bankCode, bankCode, accountNumber, accountName, qrCodeUrl };
+        if (bankCode && accountNumber && accountName) {
+            return { bankName: bankName || bankCode, bankCode, accountNumber, accountName };
         }
     } catch (e) {
         console.error('Error parsing branch payment config:', e);
@@ -107,7 +105,6 @@ function extractBankInfoFromSettings(settingsStrOrObj: any): BankInfo | null {
 }
 
 function buildQrUrl(data: any, bank: BankInfo): string {
-    if (bank.qrCodeUrl) return bank.qrCodeUrl;
     const amount = data?.totalAmount || data?.amount || 0;
     // The transfer content is the payment reference the server gave this order. The SePay webhook matches on it.
     const description = `${data?.pay_txt_code} `;

@@ -277,7 +277,6 @@ export async function createPostImpl(
     excerpt?: string;
     featured_image?: string;
     image_base64?: string;
-    author_id?: number;
     status?: string;
     is_featured?: boolean;
     meta_description?: string;
@@ -297,7 +296,6 @@ export async function createPostImpl(
     excerpt,
     featured_image,
     image_base64,
-    author_id,
     status,
     is_featured,
     meta_description,
@@ -357,15 +355,6 @@ export async function createPostImpl(
     created_at: formatDateForDb(nowIso),
     updated_at: formatDateForDb(nowIso)
   };
-
-  // Only include author_id if it's actually provided as a number
-  if (typeof author_id === 'number') {
-    insertData.author_id = author_id;
-  } else {
-    // If not provided, we can either omit it (letting DB default to NULL)
-    // or explicitly set to null.
-    insertData.author_id = null;
-  }
 
   let inserted: any;
   try {

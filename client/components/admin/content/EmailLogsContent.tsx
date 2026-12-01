@@ -142,16 +142,6 @@ export default function EmailLogsContent() {
     setAppliedSearch(search);
   };
 
-  // Metadata is stored as text; a malformed value must not break the whole page
-  const formatMetadata = (metadata: unknown) => {
-    if (typeof metadata !== 'string') return JSON.stringify(metadata, null, 2);
-    try {
-      return JSON.stringify(JSON.parse(metadata), null, 2);
-    } catch {
-      return metadata;
-    }
-  };
-
   const formatDateTime = (value: string | null) => formatVnDateTime(value);
 
   // Only a failed confirmation of an order can be sent again (the server checks that the order is paid)
@@ -331,8 +321,7 @@ export default function EmailLogsContent() {
           <InfoBox label="Loại email">{email_type_label(selectedLog.email_type)}</InfoBox>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <InfoBox label="Nhà cung cấp">{selectedLog.provider || 'Hệ thống'}</InfoBox>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <InfoBox label="Tài khoản">
             {selectedLog.recipient_type === 'staff' ? (
               'Nhân viên'
@@ -364,18 +353,6 @@ export default function EmailLogsContent() {
             </div>
             <div className="overflow-x-auto rounded-lg border border-red-200 bg-white p-3 text-sm font-medium text-red-900">
               <code className="whitespace-pre-wrap">{selectedLog.error_message}</code>
-            </div>
-          </div>
-        )}
-
-        {selectedLog.metadata && (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 text-slate-500">
-              <FileJson size={16} />
-              <span className="text-sm font-semibold">Dữ liệu đi kèm</span>
-            </div>
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white p-4 font-mono text-xs text-blue-600">
-              <pre className="max-h-40 overflow-x-auto whitespace-pre-wrap leading-relaxed">{formatMetadata(selectedLog.metadata)}</pre>
             </div>
           </div>
         )}

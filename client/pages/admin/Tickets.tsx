@@ -20,8 +20,6 @@ interface TicketPackage {
   movie_scope?: 'selected' | 'all_at_branch';
   movie_ids?: number[];
   movies?: any[];
-  min_group_size?: number;
-  max_group_size?: number;
   is_member_only?: boolean;
   is_active?: boolean;
   display_order?: number;
@@ -137,8 +135,6 @@ export default function TicketsPage() {
           movie_ids: Array.isArray(t.movie_ids) ? t.movie_ids.map(Number) : [],
           movies: Array.isArray(t.movies) ? t.movies : [],
           type: t.type || undefined,
-          min_group_size: t.min_group_size ?? undefined,
-          max_group_size: t.max_group_size ?? undefined,
           is_member_only: !!t.is_member_only,
           is_active: t.is_active ?? true,
           display_order: t.display_order ?? 0,

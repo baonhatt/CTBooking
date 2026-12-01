@@ -20,9 +20,8 @@ export type TestOrderLine = {
   voucher_discount_amount?: number;
   /** Defaults to unit_price * quantity - voucher_discount_amount */
   line_total?: number;
-  branch_id?: number | null;
   /** Movies of a movie line, in order */
-  movies?: Array<{ movie_id?: number | null; title: string; cover_image?: string | null; duration_min?: number | null }>;
+  movies?: Array<{ movie_id?: number | null; title: string; duration_min?: number | null }>;
   [column: string]: unknown;
 };
 
@@ -50,7 +49,7 @@ export function insertOrderLine(raw: DatabaseSync, line: TestOrderLine): number 
   insertRows(
     raw,
     'booking_item_movies',
-    movies.map((movie, position) => ({ item_id: id, position, genres: '[]', created_at: NOW, updated_at: NOW, ...movie }))
+    movies.map((movie, position) => ({ item_id: id, position, created_at: NOW, updated_at: NOW, ...movie }))
   );
   return id;
 }

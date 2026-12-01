@@ -5,7 +5,6 @@ export const users = sqliteTable('users', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   fullname: text('fullname'),
   phone: text('phone'),
-  avatar: text('avatar'),
   gender: text('gender'),
   dob: text('dob'),
   created_at: text('created_at'),
@@ -63,8 +62,6 @@ export const ticket_packages = sqliteTable('ticket_packages', {
   description: text('description'),
   price: real('price').notNull(),
   type: text('type'),
-  min_group_size: integer('min_group_size'),
-  max_group_size: integer('max_group_size'),
   is_member_only: integer('is_member_only', { mode: 'boolean' }).default(false),
   is_active: integer('is_active', { mode: 'boolean' }).default(true),
   display_order: integer('display_order').default(0),
@@ -116,7 +113,7 @@ export const bookings = sqliteTable('bookings', {
   voucher_code_snapshot: text('voucher_code_snapshot'),
   voucher_discount_amount: real('voucher_discount_amount').default(0),
   booking_type: text('booking_type').default('movie'), // 'movie' | 'vr' | 'combo_vr'
-  original_total_price: real('original_total_price'),
+  // (No original_total_price: the price before the voucher is total_price + voucher_discount_amount, migration 0010)
   // Booking auto-expiry: set to now+10min when booking is created, cleared when paid
   payment_expires_at: text('payment_expires_at'),
   // When the order became cancelled / expired / failed (migration 0007); cleared if staff later confirm it paid
@@ -142,13 +139,11 @@ export const email_logs = sqliteTable('email_logs', {
   subject: text('subject').notNull(),
   email_type: text('email_type').notNull(), // 'welcome', 'reset_password', 'booking_confirmation'
   status: text('status').notNull().default('pending'), // 'pending', 'sent', 'failed'
-  provider: text('provider'), // 'mailtrap', 'brevo', 'mailchannels', 'resend'
   error_message: text('error_message'),
   recipient_type: text('recipient_type').default('user'), // 'user' or 'staff'
   user_id: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
   staff_id: integer('staff_id').references(() => staffs.id, { onDelete: 'set null' }),
   booking_id: integer('booking_id').references(() => bookings.id, { onDelete: 'set null' }),
-  metadata: text('metadata'), // JSON string
   sent_at: text('sent_at'),
   created_at: text('created_at').notNull(),
   updated_at: text('updated_at').notNull()
@@ -221,7 +216,6 @@ export const posts = sqliteTable('posts', {
   og_image: text('og_image'),
   canonical_url: text('canonical_url'),
   schema_type: text('schema_type').default('Article'),
-  author_id: integer('author_id').references(() => users.id, { onDelete: 'set null' }),
   status: text('status').default('draft').notNull(),
   is_featured: integer('is_featured', { mode: 'boolean' }).default(false),
   view_count: integer('view_count').default(0),
@@ -344,8 +338,8 @@ export const site_media_branches = sqliteTable('site_media_branches', {
 
 // ==================== ORDER LINES AND LISTS (migration 0006) ====================
 
-// One row per package of an order (movie or VR), with the package as it was when bought. The order's money is the sum
-// of line_total. Read and written only through server/lib/order-lines.ts.
+// One row per package of an order (movie or VR), with what the screens show of the package as it was when bought. The
+// order's money is the sum of line_total. Read and written only through server/lib/order-lines.ts.
 export const booking_items = sqliteTable('booking_items', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   booking_id: integer('booking_id')
@@ -356,22 +350,11 @@ export const booking_items = sqliteTable('booking_items', {
   package_type: text('package_type').notNull(), // 'movie' | 'vr'
   package_code: text('package_code'),
   package_name: text('package_name'),
-  description: text('description'),
-  features: text('features'), // JSON list, as shown when bought
-  movie_scope: text('movie_scope'),
-  min_group_size: integer('min_group_size'),
-  max_group_size: integer('max_group_size'),
-  min_players: integer('min_players'),
-  max_players: integer('max_players'),
-  vr_genre: text('vr_genre'),
-  duration_min: integer('duration_min'),
-  cover_image: text('cover_image'),
+  duration_min: integer('duration_min'), // VR lines: the play time
   unit_price: real('unit_price').notNull(),
   quantity: integer('quantity').notNull(),
-  discounted_unit_price: real('discounted_unit_price'),
   voucher_discount_amount: real('voucher_discount_amount').notNull().default(0),
   line_total: real('line_total').notNull(),
-  branch_id: integer('branch_id').references(() => branches.id),
   source: text('source').notNull().default('order'), // 'order' | 'migrated'
   created_at: text('created_at').notNull(),
   updated_at: text('updated_at').notNull()
@@ -386,10 +369,7 @@ export const booking_item_movies = sqliteTable('booking_item_movies', {
   position: integer('position').notNull(),
   movie_id: integer('movie_id').references(() => movies.id, { onDelete: 'set null' }),
   title: text('title'),
-  cover_image: text('cover_image'),
   duration_min: integer('duration_min'),
-  genres: text('genres'), // JSON list, as shown when bought
-  release_date: text('release_date'),
   created_at: text('created_at').notNull(),
   updated_at: text('updated_at').notNull()
 }, (table) => [unique('booking_item_movies_item_position').on(table.item_id, table.position)]);
@@ -435,7 +415,6 @@ export const branch_payment_accounts = sqliteTable('branch_payment_accounts', {
   bank_name: text('bank_name'),
   account_number: text('account_number'),
   account_name: text('account_name'),
-  qr_code_url: text('qr_code_url'),
   created_at: text('created_at').notNull(),
   updated_at: text('updated_at').notNull()
 });
@@ -537,7 +516,6 @@ export const staffs = sqliteTable('staffs', {
   password: text('password').notNull(),
   fullname: text('fullname').notNull(),
   phone: text('phone'),
-  avatar: text('avatar'),
   isSuperAdmin: integer('is_super_admin', { mode: 'boolean' }).notNull().default(false),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
   forcePasswordChange: integer('force_password_change', { mode: 'boolean' }).notNull().default(false),

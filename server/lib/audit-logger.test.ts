@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { Hono } from 'hono';
 import * as schema from '../../shared/schema';
 import { makeSqliteDb, insertRows } from '../test-utils/sqlite-db';
-import { getAuditLogsImpl, getAuditLogByIdImpl } from './audit-logger';
+import { getAuditLogsImpl, getAuditLogByIdImpl, logAuditAction, runWithRequestOrigin } from './audit-logger';
 
 function makeLogs() {
   const { db, raw } = makeSqliteDb(['auditLogs']);
@@ -110,5 +111,55 @@ describe('audit log list and detail', () => {
     });
     expect(await getAuditLogByIdImpl(makeLogsWithValues(), tables, 99)).toBeNull();
     expect(await getAuditLogByIdImpl(makeLogsWithValues(), tables, Number('abc'))).toBeNull();
+  });
+});
+
+describe('logAuditAction: where the request came from', () => {
+  // The worker wraps every request the same way (worker/src/index.ts)
+  function appWritingAnAuditLine(db: any) {
+    const app = new Hono();
+    app.use('*', (c, next) => runWithRequestOrigin(c.req.header('cf-connecting-ip'), c.req.header('user-agent'), next));
+    app.post('/act', async (c) => {
+      await Promise.resolve();
+      await logAuditAction(db, schema.auditLogs, 'update', 'movie', 7, 'sửa phim', 1, 'a@x.test', 'Staff A');
+      return c.json({ ok: true });
+    });
+    return app;
+  }
+
+  it('records the address and browser of the request, the browser text cut to 500 characters', async () => {
+    const { db, raw } = makeSqliteDb(['auditLogs']);
+    const app = appWritingAnAuditLine(db);
+
+    await app.request('/act', { method: 'POST', headers: { 'cf-connecting-ip': '203.0.113.9', 'user-agent': 'Mozilla/5.0 ' + 'x'.repeat(600) } });
+
+    const row: any = raw.prepare('SELECT ip_address, user_agent FROM audit_logs').get();
+    expect(row.ip_address).toBe('203.0.113.9');
+    expect(row.user_agent).toHaveLength(500);
+    expect(row.user_agent.startsWith('Mozilla/5.0 ')).toBe(true);
+  });
+
+  it('two requests at the same time each keep their own address', async () => {
+    const { db, raw } = makeSqliteDb(['auditLogs']);
+    const app = appWritingAnAuditLine(db);
+
+    await Promise.all([
+      app.request('/act', { method: 'POST', headers: { 'cf-connecting-ip': '198.51.100.1', 'user-agent': 'A' } }),
+      app.request('/act', { method: 'POST', headers: { 'cf-connecting-ip': '198.51.100.2', 'user-agent': 'B' } })
+    ]);
+
+    const rows = raw.prepare('SELECT ip_address, user_agent FROM audit_logs ORDER BY user_agent').all().map((row: any) => ({ ...row }));
+    expect(rows).toEqual([
+      { ip_address: '198.51.100.1', user_agent: 'A' },
+      { ip_address: '198.51.100.2', user_agent: 'B' }
+    ]);
+  });
+
+  it('outside a request (scheduled jobs) both stay empty', async () => {
+    const { db, raw } = makeSqliteDb(['auditLogs']);
+
+    await logAuditAction(db, schema.auditLogs, 'expire', 'booking', 1, 'hết hạn', 0, 'system', 'Hệ thống');
+
+    expect({ ...(raw.prepare('SELECT ip_address, user_agent FROM audit_logs').get() as any) }).toEqual({ ip_address: null, user_agent: null });
   });
 });

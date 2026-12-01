@@ -101,8 +101,6 @@ function ticket_form_snapshot(form: any): string {
     price: optional_number_or_null(source.price),
     description: source.description || '',
     features: features_text,
-    min_group_size: optional_number_or_null(source.min_group_size),
-    max_group_size: optional_number_or_null(source.max_group_size),
     duration_min: optional_number_or_null(source.duration_min),
     vr_genre: source.vr_genre || '',
     cover_image: source.cover_image || '',
@@ -128,8 +126,6 @@ interface TicketPackage {
   movie_scope?: MovieScope;
   movie_ids?: number[];
   type?: string;
-  min_group_size?: number;
-  max_group_size?: number;
   is_member_only?: boolean;
   is_active?: boolean;
   display_order?: number;

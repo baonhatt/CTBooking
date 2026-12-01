@@ -31,7 +31,6 @@ export async function createPostApi(body: {
   excerpt?: string;
   featured_image?: string;
   image_base64?: string;
-  author_id?: number;
   status?: string;
   is_featured?: boolean;
 }) {

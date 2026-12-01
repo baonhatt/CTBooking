@@ -41,8 +41,8 @@ const movieLine = (quantity = 1) => ({
   unit_price: 100000,
   quantity,
   movies: [
-    { id: 8, title: 'Phim A', cover_image: 'a.jpg', duration_min: 90 },
-    { id: 9, title: 'Phim B', cover_image: 'b.jpg', duration_min: 100 }
+    { id: 8, title: 'Phim A', duration_min: 90 },
+    { id: 9, title: 'Phim B', duration_min: 100 }
   ]
 });
 const vrLine = (quantity = 2) => ({ package_type: 'vr' as const, package: VR_PACKAGE, unit_price: 50000, quantity, movies: [] });
@@ -174,14 +174,14 @@ describe('createPaymentImpl: the payment reference', () => {
 });
 
 describe('createPaymentImpl: branch', () => {
-  it('saves the branch the validation decided on, never an empty one, on the order and its lines', async () => {
+  it('saves the branch the validation decided on, never an empty one, on the order', async () => {
     (validateBookingInput as any).mockResolvedValue(validation({ branchId: 7 }));
     const { db, newOrders, lines } = makeDb();
 
     await createPaymentImpl(db, { ...payload, branch_id: undefined }, tables);
 
     expect(newOrders()[0].branch_id).toBe(7);
-    expect(lines().map((line) => line.branch_id)).toEqual([7]);
+    expect(lines()).toHaveLength(1);
   });
 });
 
@@ -202,10 +202,11 @@ describe('createPaymentImpl: the order lines', () => {
     const result: any = await createPaymentImpl(db, { ...payload, voucher_code: 'SALE10' }, tables);
 
     expect(result.status).toBe(201);
+    // The price before the voucher is not stored: the answer computes it (total + discount)
+    expect(result.booking.original_total_price).toBe(200000);
     const [order] = newOrders();
     expect(order).toMatchObject({
       total_price: 190000,
-      original_total_price: 200000,
       voucher_discount_amount: 10000,
       voucher_id: 11,
       voucher_code_snapshot: 'SALE10',
@@ -225,27 +226,18 @@ describe('createPaymentImpl: the order lines', () => {
     expect(stored.reduce((sum, line) => sum + line.quantity, 0)).toBe(order.ticket_count);
   });
 
-  it('keeps the package as sold: name, code, price, features and the VR details', async () => {
+  it('keeps the package as sold: code, name, price and the VR play time', async () => {
     (validateBookingInput as any).mockResolvedValue(comboValidation());
     const { db, lines } = makeDb();
 
     await createPaymentImpl(db, payload, tables);
 
     const [movie, vr] = lines();
-    expect(movie).toMatchObject({ package_code: 'STD', package_name: 'Vé thường', unit_price: 100000, movie_scope: 'selected', source: 'order' });
-    expect(JSON.parse(movie.features)).toEqual(['Bắp nước']);
-    expect(vr).toMatchObject({
-      package_code: 'VR30',
-      package_name: 'VR 30',
-      vr_genre: 'Hành động',
-      duration_min: 30,
-      max_players: 4,
-      movie_scope: null
-    });
-    expect(vr.discounted_unit_price).toBe(45000);
+    expect(movie).toMatchObject({ package_code: 'STD', package_name: 'Vé thường', unit_price: 100000, duration_min: null, source: 'order' });
+    expect(vr).toMatchObject({ package_code: 'VR30', package_name: 'VR 30', unit_price: 50000, duration_min: 30, line_total: 90000 });
   });
 
-  it('keeps the movies of a movie line in order, with their genres and release date', async () => {
+  it('keeps the movies of a movie line in order, with their duration', async () => {
     const { db, lines, lineMovies } = makeDb();
 
     await createPaymentImpl(db, payload, tables);
@@ -256,8 +248,7 @@ describe('createPaymentImpl: the order lines', () => {
       [line.id, 0, 8, 'Phim A'],
       [line.id, 1, 9, 'Phim B']
     ]);
-    expect(JSON.parse(movies[0].genres)).toEqual(['Hài']);
-    expect(movies[0].release_date).toBe('2026-10-01');
+    expect(movies.map((movie) => movie.duration_min)).toEqual([90, 100]);
   });
 
   it('answers with the stored lines', async () => {

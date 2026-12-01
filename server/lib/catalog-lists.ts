@@ -198,10 +198,9 @@ export type PaymentConfig = {
   bank_name: string;
   account_number: string;
   account_name: string;
-  qr_code_url: string;
 };
 
-const PAYMENT_FIELDS: Array<keyof PaymentConfig> = ['bank_code', 'bank_name', 'account_number', 'account_name', 'qr_code_url'];
+const PAYMENT_FIELDS: Array<keyof PaymentConfig> = ['bank_code', 'bank_name', 'account_number', 'account_name'];
 
 /** The bank account of each branch, keyed by branch id (branches without one are absent). */
 export async function loadBranchPaymentAccounts(db: any, branchIds: number[]): Promise<Map<number, PaymentConfig>> {
@@ -217,8 +216,7 @@ export async function loadBranchPaymentAccounts(db: any, branchIds: number[]): P
       bank_code: row.bank_code || '',
       bank_name: row.bank_name || '',
       account_number: row.account_number || '',
-      account_name: row.account_name || '',
-      qr_code_url: row.qr_code_url || ''
+      account_name: row.account_name || ''
     });
   }
   return result;

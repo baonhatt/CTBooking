@@ -293,8 +293,6 @@ export async function createTicketPackageImpl(
     price: number;
     features?: any;
     type?: string;
-    min_group_size?: number;
-    max_group_size?: number;
     is_member_only?: boolean;
     is_active?: boolean;
     display_order?: number;
@@ -313,7 +311,7 @@ export async function createTicketPackageImpl(
   staffInfo?: { id: number; email: string; fullname: string },
   restrictToBranchIds: number[] | null = null
 ) {
-  const { name, code, description, price, features, type, min_group_size, max_group_size, is_member_only } = args;
+  const { name, code, description, price, features, type, is_member_only } = args;
   const { is_active, display_order, cover_image, duration_min, vr_genre, min_players, max_players } = args;
 
   // Where it is sold: the form must say so (every branch, or a list that may be empty); a missing choice is refused
@@ -335,8 +333,6 @@ export async function createTicketPackageImpl(
     description,
     price: Number(price).toString(),
     type,
-    min_group_size: min_group_size !== undefined ? Number(min_group_size) : null,
-    max_group_size: max_group_size !== undefined ? Number(max_group_size) : null,
     is_member_only: Boolean(is_member_only),
     is_active: is_active ?? true,
     display_order: Number(display_order ?? 0),
@@ -399,8 +395,6 @@ export async function updateTicketPackageImpl(
     price?: number;
     features?: any;
     type?: string;
-    min_group_size?: number;
-    max_group_size?: number;
     is_member_only?: boolean;
     is_active?: boolean;
     display_order?: number;
@@ -433,7 +427,7 @@ export async function updateTicketPackageImpl(
     throw err;
   }
 
-  const { name, code, description, price, features, type, min_group_size, max_group_size, is_member_only } = args;
+  const { name, code, description, price, features, type, is_member_only } = args;
   const { is_active, display_order, cover_image, duration_min, vr_genre, min_players, max_players } = args;
 
   // Loại gói (vé phim / VR) không được đổi sau khi tạo; gửi lại đúng loại cũ thì chấp nhận
@@ -463,8 +457,6 @@ export async function updateTicketPackageImpl(
   if (description !== undefined) data.description = description;
   // type is intentionally never written on update (see check above)
   if (price !== undefined) data.price = Number(price).toString();
-  if (min_group_size !== undefined) data.min_group_size = Number(min_group_size);
-  if (max_group_size !== undefined) data.max_group_size = Number(max_group_size);
   if (is_member_only !== undefined) data.is_member_only = Boolean(is_member_only);
   if (is_active !== undefined) data.is_active = Boolean(is_active);
   if (display_order !== undefined) data.display_order = Number(display_order);

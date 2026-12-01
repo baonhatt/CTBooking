@@ -63,8 +63,6 @@ export async function createTicketApi(body: {
   type?: string;
   movie_scope?: 'selected' | 'all_at_branch';
   movie_ids?: number[];
-  min_group_size?: number;
-  max_group_size?: number;
   is_member_only?: boolean;
   is_active?: boolean;
   display_order?: number;
@@ -93,8 +91,6 @@ export async function updateTicketApi(
     type?: string;
     movie_scope?: 'selected' | 'all_at_branch';
     movie_ids?: number[];
-    min_group_size?: number;
-    max_group_size?: number;
     is_member_only?: boolean;
     is_active?: boolean;
     display_order?: number;

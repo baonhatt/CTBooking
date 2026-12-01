@@ -14,7 +14,7 @@ export async function listStaffImpl(
   const { page = 1, pageSize = 20, q = '', includeInactive = false, roleId, branchId, restrictToBranchIds } = params;
   const offset = (page - 1) * pageSize;
 
-  // Only what the staff screen, the audit-log filter and the voucher form read (no avatar: it can be a long data URL).
+  // Only what the staff screen, the audit-log filter and the voucher form read.
   // The role filter is a sub-query, so a staff member with several roles is still one row.
   let query = db
     .select({
@@ -204,14 +204,13 @@ export async function createStaffImpl(
     email: string;
     fullname: string;
     phone?: string;
-    avatar?: string;
     roleIds?: number[];
     branchIds?: number[];
   },
   caller?: { isSuperAdmin?: boolean; branchIds?: number[]; id?: number; email?: string; fullname?: string }
 ) {
   const { staffs, staffRoles, staffBranches } = tables;
-  const { email, fullname, phone, avatar, roleIds = [], branchIds = [] } = body;
+  const { email, fullname, phone, roleIds = [], branchIds = [] } = body;
   const callerBranchIds = caller?.branchIds || [];
   const callerIsSuperAdmin = !!caller?.isSuperAdmin;
   const now = new Date().toISOString();
@@ -273,7 +272,6 @@ export async function createStaffImpl(
         password: hashedPassword,
         fullname,
         phone: phone || null,
-        avatar: avatar || null,
         isSuperAdmin: false,
         isActive: true,
         deletedAt: null,
@@ -296,7 +294,6 @@ export async function createStaffImpl(
         password: hashedPassword,
         fullname,
         phone,
-        avatar,
         isSuperAdmin: false,
         isActive: true,
         forcePasswordChange: true,
@@ -379,7 +376,6 @@ export async function updateStaffImpl(
     email?: string;
     fullname?: string;
     phone?: string;
-    avatar?: string;
     isActive?: boolean;
     roleIds?: number[];
     branchIds?: number[];
@@ -388,7 +384,7 @@ export async function updateStaffImpl(
   caller?: { isSuperAdmin?: boolean; branchIds?: number[]; id?: number; email?: string; fullname?: string }
 ) {
   const { staffs, staffRoles, staffBranches } = tables;
-  const { email, fullname, phone, avatar, isActive, roleIds, branchIds, forcePasswordChange } = body;
+  const { email, fullname, phone, isActive, roleIds, branchIds, forcePasswordChange } = body;
   const callerBranchIds = caller?.branchIds || [];
   const callerIsSuperAdmin = !!caller?.isSuperAdmin;
   const now = new Date().toISOString();
@@ -473,7 +469,6 @@ export async function updateStaffImpl(
   if (email) updateData.email = email;
   if (fullname) updateData.fullname = fullname;
   if (phone !== undefined) updateData.phone = phone;
-  if (avatar !== undefined) updateData.avatar = avatar;
   if (isActive !== undefined) updateData.isActive = isActive;
   if (forcePasswordChange !== undefined) updateData.forcePasswordChange = forcePasswordChange;
   if (callerIsSuperAdmin && (body as any).isSuperAdmin !== undefined) {

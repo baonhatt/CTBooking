@@ -6,6 +6,7 @@ import { vnRangeFromInputs, sqlListedInRange } from '../../lib/vn-time';
 import { isPaymentReceivedLate } from './booking/access';
 import { orderHasWaitingMoneySql } from '../../lib/payment-ledger';
 import { loadOrderItems, orderLineFields } from '../../lib/order-lines';
+import { originalTotalSql } from '../../lib/booking-utils';
 
 export async function updateUserProfileImpl(
   anyDb: any,
@@ -213,7 +214,7 @@ export async function listUserTransactionsImpl(
         booking_type: bookings.booking_type,
         ticket_count: bookings.ticket_count,
         total_price: bookings.total_price,
-        original_total_price: bookings.original_total_price,
+        original_total_price: originalTotalSql(bookings),
         voucher_discount_amount: bookings.voucher_discount_amount,
         voucher_code_snapshot: bookings.voucher_code_snapshot,
         voucher_id: bookings.voucher_id,
@@ -324,7 +325,7 @@ export async function listUserTransactionsImpl(
       booking_type: b.booking_type || 'movie',
       quantity: Number(b.ticket_count || 0),
       amount: Number(b.total_price || 0),
-      original_amount: Number(b.original_total_price || b.total_price || 0),
+      original_amount: Number(b.original_total_price || 0),
       discount_amount: Number(b.voucher_discount_amount || 0),
       voucher_code: b.voucher_code_snapshot || null,
       voucher_details: voucherDetails,

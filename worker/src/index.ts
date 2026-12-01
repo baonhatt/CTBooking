@@ -22,6 +22,7 @@ import { isLocal } from './utils';
 import { refreshEmailBrandFromBranches } from '../../server/lib/email-brand-source';
 import { safeErrorMessage } from '../../server/lib/db-errors';
 import { hideDatabaseText } from './hide-database-text';
+import { runWithRequestOrigin } from '../../server/lib/audit-logger';
 
 type Variables = {
   userId?: number;
@@ -101,6 +102,9 @@ app.use(
 
 // 1a. No database text (SQL, driver codes) in any error reply: hide-database-text.ts
 app.use('*', hideDatabaseText);
+
+// 1a'. The caller's address and browser, recorded on every audit line this request writes (audit-logger.ts)
+app.use('*', (c, next) => runWithRequestOrigin(c.req.header('cf-connecting-ip'), c.req.header('user-agent'), next));
 
 // 1b. CSRF: a signed-in request that changes something must come from one of our sites (origin-policy.ts).
 // Runs after CORS, so preflight (OPTIONS) requests are already answered.
