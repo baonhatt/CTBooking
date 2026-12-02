@@ -157,7 +157,7 @@ export async function validateVoucherForVRImpl(
     if (perUserCount >= Number(voucher.per_user_limit)) {
       return {
         valid: false,
-        message: `Mã giảm giá đã đạt giới hạn sử dụng (${voucher.per_user_limit} lần/khách hàng)`,
+        message: `Bạn đã dùng hết lượt của mã này (tối đa ${voucher.per_user_limit} lần mỗi khách).`,
         error_code: 'VOUCHER_PER_USER_LIMIT_REACHED'
       };
     }
@@ -233,7 +233,7 @@ export async function validateVoucherForVRImpl(
     if (!hasMovie) {
       return {
         valid: false,
-        message: 'Mã giảm giá này chỉ áp dụng cho vé xem phim',
+        message: 'Mã giảm giá này chỉ áp dụng cho gói vé phim',
         error_code: 'VOUCHER_SCOPE_MISMATCH'
       };
     }
@@ -246,7 +246,7 @@ export async function validateVoucherForVRImpl(
   if (minOrder > 0 && order_total < minOrder) {
     return {
       valid: false,
-      message: `Đơn hàng tối thiểu ${minOrder.toLocaleString('vi-VN')}đ để áp mã`,
+      message: `Mã này áp dụng cho đơn từ ${minOrder.toLocaleString('vi-VN')}₫ trở lên.`,
       error_code: 'VOUCHER_MIN_ORDER_NOT_REACHED',
       order_total_before: order_total
     };
@@ -365,7 +365,7 @@ export async function validateVoucherForVRImpl(
   if (order_total > 0 && discount_amount >= order_total && !fullDiscountAllowed) {
     return {
       valid: false,
-      message: 'Mã giảm giá này không dùng được vì giảm hết giá trị đơn hàng',
+      message: 'Mã này không áp dụng cho đơn có giá trị bằng hoặc thấp hơn mức giảm.',
       error_code: 'VOUCHER_MIN_ORDER_NOT_REACHED'
     };
   }
@@ -373,7 +373,7 @@ export async function validateVoucherForVRImpl(
   return {
     valid: true,
     // The Sales person stays on the server: this message goes to the customer's browser
-    message: `Áp dụng thành công: Tiết kiệm ${discount_amount.toLocaleString('vi-VN')}đ`,
+    message: `Áp dụng thành công: Tiết kiệm ${discount_amount.toLocaleString('vi-VN')}₫`,
     discount_amount,
     discount_type: dType as 'percent' | 'fixed',
     order_total_before: order_total,

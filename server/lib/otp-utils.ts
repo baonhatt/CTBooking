@@ -156,7 +156,7 @@ export async function validateOTP(
   });
 
   if (!tokenRecord) {
-    return { valid: false, error: 'OTP không đúng' };
+    return { valid: false, error: 'Mã OTP không đúng, vui lòng kiểm tra lại.' };
   }
 
   // Check expiry
@@ -165,7 +165,7 @@ export async function validateOTP(
     if (expiredAt < new Date()) {
       // Delete expired OTP
       await anyDb.delete(tables.tokens).where(eq(tables.tokens.id, tokenRecord.id));
-      return { valid: false, error: 'OTP đã hết hạn' };
+      return { valid: false, error: 'Mã OTP đã hết hạn, vui lòng bấm "Gửi lại OTP" để nhận mã mới.' };
     }
   }
 

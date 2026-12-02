@@ -10,10 +10,10 @@ import { isStrongPassword, PASSWORD_RULE_MESSAGE } from '../../lib/password-rule
 import { accountEmailIs } from '../../lib/account-email';
 
 // The one answer to a reset request, whether or not the email has an account
-export const FORGET_PASSWORD_MESSAGE = 'Nếu email đã được đăng ký, chúng tôi đã gửi link đặt lại mật khẩu. Vui lòng kiểm tra hộp thư.';
+export const FORGET_PASSWORD_MESSAGE = 'Nếu email đã được đăng ký, chúng tôi đã gửi liên kết đặt lại mật khẩu. Vui lòng kiểm tra hộp thư.';
 
 // Error saved in the email log when no mailer was given, so the log says "failed" instead of "sent"
-const NO_MAILER_MESSAGE = 'Chưa có cấu hình gửi email cho link đặt lại mật khẩu.';
+const NO_MAILER_MESSAGE = 'Chưa gửi được email, vui lòng gọi hotline để được hỗ trợ.';
 
 function randomToken() {
   const array = new Uint8Array(32);
@@ -148,7 +148,7 @@ export async function resetPasswordImpl(
   });
 
   if (!account) {
-    return { status: 400, message: 'Tài khoản không tồn tại!' };
+    return { status: 400, message: 'Tài khoản không tồn tại' };
   }
 
   // A locked customer cannot complete a reset (the reset email is still sent, so a lock is not revealed by the request step)
@@ -178,7 +178,7 @@ export async function resetPasswordImpl(
     )
   );
 
-  return { status: 200, message: 'Mật khẩu đã được đặt lại thành công!' };
+  return { status: 200, message: 'Mật khẩu đã được đặt lại thành công' };
 }
 
 export async function changePasswordImpl(

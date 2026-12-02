@@ -66,7 +66,7 @@ async function messageOf(response: Response): Promise<string> {
 }
 
 const WRONG = { status: 400, message: LOGIN_FAILED_MESSAGE };
-const CORRECT = { status: 200, message: 'Đăng nhập thành công!', user: { username: 'An' }, token: 'new-session' };
+const CORRECT = { status: 200, message: 'Đăng nhập thành công', user: { username: 'An' }, token: 'new-session' };
 
 describe('customer login throttle', () => {
   beforeEach(() => {

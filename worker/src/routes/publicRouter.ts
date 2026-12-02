@@ -364,7 +364,7 @@ publicRouter.post('/api/cancel-booking', async (c) => {
       accountId: await getOptionalAccountId(c, db)
     });
     if (!booking) {
-      return c.json({ status: 'error', message: 'Không tìm thấy đặt vé' }, 404);
+      return c.json({ status: 'error', message: 'Không tìm thấy đơn' }, 404);
     }
 
     // A customer can only close an order, never confirm a payment. Nothing from the body except the booking id is used.
@@ -404,7 +404,7 @@ async function handleBookingStatus(c: any) {
       accountId: await getOptionalAccountId(c, db)
     });
     if (!booking) {
-      return c.json({ status: 'error', message: 'Không tìm thấy đặt vé' }, 404);
+      return c.json({ status: 'error', message: 'Không tìm thấy đơn' }, 404);
     }
 
     // An order past its 10 minutes is expired now (voucher use given back), not at the next cron run

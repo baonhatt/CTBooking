@@ -57,7 +57,7 @@ export function queueBookingConfirmationEmail(args: {
           });
           const packageLines: ItemLine[] = lines.items
             .filter((line) => line.package_type === 'movie')
-            .map((line) => toEmailLine(line, 'Gói vé'));
+            .map((line) => toEmailLine(line, 'Gói vé phim'));
           const vrLines: ItemLine[] = lines.items
             .filter((line) => line.package_type === 'vr')
             .map((line) => toEmailLine(line, 'Gói VR'));

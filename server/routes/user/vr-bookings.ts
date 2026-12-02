@@ -36,8 +36,8 @@ export async function validateVRBookingInput(
   if (!vr_items || !Array.isArray(vr_items) || vr_items.length === 0) {
     throw new Error('Vui lòng chọn ít nhất 1 gói trải nghiệm VR');
   }
-  if (!name || !name.trim()) throw new Error('Vui lòng nhập họ tên');
-  if (!isValidCustomerName(name)) throw new Error('Họ tên không hợp lệ (tối đa 100 ký tự, không chứa < hoặc >)');
+  if (!name || !name.trim()) throw new Error('Vui lòng nhập họ và tên');
+  if (!isValidCustomerName(name)) throw new Error('Họ và tên không hợp lệ (tối đa 100 ký tự, không chứa < hoặc >)');
   if (!phone || !/^[0-9]{9,11}$/.test(phone.replace(/\D/g, ''))) throw new Error('Số điện thoại không hợp lệ');
   if (!isValidCustomerEmail(emailBook)) throw new Error('Email không hợp lệ');
 
@@ -47,7 +47,7 @@ export async function validateVRBookingInput(
 
   for (const it of vr_items) {
     if (!it.quantity || it.quantity <= 0) throw new Error('Số lượng gói VR không hợp lệ');
-    if (!Number.isInteger(it.quantity)) throw new Error('Số lượng phải là số nguyên');
+    if (!Number.isInteger(it.quantity)) throw new Error('Số lượng không hợp lệ.');
   }
 
   // Each package as sold at the order's branch (its price there); a package not sold there is refused

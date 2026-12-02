@@ -10,7 +10,7 @@ import { chosenRowsStillOpenGuard, ledgerStatementsOnPaid, type LedgerOnPaid } f
 function alreadyProcessedResult(booking: any) {
   return {
     status: 200,
-    message: 'Giao dịch đã được xử lý trước đó',
+    message: 'Đơn đã được xử lý trước đó',
     booking,
     already_processed: true,
     voucher_slot_unavailable: false
@@ -96,7 +96,7 @@ export async function updatePaymentImpl(
       .limit(1);
 
     const result = rows[0];
-    if (!result) return { status: 404, message: 'Không tìm thấy đặt vé.' };
+    if (!result) return { status: 404, message: 'Không tìm thấy đơn.' };
 
     const { booking } = result;
     let bookingCode = booking.booking_code;
@@ -109,7 +109,7 @@ export async function updatePaymentImpl(
     if (isAlreadyPaid && isClosing) {
       return {
         status: 409, // Conflict
-        message: 'Giao dịch đã được thanh toán thành công',
+        message: 'Đơn đã được thanh toán thành công',
         booking: booking
       };
     }
@@ -211,7 +211,7 @@ export async function updatePaymentImpl(
       const latest = await anyDb.query.bookings.findFirst({ where: eq(bookingsTable.id, booking.id) });
       const latestStatus = String(latest?.payment_status || '').toLowerCase();
       if (!isPaid && latestStatus === 'paid') {
-        return { status: 409, message: 'Giao dịch đã được thanh toán thành công', booking: latest };
+        return { status: 409, message: 'Đơn đã được thanh toán thành công', booking: latest };
       }
       return alreadyProcessedResult(latest || booking);
     }
@@ -279,8 +279,8 @@ export async function updatePaymentImpl(
       status: 200,
       message:
         isClosing
-          ? 'Giao dịch đã được hủy thành công'
-          : 'Giao dịch đã xử lý xong (Mail đã được gửi tới khách hàng)',
+          ? 'Đơn đã được hủy thành công'
+          : 'Đơn đã xử lý xong (email đã được gửi tới khách hàng)',
       booking: updatedBooking,
       voucher_slot_unavailable: voucherSlotUnavailable
     };

@@ -152,7 +152,7 @@ describe('vouchers that take the whole price off', () => {
     expect(result.voucher_details.description).toBe('');
     // the message reaches the browser too: no Sales person in it
     expect(result.message).not.toContain('Lan');
-    expect(result.message).toBe('Áp dụng thành công: Tiết kiệm 10đ');
+    expect(result.message).toBe('Áp dụng thành công: Tiết kiệm 10₫');
   });
 
   it('a plain-text description is still shown as the note', async () => {
@@ -164,7 +164,7 @@ describe('vouchers that take the whole price off', () => {
   it('a fixed voucher larger than the order cannot make it free', async () => {
     const result = await run({ ...baseVoucher, discount_type: 'fixed', discount_value: 500 }, undefined);
     expect(result.valid).toBe(false);
-    expect(result.message).toBe('Mã giảm giá này không dùng được vì giảm hết giá trị đơn hàng');
+    expect(result.message).toBe('Mã này không áp dụng cho đơn có giá trị bằng hoặc thấp hơn mức giảm.');
   });
 });
 

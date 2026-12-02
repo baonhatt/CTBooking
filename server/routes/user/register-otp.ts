@@ -74,7 +74,7 @@ export async function startRegistrationImpl(
   context?: Context
 ) {
   const email = normalizeEmail(payload.email);
-  if (!email || !payload.password) return { status: 400, message: 'Email và mật khẩu không được để trống!' };
+  if (!email || !payload.password) return { status: 400, message: 'Email và mật khẩu không được để trống' };
 
   const emailCheck: any = await checkEmailAvailableImpl(db, tables, email);
   if (!emailCheck.available) return { status: 400, message: emailCheck.message };
@@ -84,7 +84,7 @@ export async function startRegistrationImpl(
   const { length, expiryMinutes, resendSeconds } = await codeSettings(kv, db);
   const waitSeconds = existing ? secondsToWait(existing.sent_at, resendSeconds) : 0;
   if (waitSeconds > 0) {
-    return { status: 429, message: `Vui lòng đợi ${waitSeconds} giây rồi bấm Đăng ký lại`, seconds_remaining: waitSeconds };
+    return { status: 429, message: `Vui lòng đợi ${waitSeconds} giây rồi bấm "Đăng ký" lần nữa.`, seconds_remaining: waitSeconds };
   }
 
   // Old rows of anyone are useless once expired
@@ -131,7 +131,7 @@ export async function verifyRegistrationImpl(
   const email = normalizeEmail(payload.email);
   const pending = await readPending(db, tables, email);
   if (!pending || pending.registration_id !== payload.registration_id) {
-    return { status: 410, message: 'Đăng ký đã quá thời gian chờ mã, vui lòng đăng ký lại.' };
+    return { status: 410, message: 'Phiên đăng ký đã hết hạn, vui lòng đăng ký lại.' };
   }
 
   // Count this attempt first, in one statement: only while under the limit and for this very registration
@@ -161,7 +161,7 @@ export async function verifyRegistrationImpl(
     .where(and(eq(tables.register_pending.email, email), eq(tables.register_pending.registration_id, pending.registration_id)))
     .returning({ email: tables.register_pending.email });
   if (!Array.isArray(claimed) || claimed.length === 0) {
-    return { status: 410, message: 'Đăng ký đã quá thời gian chờ mã, vui lòng đăng ký lại.' };
+    return { status: 410, message: 'Phiên đăng ký đã hết hạn, vui lòng đăng ký lại.' };
   }
 
   const created: any = await registerImpl(
@@ -213,7 +213,7 @@ export async function resendRegistrationImpl(
   const email = normalizeEmail(payload.email);
   const pending = await readPending(db, tables, email);
   if (!pending || pending.registration_id !== payload.registration_id) {
-    return { status: 410, message: 'Đăng ký đã quá thời gian chờ mã, vui lòng đăng ký lại.' };
+    return { status: 410, message: 'Phiên đăng ký đã hết hạn, vui lòng đăng ký lại.' };
   }
   const { length, expiryMinutes, resendSeconds } = await codeSettings(kv, db);
   const waitSeconds = secondsToWait(pending.sent_at, resendSeconds);

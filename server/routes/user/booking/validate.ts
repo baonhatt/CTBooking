@@ -53,13 +53,13 @@ export async function validateBookingInput(
   }
   ticketCount = Number(ticketCount);
   if (ticketCount > MAX_TICKET_PER_ORDER) {
-    throw new HttpError(400, `Mỗi lượt chỉ đặt tối đa ${MAX_TICKET_PER_ORDER} vé.`);
+    throw new HttpError(400, `Mỗi đơn chỉ đặt tối đa ${MAX_TICKET_PER_ORDER} vé.`);
   }
   if (!isValidCustomerName(name)) {
-    throw new HttpError(400, `Họ tên không hợp lệ (tối đa ${NAME_MAX_LENGTH} ký tự, không chứa < hoặc >).`);
+    throw new HttpError(400, `Họ và tên không hợp lệ (tối đa ${NAME_MAX_LENGTH} ký tự, không chứa < hoặc >).`);
   }
   if (!isValidCustomerEmail(email) || !isValidCustomerEmail(emailBook)) {
-    throw new HttpError(400, 'Email không hợp lệ.');
+    throw new HttpError(400, 'Email không hợp lệ');
   }
   const usersTable = tables.users;
   const accountsTable = tables.accounts;
@@ -92,11 +92,11 @@ export async function validateBookingInput(
     }
     const stored = Number(packageId) > 0 ? await findPackage(anyDb, ticketPackagesTable, Number(packageId)) : null;
     if (stored && stored.is_active !== false && !stored.deleted_at && (stored.type === 'vr') === (type === 'vr')) {
-      throw new HttpError(400, `Gói ${type === 'vr' ? 'VR' : 'vé'} "${stored.name}" không áp dụng tại chi nhánh bạn chọn.`);
+      throw new HttpError(400, `Gói ${type === 'vr' ? 'VR' : 'vé phim'} "${stored.name}" không áp dụng tại chi nhánh bạn chọn.`);
     }
     throw new HttpError(
       404,
-      type === 'vr' ? 'Một số gói VR không tồn tại hoặc đã ngừng hoạt động.' : `Gói vé phim (ID: ${packageId}) không tồn tại hoặc đã bị ẩn.`
+      type === 'vr' ? 'Một số gói VR không tồn tại hoặc đã ngừng hoạt động.' : 'Gói vé phim này hiện không còn bán, vui lòng chọn gói khác.'
     );
   };
 
@@ -126,7 +126,7 @@ export async function validateBookingInput(
     ticketCount = calculatedTicketCount;
     // The limit is checked again here: the count sent by the browser was replaced by the real total from the items
     if (ticketCount > MAX_TICKET_PER_ORDER) {
-      throw new HttpError(400, `Mỗi lượt chỉ đặt tối đa ${MAX_TICKET_PER_ORDER} vé.`);
+      throw new HttpError(400, `Mỗi đơn chỉ đặt tối đa ${MAX_TICKET_PER_ORDER} vé.`);
     }
   } else if (ticketPackageId) {
     ticketPackage = await packageAtOrderBranch(ticketPackageId, 'movie');

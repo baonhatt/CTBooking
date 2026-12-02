@@ -76,7 +76,7 @@ function getMailer(c: Context) {
 const loginSchema = z.object({
   email: z.string().email('Email không hợp lệ'),
   password: z.string().min(1, 'Mật khẩu không được để trống'),
-  turnstileToken: z.string().min(1, 'Mã xác thực không hợp lệ'),
+  turnstileToken: z.string().min(1, 'Chưa hoàn tất bước kiểm tra bảo mật, vui lòng thử lại.'),
 }).passthrough();
 
 userRouter.post('/api/login', async (c) => {
@@ -199,7 +199,7 @@ userRouter.post('/api/register/verify', async (c) => {
     const body = await c.req.json().catch(() => ({}));
     const challenge = await readRegisterChallenge(resolveOrderTokenSecret(c.env, c.req.url), (body as any)?.otp_challenge);
     if (!challenge) {
-      return c.json({ status: 'error', message: 'Đăng ký đã quá thời gian chờ mã, vui lòng đăng ký lại.' }, 401);
+      return c.json({ status: 'error', message: 'Phiên đăng ký đã hết hạn, vui lòng đăng ký lại.' }, 401);
     }
     const appBaseUrl = c.env.VITE_CLIENT_BASE_URL || 'https://cinesphere.com.vn';
     const r: any = await verifyRegistrationImpl(
@@ -244,7 +244,7 @@ userRouter.post('/api/register/resend', async (c) => {
     }
     const challenge = await readRegisterChallenge(resolveOrderTokenSecret(c.env, c.req.url), (body as any)?.otp_challenge);
     if (!challenge) {
-      return c.json({ status: 'error', message: 'Đăng ký đã quá thời gian chờ mã, vui lòng đăng ký lại.' }, 401);
+      return c.json({ status: 'error', message: 'Phiên đăng ký đã hết hạn, vui lòng đăng ký lại.' }, 401);
     }
     const r: any = await resendRegistrationImpl(
       db,
@@ -263,7 +263,7 @@ userRouter.post('/api/register/resend', async (c) => {
 });
 
 // Shown when the OTP challenge is missing, forged or older than OTP_CHALLENGE_LIFETIME_MS
-const OTP_CHALLENGE_EXPIRED_MESSAGE = 'Mã xác thực đã quá thời gian, vui lòng đăng nhập lại.';
+const OTP_CHALLENGE_EXPIRED_MESSAGE = 'Mã OTP đã hết hạn, vui lòng đăng nhập lại.';
 
 userRouter.post('/api/validate-otp', async (c) => {
   try {
@@ -385,13 +385,13 @@ const registerSchema = z.object({
   name: z
     .string()
     .trim()
-    .min(1, 'Tên không được để trống')
-    .max(100, 'Tên tối đa 100 ký tự')
-    .refine((value) => !/[<>]/.test(value), 'Tên không được chứa ký tự < hoặc >'),
+    .min(1, 'Vui lòng nhập họ và tên')
+    .max(100, 'Họ và tên tối đa 100 ký tự')
+    .refine((value) => !/[<>]/.test(value), 'Họ và tên không được chứa ký tự < hoặc >'),
   phone: z.string().optional(),
   gender: z.string().optional(),
   dob: z.string().optional(),
-  turnstileToken: z.string().min(1, 'Mã xác thực không hợp lệ'),
+  turnstileToken: z.string().min(1, 'Chưa hoàn tất bước kiểm tra bảo mật, vui lòng thử lại.'),
 }).passthrough();
 
 // CHECK EMAIL (register form: "is this email still free?")

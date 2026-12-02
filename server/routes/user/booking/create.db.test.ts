@@ -303,6 +303,6 @@ describe('which account an order belongs to (bookings.user_id)', () => {
       tables
     );
     expect(result.success).toBe(false);
-    expect(String(result.error || result.message)).toContain('giới hạn');
+    expect(String(result.error || result.message)).toContain('dùng hết lượt');
   });
 });

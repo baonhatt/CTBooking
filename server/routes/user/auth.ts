@@ -21,7 +21,7 @@ export const ACCOUNT_LOCKED_MESSAGE = 'Tài khoản đã bị khóa, vui lòng l
 
 // One answer for an unknown email and for a wrong password, so the login form cannot be used to find out
 // which emails have an account
-export const LOGIN_FAILED_MESSAGE = 'Email hoặc mật khẩu không đúng!';
+export const LOGIN_FAILED_MESSAGE = 'Email hoặc mật khẩu không đúng';
 
 export async function loginImpl(anyDb: any, tables: { accounts: any; users: any }, payload: Partial<Login>) {
   const email = payload.email || '';
@@ -45,7 +45,7 @@ export async function loginImpl(anyDb: any, tables: { accounts: any; users: any 
   });
   return {
     status: 200,
-    message: 'Đăng nhập thành công!',
+    message: 'Đăng nhập thành công',
     user: { username: user?.fullname, email, phone: user?.phone }
   };
 }
@@ -128,7 +128,7 @@ export async function loginWithSessionImpl(
 
   return {
     status: 200,
-    message: 'Đăng nhập thành công!',
+    message: 'Đăng nhập thành công',
     user: { username: user?.fullname, email, phone: user?.phone },
     token
   };
@@ -186,7 +186,7 @@ export async function validateOTPImpl(
     where: eq(tables.accounts.id, temp_account_id)
   });
   if (!useracc) {
-    return { status: 404, message: 'Tài khoản không tồn tại!' };
+    return { status: 404, message: 'Tài khoản không tồn tại' };
   }
   if (useracc.is_active === false) {
     return { status: 403, message: ACCOUNT_LOCKED_MESSAGE };
@@ -202,7 +202,7 @@ export async function validateOTPImpl(
   const validation = await validateOTP(anyDb, { tokens: tables.tokens }, temp_account_id, otp);
   if (!validation.valid) {
     await recordCustomerOtpFailure(kv, temp_account_id);
-    return { status: 400, message: validation.error || 'OTP không hợp lệ' };
+    return { status: 400, message: validation.error || 'Mã OTP không đúng, vui lòng kiểm tra lại.' };
   }
   await clearCustomerOtpFailures(kv, temp_account_id);
 
@@ -227,7 +227,7 @@ export async function validateOTPImpl(
 
   return {
     status: 200,
-    message: 'Xác thực OTP thành công!',
+    message: 'Xác thực OTP thành công',
     user: { username: user?.fullname, email: useracc.email, phone: user?.phone },
     token
   };
@@ -249,7 +249,7 @@ export async function resendOTPImpl(
     where: eq(tables.accounts.id, temp_account_id)
   });
   if (!useracc) {
-    return { status: 404, message: 'Tài khoản không tồn tại!' };
+    return { status: 404, message: 'Tài khoản không tồn tại' };
   }
   if (useracc.is_active === false) {
     return { status: 403, message: ACCOUNT_LOCKED_MESSAGE };
@@ -347,7 +347,7 @@ export async function registerImpl(
     const phone = payload.phone;
 
     if (!email || (!password && !password_hash)) {
-      return { status: 400, message: 'Email và mật khẩu không được để trống!' };
+      return { status: 400, message: 'Email và mật khẩu không được để trống' };
     }
 
     const emailCheck = await checkEmailAvailableImpl(anyDb, tables, email);

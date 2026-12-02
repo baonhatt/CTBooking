@@ -52,9 +52,9 @@ export async function updateUserProfileImpl(
     // Same rules as registration (registerSchema in userRouter.ts): no < or >, so a name can never carry HTML
     // into an email or an admin page
     const trimmedName = name.trim();
-    if (!trimmedName) return { status: 400, message: 'Tên không được để trống' };
-    if (trimmedName.length > 100) return { status: 400, message: 'Tên tối đa 100 ký tự' };
-    if (/[<>]/.test(trimmedName)) return { status: 400, message: 'Tên không được chứa ký tự < hoặc >' };
+    if (!trimmedName) return { status: 400, message: 'Vui lòng nhập họ và tên' };
+    if (trimmedName.length > 100) return { status: 400, message: 'Họ và tên tối đa 100 ký tự' };
+    if (/[<>]/.test(trimmedName)) return { status: 400, message: 'Họ và tên không được chứa ký tự < hoặc >' };
     updateData.fullname = trimmedName;
   }
   if (typeof phone === 'string') updateData.phone = phone;

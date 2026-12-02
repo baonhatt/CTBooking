@@ -140,8 +140,8 @@ describe('booking input: name and email', () => {
   const bookingTables: any = { users: {}, accounts: {}, movies: {}, ticket_packages: {}, branches: {} };
 
   it.each([
-    ['a name with a tag', { name: EVIL }, /Họ tên/],
-    ['a name over 100 characters', { name: 'a'.repeat(101) }, /Họ tên/],
+    ['a name with a tag', { name: EVIL }, /Họ và tên/],
+    ['a name over 100 characters', { name: 'a'.repeat(101) }, /Họ và tên/],
     ['a bad booking email', { emailBook: 'not-an-email' }, /Email/],
     ['a bad account email', { email: 'a b@c.co' }, /Email/],
     ['an email over 254 characters', { emailBook: `${'a'.repeat(250)}@b.co` }, /Email/],

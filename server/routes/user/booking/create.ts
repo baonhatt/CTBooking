@@ -128,13 +128,13 @@ export async function createPaymentImpl(
 
     if (!bookingRow) {
       await giveBackVoucherSlot();
-      return { status: 500, message: 'Không thể tạo đặt vé' };
+      return { status: 500, message: 'Chưa tạo được đơn, vui lòng thử lại.' };
     }
     const [withLines] = await withOrderLines(anyDb, [bookingRow]);
 
     return {
       status: 201,
-      message: 'Khởi tạo đặt vé thành công',
+      message: 'Tạo đơn thành công',
       booking: {
         id: bookingRow.id,
         user_id: bookingRow.user_id,

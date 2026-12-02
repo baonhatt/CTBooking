@@ -86,14 +86,14 @@ export async function verifyTurnstile(
 
   const secret = String(env?.TURNSTILE_SECRET || '');
   if (!secret) {
-    return { ok: false, status: 500, message: 'Hệ thống chưa cấu hình xác thực bảo mật. Vui lòng liên hệ quản trị viên.' };
+    return { ok: false, status: 500, message: 'Hệ thống đang bận, vui lòng thử lại sau ít phút.' };
   }
 
   if (typeof token !== 'string' || token.length === 0 || token.length > TURNSTILE_TOKEN_MAX_LENGTH) {
     return {
       ok: false,
       status: 403,
-      message: 'Không xác minh được bạn không phải máy, vui lòng thử lại.'
+      message: 'Bước kiểm tra bảo mật chưa thành công, vui lòng thử lại.'
     };
   }
 
@@ -109,11 +109,11 @@ export async function verifyTurnstile(
     });
     const verifyData: any = await verifyRes.json();
     if (!verifyData?.success) {
-      return { ok: false, status: 403, message: 'Không xác minh được bạn không phải máy, vui lòng thử lại.' };
+      return { ok: false, status: 403, message: 'Bước kiểm tra bảo mật chưa thành công, vui lòng thử lại.' };
     }
     return { ok: true, status: 200, message: '' };
   } catch {
-    return { ok: false, status: 500, message: 'Lỗi xác minh bảo mật nội bộ.' };
+    return { ok: false, status: 500, message: 'Hệ thống đang bận, vui lòng thử lại sau ít phút.' };
   }
 }
 
