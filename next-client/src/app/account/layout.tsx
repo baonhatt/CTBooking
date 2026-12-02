@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Tài khoản',
+  // /account opens on the orders; #profile is set in the browser (the server never sees the hash)
+  title: 'Đơn hàng của tôi',
   robots: { index: false, follow: false }
 };
 

@@ -10,7 +10,7 @@ import UserLayout from '@/layouts/UserLayout';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Calendar, CheckCircle2, Clock, Copy, Lock, MapPin, Mars, ShieldCheck, Ticket, User, Venus, XCircle } from 'lucide-react';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -77,6 +77,9 @@ export interface UserTransactionItem {
 }
 
 
+
+/** The title of each part of the account page (the account menu uses the same names) */
+const SECTION_TITLES: Record<'history' | 'info', string> = { history: 'Đơn hàng của tôi', info: 'Thông tin cá nhân' };
 
 export default function Account() {
     const router = useRouter();
@@ -361,14 +364,12 @@ export default function Account() {
         }
     };
 
-    const handleTabChange = (val: string) => {
-        const value = val === 'info' ? 'info' : 'history';
-        setTab(value);
-        const targetHash = value === 'info' ? '#profile' : '#transaction';
-        if (window.location.hash !== targetHash) {
-            window.history.replaceState(null, '', targetHash);
-        }
-    };
+    // One part per address (C19): the account menu links to each, so the page has no tab bar. The title, the breadcrumb
+    // and the browser tab name the part shown.
+    const sectionTitle = SECTION_TITLES[tab];
+    useEffect(() => {
+        document.title = `${sectionTitle} | Cinesphere`;
+    }, [sectionTitle]);
 
     // All orders are listed (paged below); the count above the list is the real number of orders
     const limitedTransactions = useMemo(() => {
@@ -492,30 +493,16 @@ export default function Account() {
                                 Trang chủ
                             </Link>
                             <span className="text-gray-400">›</span>
-                            <span className="text-white font-medium">Tài khoản</span>
+                            <span className="text-white font-medium">{sectionTitle}</span>
                         </div>
                         <Card className="w-full bg-[rgba(11,29,58,0.85)] border border-white/10 text-white shadow-2xl overflow-hidden">
                             <CardHeader className="pb-4 px-3 sm:px-6">
-                                <CardTitle className="text-xl sm:text-2xl text-blue-400">Tài khoản</CardTitle>
+                                <CardTitle className="text-xl sm:text-2xl text-blue-400">{sectionTitle}</CardTitle>
                             </CardHeader>
                             <CardContent className="px-3 sm:px-6 py-4">
-                                <Tabs value={tab} onValueChange={handleTabChange} className="w-full">
-                                    <TabsList className="bg-white/5 border border-white/10 rounded-full px-1">
-                                        <TabsTrigger
-                                            className="min-h-[44px] data-[state=active]:bg-blue-500/20 data-[state=active]:text-white rounded-full"
-                                            value="history"
-                                        >
-                                            Đơn hàng của tôi
-                                        </TabsTrigger>
-                                        <TabsTrigger
-                                            className="min-h-[44px] data-[state=active]:bg-blue-500/20 data-[state=active]:text-white rounded-full"
-                                            value="info"
-                                        >
-                                            Thông tin cá nhân
-                                        </TabsTrigger>
-                                    </TabsList>
-
-                                    <TabsContent value="info" className="mt-6 outline-none">
+                                {/* The part of the address (#profile or the orders); no tab bar: the account menu switches */}
+                                <Tabs value={tab} className="w-full">
+                                    <TabsContent value="info" className="mt-0 outline-none">
                                         <div className="space-y-8 bg-[#1e2536]/50 p-4 sm:p-6 rounded-2xl border border-white/5">
                                             {/* Section 1: Thông tin cá nhân */}
                                             <div className="space-y-4">
@@ -641,7 +628,7 @@ export default function Account() {
                                         </div>
                                     </TabsContent>
 
-                                    <TabsContent value="history" className="mt-6 outline-none">
+                                    <TabsContent value="history" className="mt-0 outline-none">
                                         {isLoadingTx ? (
                                             <div className="flex items-center gap-3 text-sm text-gray-200 bg-white/5 border border-white/10 rounded-xl px-4 py-8 justify-center">
                                                 <div className="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
