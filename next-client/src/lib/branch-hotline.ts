@@ -9,20 +9,28 @@ export const DEFAULT_HOTLINE = '036 643 1179';
 // The site-wide contact email (the footer shows it when the branch has none; the maintenance page always)
 export const DEFAULT_CONTACT_EMAIL = 'cinesphere0629@gmail.com';
 
+/** A phone number as text, or '' when there is none */
+const phoneText = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '');
+
 /**
- * The branch hotline from its phone, else from its settings (a JSON text, or an already parsed object) field
- * `hotline`. A missing or broken value gives '' so the caller can try another source before the default.
+ * The branch hotline: the "Hotline hỗ trợ" of its settings (a JSON text, or an already parsed object) first, else the
+ * branch's own phone. A missing or broken value gives '' so the caller can try another source before the default.
+ * (C17: the footer and the call button read the hotline first, the other pages read the phone first; now all agree.)
  */
 export function readBranchHotline(phone: unknown, settings: unknown): string {
-  if ((typeof phone === 'string' || typeof phone === 'number') && String(phone).trim()) return String(phone).trim();
+  let hotline = '';
   try {
     const parsed = typeof settings === 'string' ? (settings.trim() ? JSON.parse(settings) : null) : settings;
-    const hotline = (parsed as { hotline?: unknown } | null)?.hotline;
-    return typeof hotline === 'string' || typeof hotline === 'number' ? String(hotline).trim() : '';
+    hotline = phoneText((parsed as { hotline?: unknown } | null)?.hotline);
   } catch {
     // A broken settings text means "no hotline here"
-    return '';
   }
+  return hotline || phoneText(phone);
+}
+
+/** A hotline as a tel: link target (digits and a leading +) */
+export function telHref(hotline: string): string {
+  return `tel:${hotline.replace(/[^0-9+]/g, '')}`;
 }
 
 /** The hotline of a branch record (phone, settings), falling back to the site-wide number. */

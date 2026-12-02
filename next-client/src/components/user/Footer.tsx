@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { MapPin, Phone, Mail, Facebook, Building2, Navigation, ChevronDown } from 'lucide-react';
 import { useBranch } from '@/hooks/useBranch';
+import { branchHotline, telHref } from '@/lib/branch-hotline';
 import { cn, getVNYear } from '@/lib/utils';
 
 export default function Footer() {
@@ -198,11 +199,12 @@ export default function Footer() {
                   <div className="w-10 h-10 rounded-full bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center flex-shrink-0 group-hover:bg-cyan-500/30 transition-colors">
                     <Phone className="h-5 w-5 text-cyan-400" />
                   </div>
+                  {/* The selected branch's hotline, else the site-wide number (lib/branch-hotline.ts) */}
                   <a
-                    href={`tel:${branchSettings.hotline || selectedBranch?.phone || '0366431179'}`}
-                    className="inline-flex items-center min-h-[44px] text-gray-300 hover:text-cyan-400 transition-colors font-medium text-sm"
+                    href={telHref(branchHotline(selectedBranch))}
+                    className="inline-flex items-center min-h-[44px] whitespace-nowrap text-gray-300 hover:text-cyan-400 transition-colors font-medium text-sm"
                   >
-                    {branchSettings.hotline || selectedBranch?.phone || '036.6431.179'}
+                    {branchHotline(selectedBranch)}
                   </a>
                 </div>
               )}

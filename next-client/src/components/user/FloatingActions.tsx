@@ -6,6 +6,7 @@ import { Phone, MessageCircle, Headset, X, ChevronUp } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { useBranch } from '@/hooks/useBranch';
+import { branchHotline, telHref } from '@/lib/branch-hotline';
 import { useCart } from '@/store/cartStore';
 
 export default function FloatingActions() {
@@ -51,8 +52,9 @@ export default function FloatingActions() {
   // Nếu không phải trang chủ hoặc đang mở giỏ hàng thì không render
   if (!isHome || isCartOpen) return null;
 
-  const hotline = branchSettings.hotline || selectedBranch?.phone || '0366431179';
-  const zaloPhone = hotline.replace(/\./g, '').replace(/\s/g, '');
+  // The selected branch's hotline, else the site-wide number (lib/branch-hotline.ts)
+  const hotline = branchHotline(selectedBranch);
+  const zaloPhone = hotline.replace(/[^0-9+]/g, '');
 
   const showZalo = branchSettings.show_zalo_button ?? true;
   const showPhone = branchSettings.show_phone_button ?? true;
@@ -144,7 +146,7 @@ export default function FloatingActions() {
                   {/* Nút Hotline */}
                   {showPhone && (
                     <motion.a
-                      href={`tel:${hotline}`}
+                      href={telHref(hotline)}
                       whileHover={{ scale: 1.1 }}
                       whileTap={{ scale: 0.9 }}
                       className="w-12 h-12 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-lg border border-white/20"
