@@ -21,8 +21,8 @@ import {
   CLOUDINARY_UPLOAD_SUBFOLDERS
 } from '../../../../server/routes/admin/site-media';
 
-const GLOBAL_MEDIA_MESSAGE = 'Chỉ Super Admin được thay đổi media dùng chung cho tất cả chi nhánh';
-const OTHER_BRANCH_MEDIA_MESSAGE = 'Bạn không có quyền với media của chi nhánh khác';
+const GLOBAL_MEDIA_MESSAGE = 'Chỉ siêu quản trị được thay đổi tệp media dùng chung cho tất cả chi nhánh';
+const OTHER_BRANCH_MEDIA_MESSAGE = 'Bạn không có quyền với tệp media của chi nhánh khác';
 import { expireStaleBookingsImpl } from '../../../../server/routes/scheduled/booking-expiry';
 type Variables = { staffId?: number; staffEmail?: string; staffFullname?: string; isSuperAdmin?: boolean; staffPermissions?: Array<{ module: string; action: string }>; staffBranchIds?: number[]; };
 const sitemediaRouter = new Hono<{ Bindings: any; Variables: Variables }>();
@@ -41,13 +41,13 @@ sitemediaRouter.all(
       return c.json(
         {
           status: 'success',
-          message: `Đã chạy cronjob dọn dẹp đơn quá hạn thành công.`,
+          message: 'Đã dọn các đơn hết hạn thanh toán.',
           result
         },
         200 as any
       );
     } catch (err: any) {
-      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500 as any);
+      return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500 as any);
     }
   }
 );
@@ -60,7 +60,7 @@ sitemediaRouter.post('/api/admin/cloudinary/sign', requireStaffAuth, requirePerm
   try {
     const env = c.env;
 
-    if (!hasCloudinary(env)) return c.json({ message: 'Thiếu cấu hình Cloudinary' }, 400);
+    if (!hasCloudinary(env)) return c.json({ message: 'Chưa tải ảnh lên được. Vui lòng thử lại hoặc báo bộ phận kỹ thuật.' }, 400);
 
     const body = await c.req.json().catch(() => null);
 
@@ -68,7 +68,7 @@ sitemediaRouter.post('/api/admin/cloudinary/sign', requireStaffAuth, requirePerm
 
     const resourceType = String(body?.resource_type || '');
 
-    if (!folder || !resourceType) return c.json({ message: 'Thiếu tham số cần thiết' }, 400);
+    if (!folder || !resourceType) return c.json({ message: 'Thiếu thông tin tải lên' }, 400);
 
     // Only the folders the admin screens upload into: a signature allows adding files to the signed folder
     if (!isAllowedUploadFolder(folder, resourceType)) return c.json({ message: 'Thư mục tải lên không hợp lệ' }, 400);
@@ -101,7 +101,7 @@ sitemediaRouter.post('/api/admin/cloudinary/sign', requireStaffAuth, requirePerm
       upload_params: uploadParams
     });
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -189,7 +189,7 @@ sitemediaRouter.post('/api/admin/uploads/video', requireStaffAuth, requirePermis
       if (!resp.ok)
         return c.json(
           {
-            message: String(data?.error?.message || `Cloudinary ${resp.status}`)
+            message: String(data?.error?.message || 'Chưa tải video lên được. Vui lòng thử lại hoặc báo bộ phận kỹ thuật.')
           },
 
           500
@@ -212,7 +212,7 @@ sitemediaRouter.post('/api/admin/uploads/video', requireStaffAuth, requirePermis
       });
     }
 
-    if (!env.r2_cinemastore) return c.json({ message: 'Thiếu R2 bucket hoặc Cloudinary' }, 500);
+    if (!env.r2_cinemastore) return c.json({ message: 'Chưa tải video lên được. Vui lòng thử lại hoặc báo bộ phận kỹ thuật.' }, 500);
 
     const ext = (() => {
       const e = (file.name || '').split('.').pop()?.toLowerCase() || '';
@@ -246,7 +246,7 @@ sitemediaRouter.post('/api/admin/uploads/video', requireStaffAuth, requirePermis
       format: ext
     });
   } catch (err: any) {
-    return c.json({ message: String(err?.message || 'Upload error') }, 500);
+    return c.json({ message: String(err?.message || 'Chưa tải video lên được. Vui lòng thử lại hoặc báo bộ phận kỹ thuật.') }, 500);
   }
 });
 
@@ -274,7 +274,7 @@ sitemediaRouter.post('/api/admin/site-media', requireStaffAuth, requirePermissio
     return c.json(r, 201);
   } catch (err: any) {
     const status = Number(err?.statusCode) || 500;
-    return c.json({ status: 'error', message: status === 500 ? 'Lỗi máy chủ nội bộ' : String(err.message) }, status as any);
+    return c.json({ status: 'error', message: status === 500 ? 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' : String(err.message) }, status as any);
   }
 });
 
@@ -287,7 +287,7 @@ sitemediaRouter.post('/api/admin/site-media/check', requireStaffAuth, requirePer
     const restrict = getRestrictBranchIds(c);
     if (Number(body?.target_id) > 0) {
       const existing = await findSiteMediaBranchIdsImpl(db, { site_media: schema.site_media }, Number(body.target_id));
-      if (!existing) return c.json({ status: 'error', message: 'Không tìm thấy media' }, 404);
+      if (!existing) return c.json({ status: 'error', message: 'Không tìm thấy tệp media' }, 404);
       if (!staffCanModifySiteMedia(existing, restrict)) {
         return c.json({ status: 'error', message: existing.all_branches ? GLOBAL_MEDIA_MESSAGE : OTHER_BRANCH_MEDIA_MESSAGE }, 403);
       }
@@ -297,7 +297,7 @@ sitemediaRouter.post('/api/admin/site-media/check', requireStaffAuth, requirePer
     return c.json({ ok: true });
   } catch (err: any) {
     const status = Number(err?.statusCode) || 500;
-    return c.json({ status: 'error', message: status === 500 ? 'Lỗi máy chủ nội bộ' : String(err.message) }, status as any);
+    return c.json({ status: 'error', message: status === 500 ? 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' : String(err.message) }, status as any);
   }
 });
 
@@ -308,7 +308,7 @@ sitemediaRouter.put('/api/admin/site-media', requireStaffAuth, requirePermission
     const body: any = await c.req.json().catch(() => ({}));
 
     const existing = await findSiteMediaBranchIdsImpl(db, { site_media: schema.site_media }, Number(body?.id));
-    if (!existing) return c.json({ status: 'error', message: 'Không tìm thấy media' }, 404);
+    if (!existing) return c.json({ status: 'error', message: 'Không tìm thấy tệp media' }, 404);
     if (!staffCanModifySiteMedia(existing, getRestrictBranchIds(c))) {
       return c.json({ status: 'error', message: existing.all_branches ? GLOBAL_MEDIA_MESSAGE : OTHER_BRANCH_MEDIA_MESSAGE }, 403);
     }
@@ -340,7 +340,7 @@ sitemediaRouter.put('/api/admin/site-media', requireStaffAuth, requirePermission
     return c.json(payload as any, status);
   } catch (err: any) {
     const status = Number(err?.statusCode) || 500;
-    return c.json({ status: 'error', message: status === 500 ? 'Lỗi máy chủ nội bộ' : String(err.message) }, status as any);
+    return c.json({ status: 'error', message: status === 500 ? 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' : String(err.message) }, status as any);
   }
 });
 
@@ -351,7 +351,7 @@ sitemediaRouter.delete('/api/admin/site-media/:id', requireStaffAuth, requirePer
     const db = drizzle(c.env.cinema_db, { schema });
 
     const existing = await findSiteMediaBranchIdsImpl(db, { site_media: schema.site_media }, id);
-    if (!existing) return c.json({ ok: false, status: 'error', message: 'Không tìm thấy media' }, 404);
+    if (!existing) return c.json({ ok: false, status: 'error', message: 'Không tìm thấy tệp media' }, 404);
     if (!staffCanModifySiteMedia(existing, getRestrictBranchIds(c))) {
       return c.json(
         { ok: false, status: 'error', message: existing.all_branches ? GLOBAL_MEDIA_MESSAGE : OTHER_BRANCH_MEDIA_MESSAGE },
@@ -430,7 +430,7 @@ sitemediaRouter.delete('/api/admin/site-media/:id', requireStaffAuth, requirePer
 
     return c.json(payload as any, status);
   } catch (err: any) {
-    return c.json({ message: err?.message || 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ message: err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 
@@ -453,7 +453,7 @@ sitemediaRouter.get('/api/admin/site-media', requireStaffAuth, requirePermission
     );
     return c.json(r, 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 

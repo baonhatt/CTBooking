@@ -28,14 +28,14 @@ export function uploadAdminImage(
         onProgress(percent);
       }
     };
-    xhr.onerror = () => reject(new Error('Lỗi mạng khi tải lên'));
+    xhr.onerror = () => reject(new Error('Không tải lên được: mất kết nối mạng'));
     xhr.onload = () => {
       const status = xhr.status;
       const res = xhr.response;
       if (status >= 200 && status < 300) {
         resolve(res as UploadResult);
       } else {
-        reject(new Error(res?.message || `Tải lên thất bại (mã lỗi ${status})`));
+        reject(new Error(res?.message || `Không tải lên được (mã lỗi ${status})`));
       }
     };
     const form = new FormData();
@@ -63,14 +63,14 @@ export function uploadAdminVideo(
         onProgress(percent);
       }
     };
-    xhr.onerror = () => reject(new Error('Lỗi mạng khi tải lên'));
+    xhr.onerror = () => reject(new Error('Không tải lên được: mất kết nối mạng'));
     xhr.onload = () => {
       const status = xhr.status;
       const res = xhr.response;
       if (status >= 200 && status < 300) {
         resolve(res as UploadResult);
       } else {
-        reject(new Error(res?.message || `Tải lên thất bại (mã lỗi ${status})`));
+        reject(new Error(res?.message || `Không tải lên được (mã lỗi ${status})`));
       }
     };
     const form = new FormData();
@@ -89,7 +89,7 @@ export function uploadDirectToCloudinary(
     const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || '';
     const presetVideo = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET_VIDEO || 'ctbooking_videos_unsigned';
     const presetImage = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET_IMAGE || 'ctbooking_images_unsigned';
-    if (!cloudName) return reject(new Error('Thiếu VITE_CLOUDINARY_CLOUD_NAME'));
+    if (!cloudName) return reject(new Error('Chưa tải ảnh lên được. Vui lòng thử lại hoặc báo bộ phận kỹ thuật.'));
     const isVideo = /^video\//.test(file.type);
     const isImage = /^image\//.test(file.type);
     const uploadPreset = isVideo ? presetVideo : presetImage;
@@ -140,7 +140,7 @@ export function uploadDirectToCloudinary(
         onProgress(Math.round((e.loaded / e.total) * 100));
       }
     };
-    xhr.onerror = () => reject(new Error('Lỗi mạng khi tải lên'));
+    xhr.onerror = () => reject(new Error('Không tải lên được: mất kết nối mạng'));
     xhr.onload = () => {
       const res = xhr.response;
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -154,7 +154,7 @@ export function uploadDirectToCloudinary(
           height: res.height
         });
       } else {
-        const msg = res?.error?.message || `Tải lên thất bại (mã lỗi ${xhr.status})`;
+        const msg = res?.error?.message || `Không tải lên được (mã lỗi ${xhr.status})`;
         // If preset not found and we tried unsigned, advise to configure presets
         reject(new Error(msg));
       }
@@ -170,7 +170,7 @@ export function uploadDirectToCloudinary(
           form.append(name, String(value));
         }
       } else {
-        reject(new Error('Lỗi ký gửi signature từ Server, không thể upload file ảnh.'));
+        reject(new Error('Chưa tải ảnh lên được. Vui lòng thử lại hoặc báo bộ phận kỹ thuật.'));
         return;
       }
       xhr.send(form);

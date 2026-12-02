@@ -159,9 +159,7 @@ export default function UploadsContent() {
   const media_exact_time = (media: any): string => formatVnDateTime(media?.updated_at);
 
   const media_status_badge = (media: any) => (
-    <StatusBadge tone={media?.is_active === false ? 'neutral' : 'success'}>
-      {media?.is_active === false ? 'Ẩn' : 'Hiển thị'}
-    </StatusBadge>
+    <StatusBadge status={media?.is_active === false ? 'inactive' : 'active'} />
   );
 
   // The clipboard can be blocked (no permission, not https): try the old way, then say it failed
@@ -411,7 +409,7 @@ export default function UploadsContent() {
                 is_active: true,
                 ...branch_scope_payload(nextItem.branchScope)
               });
-              push_status_line(`Đã tạo mới [${nextItem.name}] vào ${getSectionLabel(nextItem.section)}`);
+              push_status_line(`Đã thêm [${nextItem.name}] vào ${getSectionLabel(nextItem.section)}`);
             }
 
             setUploads((arr) => {
@@ -424,11 +422,11 @@ export default function UploadsContent() {
             setUploads((arr) => {
               const cp = [...arr];
               const i = cp.findIndex((x) => x.id === nextItem.id);
-              if (i !== -1) cp[i] = { ...cp[i], status: 'error', error: err?.message || 'Tải lên lỗi' };
+              if (i !== -1) cp[i] = { ...cp[i], status: 'error', error: err?.message || 'Không tải lên được' };
               return cp;
             });
             setStage('error');
-            push_status_line(`Tải lên thất bại [${nextItem.name}]: ${err?.message || 'Có lỗi xảy ra'}`);
+            push_status_line(`Không tải lên được [${nextItem.name}]: ${err?.message || 'không rõ lý do'}`);
           }
         })();
       }
@@ -466,7 +464,7 @@ export default function UploadsContent() {
         if (items.length > 0) {
           const target = items[0];
           setPendingTargetId(target.id);
-          setConfirmMessage(`Mục ${getSectionLabel(section)} đã có dữ liệu. Hành động này sẽ cập nhật, thay thế nội dung cũ.`);
+          setConfirmMessage(`Mục ${getSectionLabel(section)} đã có dữ liệu. Tải lên sẽ thay nội dung cũ.`);
           setOpenConfirm(true);
           return;
         }
@@ -481,7 +479,7 @@ export default function UploadsContent() {
       setOpenConfirm(true);
     } catch (err) {
       console.error('Check failed', err);
-      setConfirmMessage('Không thể kiểm tra dữ liệu cũ. Bạn có muốn tiếp tục tải lên?');
+      setConfirmMessage('Không kiểm tra được dữ liệu cũ. Bạn có muốn tiếp tục tải lên?');
       setOpenConfirm(true);
     }
   };
@@ -492,12 +490,12 @@ export default function UploadsContent() {
     // A replacement keeps the branches of the file it replaces, so the panel's choice does not matter then.
     if (!pendingTargetId && !isSuperAdmin && (mediaBranchScope.all_branches || mediaBranchScope.branch_ids.length === 0)) {
       setOpenConfirm(false);
-      notify.error('Vui lòng chọn ít nhất một chi nhánh bạn quản lý');
+      notify.error('Vui lòng chọn ít nhất một chi nhánh bạn phụ trách');
       return;
     }
     setOpenConfirm(false);
     setStage('compressing');
-    push_status_line('Đã thêm vào hàng đợi...');
+    push_status_line('Đang chờ tải lên...');
     const toAdd = files.map((f) => ({
       id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random()}`,
       file: f,
@@ -547,7 +545,7 @@ export default function UploadsContent() {
     .sort((a, b) => (sortBy === 'oldest' ? media_time(a) - media_time(b) : media_time(b) - media_time(a)));
 
   const folder_nav_items = [
-    { id: 'all', label: 'Tất cả Media', icon: FolderOpen, icon_color: 'text-amber-500', count: mediaItems.length },
+    { id: 'all', label: 'Tất cả tệp', icon: FolderOpen, icon_color: 'text-amber-500', count: mediaItems.length },
     {
       id: 'hero_section',
       label: 'Banner trang chủ',
@@ -651,9 +649,9 @@ export default function UploadsContent() {
   const refresh_media_library = async () => {
     try {
       await load_media_library();
-      notify.success('Đã làm mới dữ liệu media');
+      notify.success('Đã làm mới danh sách tệp media');
     } catch {
-      notify.error('Không thể làm mới');
+      notify.error('Không làm mới được');
     }
   };
 
@@ -687,7 +685,7 @@ export default function UploadsContent() {
         setItemToDelete(null);
       } else throw new Error();
     } catch {
-      notify.error('Xóa thất bại');
+      notify.error('Không xóa được tệp media');
     } finally {
       setMediaLoadingId(null);
     }
@@ -924,8 +922,8 @@ export default function UploadsContent() {
                   <Upload className="h-7 w-7 text-blue-600" />
                 </div>
                 <div className="text-center">
-                  <p className="text-sm font-medium text-slate-700">Nhấn để chọn hoặc kéo thả tệp vào đây</p>
-                  <p className="mt-1 text-xs text-slate-500">Hỗ trợ Video (MP4, MOV) và Hình ảnh (JPG, PNG, WEBP)</p>
+                  <p className="text-sm font-medium text-slate-700">Bấm để chọn hoặc kéo thả tệp vào đây</p>
+                  <p className="mt-1 text-xs text-slate-500">Hỗ trợ video (MP4, MOV) và ảnh (JPG, PNG, WEBP)</p>
                 </div>
               </div>
 
@@ -1074,7 +1072,7 @@ export default function UploadsContent() {
                 <EmptyState
                   icon={<Monitor className="h-6 w-6" />}
                   title={`Đã chọn ${files.length} tệp`}
-                  description='Chỉ xem trước được khi chọn 1 tệp. Nhấn "Bắt đầu tải lên" để tải tất cả các tệp này lên.'
+                  description='Chỉ xem trước được khi chọn 1 tệp. Bấm "Bắt đầu tải lên" để tải tất cả các tệp này lên.'
                 />
               </div>
             )}
@@ -1187,7 +1185,7 @@ export default function UploadsContent() {
                 <div>
                   <h4 className="text-sm font-bold text-blue-800">Sẵn sàng tải lên</h4>
                   <p className="mt-0.5 text-xs text-blue-700">
-                    Nhấn nút <span className="font-bold">"Bắt đầu tải lên"</span> để xử lý {files.length} tệp đã chọn.
+                    Bấm nút <span className="font-bold">"Bắt đầu tải lên"</span> để xử lý {files.length} tệp đã chọn.
                   </p>
                 </div>
               </div>
@@ -1197,7 +1195,7 @@ export default function UploadsContent() {
               <div className="space-y-3">
                 <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
                   <div className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-                  Hoạt động hệ thống
+                  Nhật ký tải lên
                 </h3>
                 <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-4 font-mono">
                   {statusLines.map((ln, idx) => (
@@ -1239,7 +1237,7 @@ export default function UploadsContent() {
         flushBody
         icon={<HardDrive className="h-5 w-5" />}
         title="Thư viện media"
-        subtitle={`Thư viện / ${selectedFolder === 'all' ? 'Tất cả Media' : getSectionLabel(selectedFolder)}`}
+        subtitle={`Thư viện / ${selectedFolder === 'all' ? 'Tất cả tệp' : getSectionLabel(selectedFolder)}`}
         footer={
           <>
             <span className="mr-auto text-xs text-slate-500">{mediaItems.length} mục trong thư viện</span>
@@ -1253,7 +1251,7 @@ export default function UploadsContent() {
             <div className="relative min-w-[220px] flex-1 md:max-w-sm">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <Input
-                placeholder="Tìm tên file, tiêu đề, URL..."
+                placeholder="Tìm tên tệp, tiêu đề, URL..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className={`${ADMIN_INPUT} pl-9 pr-8`}
@@ -1322,7 +1320,7 @@ export default function UploadsContent() {
               <div>
                 <div className="mb-2 flex items-center gap-1.5 px-2 text-xs font-bold uppercase tracking-wide text-slate-500">
                   <FolderTree className="h-3.5 w-3.5 text-blue-600" />
-                  Thư mục hệ thống
+                  Vị trí trên website
                 </div>
                 <div className="space-y-1">
                   {folder_nav_items.map((nav_item) => (
@@ -1377,7 +1375,7 @@ export default function UploadsContent() {
                 <div className="mb-6 space-y-3">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
                     <Folder className="h-4 w-4 text-amber-500" />
-                    Danh mục thư mục chính
+                    Vị trí trên website
                   </div>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     {folder_shortcuts.map((folder) => (
@@ -1436,7 +1434,7 @@ export default function UploadsContent() {
                       <TableRow className="hover:bg-transparent">
                         <TableHead className={ADMIN_TH}>Tệp</TableHead>
                         <TableHead className={ADMIN_TH}>Chi nhánh</TableHead>
-                        <TableHead className={ADMIN_TH}>Thư mục</TableHead>
+                        <TableHead className={ADMIN_TH}>Vị trí</TableHead>
                         <TableHead className={ADMIN_TH}>Loại</TableHead>
                         <TableHead className={ADMIN_TH}>Trạng thái</TableHead>
                         <TableHead className={ADMIN_TH}>Thứ tự</TableHead>
@@ -1510,10 +1508,10 @@ export default function UploadsContent() {
               {visible_media.length === 0 && (
                 <EmptyState
                   icon={<FolderOpen className="h-6 w-6" />}
-                  title={mediaItems.filter(matches_folder).length === 0 ? 'Thư mục trống' : 'Không tìm thấy tệp media'}
+                  title={mediaItems.filter(matches_folder).length === 0 ? 'Vị trí này chưa có tệp' : 'Không tìm thấy tệp media'}
                   description={
                     mediaItems.filter(matches_folder).length === 0
-                      ? 'Không có tệp media nào trong thư mục này.'
+                      ? 'Chưa có tệp media nào ở vị trí này.'
                       : 'Hãy thử từ khóa khác.'
                   }
                 />
@@ -1571,7 +1569,7 @@ export default function UploadsContent() {
                     </div>
 
                     <div>
-                      <div className="text-[11px] font-bold uppercase text-slate-500">Thư mục</div>
+                      <div className="text-[11px] font-bold uppercase text-slate-500">Vị trí</div>
                       <div className="font-semibold text-blue-700">{getSectionLabel(selectedMediaItem.section)}</div>
                     </div>
 
@@ -1643,7 +1641,7 @@ export default function UploadsContent() {
                         className={`${ADMIN_BTN_DANGER} w-full gap-1.5 px-2`}
                       >
                         <Trash2 className="h-4 w-4" />
-                        Xóa media
+                        Xóa tệp media
                       </Button>
                       )}
                     </div>

@@ -33,18 +33,7 @@ import {
   Send,
   User as UserIcon
 } from 'lucide-react';
-
-// Every email_type the server writes to email_logs (server/lib/mail-queue.ts), with its label
-const EMAIL_TYPE_LABELS: Record<string, string> = {
-  welcome: 'Chào mừng',
-  reset_password: 'Quên mật khẩu',
-  booking_confirmation: 'Xác nhận đặt vé',
-  otp: 'Mã OTP khách hàng',
-  staff_otp: 'Mã OTP nhân viên',
-  staff_credentials: 'Thông tin đăng nhập nhân viên'
-};
-
-const email_type_label = (emailType: string) => EMAIL_TYPE_LABELS[emailType] || emailType;
+import { EMAIL_TYPE_OPTIONS, email_type_label } from '@/lib/emailTypeLabels';
 
 const recipient_type_label = (recipientType?: string | null) =>
   recipientType === 'staff' ? 'Nhân viên' : 'Khách hàng';
@@ -126,7 +115,7 @@ export default function EmailLogsContent() {
       setTotalPages(res.pagination.totalPages);
     } catch (err) {
       console.error('Failed to fetch email logs:', err);
-      setLoadError('Không tải được lịch sử email. Dữ liệu bên dưới có thể đã cũ.');
+      setLoadError('Không tải được nhật ký email. Dữ liệu bên dưới có thể đã cũ.');
     } finally {
       setIsLoading(false);
     }
@@ -157,7 +146,7 @@ export default function EmailLogsContent() {
     try {
       setIsResending(true);
       const res = await resendBookingEmailApi(Number(selectedLog.booking_id));
-      notify.success(res?.message || 'Email xác nhận đang được gửi lại.');
+      notify.success(res?.message || 'Email vé đang được gửi lại.');
       setIsResendConfirmOpen(false);
       setIsDetailsOpen(false);
       fetchData();
@@ -206,12 +195,11 @@ export default function EmailLogsContent() {
           className={FILTER_SELECT_CLASS}
         >
           <option value="all">Tất cả loại email</option>
-          <option value="welcome">Chào mừng</option>
-          <option value="reset_password">Quên mật khẩu</option>
-          <option value="booking_confirmation">Xác nhận đặt vé</option>
-          <option value="otp">Mã OTP khách hàng</option>
-          <option value="staff_otp">Mã OTP nhân viên</option>
-          <option value="staff_credentials">Thông tin đăng nhập nhân viên</option>
+          {EMAIL_TYPE_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
         </select>
       </div>
       <button type="button" onClick={fetchData} className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}>
@@ -237,7 +225,7 @@ export default function EmailLogsContent() {
             </span>
           </span>
           <span className="line-clamp-1 text-[11px] italic text-slate-500">{log.subject}</span>
-          {log.booking_code && <span className="font-mono text-[11px] text-blue-600">Mã đặt chỗ: {log.booking_code}</span>}
+          {log.booking_code && <span className="font-mono text-[11px] text-blue-600">Mã đặt vé: {log.booking_code}</span>}
           {log.status === 'failed' && log.error_message && (
             <span className="line-clamp-1 text-[11px] text-red-600" title={log.error_message}>
               Lỗi: {log.error_message}
@@ -331,7 +319,7 @@ export default function EmailLogsContent() {
               <span className="font-medium italic text-slate-400">Khách vãng lai</span>
             )}
           </InfoBox>
-          <InfoBox label="Mã đặt chỗ">{selectedLog.booking_code || '-'}</InfoBox>
+          <InfoBox label="Mã đặt vé">{selectedLog.booking_code || '-'}</InfoBox>
         </div>
 
         <InfoBox label="Tiêu đề">{selectedLog.subject}</InfoBox>
@@ -359,7 +347,7 @@ export default function EmailLogsContent() {
 
         <div className="grid grid-cols-2 gap-4 border-t border-slate-200 pt-4">
           <div className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-slate-500">Khởi tạo lúc</span>
+            <span className="text-xs font-medium text-slate-500">Tạo lúc</span>
             <span className="text-sm font-semibold text-slate-700">{formatDateTime(selectedLog.created_at)}</span>
           </div>
           <div className="flex flex-col gap-1 text-right">
@@ -384,7 +372,7 @@ export default function EmailLogsContent() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Lịch sử email" description="Ghi lại tất cả thông báo gửi tới khách hàng" />
+      <PageHeader title="Nhật ký email" description="Mọi email hệ thống đã gửi cho khách hàng và nhân viên" />
 
       {renderToolbar()}
 
@@ -419,11 +407,11 @@ export default function EmailLogsContent() {
         open={isResendConfirmOpen}
         onOpenChange={setIsResendConfirmOpen}
         variant="info"
-        title="Gửi lại email xác nhận?"
+        title="Gửi lại email vé?"
         confirmText="Gửi lại"
         busy={isResending}
         onConfirm={handleResend}
-        description={`Email xác nhận đặt vé${selectedLog?.booking_code ? ` (mã đặt chỗ ${selectedLog.booking_code})` : ''} sẽ được gửi lại tới địa chỉ email ghi trên đơn.`}
+        description={`Email vé${selectedLog?.booking_code ? ` (mã đặt vé ${selectedLog.booking_code})` : ''} sẽ được gửi lại tới địa chỉ email ghi trên đơn.`}
       />
     </div>
   );

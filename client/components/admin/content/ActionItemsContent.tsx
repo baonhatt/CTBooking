@@ -28,10 +28,11 @@ import {
   type EmailIssue,
   type OrderIssue
 } from '@/lib/api/admin';
+import { email_type_label } from '@/lib/emailTypeLabels';
 import UnmatchedTransfersContent, { UNMATCHED_TRANSFERS_CHANGED_EVENT } from './UnmatchedTransfersContent';
 
 /*
-  "Đơn cần xử lý": everything staff must handle by hand, on one page with one red alert in the sidebar.
+  "Việc cần xử lý": everything staff must handle by hand, on one page with one red alert in the sidebar.
   In this file, in order: constants and helpers, the page (tabs), the orders panel, the emails panel, the note dialog.
   Tabs: unmatched transfers (UnmatchedTransfersContent), orders the system did not confirm, emails that failed.
 */
@@ -44,16 +45,7 @@ const PAGE_SIZE = 20;
 
 type TabKey = 'transfers' | 'orders' | 'emails';
 
-const EMAIL_TYPE_LABELS: Record<string, string> = {
-  booking_confirmation: 'Mail vé',
-  otp: 'Mã OTP',
-  reset_password: 'Đặt lại mật khẩu',
-  welcome: 'Chào mừng',
-  staff_credentials: 'Tài khoản nhân viên',
-  staff_otp: 'OTP nhân viên'
-};
-
-const format_money = (amount: number | null) => (amount === null ? '—' : `${Number(amount).toLocaleString('vi-VN')} ₫`);
+const format_money = (amount: number | null) => (amount === null ? '—' : `${Number(amount).toLocaleString('vi-VN')} đ`);
 
 function format_time(value: string | null | undefined) {
   if (!value) return '—';
@@ -90,14 +82,14 @@ export default function ActionItemsContent() {
   const tabs: Array<{ key: TabKey; label: string; count: number }> = [
     { key: 'transfers', label: 'Chuyển khoản chưa khớp', count: counts.unmatched },
     { key: 'orders', label: 'Đơn chưa xác nhận', count: counts.orders },
-    { key: 'emails', label: 'Mail gửi lỗi', count: counts.emails }
+    { key: 'emails', label: 'Email gửi lỗi', count: counts.emails }
   ];
 
   return (
     <div>
       <PageHeader
-        title="Đơn cần xử lý"
-        description="Những việc hệ thống không tự làm được: tiền về không khớp đơn, đơn chưa được xác nhận tự động, mail gửi lỗi."
+        title="Việc cần xử lý"
+        description="Những việc hệ thống không tự làm được: tiền về không khớp đơn, đơn chưa được xác nhận tự động, email gửi lỗi."
         actions={
           <button
             type="button"
@@ -306,7 +298,7 @@ function OrdersPanel() {
                         </button>
                       </div>
                     ) : (
-                      <span className="text-xs text-slate-400">Cần quyền xác nhận thanh toán</span>
+                      <span className="text-xs text-slate-400">Cần quyền "Soát vé – Xác nhận vé"</span>
                     )}
                   </td>
                 </tr>
@@ -330,7 +322,7 @@ function OrdersPanel() {
         subtitle={confirm_target ? `${confirm_target.pay_txt_code} · ${confirm_target.reason_label}` : ''}
         summary={confirm_target ? <AmountCheck received={confirm_target.amount_received} needed={confirm_target.amount_needed} /> : null}
         noteLabel="Ghi chú lý do xác nhận"
-        placeholder="VD: Khách chuyển sau hạn, đã gọi xác nhận / Thiếu 5.000 ₫, khách trả tiền mặt tại quầy"
+        placeholder="Ví dụ: Khách chuyển sau hạn, đã gọi xác nhận / Thiếu 5.000 đ, khách đã chuyển bù"
         submitText="Xác nhận vé"
         onClose={() => set_confirm_target(null)}
         withRefund={!!confirm_target && extra_of(confirm_target.amount_received, confirm_target.amount_needed) > 0}
@@ -347,8 +339,8 @@ function OrdersPanel() {
         subtitle={note_target ? `${note_target.pay_txt_code} · ${note_target.reason_label}` : ''}
         placeholder={
           note_target?.reason === 'sepay_wrong_account'
-            ? 'VD: Đã chuyển nội bộ về tài khoản chi nhánh ngày …'
-            : 'VD: Đã hoàn tiền 200.000 ₫ cho khách ngày … / Đã gọi khách, khách chuyển bù'
+            ? 'Ví dụ: Đã chuyển nội bộ về tài khoản chi nhánh ngày ...'
+            : 'Ví dụ: Đã hoàn tiền 200.000 đ cho khách ngày ... / Đã gọi khách, khách chuyển bù'
         }
         onClose={() => set_note_target(null)}
         refundMaxAmount={note_target ? note_target.amount_received : null}
@@ -384,7 +376,7 @@ function EmailsPanel() {
     set_busy_id(issue.id);
     try {
       await actOnActionItemApi('emails', issue.id, 'resend');
-      notify.success('Đã gửi lại mail vé', issue.recipient);
+      notify.success('Đã gửi lại email vé', issue.recipient);
       after_change();
     } catch (error) {
       notify.error(error);
@@ -396,8 +388,8 @@ function EmailsPanel() {
   return (
     <div>
       <p className="mb-4 text-sm text-slate-500">
-        Mail hệ thống gửi không thành công. Mail vé gửi lại được; mail OTP hay đặt lại mật khẩu thì khách chỉ cần yêu cầu lại, bạn
-        đánh dấu đã xử lý.
+        Các email gửi không thành công. Email vé: bấm "Gửi lại email vé". Email mã OTP hoặc đặt lại mật khẩu: người nhận tự yêu cầu
+        lại được, bạn chỉ cần bấm "Đã xử lý".
       </p>
       <StatusFilter value={list.status} onChange={list.change_status} />
 
@@ -407,15 +399,15 @@ function EmailsPanel() {
         ) : list.items.length === 0 ? (
           <EmptyState
             icon={<MailWarning className="h-6 w-6" />}
-            title={list.status === 'open' ? 'Không có mail gửi lỗi' : 'Chưa có dữ liệu'}
-            description={list.status === 'open' ? 'Mọi mail gần đây đều đã gửi thành công.' : undefined}
+            title={list.status === 'open' ? 'Không có email gửi lỗi' : 'Chưa có dữ liệu'}
+            description={list.status === 'open' ? 'Mọi email gần đây đều đã gửi thành công.' : undefined}
           />
         ) : (
           <table className="w-full min-w-[760px] text-sm">
             <thead className={ADMIN_TABLE_HEAD}>
               <tr>
                 <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Thời gian</th>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Loại mail</th>
+                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Loại email</th>
                 <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Người nhận</th>
                 <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Lỗi</th>
                 <th className={`${ADMIN_TH} px-4 py-3 text-left`}>{list.status === 'open' ? 'Xử lý' : 'Kết quả'}</th>
@@ -426,7 +418,7 @@ function EmailsPanel() {
                 <tr key={issue.id} className="align-top">
                   <td className="whitespace-nowrap px-4 py-3 text-slate-600">{format_time(issue.created_at)}</td>
                   <td className="px-4 py-3">
-                    <StatusBadge tone="neutral">{EMAIL_TYPE_LABELS[issue.email_type] || issue.email_type}</StatusBadge>
+                    <StatusBadge tone="neutral">{email_type_label(issue.email_type)}</StatusBadge>
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-700">{issue.recipient}</td>
                   <td className="max-w-[280px] break-words px-4 py-3 text-xs text-red-600">{issue.error_message || '—'}</td>
@@ -442,7 +434,7 @@ function EmailsPanel() {
                             onClick={() => void resend(issue)}
                             className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
                           >
-                            <Send className="h-4 w-4" /> Gửi lại mail vé
+                            <Send className="h-4 w-4" /> Gửi lại email vé
                           </button>
                         )}
                         <button
@@ -454,7 +446,7 @@ function EmailsPanel() {
                         </button>
                       </div>
                     ) : (
-                      <span className="text-xs text-slate-400">Cần quyền xác nhận thanh toán</span>
+                      <span className="text-xs text-slate-400">Cần quyền "Soát vé – Xác nhận vé"</span>
                     )}
                   </td>
                 </tr>
@@ -469,14 +461,14 @@ function EmailsPanel() {
         page={list.page}
         totalPages={Math.max(1, Math.ceil(list.total / PAGE_SIZE))}
         onPageChange={list.set_page}
-        totalLabel={`${list.total} mail`}
+        totalLabel={`${list.total} email`}
       />
 
       <NoteDialog
         open={!!note_target}
         title="Đánh dấu đã xử lý"
-        subtitle={note_target ? `${EMAIL_TYPE_LABELS[note_target.email_type] || note_target.email_type} · ${note_target.recipient}` : ''}
-        placeholder="VD: Khách đã nhận mã qua điện thoại / Email khách sai, đã gọi xác nhận"
+        subtitle={note_target ? `${email_type_label(note_target.email_type)} · ${note_target.recipient}` : ''}
+        placeholder="Ví dụ: Khách đã nhận mã qua điện thoại / Email khách sai, đã gọi xác nhận"
         onClose={() => set_note_target(null)}
         onSubmit={async (note) => {
           if (!note_target) return;

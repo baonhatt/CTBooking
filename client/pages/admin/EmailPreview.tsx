@@ -94,8 +94,8 @@ export default function EmailPreviewPage() {
         method: 'POST',
         body: JSON.stringify(input)
       }),
-    onSuccess: (res) => notify.success(res.message || 'Đã gửi thư thử'),
-    onError: (err: any) => notify.error(err, 'Không gửi được thư thử')
+    onSuccess: (res) => notify.success(res.message || 'Đã gửi email thử'),
+    onError: (err: any) => notify.error(err, 'Không gửi được email thử')
   });
 
   const copy_source = async () => {
@@ -255,8 +255,8 @@ export default function EmailPreviewPage() {
               type="email"
               value={test_email}
               onChange={(event) => setTestEmail(event.target.value)}
-              placeholder="Email nhận thư thử"
-              aria-label="Email nhận thư thử"
+              placeholder="Địa chỉ nhận email thử"
+              aria-label="Địa chỉ nhận email thử"
               required
               className="h-8 w-56 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-blue-600/20"
             />
@@ -276,7 +276,7 @@ export default function EmailPreviewPage() {
         </div>
 
         <div className="border-b border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">
-          <span className="font-semibold text-slate-500">Tiêu đề thư: </span>
+          <span className="font-semibold text-slate-500">Tiêu đề email: </span>
           <span className="font-medium text-slate-800">{currentTemplate.subject}</span>
         </div>
 
@@ -284,7 +284,7 @@ export default function EmailPreviewPage() {
           <div className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              Chân thư chưa có <strong>{missing_settings.join(', ')}</strong> nên dòng này đang bị bỏ khỏi thư. Hãy vào
+              Chân email chưa có <strong>{missing_settings.join(', ')}</strong> nên dòng này đang bị bỏ khỏi email. Hãy vào
               Quản lý chi nhánh, sửa chi nhánh mặc định: nhập Địa chỉ (mục Thông tin chung) và Hotline hỗ trợ (mục Liên hệ
               & bản đồ). Hoặc nhờ bộ phận kỹ thuật cài sẵn.
             </span>

@@ -148,7 +148,7 @@ export async function createSiteMediaImpl(
     // The same stored file again updates its existing row instead of adding a duplicate; the row keeps its own
     // branches. Staff may only touch it when it is fully theirs.
     if (!staffMayModify(await readBranchScope(anyDb, 'media', existing.id), restrictToBranchIds)) {
-      throw Object.assign(new Error('Bạn không có quyền với media của chi nhánh khác hoặc media dùng chung'), { statusCode: 403 });
+      throw Object.assign(new Error('Bạn không có quyền với tệp media của chi nhánh khác hoặc tệp media dùng chung'), { statusCode: 403 });
     }
     const { all_branches: _sentAll, branch_ids: _sentBranches, ...fileFields } = args;
     return updateSiteMediaImpl(
@@ -193,7 +193,7 @@ export async function createSiteMediaImpl(
   //   item = await anyDb.query.site_media.findFirst({ orderBy: [desc(tables.site_media.id)] });
   // }
 
-  if (!item) throw new Error('Không thể tạo site media');
+  if (!item) throw new Error('Chưa tải tệp lên được. Vui lòng thử lại hoặc báo bộ phận kỹ thuật.');
   await runBatch(anyDb, await branchScopeStatements(anyDb, 'media', item.id, mediaScope));
   [item] = await withBranchScope(anyDb, 'media', [item]);
 
@@ -207,7 +207,7 @@ export async function createSiteMediaImpl(
       'create',
       'site_media',
       item.id,
-      `Tạo site media: ${title || type} (${section})`,
+      `Thêm tệp media: ${title || type} (${SITE_MEDIA_SECTION_LABELS[section] || section})`,
       staffInfo.id,
       staffInfo.email,
       staffInfo.fullname,
@@ -343,7 +343,7 @@ export async function updateSiteMediaImpl(
       'update',
       'site_media',
       id,
-      `Cập nhật site media: ${title || type} (${section})`,
+      `Cập nhật tệp media: ${title || type} (${SITE_MEDIA_SECTION_LABELS[section] || section})`,
       staffInfo.id,
       staffInfo.email,
       staffInfo.fullname,
@@ -363,7 +363,7 @@ export async function deleteSiteMediaImpl(
   staffInfo?: { id: number; email: string; fullname: string }
 ) {
   const existing = await anyDb.query.site_media.findFirst({ where: eq(tables.site_media.id, Number(id)) });
-  if (!existing) return { ok: false, message: 'Không tìm thấy media' };
+  if (!existing) return { ok: false, message: 'Không tìm thấy tệp media' };
   try {
     if (existing.url && deleter) {
       const resourceType = existing.type === 'video' ? 'video' : 'image';
@@ -383,7 +383,7 @@ export async function deleteSiteMediaImpl(
         'delete',
         'site_media',
         id,
-        `Xóa site media: ${existing.title || existing.type} (${existing.section})`,
+        `Xóa tệp media: ${existing.title || existing.type} (${SITE_MEDIA_SECTION_LABELS[existing.section] || existing.section})`,
         staffInfo.id,
         staffInfo.email,
         staffInfo.fullname,
@@ -394,7 +394,7 @@ export async function deleteSiteMediaImpl(
 
     return { ok: true, item: existing };
   } catch (err: any) {
-    return { ok: false, message: err?.message || 'Xóa media thất bại' };
+    return { ok: false, message: err?.message || 'Không xóa được tệp media' };
   }
 }
 // Replace all media for a section: Delete all existing -> Insert new

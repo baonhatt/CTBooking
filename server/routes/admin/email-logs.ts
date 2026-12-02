@@ -76,6 +76,6 @@ export async function getEmailLogsImpl(
     };
   } catch (err: any) {
     console.error('[getEmailLogsImpl] Error:', err);
-    return { status: 500, message: err?.message || 'Internal error' };
+    return { status: 500, message: err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' };
   }
 }

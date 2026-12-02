@@ -37,7 +37,7 @@ function build_samples(): PreviewTemplate[] {
   const samples: PreviewTemplate[] = [
     {
       id: 'booking_movie',
-      name: 'Đặt vé (Chỉ gói Phim)',
+      name: 'Đặt vé (chỉ gói phim)',
       audience: 'user',
       subject: EMAIL_SUBJECTS.bookingConfirmation('CS12345M'),
       sent: true,
@@ -47,7 +47,7 @@ function build_samples(): PreviewTemplate[] {
         movieTitle: JSON.stringify(['Interstellar (IMAX)']),
         durationMin: JSON.stringify([169]),
         packageLines: [{ name: 'Gói VIP', quantity: 2, unitPrice: 150000, lineTotal: 300000, discounted: true }],
-        branchName: 'CineSphere Quận 1',
+        branchName: 'Cinesphere Quận 1',
         branchAddress: '123 Đường Điện Ảnh, Phường 1, Quận 1',
         branchPhone: '1900 1234',
         ticketCount: 2,
@@ -61,7 +61,7 @@ function build_samples(): PreviewTemplate[] {
     },
     {
       id: 'booking_vr',
-      name: 'Đặt vé (Chỉ Gói VR)',
+      name: 'Đặt vé (chỉ gói VR)',
       audience: 'user',
       subject: EMAIL_SUBJECTS.bookingConfirmation('VR881239'),
       sent: true,
@@ -69,7 +69,7 @@ function build_samples(): PreviewTemplate[] {
         customerName: 'Lê Thế Giới Ảo',
         bookingCode: 'VR881239',
         vrLines: [{ name: 'VR Chém BeatSaber (30 phút)', quantity: 1, unitPrice: 150000, lineTotal: 150000 }],
-        branchName: 'CineSphere Gò Vấp',
+        branchName: 'Cinesphere Gò Vấp',
         branchAddress: '456 Quang Trung, Phường 10, Gò Vấp',
         branchPhone: '1900 4567',
         ticketCount: 1,
@@ -81,7 +81,7 @@ function build_samples(): PreviewTemplate[] {
     },
     {
       id: 'booking_combo',
-      name: 'Đặt vé (Combo Phim + VR)',
+      name: 'Đặt vé (gói phim + gói VR)',
       audience: 'user',
       subject: EMAIL_SUBJECTS.bookingConfirmation('CB998122'),
       sent: true,
@@ -92,7 +92,7 @@ function build_samples(): PreviewTemplate[] {
         durationMin: JSON.stringify([166, 164]),
         packageLines: [{ name: 'Gói VIP', quantity: 2, unitPrice: 150000, lineTotal: 300000, discounted: true }],
         vrLines: [{ name: 'VR Khám phá vũ trụ (1 giờ)', quantity: 1, unitPrice: 250000, lineTotal: 250000, discounted: true }],
-        branchName: 'CineSphere Quận 1',
+        branchName: 'Cinesphere Quận 1',
         branchAddress: '123 Đường Điện Ảnh, Phường 1, Quận 1',
         ticketCount: 4,
         bookingType: 'combo_vr',
@@ -105,7 +105,7 @@ function build_samples(): PreviewTemplate[] {
     },
     {
       id: 'booking_edge_case',
-      name: 'Đặt vé (Thiếu dữ liệu, không hạn dùng)',
+      name: 'Đặt vé (thiếu dữ liệu, không thời hạn)',
       audience: 'user',
       subject: EMAIL_SUBJECTS.bookingConfirmation('(không rõ)'),
       sent: true,
@@ -114,7 +114,7 @@ function build_samples(): PreviewTemplate[] {
     },
     {
       id: 'forgot_password_user',
-      name: 'Quên mật khẩu',
+      name: 'Đặt lại mật khẩu',
       audience: 'user',
       subject: EMAIL_SUBJECTS.resetPassword,
       sent: true,
@@ -138,7 +138,7 @@ function build_samples(): PreviewTemplate[] {
     },
     {
       id: 'staff_login_otp',
-      name: 'OTP đăng nhập nhân viên (2FA)',
+      name: 'Mã OTP đăng nhập nhân viên',
       audience: 'staff',
       subject: EMAIL_SUBJECTS.staffLoginOtp,
       sent: true,
@@ -151,7 +151,7 @@ function build_samples(): PreviewTemplate[] {
     },
     {
       id: 'staff_otp',
-      name: 'OTP đổi mật khẩu nhân viên',
+      name: 'Mã OTP đổi mật khẩu nhân viên',
       audience: 'staff',
       subject: EMAIL_SUBJECTS.staffPasswordChangeOtp,
       sent: true,
@@ -177,7 +177,7 @@ function build_samples(): PreviewTemplate[] {
     },
     {
       id: 'staff_reset',
-      name: 'Reset mật khẩu nhân viên',
+      name: 'Đặt lại mật khẩu nhân viên',
       audience: 'staff',
       subject: EMAIL_SUBJECTS.staffPasswordReset,
       sent: true,
@@ -257,12 +257,12 @@ export async function sendTestEmailImpl(
   if (!sample) return { status: 'error', message: 'Không tìm thấy mẫu email' };
 
   const recipient = String(toEmail || '').trim();
-  if (!recipient) return { status: 'error', message: 'Hãy nhập email nhận thư thử' };
+  if (!recipient) return { status: 'error', message: 'Hãy nhập địa chỉ nhận email thử' };
   if (recipient.length > TEST_RECIPIENT_MAX_LENGTH || !TEST_RECIPIENT_PATTERN.test(recipient)) {
-    return { status: 'error', message: 'Email nhận thư thử không hợp lệ' };
+    return { status: 'error', message: 'Địa chỉ nhận email thử không hợp lệ' };
   }
 
   await sendMailFn(recipient, `[THỬ] ${sample.subject}`, sample.html);
-  return { status: 'success', message: `Đã gửi thư thử tới ${recipient}` };
+  return { status: 'success', message: `Đã gửi email thử tới ${recipient}` };
 }
 
