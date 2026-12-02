@@ -206,7 +206,7 @@ Xem trên admin local khổ 1440px, tài khoản Super Admin và nhân viên th�
 
 Ghi chú: mục chữ khó hiểu (ví dụ "Áp dụng cho file mới; file thay thế giữ chi nhánh của file cũ" ở màn media, "Nếu khách thanh toán qua Ngân hàng, tìm nội dung có mã CS…" ở Soát vé) nằm trong C8.
 
-## Rà giao diện web khách (trưởng nhóm, 02/12) — chờ user chọn
+## Rà giao diện web khách (trưởng nhóm, 02/12) — user duyệt làm tất cả U1–U14 (U10: viết hoa chữ đầu kiểu tiếng Việt), giao phiên Trang HTML
 
 Xem web khách local (code `main` sau C9 / C8b), chụp cả trang (cuộn dọc hết, kiểm cuộn ngang) ở khổ máy tính 1440px và điện thoại 375px: trang chủ, tin tức + bài viết, giỏ hàng trống, đặt vé, hộp kiểm email, trang QR, trang thanh toán thành công, đăng nhập, Tài khoản (2 tab, hộp "Xem vé"), menu tài khoản. Đơn thử local #252–#254 (`@example.com`, chuyển khoản SePay giả). Khổ 375px không có trang nào bị cuộn ngang.
 
