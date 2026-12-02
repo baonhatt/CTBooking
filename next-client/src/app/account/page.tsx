@@ -840,7 +840,7 @@ export default function Account() {
                                                                                             className={`inline-flex items-center gap-3 min-h-[44px] rounded-xl bg-black/20 border border-white/10 px-4 text-left hover:border-blue-500/30 hover:bg-black/40 transition-all ${t.is_used || t.isExpired ? 'opacity-60' : ''}`}
                                                                                         >
                                                                                             <span className="text-xs text-gray-400 uppercase font-bold tracking-wider">Mã đặt vé</span>
-                                                                                            <span className="text-base font-mono font-bold tracking-[0.15em] text-white">{bookingCodeText}</span>
+                                                                                            <span className="text-base code-text text-white">{bookingCodeText}</span>
                                                                                             <Copy size={16} className="text-gray-500" />
                                                                                         </button>
                                                                                     )}
@@ -854,7 +854,7 @@ export default function Account() {
                                                                                                 <span className="text-xs text-gray-500 uppercase font-black tracking-tighter">
                                                                                                     Nội dung chuyển khoản
                                                                                                 </span>
-                                                                                                <span className="text-sm font-mono font-bold text-blue-300 tracking-[0.2em]">
+                                                                                                <span className="text-sm code-text text-blue-300">
                                                                                                     {t.pay_txt_code}
                                                                                                 </span>
                                                                                             </div>

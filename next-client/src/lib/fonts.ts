@@ -1,4 +1,4 @@
-import { Inter } from 'next/font/google';
+import { Inter, Roboto_Mono } from 'next/font/google';
 
 /*
  * The one font of the customer site (C24). next/font serves Inter under an internal name ("__Inter_…"), so the name
@@ -12,3 +12,17 @@ export const inter = Inter({
   display: 'swap',
   variable: '--font-inter'
 });
+
+/*
+ * The one font for codes the customer reads character by character (booking code, transfer content CS…, account
+ * number, a typed voucher code), loaded too so it looks the same on every computer (a system monospace font differs
+ * from one to another). Used only through the `code-text` class (globals.css), which also fixes weight and spacing.
+ */
+export const codeFont = Roboto_Mono({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-code'
+});
+
+/** Both font variables, for the <html> element */
+export const fontVariables = `${inter.variable} ${codeFont.variable}`;

@@ -55,7 +55,9 @@ export default {
       },
       fontFamily: {
         // The Inter that next/font loads, through its CSS variable (src/lib/fonts.ts); the name "Inter" found nothing
-        sans: ['var(--font-inter)', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif']
+        sans: ['var(--font-inter)', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
+        // Codes only, through the code-text class (globals.css): the loaded Roboto Mono, not a system monospace
+        mono: ['var(--font-code)', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace']
       },
       keyframes: {
         'accordion-down': {

@@ -1308,7 +1308,7 @@ export default function BookingPage() {
                             onKeyDown={(e) => e.key === 'Enter' && applyVoucher()}
                             // The mono font only once a code is typed: it breaks the accented capitals of the placeholder
                             className={`h-11 bg-[#0e1730] border-white/[0.2] text-white placeholder:text-slate-400 placeholder:font-normal placeholder:normal-case uppercase font-bold text-base md:text-sm rounded-xl ${
-                              voucherCode ? 'font-mono' : ''
+                              voucherCode ? 'code-text' : ''
                             }`}
                           />
                           <Button

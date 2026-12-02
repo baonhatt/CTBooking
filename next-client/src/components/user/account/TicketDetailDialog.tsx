@@ -128,7 +128,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                                         onCopy(getBookingCode(tx));
                                                     }
                                                 }}
-                                                className={`text-2xl sm:text-4xl font-mono font-black tracking-[0.2em] transition-all ${tx.is_used ? 'text-gray-800 line-through blur-[1px]' : 'text-white text-glow-blue cursor-pointer hover:opacity-80'}`}
+                                                className={`text-2xl sm:text-4xl code-text transition-all ${tx.is_used ? 'text-gray-800 line-through blur-[1px]' : 'text-white text-glow-blue cursor-pointer hover:opacity-80'}`}
                                                 title={tx.payment_status === 'paid' && !tx.is_used ? 'Bấm để sao chép' : ''}
                                             >
                                                 {tx.payment_status === 'paid' ? getBookingCode(tx) : '••••••'}

@@ -336,7 +336,7 @@ export default function Checkout() {
                                                                         </p>
                                                                         {bookingCode ? (
                                                                                 <>
-                                                                                        <p className="rounded-xl border-2 border-dashed border-emerald-400/40 bg-emerald-500/10 px-4 py-3 text-3xl md:text-4xl font-black text-white tracking-[0.2em] font-mono break-all select-all">
+                                                                                        <p className="rounded-xl border-2 border-dashed border-emerald-400/40 bg-emerald-500/10 px-4 py-3 text-3xl md:text-4xl code-text text-white break-all select-all">
                                                                                                 {bookingCode}
                                                                                         </p>
                                                                                         <Button

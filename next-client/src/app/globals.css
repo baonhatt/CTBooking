@@ -48,6 +48,15 @@
         }
 }
 
+@layer components {
+        /* A code the customer reads character by character: booking code, transfer content CS…, account number,
+           a typed voucher code. One look on every page (font, weight, spacing); each place sets only size and colour. */
+        .code-text {
+                @apply font-mono font-bold tracking-[0.15em];
+                font-variant-numeric: tabular-nums;
+        }
+}
+
 @layer utilities {
         .bg-gradient-dark {
                 background: linear-gradient(135deg, #0e1b3d 0%, #123066 50%, #1e5dd8 100%);

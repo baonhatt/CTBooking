@@ -646,7 +646,7 @@ export default function QRPaymentPage() {
                                             </div>
                                             <div
                                                 // Mono only for what is typed character by character (account number, transfer content)
-                                                className={`text-sm break-all ${item.mono ? 'font-mono tracking-wider' : 'tabular-nums'} font-bold ${item.bold ? 'text-blue-200' : 'text-white'}`}
+                                                className={`text-sm break-all ${item.mono ? 'code-text' : 'tabular-nums font-bold'} ${item.bold ? 'text-blue-200' : 'text-white'}`}
                                             >
                                                 {item.value}
                                             </div>
@@ -855,7 +855,7 @@ export default function QRPaymentPage() {
                                     <div className="flex items-center justify-between gap-2">
                                         <p className="min-w-0">
                                             Nội dung chuyển khoản:{' '}
-                                            <span className="font-mono font-bold text-white break-all">{paymentData?.pay_txt_code}</span>
+                                            <span className="code-text text-white break-all">{paymentData?.pay_txt_code}</span>
                                         </p>
                                         <Button
                                             type="button"

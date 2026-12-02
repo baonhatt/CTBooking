@@ -1,7 +1,7 @@
 import { jsonLdString } from '@/lib/safe-html';
 import type { Metadata } from 'next';
 import './globals.css';
-import { inter } from '@/lib/fonts';
+import { fontVariables } from '@/lib/fonts';
 import Providers from '@/app/providers';
 import NextTopLoader from 'nextjs-toploader';
 
@@ -98,7 +98,7 @@ const websiteSchema = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     // The site font as a CSS variable on <html> (lib/fonts.ts): font-sans and the body use it, also in portals
-    <html lang="vi" className={inter.variable}>
+    <html lang="vi" className={fontVariables}>
       <body className="bg-[#050915] font-sans text-white">
         <NextTopLoader color="#22d3ee" height={3} showSpinner={false} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(organizationSchema) }} />

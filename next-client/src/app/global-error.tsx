@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import './globals.css';
-import { inter } from '@/lib/fonts';
+import { fontVariables } from '@/lib/fonts';
 
 // Shown when the root layout itself fails, so it brings its own <html> and <body> and cannot use the site layout; it
 // sets the site font itself (lib/fonts.ts). The inline colours keep it readable even if the stylesheet does not load.
@@ -13,7 +13,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
   }, [error]);
 
   return (
-    <html lang="vi" className={inter.variable}>
+    <html lang="vi" className={fontVariables}>
       <body className="bg-[#050915] font-sans text-white" style={{ backgroundColor: '#050915', color: '#ffffff' }}>
         <section className="flex min-h-screen items-center justify-center px-4 py-16">
           <div className="w-full max-w-lg text-center">
