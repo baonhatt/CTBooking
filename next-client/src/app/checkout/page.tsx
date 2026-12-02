@@ -37,7 +37,7 @@ import { useAuthState } from '@/hooks/useAuthState';
 import { voucherScopeLabel } from '@shared/booking-invoice';
 import { discountKindOfItems, orderItemsOf, orderKindBadge } from '@/lib/order-items';
 import { OrderLinesList } from '@/components/user/OrderLines';
-import { DEFAULT_HOTLINE, readBranchHotline } from '@/lib/branch-hotline';
+import { DEFAULT_HOTLINE, openingHoursText, readBranchHotline } from '@/lib/branch-hotline';
 
 // The result page reads the order this browser saved. A paid order is kept for a day, so a refresh or a trip to the
 // home page does not lose it, and a shared device does not keep customer details for long.
@@ -349,7 +349,7 @@ export default function Checkout() {
                                                                                                 Sao chép mã
                                                                                         </Button>
                                                                                         <p className="text-sm text-slate-300 leading-relaxed">
-                                                                                                Đưa mã này cho nhân viên tại quầy để vào xem. Mã cũng đã được gửi tới email của bạn.
+                                                                                                Đưa mã đặt vé cho nhân viên tại quầy để nhận vé và vào xem. Mã cũng đã được gửi tới email của bạn.
                                                                                         </p>
                                                                                 </>
                                                                         ) : codeFailed ? (
@@ -390,7 +390,8 @@ export default function Checkout() {
                                                                 <div className="p-4 border-b border-white/10 bg-amber-500/5 space-y-3 text-sm leading-relaxed">
                                                                         <p className="text-slate-200">
                                                                                 Chúng tôi đã nhận chuyển khoản của bạn sau khi đơn hết hạn thanh toán. Nhân viên sẽ đối chiếu và
-                                                                                xác nhận vé (hoặc hoàn tiền) trong giờ làm việc. Vé sẽ được gửi tới email của bạn khi xác nhận xong.
+                                                                                xác nhận vé (hoặc hoàn tiền) trong giờ mở cửa của rạp{openingHoursText(branchInfo.opensAt, branchInfo.closesAt)}.
+                                                                                Vé sẽ được gửi tới email của bạn khi xác nhận xong.
                                                                         </p>
                                                                         <p className="text-slate-300">
                                                                                 Cần hỗ trợ ngay, vui lòng gọi hotline <b className="text-white">{hotline}</b>

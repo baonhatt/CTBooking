@@ -495,7 +495,7 @@ export default function Account() {
                                             className="min-h-[44px] data-[state=active]:bg-blue-500/20 data-[state=active]:text-white rounded-full"
                                             value="history"
                                         >
-                                            Lịch Sử Giao Dịch
+                                            Đơn hàng của tôi
                                         </TabsTrigger>
                                         <TabsTrigger
                                             className="min-h-[44px] data-[state=active]:bg-blue-500/20 data-[state=active]:text-white rounded-full"
@@ -635,11 +635,11 @@ export default function Account() {
                                         {isLoadingTx ? (
                                             <div className="flex items-center gap-3 text-sm text-gray-200 bg-white/5 border border-white/10 rounded-xl px-4 py-8 justify-center">
                                                 <div className="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
-                                                Đang tải lịch sử giao dịch...
+                                                Đang tải đơn hàng...
                                             </div>
                                                                                 ) : txError ? (
                                             <div className="text-center py-10 px-4 bg-rose-500/5 border border-rose-500/20 rounded-2xl space-y-4">
-                                                <div className="text-sm text-rose-200">Không tải được lịch sử giao dịch. Vui lòng kiểm tra kết nối và thử lại.</div>
+                                                <div className="text-sm text-rose-200">Không tải được danh sách đơn hàng. Vui lòng kiểm tra kết nối mạng rồi bấm &quot;Thử lại&quot;.</div>
                                                 <Button
                                                     type="button"
                                                     variant="outline"
@@ -651,7 +651,7 @@ export default function Account() {
                                             </div>
                                         ) : groups.length === 0 ? (
                                             <div className="text-center py-12 px-4 bg-white/5 border border-white/5 rounded-2xl space-y-4">
-                                                <div className="text-sm text-gray-300">Bạn chưa có giao dịch nào.</div>
+                                                <div className="text-sm text-gray-300">Bạn chưa có đơn hàng nào.</div>
                                                 <Button asChild className="h-11 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl">
                                                     <Link href="/#promotions">Đặt vé ngay</Link>
                                                 </Button>
@@ -663,7 +663,7 @@ export default function Account() {
                                             <div className="space-y-8">
                                                 <div className="flex items-center justify-between">
                                                     <div className="text-xs text-gray-400 italic">
-                                                        * {limitedTransactions.length} giao dịch, gồm cả vé đã mua bằng email này khi chưa đăng nhập
+                                                        * {limitedTransactions.length} đơn hàng, gồm cả vé đã mua bằng email này khi chưa đăng nhập
                                                         <br />* Đơn chờ thanh toán chỉ được xác nhận tự động khi bạn chuyển khoản một lần, đúng số tiền, đúng nội dung chuyển khoản, trong 10 phút kể từ lúc đặt. Chuyển trễ hoặc sai số tiền thì đơn không tự xác nhận mà chờ nhân viên kiểm tra.
                                                     </div>
                                                 </div>

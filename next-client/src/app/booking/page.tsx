@@ -1392,7 +1392,7 @@ export default function BookingPage() {
                   </h4>
                   <ul className="grid grid-cols-1 gap-y-1.5 text-xs sm:text-sm text-slate-300 list-inside list-disc">
                     <li>Vui lòng có mặt trước giờ chiếu 10-15 phút.</li>
-                    <li>Cung cấp mã đặt vé cho nhân viên soát vé để nhận vé cứng.</li>
+                    <li>Đưa mã đặt vé cho nhân viên tại quầy để nhận vé và vào xem.</li>
                     <li>Phòng chiếu trang bị hệ thống âm thanh vòm &amp; Hologram 8K.</li>
                   </ul>
                 </div>

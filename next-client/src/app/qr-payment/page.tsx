@@ -23,7 +23,8 @@ import UserLayout from '@/layouts/UserLayout';
 import BookingSteps, { BOOKING_STEP } from '@/components/user/BookingSteps';
 import { buildUrl } from '@/lib/api/http';
 import { getPublicBranches } from '@/lib/api/branches';
-import { DEFAULT_HOTLINE, readBranchHotline } from '@/lib/branch-hotline';
+import { DEFAULT_HOTLINE, openingHoursText, readBranchHotline, SUPPORT_HOURS_TEXT } from '@/lib/branch-hotline';
+import { getPublicSchedule } from '@/lib/api/schedule';
 import { copyText } from '@/lib/clipboard';
 import { fetchBookingStatus, cancelBookingByToken } from '@/lib/api/booking';
 import {
@@ -338,6 +339,24 @@ export default function QRPaymentPage() {
         };
     }, [paymentData?.branch_id, savedHotline]);
     const hotline = savedHotline || listedHotline || DEFAULT_HOTLINE;
+
+    // The branch's opening hours (from its showtimes, as on the booking page), shown with the support line
+    const [branchHours, setBranchHours] = useState<{ opensAt: string | null; closesAt: string | null }>({ opensAt: null, closesAt: null });
+    useEffect(() => {
+        const branchId = Number(paymentData?.branch_id);
+        if (!branchId) return;
+        let isCancelled = false;
+        getPublicSchedule(branchId)
+            .then((schedule) => {
+                if (!isCancelled) setBranchHours({ opensAt: schedule.opens_at, closesAt: schedule.closes_at });
+            })
+            .catch(() => {
+                // No schedule: the support line is shown without hours
+            });
+        return () => {
+            isCancelled = true;
+        };
+    }, [paymentData?.branch_id]);
 
     // --- Auto polling: ask the server for the payment status until the payment is over ---
     useEffect(() => {
@@ -712,7 +731,10 @@ export default function QRPaymentPage() {
                                     </div>
                                 </div>
                                 <div className="bg-white/5 px-4 py-3 border-t border-white/5 flex items-center gap-2">
-                                    <span className="text-xs text-gray-400 font-medium">Hỗ trợ 24/7:</span>
+                                    <span className="text-xs text-gray-400 font-medium">
+                                        {SUPPORT_HOURS_TEXT}
+                                        {openingHoursText(branchHours.opensAt, branchHours.closesAt)}:
+                                    </span>
                                     <a href={`tel:${hotline.replace(/[^0-9+]/g, '')}`} className="text-sm text-blue-400 font-black tracking-tight">
                                         {hotline}
                                     </a>

@@ -110,7 +110,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                     <div className="bg-[#0b1426] rounded-[1.4rem] p-6 text-center">
                                         <p className="text-xs text-gray-500 uppercase font-bold mb-4 tracking-[0.3em]">
                                             {tx.payment_status === 'paid'
-                                                ? 'Mã đặt vé: đưa mã này cho nhân viên tại rạp'
+                                                ? 'Mã đặt vé: đưa mã này cho nhân viên tại quầy để nhận vé và vào xem'
                                                 : 'Đơn này chưa thanh toán xong nên chưa có mã đặt vé.'}
                                         </p>
 
@@ -148,7 +148,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                             <p className="mt-6 text-xs text-gray-500 font-medium italic">
                                                 {tx.is_used
                                                     ? 'Cảm ơn bạn đã sử dụng dịch vụ!'
-                                                    : 'Chỉ đưa mã này cho nhân viên tại rạp, không gửi cho người khác.'}
+                                                    : 'Chỉ đưa mã này cho nhân viên tại quầy, không gửi cho người khác.'}
                                             </p>
                                         )}
                                     </div>

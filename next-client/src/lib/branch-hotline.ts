@@ -26,3 +26,11 @@ export function readBranchHotline(phone: unknown, settings: unknown): string {
 export function branchHotline(branch: any): string {
   return readBranchHotline(branch?.phone, branch?.settings) || DEFAULT_HOTLINE;
 }
+
+// Support is given during the cinema's opening hours (owner's answer of 02/12/2026; it is not a 24/7 line)
+export const SUPPORT_HOURS_TEXT = 'Hỗ trợ trong giờ mở cửa của rạp';
+
+/** " (10:00 – 22:00)" from the branch's schedule (getPublicSchedule), or '' when the hours are not known */
+export function openingHoursText(opensAt?: string | null, closesAt?: string | null): string {
+  return opensAt && closesAt ? ` (${opensAt} – ${closesAt})` : '';
+}
