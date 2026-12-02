@@ -183,7 +183,7 @@ User chọn làm hết việc còn lại; sửa code xong thì preview rồi liv
 
 Lên live C4: migration 0014 (chỉ thêm cột) chạy **trước** backend (code mới ghi cột mới); code cũ không biết cột nên chạy trước là vô hại.
 
-## Rà bố cục admin (trưởng nhóm, 02/12 — chờ user chọn làm mục nào)
+## Rà bố cục admin (trưởng nhóm, 02/12) — user duyệt làm tất cả L1–L11, giao phiên Bàn giao
 
 Xem trên admin local khổ 1440px, tài khoản Super Admin và nhân viên thử. Đã giao làm luôn (user yêu cầu): C6b đổi mật khẩu vào hộp thoại; C10 bấm tên / ảnh ở thanh trên → menu "Hồ sơ" + "Đăng xuất"; Hồ sơ hiện vai trò bằng tên tiếng Việt và đúng "Lần đăng nhập cuối".
 
