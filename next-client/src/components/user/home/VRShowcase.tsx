@@ -30,7 +30,7 @@ import { toast } from 'sonner';
 
 const packageHighlights = [
   'Kính thực tế ảo thế hệ mới Ultra HD độ phân giải cao',
-  'Bộ rung phản hồi xúc giác Haptic Vest cảm nhận từng va chạm',
+  'Áo rung xúc giác (Haptic Vest) cảm nhận từng va chạm',
   'Hệ thống âm thanh vòm định vị 3D 360 độ siêu thực',
   'Phòng chơi biệt lập chuẩn an toàn, cảm biến không gian thực',
   'Nhân viên hướng dẫn kèm riêng suốt lượt chơi'
@@ -188,8 +188,8 @@ export default function VRShowcase({
           </h2>
 
           <p className="text-slate-300 text-xs sm:text-base leading-relaxed max-w-2xl">
-            Đắm chìm trong các tựa game và phim nhập vai tương tác 360°. Trang bị kính thực tế ảo Ultra HD, áo xúc giác
-            Haptic Vest cảm nhận va chạm sống động.
+            Đắm chìm trong các tựa game và phim nhập vai tương tác 360°. Trang bị kính thực tế ảo Ultra HD, áo rung xúc giác
+            (Haptic Vest) cảm nhận va chạm sống động.
           </p>
         </div>
 
@@ -311,7 +311,7 @@ export default function VRShowcase({
                         >
                           {/* No icon on a phone: icon + text did not fit next to the cart button */}
                           <Zap className="hidden sm:block w-4 h-4 mr-1.5" />
-                          ĐẶT NGAY
+                          Đặt vé ngay
                         </Button>
                       </div>
                     </div>
@@ -484,7 +484,7 @@ export default function VRShowcase({
                     className="flex-1 sm:flex-initial bg-white/[0.05] hover:bg-white/[0.12] text-slate-200 border-white/20 text-xs font-bold rounded-xl h-11 px-4"
                   >
                     <ShoppingCart className="w-4 h-4 mr-1.5 text-purple-400" />
-                    Thêm giỏ hàng
+                    Thêm vào giỏ hàng
                   </Button>
 
                   <Button

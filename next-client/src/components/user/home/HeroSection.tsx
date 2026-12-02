@@ -439,7 +439,7 @@ export default function HeroSection({
                   transition={{ delay: 0.3 }}
                   className="text-sm sm:text-lg text-gray-200 leading-relaxed max-w-2xl font-normal"
                 >
-                  Dùng không gian nhỏ mô phỏng thế giới vô biên. Mỗi suất chiếu là một hành trình nhập vai với độ phân
+                  Từ một không gian nhỏ, mở ra cả thế giới vô biên. Mỗi suất chiếu là một hành trình nhập vai với độ phân
                   giải 8K và âm thanh đa tầng bao quanh.
                 </m.p>
               </div>
@@ -578,7 +578,7 @@ export default function HeroSection({
               Bạn đang đặt vé tại chi nhánh <span className="font-bold text-blue-400">{selectedBranch?.name}</span>.
               <br />
               <br />
-              Nếu muốn đổi chi nhánh, hãy chọn ở dropdown trên header trước khi đặt vé.
+              Nếu muốn đổi chi nhánh, hãy chọn lại chi nhánh ở đầu trang trước khi đặt vé.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col items-stretch gap-2">

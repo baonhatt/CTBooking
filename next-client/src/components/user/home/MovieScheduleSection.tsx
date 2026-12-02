@@ -297,7 +297,7 @@ export default function MovieScheduleSection() {
         {isLoadingSchedule ? (
           <div className="flex items-center justify-center py-16 sm:py-20 text-slate-400 gap-3 text-xs sm:text-sm bg-[#1a2744] rounded-2xl sm:rounded-3xl border border-white/[0.22]">
             <Clock className="w-5 h-5 sm:w-6 sm:h-6 animate-spin text-cyan-400" />
-            <span>Đang nạp đồng hồ lịch chiếu...</span>
+            <span>Đang tải lịch chiếu...</span>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-8 items-center bg-[#0b1226] border border-white/[0.22] rounded-2xl sm:rounded-3xl p-3.5 sm:p-8 shadow-[0_25px_70px_rgba(0,0,0,0.8)]">
@@ -550,7 +550,7 @@ export default function MovieScheduleSection() {
                         </span>
                       ) : activeSlot.id === nextSlot?.id ? (
                         <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-blue-500/20 border border-blue-400/40 text-blue-300 text-xs sm:text-xs font-bold uppercase tracking-wider">
-                          Suất kế tiếp
+                          Suất tiếp theo
                         </span>
                       ) : (
                         <span className="px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-white/10 text-slate-300 text-xs sm:text-xs font-medium">

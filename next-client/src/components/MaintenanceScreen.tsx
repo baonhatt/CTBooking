@@ -46,7 +46,7 @@ export function MaintenanceScreen({ onRetry, checking = false, paymentInProgress
 
         {paymentInProgress && (
           <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm leading-relaxed text-amber-100">
-            Nếu bạn đã chuyển khoản, tiền vẫn được ghi nhận; vé sẽ gửi qua email khi hệ thống mở lại.
+            Nếu bạn đã chuyển khoản, tiền vẫn được ghi nhận; vé sẽ được gửi qua email khi hệ thống hoạt động lại.
           </p>
         )}
 

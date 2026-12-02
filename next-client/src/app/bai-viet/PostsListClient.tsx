@@ -112,7 +112,7 @@ function LargePostCard({ post }: { post: PostItem }) {
           )}
         </div>
         <div className="flex items-center gap-3 text-xs sm:text-sm text-slate-400 mb-3">
-          <span className="text-[#00D2FF] font-semibold">Cinesphere News</span>
+          <span className="text-[#00D2FF] font-semibold">Tin tức Cinesphere</span>
           <span>•</span>
           <span>{formatDate(post.published_at ?? post.created_at)}</span>
         </div>

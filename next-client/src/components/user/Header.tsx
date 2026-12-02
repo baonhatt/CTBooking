@@ -468,10 +468,9 @@ export default function Header({
             <AlertDialog open={showBranchConfirm} onOpenChange={setShowBranchConfirm}>
                 <AlertDialogContent className="bg-slate-900 border-slate-800 text-white">
                     <AlertDialogHeader>
-                        <AlertDialogTitle className="text-xl font-bold">Xác nhận chuyển chi nhánh?</AlertDialogTitle>
+                        <AlertDialogTitle className="text-xl font-bold">Đổi chi nhánh?</AlertDialogTitle>
                         <AlertDialogDescription className="text-slate-400">
-                            Bạn đang trong quá trình đặt vé. Nếu chuyển sang chi nhánh khác, tiến trình đặt vé hiện tại sẽ bị hủy bỏ.
-                            Bạn có chắc chắn muốn tiếp tục?
+                            Bạn sẽ rời trang đặt vé hiện tại và quay về trang chủ.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -482,7 +481,7 @@ export default function Header({
                             onClick={confirmBranchChange}
                             className="bg-cyan-600 hover:bg-cyan-700 text-white border-none"
                         >
-                            Tiếp tục chuyển
+                            Đổi chi nhánh
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

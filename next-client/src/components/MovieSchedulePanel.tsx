@@ -288,7 +288,7 @@ export default function MovieSchedulePanel({ isOpen, onClose, branchId, branchNa
                                 )}
                                 {isNext && (
                                   <span className="text-[9px] font-bold uppercase tracking-wide text-blue-300 bg-blue-500/25 px-1.5 py-0.5 rounded border border-blue-500/40">
-                                    Suất kế
+                                    Suất tiếp theo
                                   </span>
                                 )}
                               </div>

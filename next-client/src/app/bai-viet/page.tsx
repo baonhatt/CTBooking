@@ -14,11 +14,11 @@ const SITE_URL = siteConfig.domain;
 export const metadata: Metadata = {
   title: 'Tin tức điện ảnh',
   description:
-    'Cập nhật tin tức phim ảnh, review đánh giá các siêu phẩm phòng vé và xu hướng công nghệ chiếu rạp mới nhất tại Cinesphere.',
+    'Tin tức phim ảnh, đánh giá phim mới và xu hướng công nghệ chiếu rạp tại Cinesphere.',
   alternates: { canonical: `${SITE_URL}/bai-viet` },
   openGraph: {
     title: 'Tin tức điện ảnh | Cinesphere Blog',
-    description: 'Khám phá các tin tức điện ảnh độc quyền và review khách quan từ đội ngũ chuyên gia Cinesphere.',
+    description: 'Tin tức phim ảnh, đánh giá phim mới và xu hướng công nghệ chiếu rạp tại Cinesphere.',
     type: 'website',
     url: `${SITE_URL}/bai-viet`,
     locale: 'vi_VN',
@@ -35,7 +35,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Tin tức điện ảnh | Cinesphere Blog',
-    description: 'Khám phá các tin tức điện ảnh độc quyền và review khách quan từ đội ngũ chuyên gia Cinesphere.',
+    description: 'Tin tức phim ảnh, đánh giá phim mới và xu hướng công nghệ chiếu rạp tại Cinesphere.',
     images: ['/og-default.jpg']
   }
 };
@@ -80,7 +80,7 @@ export default async function PostsPage() {
           <div className="flex flex-col lg:flex-row lg:items-end justify-between border-b border-white/10 pb-6 mb-10">
             <div>
               <p className="text-[#7BB1FF] text-xs md:text-sm font-bold uppercase tracking-[0.15em] mb-2">
-                Cinesphere Editorial
+                Biên tập Cinesphere
               </p>
               <h1 className="text-3xl md:text-4xl lg:text-5xl font-extrabold text-white tracking-tight">
                 Tin tức nổi bật

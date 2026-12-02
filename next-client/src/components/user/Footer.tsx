@@ -321,7 +321,7 @@ export default function Footer() {
                 !selectedBranch?.settings && (
                   <>
                     <div>
-                      <p className="font-semibold text-white mb-1">Tên đại diện:</p>
+                      <p className="font-semibold text-white mb-1">Người đại diện:</p>
                       <p className="text-xs uppercase">TRẦN THỊ THUỲ DƯƠNG</p>
                     </div>
                     <div>
@@ -340,7 +340,7 @@ export default function Footer() {
 
         <div className="border-t border-white/10 pt-8 text-center">
           <p className="text-gray-400 text-sm">
-            © {getVNYear()} {'CINESPHERE'}. Tất cả quyền được bảo lưu.
+            © {getVNYear()} Bản quyền thuộc về Cinesphere.
           </p>
         </div>
       </div>

@@ -53,6 +53,7 @@ export function formatDateTimeVN(dateString?: string | Date | null): string {
   }).format(d);
 }
 
+// A post date as "12/05/2026" (dd/mm/yyyy, Vietnam time)
 export function formatDate(dateString?: string | Date | null): string {
   if (!dateString) {
     dateString = new Date();
@@ -61,13 +62,13 @@ export function formatDate(dateString?: string | Date | null): string {
   if (isNaN(d.getTime())) return '';
   const formatter = new Intl.DateTimeFormat('vi-VN', {
     timeZone: 'Asia/Ho_Chi_Minh',
-    day: 'numeric',
-    month: 'numeric',
+    day: '2-digit',
+    month: '2-digit',
     year: 'numeric',
   });
   const parts = formatter.formatToParts(d);
   const getPart = (type: string) => parts.find(p => p.type === type)?.value || '';
-  return `${getPart('day')} Tháng ${getPart('month')}, ${getPart('year')}`;
+  return `${getPart('day')}/${getPart('month')}/${getPart('year')}`;
 }
 
 export function getVNYear(dateString?: string | Date | null): number {

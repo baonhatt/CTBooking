@@ -106,4 +106,12 @@ describe('Timezone Utils - Next Client', () => {
     expect(resultUTC).toBe('2026-09-21T23:45'); // Phải là 23:45 VN
   });
 
+  // Ngày bài viết: dd/mm/yyyy theo giờ VN
+  it('formatDate: ngày bài viết dạng 12/05/2026 theo giờ VN', () => {
+    expect(formatDate('2026-05-12T03:00:00.000Z')).toBe('12/05/2026');
+    // 17:30 UTC 11/5 = 00:30 12/5 VN
+    expect(formatDate('2026-05-11T17:30:00.000Z')).toBe('12/05/2026');
+    expect(formatDate('not a date')).toBe('');
+  });
+
 });

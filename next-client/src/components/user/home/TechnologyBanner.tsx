@@ -401,7 +401,7 @@ export default function TechnologyBanner({
               </div>
             </div>
             <div className="w-full md:basis-7/12 lg:basis-7/12 space-y-6">
-              <h3 className="text-2xl md:text-3xl font-bold text-white">Tại sao bạn không nên bỏ lỡ?</h3>
+              <h3 className="text-2xl md:text-3xl font-bold text-white">Vì sao bạn không thể bỏ lỡ?</h3>
               <ul className="grid grid-cols-2 gap-3 sm:grid-cols-1 sm:gap-0 sm:space-y-4">
                 {[
                   {

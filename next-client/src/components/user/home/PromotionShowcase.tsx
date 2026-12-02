@@ -157,7 +157,7 @@ export default function PromotionShowcase({
                   <div className="space-y-2 sm:space-y-4">
                     <div>
                       <span className="inline-block px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-extrabold uppercase tracking-wider">
-                        Gói Phim
+                        Gói vé phim
                       </span>
                       <h3 className="text-sm sm:text-xl font-black text-white group-hover:text-amber-200 transition-colors mt-2 line-clamp-2 min-h-[2.5rem] sm:min-h-[3.5rem]">
                         {combo.name}
@@ -209,7 +209,7 @@ export default function PromotionShowcase({
                       onClick={() => handleBookCombo(combo)}
                       className="flex-1 h-11 rounded-lg sm:rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 text-white font-bold text-xs sm:text-xs shadow-[0_0_15px_rgba(245,158,11,0.25)] hover:scale-[1.02] active:scale-95 transition-all"
                     >
-                      Đặt ngay
+                      Đặt vé ngay
                     </Button>
                   </div>
                 </div>
@@ -228,7 +228,7 @@ export default function PromotionShowcase({
               Bạn đang đặt vé tại chi nhánh <span className="font-bold text-blue-400">{selectedBranch?.name}</span>.
               <br />
               <br />
-              Nếu muốn đổi chi nhánh, hãy chọn ở dropdown trên header trước khi đặt vé.
+              Nếu muốn đổi chi nhánh, hãy chọn lại chi nhánh ở đầu trang trước khi đặt vé.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col items-stretch gap-2">
