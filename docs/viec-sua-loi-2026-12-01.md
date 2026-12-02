@@ -166,6 +166,20 @@ Còn lại sau 02/12 sáng:
 - Chưa thử trên giao diện: B27 (gỡ ảnh bài viết xóa trên Cloudinary — cần tải ảnh thật lên Cloudinary preview rồi xóa, hỏi user), B13 (bấm "Xuất Excel" tải tệp về máy, hỏi user), A9 (cần mail gắn đơn gửi lỗi; dựa vào test tự động).
 - Biên bản 12.20, các quyết định chờ user, lên live (như trên).
 
+## Đợt C — sau khi lên live (user chốt 02/12/2026)
+
+User chọn làm hết việc còn lại; sửa code xong thì preview rồi live (mỗi bước live hỏi user); push kèm 3 commit tài liệu.
+
+| # | Việc | Phụ trách | File được sửa | Trạng thái |
+|---|---|---|---|---|
+| C1 | Quên mật khẩu **nhân viên** trả "Email không tồn tại" → dò được email nhân viên. Sửa: email lạ nhận cùng câu trả lời như email có thật (như phía khách đã làm), không gửi gì; test | Bàn giao | `server/routes/admin/staff-auth.ts` (+ router nếu cần), test | làm |
+| C2 | Việt hóa nhãn tiếng Anh còn sót trong màn admin / hộp thoại (theo `docs/ADMIN_UI_SYNC_TODO.md`: "Metadata" đã đổi, còn rà tiếp) — chỉ chữ hiển thị, không đổi khóa API / tên trường | Bàn giao | `client/**` trừ `client/pages/admin/AuditLogs.tsx` | làm |
+| C3 | Test: khách bị khóa không đăng nhập (`loginWithSessionImpl`), không xác minh OTP (`validateOTPImpl`), không gửi lại OTP (`resendOTPImpl`) — code đã chặn, chỉ thiếu test | Bàn giao | file test mới / test của `server/routes/user/auth.ts` (không sửa code trừ khi test lộ lỗi — báo trưởng nhóm trước) | làm |
+| C4 | Cột mô tả nhật ký: migration **0014** chỉ thêm cột `audit_logs.description` (text, null được); `logAuditAction` luôn ghi câu mô tả vào cột này (giữ cách ghi `old_values` cũ cho tương thích); màn Nhật ký hiện câu mô tả (dòng cũ không có thì lấy như hiện nay); schema; test | Trang HTML | `worker/migrations/0014_*.sql`, `shared/schema.ts`, `server/lib/audit-logger.ts` (+ test), `client/pages/admin/AuditLogs.tsx`, chỗ đọc nhật ký ở server (nếu cần) | làm |
+| C5 | Kiểm B9 trên live (chỉ đọc), xóa tệp `.xls` thử B13, thử A9 + hộp hết phiên ở local, dọn server / DB local | Trưởng nhóm | — | làm |
+
+Lên live C4: migration 0014 (chỉ thêm cột) chạy **trước** backend (code mới ghi cột mới); code cũ không biết cột nên chạy trước là vô hại.
+
 ## Thử trên giao diện ở local (trưởng nhóm, 01/12/2026 chiều, sau khi user về)
 
 User giao: thử kỹ trên trình duyệt ở local trước, xong hết mới đưa preview và review lại toàn bộ. Cách làm: DB local dựng lại từ bản sao preview `db_backup/preview-20261201-1625-before-batch2.sql` (đã có 0013; DB local cũ để ở `worker/.wrangler/state-backup-2026-12-01T09-40-08-018Z`); code `main` = `7becff3`; worker / admin / web khách local; thao tác trên Chrome của user (cửa sổ admin local đăng nhập Super Admin local, các cửa sổ khách / nhân viên thử tách riêng). Dữ liệu thử đều `ZZ…` / `@example.com` (mail local gửi thật, chỉ tới `example.com`). Mã OTP thử đọc / dò từ DB local. Không đụng preview / live.
