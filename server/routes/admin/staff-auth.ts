@@ -1,4 +1,4 @@
-import { eq, and, isNull, gt, inArray, ne } from 'drizzle-orm';
+import { eq, and, isNull, gt, inArray, ne, desc } from 'drizzle-orm';
 import bcrypt from 'bcryptjs';
 import {
   hashPassword,
@@ -429,6 +429,21 @@ export async function staffChangePasswordImpl(
   return { status: 'success', message: 'Đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất.' };
 }
 
+/** Seconds left before a new staff OTP may be sent (0 = now), counted from the last code sent to this staff member */
+async function staffOtpSecondsToWait(db: any, staffTokens: any, staffId: number, settings: any): Promise<number> {
+  const cooldownSeconds = Number(settings?.admin_otp_settings?.otp_resend_cooldown_seconds) || 30;
+  const [lastCode] = await db
+    .select({ createdAt: staffTokens.createdAt })
+    .from(staffTokens)
+    .where(and(eq(staffTokens.staffId, staffId), eq(staffTokens.type, 'otp')))
+    .orderBy(desc(staffTokens.createdAt))
+    .limit(1);
+  const sentAt = lastCode?.createdAt ? new Date(lastCode.createdAt).getTime() : NaN;
+  if (Number.isNaN(sentAt)) return 0;
+  const secondsSince = (Date.now() - sentAt) / 1000;
+  return secondsSince >= cooldownSeconds ? 0 : Math.ceil(cooldownSeconds - secondsSince);
+}
+
 export async function staffRequestPasswordChangeOTP(
   db: any,
   tables: any,
@@ -453,6 +468,13 @@ export async function staffRequestPasswordChangeOTP(
     return { status: 'error', message: 'Mật khẩu cũ không đúng' };
   }
 
+  // One code per resend wait (otp_resend_cooldown_seconds), so the API cannot be used to flood the mailbox
+  const settings: any = await getGlobalSettingsImpl(kv, db);
+  const secondsToWait = await staffOtpSecondsToWait(db, tables.staffTokens, staffId, settings);
+  if (secondsToWait > 0) {
+    return { status: 'error', message: `Vui lòng chờ ${secondsToWait} giây rồi gửi lại.` };
+  }
+
   // Send OTP
   const result = await sendStaffPasswordChangeOTP(
     db,
@@ -461,7 +483,7 @@ export async function staffRequestPasswordChangeOTP(
     staff.fullname,
     staff.email,
     // the same code length and lifetime as the sign-in OTP (staff OTP settings)
-    staffOtpCodeOf(await getGlobalSettingsImpl(kv, db)),
+    staffOtpCodeOf(settings),
     sendMailFn,
     context
   );

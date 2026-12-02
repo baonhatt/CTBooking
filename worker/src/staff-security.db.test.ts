@@ -403,4 +403,19 @@ describe('changing the password from the profile (old + new + OTP)', () => {
     expect((await call('GET', '/api/admin/auth/me', otherDevice)).status).toBe(200);
     await signIn('staff.two@example.com', STAFF_PASSWORD);
   });
+  it('a second OTP inside the resend wait is refused with 400, and allowed once the wait is over', async () => {
+    const thisDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
+    const first = await sendOtp(thisDevice);
+    expect(first.result.status).toBe(200);
+
+    const again = await sendOtp(thisDevice);
+    expect(again.result.status).toBe(400);
+    expect(again.result.body.message).toMatch(/^Vui lòng chờ \d+ giây rồi gửi lại\.$/);
+    expect(again.code).toBe(first.code);
+
+    // 31 seconds later (default wait 30 seconds) a new code can be sent
+    const earlier = new Date(Date.now() - 31_000).toISOString();
+    raw.prepare("UPDATE staff_tokens SET created_at = ? WHERE staff_id = 2 AND type = 'otp'").run(earlier);
+    expect((await sendOtp(thisDevice)).result.status).toBe(200);
+  });
 });
