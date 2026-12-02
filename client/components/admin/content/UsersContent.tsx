@@ -53,7 +53,14 @@ const LOCK_BUTTON_CLASS =
 const UNLOCK_BUTTON_CLASS =
   'inline-flex h-10 items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 text-sm font-semibold text-emerald-600 transition-all hover:bg-emerald-50';
 
-const getLoginTypeLabel = (loginType?: string) => (loginType || 'email').toUpperCase();
+// How a customer signs in, keyed by the stored login_type in lower case
+const LOGIN_TYPE_LABELS: Record<string, string> = { email: 'Email', google: 'Google' };
+
+/** "Email" / "Google" for a stored login_type in any case; an unknown value is shown as stored, no value reads "Email". */
+const getLoginTypeLabel = (loginType?: string) => {
+  const stored = String(loginType || 'email').trim();
+  return LOGIN_TYPE_LABELS[stored.toLowerCase()] || stored;
+};
 
 // One "label ... value" line of the info panels
 function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -349,9 +356,6 @@ export default function UsersContent({
   const renderAccountInfo = () => (
     <div className={`${ADMIN_CARD} p-5`}>
       <h3 className="mb-2 text-sm font-bold text-slate-800">Thông tin tài khoản</h3>
-      <InfoRow label="Trạng thái">
-        <StatusBadge status={userDetails.is_active ? 'active' : 'locked'} />
-      </InfoRow>
       <InfoRow label="Họ và tên">
         <span className="font-semibold">{userDetails.fullname}</span>
       </InfoRow>
@@ -363,7 +367,7 @@ export default function UsersContent({
       </InfoRow>
       <InfoRow label="Số điện thoại">
         <span className="inline-flex items-center gap-1">
-          <span className="font-mono">{userDetails.phone || 'Chưa cập nhật'}</span>
+          <span>{userDetails.phone || 'Chưa cập nhật'}</span>
           {userDetails.phone && renderCopyButton(userDetails.phone, 'số điện thoại')}
         </span>
       </InfoRow>

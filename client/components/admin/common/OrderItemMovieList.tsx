@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Film } from 'lucide-react';
 import type { OrderItem, OrderItemMovie } from '@/lib/order-items';
+import { formatDurationMinutes } from '@shared/duration';
 
 /*
- * The movies one movie line of an order gave the customer, one movie per row with its length ("Hành Tinh Lưu Lạc (8p)").
+ * The movies one movie line of an order gave the customer, one movie per row with its length ("Hành Tinh Lưu Lạc (8 phút 20 giây)").
  * Used wherever the admin shows the lines of an order (transaction detail, ticket check, a customer's recent orders), so
  * a package with many movies never turns into one long comma-separated paragraph. A migrated old line may have no
  * movies; nothing is shown then.
  *
- * A package with more than SHOW_WITHOUT_TOGGLE movies gets a toggle ("5 phim · 37p"): closed by default so the
+ * A package with more than SHOW_WITHOUT_TOGGLE movies gets a toggle ("5 phim · 37 phút 20 giây"): closed by default so the
  * packages, quantities and amounts stay easy to scan; the ticket check opens it by default (staff need the movies there).
  */
 
@@ -23,7 +24,9 @@ function MovieRows({ movies }: { movies: OrderItemMovie[] }) {
           <Film className="w-3 h-3 mt-[1px] shrink-0 text-slate-400" />
           <span className="min-w-0 break-words">
             {movie.title}
-            {movie.duration_min ? <span className="ml-1 text-slate-400">({movie.duration_min}p)</span> : null}
+            {formatDurationMinutes(movie.duration_min) ? (
+              <span className="ml-1 text-slate-400">({formatDurationMinutes(movie.duration_min)})</span>
+            ) : null}
           </span>
         </li>
       ))}
@@ -31,10 +34,14 @@ function MovieRows({ movies }: { movies: OrderItemMovie[] }) {
   );
 }
 
-/** "5 phim · 37p" (short, so the name column of a narrow table does not widen); no minutes when no movie has a length. */
-function moviesSummary(movies: OrderItemMovie[]): string {
+/**
+ * "5 phim · 37 phút 20 giây": the lengths added up and read like a film length (a fractional sum such as 33.12 minutes
+ * reads "33 phút 7 giây", never "33.120000000000005p"); no length when no movie has one.
+ */
+export function moviesSummary(movies: OrderItemMovie[]): string {
   const totalMinutes = movies.reduce((sum, movie) => sum + Number(movie.duration_min || 0), 0);
-  return totalMinutes > 0 ? `${movies.length} phim · ${totalMinutes}p` : `${movies.length} phim`;
+  const totalLength = formatDurationMinutes(totalMinutes);
+  return totalLength ? `${movies.length} phim · ${totalLength}` : `${movies.length} phim`;
 }
 
 export function OrderItemMovieList({

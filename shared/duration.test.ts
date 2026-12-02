@@ -11,6 +11,8 @@ describe('formatDurationMinutes', () => {
     expect(formatDurationMinutes(5.34)).toBe('5 phút 20 giây');
     expect(formatDurationMinutes(5.41)).toBe('5 phút 25 giây');
     expect(formatDurationMinutes(0.5)).toBe('30 giây');
+    // A sum of lengths carries floating-point noise; it still reads as a whole second
+    expect(formatDurationMinutes(33.120000000000005)).toBe('33 phút 7 giây');
   });
 
   it('gives nothing when there is no usable length', () => {
