@@ -1,4 +1,4 @@
-import { eq, and, isNull, gt, inArray } from 'drizzle-orm';
+import { eq, and, isNull, gt, inArray, ne } from 'drizzle-orm';
 import bcrypt from 'bcryptjs';
 import {
   hashPassword,
@@ -350,7 +350,8 @@ export async function staffChangePasswordImpl(
   tables: any,
   kv: any,
   staffId: number,
-  body: { oldPassword: string; newPassword: string }
+  body: { oldPassword: string; newPassword: string },
+  currentSessionToken?: string
 ) {
   const { staffs, staffTokens } = tables;
   const { oldPassword, newPassword } = body;
@@ -389,11 +390,12 @@ export async function staffChangePasswordImpl(
     })
     .where(eq(staffs.id, staffId));
 
-  // Revoke all other sessions (except current one will be handled by client)
+  // Sign out the other devices but keep the session that made the change, so the staff member stays signed in here
+  const keepCurrent = currentSessionToken ? ne(staffTokens.token, currentSessionToken) : undefined;
   await db
     .update(staffTokens)
     .set({ revokedAt: now, revokeReason: 'password_change' })
-    .where(and(eq(staffTokens.staffId, staffId), isNull(staffTokens.revokedAt)));
+    .where(and(eq(staffTokens.staffId, staffId), isNull(staffTokens.revokedAt), keepCurrent));
 
   const auditOld = buildAuditPayload(staff, 'staff');
   const auditNew = buildAuditPayload({ ...staff, forcePasswordChange: false, updatedAt: now }, 'staff');
@@ -413,7 +415,7 @@ export async function staffChangePasswordImpl(
     auditNew
   );
 
-  return { status: 'success', message: 'Đổi mật khẩu thành công' };
+  return { status: 'success', message: 'Đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất.' };
 }
 
 export async function staffRequestPasswordChangeOTP(

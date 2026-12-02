@@ -304,3 +304,46 @@ describe('staff email without case and spaces', () => {
     expect(await checkEmailAvailableImpl(holder.db, { accounts: S.accounts }, ' Staff.TWO@example.com')).toMatchObject({ available: false });
   });
 });
+
+describe('changing the password from the profile (old + new, no OTP)', () => {
+  const NEW_PASSWORD = 'Staff-new-pass-456';
+
+  it('keeps the session that made the change and signs out the other devices', async () => {
+    const thisDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
+    const otherDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
+    const rootToken = await signIn('root@example.com', ROOT_PASSWORD);
+
+    const result = await call('POST', '/api/admin/auth/change-password', thisDevice, {
+      oldPassword: STAFF_PASSWORD,
+      newPassword: NEW_PASSWORD
+    });
+    expect(result.status).toBe(200);
+    expect(result.body.message).toBe('Đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất.');
+
+    expect((await call('GET', '/api/admin/auth/me', thisDevice)).status).toBe(200);
+    expect((await call('GET', '/api/admin/staff', thisDevice)).status).toBe(200);
+    expect((await call('GET', '/api/admin/auth/me', otherDevice)).status).toBe(401);
+    expect(tokenRow(otherDevice)).toMatchObject({ revoke_reason: 'password_change' });
+    // Another staff member's session is untouched
+    expect((await call('GET', '/api/admin/auth/me', rootToken)).status).toBe(200);
+
+    // The new password signs in, the old one no longer does
+    expect((await login('staff.two@example.com', STAFF_PASSWORD)).status).not.toBe(200);
+    await signIn('staff.two@example.com', NEW_PASSWORD);
+  });
+
+  it('a wrong old password: 400 and nothing changes', async () => {
+    const thisDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
+    const otherDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
+
+    const result = await call('POST', '/api/admin/auth/change-password', thisDevice, {
+      oldPassword: 'Wrong-password-123',
+      newPassword: NEW_PASSWORD
+    });
+    expect(result.status).toBe(400);
+    expect(result.body.message).toBe('Mật khẩu cũ không đúng');
+
+    expect((await call('GET', '/api/admin/auth/me', otherDevice)).status).toBe(200);
+    await signIn('staff.two@example.com', STAFF_PASSWORD);
+  });
+});

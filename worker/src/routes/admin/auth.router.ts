@@ -356,6 +356,10 @@ authRouter.get('/api/admin/auth/me', requireStaffAuth, async (c) => {
 authRouter.post('/api/admin/auth/change-password', requireStaffAuth, async (c) => {
   try {
     const staffId = c.get('staffId');
+    // The session making the change stays signed in; the staff member's other sessions are revoked
+    const currentSessionToken =
+      c.req.header('cookie')?.match(/staff_session=([^;]+)/)?.[1] ||
+      c.req.header('Authorization')?.replace('Bearer ', '');
 
     const body = await c.req.json().catch(() => ({}));
 
@@ -375,7 +379,8 @@ authRouter.post('/api/admin/auth/change-password', requireStaffAuth, async (c) =
       },
       c.env.SETTINGS_KV,
       staffId,
-      body
+      body,
+      currentSessionToken
     );
 
     if (r.status === 'error') return c.json(r, 400);

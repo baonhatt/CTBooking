@@ -7,11 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_BTN_OUTLINE, ADMIN_BTN_PRIMARY, ADMIN_BTN_GHOST, ADMIN_CARD, ADMIN_INPUT, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
+import { ADMIN_BTN_PRIMARY, ADMIN_CARD, ADMIN_INPUT, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
 import { Skeleton } from '@/components/ui/skeleton';
 import AdminLayout from '@/admin/layouts/AdminLayout';
 import { useStaffStore } from '@/store/staffStore';
-import { requestStaffPasswordChangeOTP, changeStaffPasswordWithOTP } from '@/lib/api/admin';
+import { changeStaffPassword } from '@/lib/api/admin';
 import { request } from '@/lib/api/http';
 import { formatVnDateTime } from '@/lib/format';
 
@@ -36,37 +36,17 @@ export default function ProfilePage() {
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [otp, setOtp] = useState('');
-  const [showOtpInput, setShowOtpInput] = useState(false);
 
-  // Request OTP mutation
-  const requestOTPMutation = useMutation({
-    mutationFn: requestStaffPasswordChangeOTP,
-    onSuccess: (data: any) => {
-      if (data.status === 'success') {
-        notify.success(data.message);
-        setShowOtpInput(true);
-      } else {
-        notify.error(data.message);
-      }
-    },
-    onError: (error: any) => {
-      notify.error(error.message || 'Không thể gửi OTP');
-    }
-  });
-
-  // Change password mutation
+  // Old + new password, no OTP: staff emails are placeholders, so a code sent by email would never arrive.
+  // The server keeps this session and signs out the staff member's other devices.
   const changePasswordMutation = useMutation({
-    mutationFn: changeStaffPasswordWithOTP,
+    mutationFn: changeStaffPassword,
     onSuccess: (data: any) => {
       if (data.status === 'success') {
         notify.success(data.message);
-        // Reset form
         setOldPassword('');
         setNewPassword('');
         setConfirmPassword('');
-        setOtp('');
-        setShowOtpInput(false);
       } else {
         notify.error(data.message);
       }
@@ -76,16 +56,8 @@ export default function ProfilePage() {
     }
   });
 
-  const handleRequestOTP = () => {
-    if (!oldPassword) {
-      notify.error('Vui lòng nhập mật khẩu cũ');
-      return;
-    }
-    requestOTPMutation.mutate({ oldPassword });
-  };
-
   const handleChangePassword = () => {
-    if (!oldPassword || !newPassword || !confirmPassword || !otp) {
+    if (!oldPassword || !newPassword || !confirmPassword) {
       notify.error('Vui lòng điền đầy đủ thông tin');
       return;
     }
@@ -100,7 +72,12 @@ export default function ProfilePage() {
       return;
     }
 
-    changePasswordMutation.mutate({ oldPassword, newPassword, otp });
+    if (newPassword === oldPassword) {
+      notify.error('Mật khẩu mới phải khác mật khẩu cũ');
+      return;
+    }
+
+    changePasswordMutation.mutate({ oldPassword, newPassword });
   };
 
   if (!staff) {
@@ -168,7 +145,14 @@ export default function ProfilePage() {
             <CardTitle className="text-base font-bold text-slate-800">Đổi mật khẩu</CardTitle>
           </CardHeader>
           <CardContent>
-            <form onSubmit={(e) => e.preventDefault()} className="space-y-4" autoComplete="off">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleChangePassword();
+              }}
+              className="space-y-4"
+              autoComplete="off"
+            >
               <input type="text" name="username" value={staff.email} readOnly className="hidden" autoComplete="off" />
               <div>
                 <Label htmlFor="oldPassword">Mật khẩu cũ *</Label>
@@ -176,91 +160,47 @@ export default function ProfilePage() {
                   id="oldPassword"
                   name="oldPassword"
                   type="password"
-                  autoComplete="off"
+                  autoComplete="current-password"
                   value={oldPassword}
                   onChange={(e) => setOldPassword(e.target.value)}
                   placeholder="Nhập mật khẩu cũ"
                   className={ADMIN_INPUT}
-                  disabled={showOtpInput}
                 />
               </div>
 
-              {!showOtpInput ? (
-                <Button onClick={handleRequestOTP} disabled={requestOTPMutation.isPending} className={`${ADMIN_BTN_PRIMARY} w-full`}>
-                  {requestOTPMutation.isPending ? 'Đang gửi OTP...' : 'Gửi OTP'}
-                </Button>
-              ) : (
-                <>
-                  <div>
-                    <Label htmlFor="newPassword">Mật khẩu mới *</Label>
-                    <Input
-                      id="newPassword"
-                      type="password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Nhập mật khẩu mới"
-                      className={ADMIN_INPUT}
-                    />
-                    <p className="text-xs text-slate-500 mt-1">Ít nhất 12 ký tự, gồm cả chữ và số.</p>
-                  </div>
+              <div>
+                <Label htmlFor="newPassword">Mật khẩu mới *</Label>
+                <Input
+                  id="newPassword"
+                  name="newPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Nhập mật khẩu mới"
+                  className={ADMIN_INPUT}
+                />
+                <p className="text-xs text-slate-500 mt-1">Ít nhất 12 ký tự, gồm cả chữ và số.</p>
+              </div>
 
-                  <div>
-                    <Label htmlFor="confirmPassword">Xác nhận mật khẩu mới *</Label>
-                    <Input
-                      id="confirmPassword"
-                      type="password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Nhập lại mật khẩu mới"
-                      className={ADMIN_INPUT}
-                    />
-                  </div>
+              <div>
+                <Label htmlFor="confirmPassword">Xác nhận mật khẩu mới *</Label>
+                <Input
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Nhập lại mật khẩu mới"
+                  className={ADMIN_INPUT}
+                />
+                <p className="text-xs text-slate-500 mt-1">Đổi xong, các thiết bị khác đang đăng nhập tài khoản này sẽ bị đăng xuất.</p>
+              </div>
 
-                  <div>
-                    <Label htmlFor="otp">Mã OTP *</Label>
-                    <Input
-                      id="otp"
-                      type="text"
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value)}
-                      placeholder="Nhập mã OTP từ email"
-                      maxLength={8}
-                      className={`${ADMIN_INPUT} text-center text-lg tracking-widest`}
-                    />
-                    <p className="text-xs text-slate-500 mt-1">
-                      OTP đã được gửi đến email của bạn (độ dài và thời hạn theo cài đặt OTP nhân viên, ghi trong email).
-                    </p>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button
-                      onClick={handleChangePassword}
-                      disabled={changePasswordMutation.isPending}
-                      className={`${ADMIN_BTN_PRIMARY} flex-1`}
-                    >
-                      {changePasswordMutation.isPending ? ADMIN_TEXT.busy : 'Đổi mật khẩu'}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setShowOtpInput(false);
-                                      }}
-                      className={`${ADMIN_BTN_OUTLINE} flex-1`}
-                    >
-                      {ADMIN_TEXT.cancel}
-                    </Button>
-                  </div>
-
-                  <Button
-                    variant="ghost"
-                    onClick={handleRequestOTP}
-                    disabled={requestOTPMutation.isPending}
-                    className={`${ADMIN_BTN_GHOST} w-full`}
-                  >
-                    Gửi lại OTP
-                  </Button>
-                </>
-              )}
+              <Button type="submit" disabled={changePasswordMutation.isPending} className={`${ADMIN_BTN_PRIMARY} w-full`}>
+                {changePasswordMutation.isPending ? ADMIN_TEXT.busy : 'Đổi mật khẩu'}
+              </Button>
             </form>
           </CardContent>
         </Card>
