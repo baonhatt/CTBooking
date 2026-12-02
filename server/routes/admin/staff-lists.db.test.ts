@@ -122,9 +122,23 @@ describe('GET /api/admin/auth/me (profile)', () => {
       status: 'success',
       roleNames: ['Thu ngân'],
       branchNames: ['CN 1', 'CN 2'],
-      staff: { createdAt: '2026-01-01' },
+      staff: { createdAt: '2026-01-01', lastLoginAt: null },
       // no settings stored: the default staff OTP length and resend wait
       otp: { length: 6, expiryMinutes: 5, resendCooldownSeconds: 30 }
     });
+  });
+
+  it('gives the last sign-in time and leaves out a deleted role', async () => {
+    insertRows(raw, 'staffs', [staff(1, { last_login_at: '2026-12-02T02:24:00.000Z' })]);
+    raw.prepare("UPDATE roles SET deleted_at = '2026-12-01' WHERE id = 2").run();
+    insertRows(raw, 'staffRoles', [
+      { staff_id: 1, role_id: 1 },
+      { staff_id: 1, role_id: 2 }
+    ]);
+
+    const result: any = await staffGetMeImpl(db, meTables, null, 1);
+
+    expect(result.staff).toEqual({ createdAt: '2026-01-01', lastLoginAt: '2026-12-02T02:24:00.000Z' });
+    expect(result.roleNames).toEqual(['Thu ngân']);
   });
 });

@@ -302,7 +302,7 @@ export async function staffGetMeImpl(db: any, tables: any, kv: any, staffId: num
   const { staffs } = tables;
 
   const [staff] = await db
-    .select({ id: staffs.id, createdAt: staffs.createdAt })
+    .select({ id: staffs.id, createdAt: staffs.createdAt, lastLoginAt: staffs.lastLoginAt })
     .from(staffs)
     .where(eq(staffs.id, staffId))
     .limit(1);
@@ -321,7 +321,8 @@ export async function staffGetMeImpl(db: any, tables: any, kv: any, staffId: num
       .select({ name: tables.roles.name })
       .from(tables.staffRoles)
       .innerJoin(tables.roles, eq(tables.roles.id, tables.staffRoles.roleId))
-      .where(eq(tables.staffRoles.staffId, staff.id));
+      // A deleted role gives no permission (loadStaffPermissions), so it is not shown either
+      .where(and(eq(tables.staffRoles.staffId, staff.id), isNull(tables.roles.deleted_at)));
     roleNames = roleRows.map((row: { name: string }) => row.name);
   }
 
@@ -351,7 +352,7 @@ export async function staffGetMeImpl(db: any, tables: any, kv: any, staffId: num
     status: 'success',
     roleNames,
     branchNames,
-    staff: { createdAt: staff.createdAt },
+    staff: { createdAt: staff.createdAt, lastLoginAt: staff.lastLoginAt ?? null },
     otp
   };
 }

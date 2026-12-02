@@ -34,6 +34,14 @@ import {
   Banknote
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu';
 import { request } from '@/lib/api/http';
 import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import { useStaffStore } from '@/store/staffStore';
@@ -584,34 +592,25 @@ export default function AdminLayout({
 
           <div className="flex items-center gap-4">
             <div className="h-6 w-px bg-slate-200" />
-            <div
-              className="flex items-center gap-3 cursor-pointer group hover:bg-slate-50 px-2 py-1.5 rounded-xl transition-colors border border-transparent hover:border-slate-200"
-              onClick={() => go('profile')}
-            >
-              <div className="flex flex-col items-end">
-                <span className="text-sm font-bold text-slate-800 group-hover:text-blue-600 transition-colors">
-                  {staffName}
-                </span>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
-                  {isSuperAdmin ? 'Siêu quản trị' : 'Nhân viên'}
-                </span>
-              </div>
-              <div className="h-9 w-9 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-sm font-bold text-white uppercase shadow-md border border-white/20">
-                {staffName?.charAt(0) || 'A'}
-              </div>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => {
-                // Real sign-out for every page. The page's own handleLogout prop only cleared part of the session.
-                void performLogout();
-              }}
-              className="text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-xl"
-              title="Đăng xuất"
-            >
-              <LogOut className="h-5 w-5" />
-            </Button>
+            <AccountMenu staffName={staffName} staffEmail={staffEmail} onProfile={() => go('profile')}>
+              <button
+                type="button"
+                className="flex items-center gap-3 group hover:bg-slate-50 px-2 py-1.5 rounded-xl transition-colors border border-transparent hover:border-slate-200 data-[state=open]:border-slate-200 data-[state=open]:bg-slate-50"
+              >
+                <div className="flex flex-col items-end">
+                  <span className="text-sm font-bold text-slate-800 group-hover:text-blue-600 transition-colors">
+                    {staffName}
+                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
+                    {isSuperAdmin ? 'Siêu quản trị' : 'Nhân viên'}
+                  </span>
+                </div>
+                <div className="h-9 w-9 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-sm font-bold text-white uppercase shadow-md border border-white/20">
+                  {staffName?.charAt(0) || 'A'}
+                </div>
+                <ChevronDown className="h-4 w-4 text-slate-400" />
+              </button>
+            </AccountMenu>
           </div>
         </header>
 
@@ -624,12 +623,15 @@ export default function AdminLayout({
             <span className="font-bold text-slate-800 text-sm">{currentTabLabel}</span>
           </div>
           <div className="flex items-center gap-3">
-            <div
-              className="h-8 w-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-xs font-bold text-white uppercase shadow-sm cursor-pointer"
-              onClick={() => go('profile')}
-            >
-              {staffName?.charAt(0) || 'A'}
-            </div>
+            <AccountMenu staffName={staffName} staffEmail={staffEmail} onProfile={() => go('profile')}>
+              <button
+                type="button"
+                aria-label="Tài khoản"
+                className="h-8 w-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-xs font-bold text-white uppercase shadow-sm"
+              >
+                {staffName?.charAt(0) || 'A'}
+              </button>
+            </AccountMenu>
           </div>
         </div>
 
@@ -639,5 +641,43 @@ export default function AdminLayout({
         </div>
       </main>
     </div>
+  );
+}
+
+// The account menu of the top bar (name and avatar): "Hồ sơ" and "Đăng xuất", the one place to sign out
+function AccountMenu({
+  staffName,
+  staffEmail,
+  onProfile,
+  children
+}: {
+  staffName?: string;
+  staffEmail?: string;
+  onProfile: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={8} className="w-56 rounded-xl">
+        <DropdownMenuLabel className="font-normal">
+          <div className="truncate text-sm font-semibold text-slate-800">{staffName}</div>
+          {staffEmail && staffEmail !== staffName && <div className="truncate text-xs text-slate-500">{staffEmail}</div>}
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onProfile} className="cursor-pointer gap-2">
+          <User className="h-4 w-4" />
+          Hồ sơ
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          // Real sign-out for every page. The page's own handleLogout prop only cleared part of the session.
+          onSelect={() => void performLogout()}
+          className="cursor-pointer gap-2 text-rose-600 focus:bg-rose-50 focus:text-rose-700"
+        >
+          <LogOut className="h-4 w-4" />
+          Đăng xuất
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
