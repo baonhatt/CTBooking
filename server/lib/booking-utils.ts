@@ -4,12 +4,19 @@ import 'dotenv/config';
 export * from './email-templates';
 
 /**
- * Generate unique booking code (8 random alphanumeric characters)
+ * The characters of a new booking code: letters and digits without 0 / O and 1 / I, which are easy to mix up when a
+ * customer reads the code out at the counter (C25). Older codes may hold them and still work: the ticket check
+ * compares the typed code exactly (query.ts ticketCodeCandidates) and nothing checks the alphabet.
+ */
+export const BOOKING_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/**
+ * Generate unique booking code (8 random characters of BOOKING_CODE_CHARS)
  * Check database to avoid duplicates
  * Format: XXXXXXXX (e.g., A7K9M2B5)
  */
 export async function generateBookingCode(anyDb: any): Promise<string> {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  const chars = BOOKING_CODE_CHARS;
   let isUnique = false;
   let bookingCode = '';
 
