@@ -1175,7 +1175,7 @@ export default function TicketsContent(props: Props) {
                               ) : (
                                 <Upload className="w-3.5 h-3.5" />
                               )}
-                              Upload
+                              Tải lên
                             </span>
                           </Button>
                         </label>
@@ -1761,7 +1761,7 @@ export default function TicketsContent(props: Props) {
               ))}
             </span>
             <span className="block text-xs italic text-slate-500">
-              Giá mới sẽ có hiệu lực ngay lập tức khi khách hàng xem và chọn mua gói vé này trên giao diện booking.
+              Giá mới sẽ có hiệu lực ngay lập tức khi khách hàng xem và chọn mua gói vé này trên giao diện đặt vé.
             </span>
           </span>
         }

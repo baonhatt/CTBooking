@@ -547,7 +547,7 @@ export default function RoleDetailPage() {
               <thead className={ADMIN_TABLE_HEAD}>
                 <tr>
                   <th className="sticky left-0 z-10 bg-slate-50 px-4 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wide whitespace-nowrap min-w-[130px] border-r border-slate-200 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.06)]">
-                    Module
+                    Chức năng
                   </th>
                   {matrixActions.map((action) => (
                     <th
@@ -620,7 +620,7 @@ export default function RoleDetailPage() {
                           setGroupPermissions(getColumnPermissionIds(action), !areAllGranted(getColumnPermissionIds(action)))
                         }
                         disabled={!isEditMode}
-                        aria-label={`Chọn tất cả module cho quyền ${ACTION_LABELS[action] || action}`}
+                        aria-label={`Chọn tất cả chức năng cho quyền ${ACTION_LABELS[action] || action}`}
                         className="data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
                       />
                     </td>

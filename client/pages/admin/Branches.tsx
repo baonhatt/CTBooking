@@ -533,7 +533,7 @@ export default function BranchesPage() {
                     Cảnh báo: Có {statusAction.branch.paid_unused_count} vé đã thanh toán chưa sử dụng!
                   </span>
                   <span className="block rounded border border-amber-100 bg-white/50 p-2">
-                    <span className="mb-1 block text-[11px] font-bold uppercase text-amber-600">Danh sách mã vé (Để copy):</span>
+                    <span className="mb-1 block text-[11px] font-bold uppercase text-amber-600">Danh sách mã vé (để sao chép):</span>
                     <code className="break-all text-xs leading-relaxed text-slate-700">
                       {unusedCodes === null
                         ? 'Đang tải...'
@@ -651,7 +651,7 @@ export default function BranchesPage() {
                           <div className="text-xl font-black text-purple-700">{selectedBranch.package_count}</div>
                         </div>
                         <div className="bg-green-50/50 p-3 rounded-xl border border-green-100 text-center">
-                          <div className="text-[11px] text-green-500 uppercase font-black mb-1">Tổng Booking</div>
+                          <div className="text-[11px] text-green-500 uppercase font-black mb-1">Tổng lượt đặt vé</div>
                           <div className="text-xl font-black text-green-700">{selectedBranch.booking_count}</div>
                         </div>
                         <div className="bg-rose-50/50 p-3 rounded-xl border border-rose-100 text-center">
@@ -736,7 +736,7 @@ export default function BranchesPage() {
                     <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 flex items-center gap-2">
                       <Phone className="w-4 h-4 text-cyan-600" />
                       <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                        Cấu hình footer & bản đồ
+                        Cấu hình chân trang & bản đồ
                       </h3>
                     </div>
                     <CardContent className="p-4 space-y-4">
@@ -757,13 +757,13 @@ export default function BranchesPage() {
                                   </div>
                                   <div className="space-y-1">
                                     <Label className="text-[11px] font-bold text-slate-500 uppercase">
-                                      Hotline Footer
+                                      Hotline hỗ trợ
                                     </Label>
                                     <p className="text-sm font-bold text-cyan-600">{s.hotline || '-'}</p>
                                   </div>
                                   <div className="space-y-1 sm:col-span-2">
                                     <Label className="text-[11px] font-bold text-slate-500 uppercase">
-                                      Địa chỉ Công ty Footer
+                                      Địa chỉ Công ty
                                     </Label>
                                     <p className="text-sm text-slate-700">{s.company_address || '-'}</p>
                                   </div>
@@ -787,7 +787,7 @@ export default function BranchesPage() {
                           }
                         })()
                       ) : (
-                        <div className="text-center py-6 text-slate-400 italic text-sm">Chưa có cấu hình Footer</div>
+                        <div className="text-center py-6 text-slate-400 italic text-sm">Chưa có cấu hình chân trang</div>
                       )}
                     </CardContent>
                   </Card>
@@ -1304,7 +1304,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                 <Info className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
                   Bạn sửa được thông tin hiển thị của chi nhánh. Tài khoản ngân hàng, hạn sử dụng vé, thông tin pháp lý, chi
-                  nhánh mặc định, ẩn / hiện và đóng / mở cửa do Super Admin quản lý.
+                  nhánh mặc định, ẩn / hiện và đóng / mở cửa do siêu quản trị quản lý.
                 </span>
               </p>
             )}
@@ -1384,10 +1384,10 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
 
             {/* SECTION: HERO BANNER CAROUSEL */}
             <div id="branch_section_banner" className="scroll-mt-14">
-              <FormSection title="Ảnh banner chi nhánh (carousel trang chủ)" icon={<ImageIcon className="h-4 w-4 text-indigo-600" />}>
+              <FormSection title="Ảnh banner chi nhánh (trình chiếu ở trang chủ)" icon={<ImageIcon className="h-4 w-4 text-indigo-600" />}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-slate-500">
-                    Tải lên danh sách ảnh banner để tự động hiển thị trên Carousel đầu trang Landing Page
+                    Tải lên danh sách ảnh banner để tự động trình chiếu ở đầu trang chủ
                   </p>
                   <label className="cursor-pointer">
                     <input
@@ -1432,7 +1432,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                         ) : (
                           <Upload className="h-3.5 w-3.5" />
                         )}
-                        Upload ảnh lên Cloudinary
+                        Tải ảnh lên Cloudinary
                       </span>
                     </Button>
                   </label>
@@ -1512,7 +1512,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       <ImageIcon className="mx-auto mb-2 h-8 w-8 text-slate-300" />
                       <p className="text-xs font-medium text-slate-500">Chưa có ảnh banner nào cho chi nhánh này</p>
                       <p className="mt-0.5 text-[11px] text-slate-400">
-                        Bấm nút "Upload ảnh lên Cloudinary" hoặc dán URL ảnh để thêm vào danh sách
+                        Bấm nút "Tải ảnh lên Cloudinary" hoặc dán URL ảnh để thêm vào danh sách
                       </p>
                     </div>
                   )}
@@ -1523,7 +1523,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
             {/* SECTION 2: FOOTER CONFIG */}
             <div id="branch_section_footer" className="scroll-mt-14">
               <FormSection
-                title="Cấu hình footer (liên hệ & bản đồ)"
+                title="Cấu hình chân trang (liên hệ & bản đồ)"
                 icon={<Phone className="h-4 w-4 text-cyan-600" />}
                 action={pullButton('footer')}
               >
@@ -1592,10 +1592,10 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                               <ul className="list-disc space-y-1 pl-4 text-slate-200">
                                 <li>Truy cập Google Maps và tìm rạp của bạn.</li>
                                 <li>
-                                  Copy <span className="font-medium text-white">toàn bộ đường dẫn (URL)</span> trên thanh
+                                  Sao chép <span className="font-medium text-white">toàn bộ đường dẫn (URL)</span> trên thanh
                                   địa chỉ trình duyệt.
                                 </li>
-                                <li>Hệ thống sẽ render trực tiếp URL này ở chân trang.</li>
+                                <li>Hệ thống sẽ dùng URL này để hiển thị bản đồ ở chân trang.</li>
                               </ul>
                             </div>
                           </TooltipContent>

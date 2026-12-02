@@ -192,7 +192,7 @@ export default function DashboardContent({
     if (total === 0)
       return (
         <div className="flex flex-col items-center justify-center h-24 w-24 rounded-full border-2 border-dashed border-slate-100 italic text-[11px] text-slate-300">
-          No Data
+          Chưa có dữ liệu
         </div>
       );
 
@@ -979,7 +979,7 @@ export default function DashboardContent({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1">
                   <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
-                    Khung giờ đặt vé (Heatmap 24h)
+                    Khung giờ đặt vé (24 giờ trong ngày)
                   </p>
                   <TooltipProvider>
                     <Tooltip>
@@ -1076,7 +1076,7 @@ export default function DashboardContent({
               </p>
             </div>
             <Badge className="bg-emerald-100 text-emerald-700 border-none shadow-none text-[11px] font-bold rounded-lg px-3 py-1">
-              Live Monitoring
+              Theo dõi trực tiếp
             </Badge>
           </div>
           <BarChart data={revenue7DaysData} dataKey="revenue" colorScheme="gradient" />

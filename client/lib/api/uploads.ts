@@ -28,14 +28,14 @@ export function uploadAdminImage(
         onProgress(percent);
       }
     };
-    xhr.onerror = () => reject(new Error('Network error during upload'));
+    xhr.onerror = () => reject(new Error('Lỗi mạng khi tải lên'));
     xhr.onload = () => {
       const status = xhr.status;
       const res = xhr.response;
       if (status >= 200 && status < 300) {
         resolve(res as UploadResult);
       } else {
-        reject(new Error(res?.message || `Upload failed with status ${status}`));
+        reject(new Error(res?.message || `Tải lên thất bại (mã lỗi ${status})`));
       }
     };
     const form = new FormData();
@@ -63,14 +63,14 @@ export function uploadAdminVideo(
         onProgress(percent);
       }
     };
-    xhr.onerror = () => reject(new Error('Network error during upload'));
+    xhr.onerror = () => reject(new Error('Lỗi mạng khi tải lên'));
     xhr.onload = () => {
       const status = xhr.status;
       const res = xhr.response;
       if (status >= 200 && status < 300) {
         resolve(res as UploadResult);
       } else {
-        reject(new Error(res?.message || `Upload failed with status ${status}`));
+        reject(new Error(res?.message || `Tải lên thất bại (mã lỗi ${status})`));
       }
     };
     const form = new FormData();
@@ -140,7 +140,7 @@ export function uploadDirectToCloudinary(
         onProgress(Math.round((e.loaded / e.total) * 100));
       }
     };
-    xhr.onerror = () => reject(new Error('Network error during upload'));
+    xhr.onerror = () => reject(new Error('Lỗi mạng khi tải lên'));
     xhr.onload = () => {
       const res = xhr.response;
       if (xhr.status >= 200 && xhr.status < 300) {
@@ -154,7 +154,7 @@ export function uploadDirectToCloudinary(
           height: res.height
         });
       } else {
-        const msg = res?.error?.message || `Upload failed (${xhr.status})`;
+        const msg = res?.error?.message || `Tải lên thất bại (mã lỗi ${xhr.status})`;
         // If preset not found and we tried unsigned, advise to configure presets
         reject(new Error(msg));
       }

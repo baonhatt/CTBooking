@@ -2229,7 +2229,7 @@ export default function VouchersContent(props: Props) {
                                                         <Table>
                                                             <TableHeader className="bg-slate-50">
                                                                 <TableRow className="hover:bg-transparent border-none">
-                                                                    <TableHead className="text-[11px] font-bold uppercase py-2">MÃ BOOKING</TableHead>
+                                                                    <TableHead className="text-[11px] font-bold uppercase py-2">MÃ VÉ</TableHead>
                                                                     <TableHead className="text-[11px] font-bold uppercase py-2">MỨC GIẢM</TableHead>
                                                                     <TableHead className="text-[11px] font-bold uppercase py-2">THỜI GIAN</TableHead>
                                                                 </TableRow>

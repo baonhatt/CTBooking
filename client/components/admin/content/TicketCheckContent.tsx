@@ -753,7 +753,7 @@ export default function TicketCheckContent() {
                   </h2>
 
                   <div className="flex flex-col items-center gap-1">
-                    <span className="text-xs font-medium text-slate-500">Mã vé (Booking Code)</span>
+                    <span className="text-xs font-medium text-slate-500">Mã vé</span>
                     <span
                       className={`text-5xl font-mono font-black ${
                         ticketInfo.is_used || ticketInfo.expired

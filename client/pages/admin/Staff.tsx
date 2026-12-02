@@ -862,7 +862,7 @@ export default function StaffPage() {
                 <Label>Vai trò</Label>
                 <div className="mt-2 flex items-center gap-2 rounded-lg border border-purple-100 bg-purple-50 p-2 text-sm font-bold text-purple-700">
                   <Shield className="h-4 w-4" />
-                  SUPER ADMIN (Tất cả quyền)
+                  SIÊU QUẢN TRỊ (Tất cả quyền)
                 </div>
               </div>
             ) : (
@@ -1051,7 +1051,7 @@ export default function StaffPage() {
                     <div className="flex flex-wrap gap-1.5">
                       {selectedStaff.isSuperAdmin ? (
                         <Badge variant="outline" className="border-purple-200 bg-purple-50 px-2 py-0 text-[11px] font-bold text-purple-700">
-                          SUPER ADMIN
+                          SIÊU QUẢN TRỊ
                         </Badge>
                       ) : selectedStaff.roles && selectedStaff.roles.length > 0 ? (
                         selectedStaff.roles.map((role, role_no) => (
