@@ -421,7 +421,13 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
                   )}
                 </FormField>
 
-                <FormField label="Thời lượng (Phút)" required error={fieldErrors.duration} className="col-span-12 lg:col-span-3">
+                <FormField
+                  label="Thời lượng (phút)"
+                  required
+                  error={fieldErrors.duration}
+                  helper="Tính bằng phút, được nhập số lẻ: 8.5 = 8 phút 30 giây"
+                  className="col-span-12 lg:col-span-3"
+                >
                   <Input
                     type="number"
                     placeholder="120"

@@ -43,6 +43,7 @@ import {
   ADMIN_TEXT
 } from '@/components/admin/common/adminTokens';
 import { optimizeCloudinaryUrl } from '@/lib/utils';
+import { formatDurationMinutes } from '@shared/duration';
 
 import { useNavigate } from 'react-router-dom';
 import { useStaffPermissions, useIsSuperAdmin, useStaffBranchIds } from '@/hooks/useStaffPermission';
@@ -205,12 +206,13 @@ export default function MoviesContent({
     <div className="space-y-4 font-sans">
       <PageHeader title="Quản lý phim" description={`Tổng cộng ${moviesLength} phim trong hệ thống`} />
 
-      {/* TOOLBAR */}
-      <div className={`${ADMIN_CARD} flex flex-col items-start justify-between gap-4 p-4 xl:flex-row xl:items-center`}>
-        {/* L E F T - G R O U P */}
-        <div className="flex w-full flex-wrap items-center gap-3 xl:w-auto">
-          <form onSubmit={handleSearchSubmit} className="flex gap-2">
-            <div className="relative w-[280px]">
+      {/* TOOLBAR: filters on the left, actions on the right. When both do not fit on one row the actions
+          move down together (never one button alone); on narrow screens each group wraps inside itself. */}
+      <div className={`${ADMIN_CARD} flex flex-wrap items-center gap-3 p-4`}>
+        {/* FILTERS */}
+        <div className="flex max-w-full flex-wrap items-center gap-3">
+          <form onSubmit={handleSearchSubmit} className="flex w-full gap-2 sm:w-auto">
+            <div className="relative min-w-0 flex-1 sm:w-[240px] sm:flex-none">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -233,10 +235,7 @@ export default function MoviesContent({
               className="cursor-pointer data-[state=checked]:bg-green-500 data-[state=unchecked]:bg-gray-300"
             />
           </div>
-        </div>
 
-        {/* R I G H T - G R O U P */}
-        <div className="flex w-full flex-wrap items-center justify-start gap-2.5 font-sans xl:w-auto xl:justify-end">
           <div className="flex items-center gap-1.5 rounded-xl border border-slate-100 bg-slate-50 p-1">
             <select
               value={sortKey}
@@ -285,7 +284,10 @@ export default function MoviesContent({
               <span>Đang tải chi nhánh...</span>
             </div>
           )}
+        </div>
 
+        {/* ACTIONS */}
+        <div className="ml-auto flex max-w-full flex-wrap items-center gap-2.5">
           {hasPermission('movies', 'view_deleted') && (
             <Button variant="outline" onClick={() => navigate('/deleted/movies')} className={`${ADMIN_BTN_OUTLINE} gap-2`}>
               <Trash2 className="h-4 w-4" />
@@ -307,10 +309,11 @@ export default function MoviesContent({
               onSearchChange('');
               onRefresh();
             }}
-            className={`${ADMIN_BTN_OUTLINE} gap-2`}
+            className={`${ADMIN_BTN_OUTLINE} w-10 shrink-0 px-0`}
+            title={ADMIN_TEXT.refresh}
             aria-label="Làm mới danh sách"
           >
-            <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} /> {ADMIN_TEXT.refresh}
+            <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
           </Button>
         </div>
       </div>
@@ -360,11 +363,6 @@ export default function MoviesContent({
                             className="h-16 w-12 rounded-lg border border-slate-100 object-cover shadow-sm"
                             alt=""
                           />
-                          {movie.duration && (
-                            <div className="absolute -bottom-1 -right-1 flex items-center gap-0.5 rounded border bg-white px-1 text-[11px] font-bold text-slate-600 shadow-sm">
-                              <Clock size={8} /> {movie.duration}′
-                            </div>
-                          )}
                         </div>
                         <div className="flex min-w-0 max-w-[260px] flex-col gap-0.5">
                           <h4 className="line-clamp-2 font-bold leading-tight text-slate-900" title={movie.title}>
@@ -373,6 +371,12 @@ export default function MoviesContent({
                           <p className="line-clamp-1 text-[11px] text-slate-500" title={movie.genres.join(' • ')}>
                             {movie.genres.length > 0 ? movie.genres.join(' • ') : '-'}
                           </p>
+                          {/* Same wording as the customer site ("8 phút 22 giây"); too long for a badge on the poster */}
+                          {formatDurationMinutes(movie.duration) && (
+                            <p className="flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-slate-600">
+                              <Clock size={10} className="text-slate-400" /> {formatDurationMinutes(movie.duration)}
+                            </p>
+                          )}
                         </div>
                       </div>
                     </TableCell>
@@ -580,7 +584,7 @@ export default function MoviesContent({
                 },
                 {
                   label: 'Thời lượng',
-                  val: movieDetails.duration_min ? `${movieDetails.duration_min} phút` : '-',
+                  val: formatDurationMinutes(movieDetails.duration_min) || '-',
                   icon: <Clock size={12} />,
                   color: 'text-slate-700'
                 },
