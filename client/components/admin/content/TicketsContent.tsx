@@ -51,6 +51,7 @@ import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
 import { notify } from '@/components/admin/common/notify';
 import {
@@ -63,6 +64,7 @@ import {
   ADMIN_TH
 } from '@/components/admin/common/adminTokens';
 import { EMPTY_VALUE, formatVnDateTime, formatVnd } from '@/lib/format';
+import { formatDurationMinutes } from '@shared/duration';
 
 // Empty input -> no value (so "blank" is not saved as 0)
 function parse_optional_number(value: unknown): number | undefined {
@@ -231,6 +233,19 @@ export default function TicketsContent(props: Props) {
     setSortDir = () => {}
   } = props;
   const { isLoading = false } = props as any;
+
+  // Any filter hiding packages? The active switch counts (on by default, it hides turned-off packages); the branch only
+  // for the Super Admin (branch staff always see one branch).
+  const isFiltered =
+    typeFilter !== 'all' || showActiveOnly || (isSuperAdmin && selectedBranchId !== null && selectedBranchId !== 'all');
+
+  // "Bỏ lọc": type, active switch and (Super Admin) branch back to "show everything"
+  const clear_filters = () => {
+    setTypeFilter('all');
+    setShowActiveOnly(false);
+    if (isSuperAdmin) setSelectedBranchId('all');
+    setPage(1);
+  };
 
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
@@ -766,7 +781,14 @@ export default function TicketsContent(props: Props) {
             ) : data.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={8} className="p-0">
-                  <EmptyState title="Không tìm thấy gói vé phù hợp" />
+                  {isFiltered ? (
+                    <EmptyState title="Không có gói vé khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
+                  ) : (
+                    <EmptyState
+                      title="Chưa có gói vé nào"
+                      description={hasPermission('tickets', 'create') ? 'Bấm "Thêm gói" để tạo gói vé đầu tiên' : undefined}
+                    />
+                  )}
                 </TableCell>
               </TableRow>
             ) : (
@@ -823,7 +845,7 @@ export default function TicketsContent(props: Props) {
                           className="flex w-fit items-center gap-1 whitespace-nowrap border-purple-200 bg-purple-50 text-[11px] font-bold text-purple-700"
                         >
                           <Gamepad2 className="h-3 w-3 text-purple-600" />
-                          Gói VR {t.duration_min ? `• ${t.duration_min}p` : ''}
+                          Gói VR {formatDurationMinutes(t.duration_min) ? `• ${formatDurationMinutes(t.duration_min)}` : ''}
                         </Badge>
                       ) : (
                         <Badge
@@ -1595,7 +1617,7 @@ export default function TicketsContent(props: Props) {
                             <Label className="text-[11px] font-bold uppercase text-gray-400 block">Thời lượng</Label>
                             <div className="text-xs font-bold text-purple-700 flex items-center gap-1">
                               <Clock className="w-3 h-3" />
-                              {selectedTicket.duration_min ? `${selectedTicket.duration_min} phút` : EMPTY_VALUE}
+                              {formatDurationMinutes(selectedTicket.duration_min) || EMPTY_VALUE}
                             </div>
                           </div>
                           <div className="space-y-1">

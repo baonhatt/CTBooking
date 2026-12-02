@@ -18,6 +18,7 @@ import { RowActionButton, RowActions } from '@/components/admin/common/RowAction
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
 import { notify } from '@/components/admin/common/notify';
 import {
@@ -116,6 +117,16 @@ export default function StaffPage() {
   };
   const [filterRole, setFilterRole] = useState('');
   const [filterBranch, setFilterBranch] = useState(isSuperAdmin ? 'all' : '');
+  // '' and 'all' both mean "every role / every branch"
+  const isFiltered = !!search || (!!filterRole && filterRole !== 'all') || (!!filterBranch && filterBranch !== 'all');
+  // "Bỏ lọc": search, role and branch back to "show everything"
+  const clear_filters = () => {
+    setLocalSearch('');
+    setSearch('');
+    setFilterRole('');
+    setFilterBranch(isSuperAdmin ? 'all' : '');
+    setPage(1);
+  };
   const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -545,7 +556,10 @@ export default function StaffPage() {
           <div className="flex w-full flex-wrap items-center justify-start gap-2.5 xl:w-auto xl:justify-end">
             <select
               value={filterRole}
-              onChange={(e) => setFilterRole(e.target.value)}
+              onChange={(e) => {
+                setFilterRole(e.target.value);
+                setPage(1);
+              }}
               className="h-10 min-w-[140px] cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-sm shadow-sm outline-none focus:ring-2 focus:ring-blue-600/20"
             >
               <option value="all">Tất cả vai trò</option>
@@ -558,7 +572,10 @@ export default function StaffPage() {
 
             <select
               value={filterBranch}
-              onChange={(e) => setFilterBranch(e.target.value)}
+              onChange={(e) => {
+                setFilterBranch(e.target.value);
+                setPage(1);
+              }}
               className="h-10 min-w-[140px] cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-sm shadow-sm outline-none focus:ring-2 focus:ring-blue-600/20"
             >
               <option value="all">Tất cả chi nhánh</option>
@@ -626,7 +643,11 @@ export default function StaffPage() {
                 {staffList.length === 0 && (
                   <TableRow className="hover:bg-transparent">
                     <TableCell colSpan={8} className="p-0">
-                      <EmptyState title={search || filterRole || filterBranch ? 'Không tìm thấy nhân viên' : 'Chưa có nhân viên nào'} />
+                      {isFiltered ? (
+                        <EmptyState title="Không có nhân viên khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
+                      ) : (
+                        <EmptyState title="Chưa có nhân viên nào" />
+                      )}
                     </TableCell>
                   </TableRow>
                 )}

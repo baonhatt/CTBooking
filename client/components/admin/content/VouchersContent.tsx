@@ -62,6 +62,7 @@ import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
 import { VnDateTimeInput } from '@/components/admin/common/VnDateTimeInput';
 import { notify } from '@/components/admin/common/notify';
@@ -807,19 +808,43 @@ export default function VouchersContent(props: Props) {
         );
     };
 
-    // Nothing in the list: "Chưa có" when the list is really empty, "Không tìm thấy" when a filter hides everything
+    // Is any filter hiding vouchers? The "Chỉ hiện đang hoạt động" switch counts too (it is on by default and hides the
+    // vouchers that were turned off). The branch only counts for the Super Admin: branch staff always see one branch.
+    const isBranchFiltered = isSuperAdmin && selectedBranchId !== null && selectedBranchId !== 'all';
+    const isFiltered =
+        !!searchText ||
+        scopeFilter !== 'all' ||
+        isBranchFiltered ||
+        (!isDeletedView && (showActiveOnly || statusFilter !== 'all' || String(selectedSaleId ?? 'all') !== 'all'));
+
+    // "Bỏ lọc": every filter back to "show everything" (the active switch off, so turned-off vouchers show as well)
+    const clear_filters = () => {
+        setLocalSearchText('');
+        setSearchText('');
+        setScopeFilter('all');
+        setShowActiveOnly(false);
+        setStatusFilter?.('all');
+        setSelectedSaleId('all');
+        if (isSuperAdmin) setSelectedBranchId('all');
+        setPage(1);
+    };
+
+    // Nothing in the list: "Chưa có" only when no filter is on, otherwise "Không có ... khớp bộ lọc" with "Bỏ lọc"
     const renderEmptyState = () => {
-        if (isDeletedView) return <EmptyState title="Chưa có voucher nào bị xóa" icon={<Tag className="h-6 w-6" />} />;
-        const isFiltered = !!searchText || statusFilter !== 'all' || scopeFilter !== 'all';
-        const createLabel =
-            scopeFilter === 'movie' ? 'Thêm voucher phim' : scopeFilter === 'all' ? 'Thêm voucher' : 'Thêm voucher VR';
         if (isFiltered) {
-            return <EmptyState title="Không tìm thấy voucher phù hợp" icon={<Tag className="h-6 w-6" />} />;
+            return (
+                <EmptyState
+                    title={isDeletedView ? 'Không có voucher đã xóa khớp bộ lọc' : 'Không có voucher khớp bộ lọc'}
+                    icon={<Tag className="h-6 w-6" />}
+                    action={<ClearFiltersButton onClick={clear_filters} />}
+                />
+            );
         }
+        if (isDeletedView) return <EmptyState title="Chưa có voucher nào bị xóa" icon={<Tag className="h-6 w-6" />} />;
         return (
             <EmptyState
                 title="Chưa có voucher nào"
-                description={hasPermission('vouchers', 'create') ? `Bấm "${createLabel}" để tạo ưu đãi đầu tiên` : undefined}
+                description={hasPermission('vouchers', 'create') ? 'Bấm "Thêm voucher" để tạo ưu đãi đầu tiên' : undefined}
                 icon={<Tag className="h-6 w-6" />}
             />
         );
@@ -908,9 +933,13 @@ export default function VouchersContent(props: Props) {
                         </button>
                     </div>
 
-                    {/* Active filter switch */}
+                    {/* Two different filters, both kept: the switch reads the on/off flag of the "Trạng thái" column
+                        (is_active=true, or is_active=all when off); the select below reads the dates and the quota (status=...) */}
                     {!isDeletedView && (
-                        <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-200 h-10">
+                        <div
+                            className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-200 h-10"
+                            title="Ẩn các voucher đã tắt ở cột Trạng thái"
+                        >
                             <span className="text-[11px] font-bold text-slate-500 uppercase whitespace-nowrap">
                                 Chỉ hiện đang hoạt động
                             </span>
@@ -927,6 +956,7 @@ export default function VouchersContent(props: Props) {
                     {!isDeletedView && setStatusFilter && (
                         <select
                             aria-label="Lọc theo tình trạng voucher"
+                            title="Lọc theo thời hạn và số lượt dùng"
                             value={statusFilter}
                             onChange={(e) => {
                                 setStatusFilter(e.target.value);
@@ -963,7 +993,8 @@ export default function VouchersContent(props: Props) {
                         </select>
                     ) : null}
 
-                    {staffList.length > 0 && (
+                    {/* The deleted list has no sale filter (its endpoint ignores sale_staff_id) */}
+                    {!isDeletedView && staffList.length > 0 && (
                         <select
                             value={String(selectedSaleId ?? 'all')}
                             onChange={(e) => {

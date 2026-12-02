@@ -59,6 +59,7 @@ import { RowActionButton, RowActions } from '@/components/admin/common/RowAction
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { EmptyState, InlineLoading } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { FormField } from '@/components/admin/common/FormField';
 import { notify } from '@/components/admin/common/notify';
 import { useHasStaffPermission, useIsSuperAdmin, useStaffBranchIds } from '@/hooks/useStaffPermission';
@@ -1504,18 +1505,21 @@ export default function UploadsContent() {
                 </div>
               )}
 
-              {/* Empty state */}
-              {visible_media.length === 0 && (
-                <EmptyState
-                  icon={<FolderOpen className="h-6 w-6" />}
-                  title={mediaItems.filter(matches_folder).length === 0 ? 'Vị trí này chưa có tệp' : 'Không tìm thấy tệp media'}
-                  description={
-                    mediaItems.filter(matches_folder).length === 0
-                      ? 'Chưa có tệp media nào ở vị trí này.'
-                      : 'Hãy thử từ khóa khác.'
-                  }
-                />
-              )}
+              {/* Empty state: the folder itself is empty, or the search hides every file of it */}
+              {visible_media.length === 0 &&
+                (mediaItems.filter(matches_folder).length === 0 ? (
+                  <EmptyState
+                    icon={<FolderOpen className="h-6 w-6" />}
+                    title="Vị trí này chưa có tệp"
+                    description="Chưa có tệp media nào ở vị trí này."
+                  />
+                ) : (
+                  <EmptyState
+                    icon={<FolderOpen className="h-6 w-6" />}
+                    title="Không có tệp khớp tìm kiếm"
+                    action={<ClearFiltersButton onClick={() => setSearchQuery('')} />}
+                  />
+                ))}
             </div>
 
             {/* Right inspector */}

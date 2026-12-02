@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { notify } from '@/components/admin/common/notify';
 import {
   ADMIN_BTN_PRIMARY,
@@ -96,6 +97,15 @@ export const PostManagement = () => {
   useEffect(() => {
     fetchPosts();
   }, [currentPage, searchQuery, statusFilter]);
+
+  // A search or a status hides posts; "Bỏ lọc" puts both back to "show everything"
+  const isFiltered = !!searchQuery || statusFilter !== 'all';
+  const clear_filters = () => {
+    setLocalSearchQuery('');
+    setSearchQuery('');
+    setStatusFilter('all');
+    setCurrentPage(1);
+  };
 
   // Branch names for the "Chi nhánh" column
   useEffect(() => {
@@ -224,8 +234,8 @@ export const PostManagement = () => {
           ) : posts.length === 0 ? (
             <EmptyState
               icon={<FileText className="h-6 w-6" />}
-              title={searchQuery || statusFilter !== 'all' ? 'Không tìm thấy bài viết' : 'Chưa có bài viết nào'}
-              description={searchQuery || statusFilter !== 'all' ? 'Hãy thử từ khóa hoặc bộ lọc khác.' : undefined}
+              title={isFiltered ? 'Không có bài viết khớp bộ lọc' : 'Chưa có bài viết nào'}
+              action={isFiltered ? <ClearFiltersButton onClick={clear_filters} /> : undefined}
             />
           ) : (
             <Table className="w-full">

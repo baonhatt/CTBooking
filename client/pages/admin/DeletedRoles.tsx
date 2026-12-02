@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { notify } from '@/components/admin/common/notify';
 import { ADMIN_BTN_PRIMARY, ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_INPUT } from '@/components/admin/common/adminTokens';
 import { useNavigate } from 'react-router-dom';
@@ -199,7 +200,22 @@ export default function DeletedRolesPage() {
                 {roles.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={5} className="p-0">
-                      <EmptyState title={searchQuery ? 'Không tìm thấy vai trò đã xóa' : 'Chưa có vai trò nào bị xóa'} />
+                      {searchQuery ? (
+                        <EmptyState
+                          title="Không có vai trò đã xóa khớp tìm kiếm"
+                          action={
+                            <ClearFiltersButton
+                              onClick={() => {
+                                setLocalSearchQuery('');
+                                setSearchQuery('');
+                                setPage(1);
+                              }}
+                            />
+                          }
+                        />
+                      ) : (
+                        <EmptyState title="Chưa có vai trò nào bị xóa" />
+                      )}
                     </TableCell>
                   </TableRow>
                 )}

@@ -17,6 +17,7 @@ import { PageHeader } from '@/components/admin/common/PageHeader';
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { FormField } from '@/components/admin/common/FormField';
 import { notify } from '@/components/admin/common/notify';
 import {
@@ -357,7 +358,21 @@ export default function RolesPage() {
                 {roles.length === 0 && (
                   <TableRow className="hover:bg-transparent">
                     <TableCell colSpan={8} className="p-0">
-                      <EmptyState title={searchQuery ? 'Không tìm thấy vai trò' : 'Chưa có vai trò nào'} />
+                      {searchQuery ? (
+                        <EmptyState
+                          title="Không có vai trò khớp tìm kiếm"
+                          action={
+                            <ClearFiltersButton
+                              onClick={() => {
+                                setLocalSearchQuery('');
+                                setSearchQuery('');
+                              }}
+                            />
+                          }
+                        />
+                      ) : (
+                        <EmptyState title="Chưa có vai trò nào" />
+                      )}
                     </TableCell>
                   </TableRow>
                 )}

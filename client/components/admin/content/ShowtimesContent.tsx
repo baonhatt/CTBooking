@@ -20,6 +20,7 @@ import { RowActionButton, RowActions } from '@/components/admin/common/RowAction
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { EmptyState, InlineLoading } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { notify } from '@/components/admin/common/notify';
 import { VnTimeInput } from '@/components/admin/common/VnDateTimeInput';
 import { ADMIN_BTN_OUTLINE, ADMIN_BTN_PRIMARY, ADMIN_CARD, ADMIN_INPUT, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
@@ -33,6 +34,7 @@ import {
   type ShowtimeItem
 } from '@/lib/api/showtimes';
 import { formatVnDateTime } from '@/lib/format';
+import { formatDurationMinutes } from '@shared/duration';
 
 // loading: waiting for the branch list; ready: loaded (the list may be empty); error: the branch list failed to load
 export type BranchesStatus = 'loading' | 'ready' | 'error';
@@ -255,7 +257,7 @@ export default function ShowtimesContent({
     if (!form.end_time && duration && addMinutesToTime(form.start_time, duration) === null) {
       return {
         blocking: false,
-        message: `Phim dài ${duration} phút, bắt đầu ${form.start_time} sẽ kết thúc sau nửa đêm. Lịch chỉ gồm các suất trong cùng một ngày: chọn giờ bắt đầu sớm hơn hoặc nhập giờ kết thúc thủ công (tối đa 23:59).`
+        message: `Phim dài ${formatDurationMinutes(duration)}, bắt đầu ${form.start_time} sẽ kết thúc sau nửa đêm. Lịch chỉ gồm các suất trong cùng một ngày: chọn giờ bắt đầu sớm hơn hoặc nhập giờ kết thúc thủ công (tối đa 23:59).`
       };
     }
     if (!form.end_time) return null;
@@ -591,8 +593,8 @@ export default function ShowtimesContent({
                     {visibleRows.length === 0 && (
                       <EmptyState
                         icon={<Search className="h-6 w-6" />}
-                        title="Không tìm thấy suất nào"
-                        description="Thử tên phim khác."
+                        title="Không có suất khớp tìm kiếm"
+                        action={<ClearFiltersButton onClick={() => setSlotSearch('')} />}
                       />
                     )}
                     {visibleRows.map((row) => {
@@ -694,7 +696,7 @@ export default function ShowtimesContent({
                         {movieOptions.map((movie) => (
                           <option key={movie.id} value={movie.id}>
                             {movie.title}
-                            {movie.duration_min ? ` (${movie.duration_min} phút)` : ''}
+                            {formatDurationMinutes(movie.duration_min) ? ` (${formatDurationMinutes(movie.duration_min)})` : ''}
                             {movie.label_note ? ` - ${movie.label_note}` : ''}
                           </option>
                         ))}
@@ -736,7 +738,7 @@ export default function ShowtimesContent({
                   {renderMoviesNote()}
                   <p className="text-xs text-slate-400">
                     Giờ kết thúc tự điền theo thời lượng phim
-                    {selectedMovie?.duration_min ? ` (${selectedMovie.duration_min} phút)` : ''}, vẫn sửa được.
+                    {formatDurationMinutes(selectedMovie?.duration_min) ? ` (${formatDurationMinutes(selectedMovie?.duration_min)})` : ''}, vẫn sửa được.
                   </p>
                   {slotProblem && (
                     <p

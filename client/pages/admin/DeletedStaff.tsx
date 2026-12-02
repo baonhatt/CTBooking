@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { notify } from '@/components/admin/common/notify';
 import { ADMIN_BTN_PRIMARY, ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_INPUT } from '@/components/admin/common/adminTokens';
 import { useNavigate } from 'react-router-dom';
@@ -203,7 +204,22 @@ export default function DeletedStaffPage() {
                 {staff.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={7} className="p-0">
-                      <EmptyState title={searchQuery ? 'Không tìm thấy nhân viên đã xóa' : 'Chưa có nhân viên nào bị xóa'} />
+                      {searchQuery ? (
+                        <EmptyState
+                          title="Không có nhân viên đã xóa khớp tìm kiếm"
+                          action={
+                            <ClearFiltersButton
+                              onClick={() => {
+                                setLocalSearchQuery('');
+                                setSearchQuery('');
+                                setPage(1);
+                              }}
+                            />
+                          }
+                        />
+                      ) : (
+                        <EmptyState title="Chưa có nhân viên nào bị xóa" />
+                      )}
                     </TableCell>
                   </TableRow>
                 )}

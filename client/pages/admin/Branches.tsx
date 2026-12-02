@@ -47,6 +47,7 @@ import { RowActionButton, RowActions } from '@/components/admin/common/RowAction
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
 import { notify } from '@/components/admin/common/notify';
 import {
@@ -125,6 +126,13 @@ export default function BranchesPage() {
   const handleSearchBranch = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setSearchQuery(localSearchQuery);
+    setPage(1);
+  };
+  // "Bỏ lọc": no search, and the turned-off branches shown too
+  const clear_filters = () => {
+    setLocalSearchQuery('');
+    setSearchQuery('');
+    setShowActiveOnly(false);
     setPage(1);
   };
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -337,7 +345,10 @@ export default function BranchesPage() {
               <span className="whitespace-nowrap text-sm font-medium text-slate-600">Chỉ hiện đang hoạt động</span>
               <Switch
                 checked={showActiveOnly}
-                onCheckedChange={setShowActiveOnly}
+                onCheckedChange={(checked) => {
+                  setShowActiveOnly(checked);
+                  setPage(1);
+                }}
                 className="cursor-pointer data-[state=checked]:bg-green-500 data-[state=unchecked]:bg-gray-300"
               />
             </div>
@@ -391,7 +402,12 @@ export default function BranchesPage() {
                 {branches.length === 0 && (
                   <TableRow className="hover:bg-transparent">
                     <TableCell colSpan={8} className="p-0">
-                      <EmptyState title={searchQuery ? 'Không tìm thấy chi nhánh' : 'Chưa có chi nhánh nào'} />
+                      {/* The active switch counts as a filter: it is on by default and hides the turned-off branches */}
+                      {searchQuery || showActiveOnly ? (
+                        <EmptyState title="Không có chi nhánh khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
+                      ) : (
+                        <EmptyState title="Chưa có chi nhánh nào" />
+                      )}
                     </TableCell>
                   </TableRow>
                 )}

@@ -34,6 +34,7 @@ import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton, InlineLoading } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import {
   ADMIN_BTN_PRIMARY,
   ADMIN_BTN_OUTLINE,
@@ -202,6 +203,19 @@ export default function MoviesContent({
     onSearchChange(localSearch);
   };
 
+  // Any filter hiding movies? The branch only counts for the Super Admin (branch staff always see one branch).
+  const isFiltered =
+    !!searchQuery || showActiveOnly || (isSuperAdmin && selectedBranchId !== null && selectedBranchId !== 'all');
+
+  // "Bỏ lọc": search, active switch and (Super Admin) branch back to "show everything"
+  const clear_filters = () => {
+    setLocalSearch('');
+    onSearchChange('');
+    setShowActiveOnly(false);
+    if (isSuperAdmin) setSelectedBranchId('all');
+    setPage(1);
+  };
+
   return (
     <div className="space-y-4 font-sans">
       <PageHeader title="Danh sách phim" description={`Tổng cộng ${moviesLength} phim trong hệ thống`} />
@@ -323,17 +337,15 @@ export default function MoviesContent({
         {isLoading ? (
           <TableSkeleton rows={5} />
         ) : data.length === 0 ? (
-          <EmptyState
-            icon={<FilterX className="h-6 w-6" />}
-            title={searchQuery || showActiveOnly ? 'Không tìm thấy phim nào phù hợp' : 'Chưa có phim nào'}
-            action={
-              searchQuery || showActiveOnly ? (
-                <Button variant="link" onClick={onRefresh} className="text-xs text-blue-600">
-                  Xóa bộ lọc & thử lại
-                </Button>
-              ) : undefined
-            }
-          />
+          isFiltered ? (
+            <EmptyState
+              icon={<FilterX className="h-6 w-6" />}
+              title="Không có phim khớp bộ lọc"
+              action={<ClearFiltersButton onClick={clear_filters} />}
+            />
+          ) : (
+            <EmptyState title="Chưa có phim nào" />
+          )
         ) : (
           <Table>
             <TableHeader className={ADMIN_TABLE_HEAD}>

@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { notify } from '@/components/admin/common/notify';
 import { ADMIN_BTN_PRIMARY, ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_INPUT } from '@/components/admin/common/adminTokens';
 import { useNavigate } from 'react-router-dom';
@@ -236,7 +237,22 @@ export default function DeletedTicketsPage() {
                 {tickets.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={6} className="p-0">
-                      <EmptyState title={searchQuery ? 'Không tìm thấy gói vé đã xóa' : 'Chưa có gói vé nào bị xóa'} />
+                      {searchQuery ? (
+                        <EmptyState
+                          title="Không có gói vé đã xóa khớp tìm kiếm"
+                          action={
+                            <ClearFiltersButton
+                              onClick={() => {
+                                setLocalSearchQuery('');
+                                setSearchQuery('');
+                                setPage(1);
+                              }}
+                            />
+                          }
+                        />
+                      ) : (
+                        <EmptyState title="Chưa có gói vé nào bị xóa" />
+                      )}
                     </TableCell>
                   </TableRow>
                 )}

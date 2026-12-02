@@ -9,10 +9,12 @@ import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { notify } from '@/components/admin/common/notify';
 import { ADMIN_BTN_PRIMARY, ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_INPUT } from '@/components/admin/common/adminTokens';
 import { useNavigate } from 'react-router-dom';
 import { formatVnDate, formatVnDateTime } from '@/lib/format';
+import { formatDurationMinutes } from '@shared/duration';
 import { useStaffStore } from '@/store/staffStore';
 import { RefreshCw, Image as ImageIcon, ArrowLeft, Star } from 'lucide-react';
 import { buildUrl } from '@/lib/api/http';
@@ -219,7 +221,7 @@ export default function DeletedMoviesPage() {
                         '-'
                       )}
                     </TableCell>
-                    <TableCell>{m.duration_min ? `${m.duration_min} phút` : '-'}</TableCell>
+                    <TableCell>{formatDurationMinutes(m.duration_min) || '-'}</TableCell>
                     <TableCell>{m.rating !== null && m.rating !== undefined ? <Badge variant="outline" className="gap-1"><Star className="h-3 w-3 fill-amber-400 text-amber-500" />{m.rating}</Badge> : '-'}</TableCell>
                     <TableCell>{formatVnDate(m.release_date)}</TableCell>
                     <TableCell className="text-gray-600">{m.deleted_by_staff_name || '-'}</TableCell>
@@ -236,7 +238,22 @@ export default function DeletedMoviesPage() {
                 {movies.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={9} className="p-0">
-                      <EmptyState title={searchQuery ? 'Không tìm thấy phim đã xóa' : 'Chưa có phim nào bị xóa'} />
+                      {searchQuery ? (
+                        <EmptyState
+                          title="Không có phim đã xóa khớp tìm kiếm"
+                          action={
+                            <ClearFiltersButton
+                              onClick={() => {
+                                setLocalSearchQuery('');
+                                setSearchQuery('');
+                                setPage(1);
+                              }}
+                            />
+                          }
+                        />
+                      ) : (
+                        <EmptyState title="Chưa có phim nào bị xóa" />
+                      )}
                     </TableCell>
                   </TableRow>
                 )}
