@@ -497,7 +497,7 @@ export default function QRPaymentPage() {
 
         // 409: it was paid after all
         if (httpStatus === 409) {
-            toast.success('Đơn này đã được thanh toán nên không hủy được.');
+            toast.info('Đơn này đã được thanh toán nên không hủy được.');
             goToSuccess();
             return;
         }
@@ -620,7 +620,7 @@ export default function QRPaymentPage() {
                                         Thông tin chuyển khoản
                                     </h2>
                                     <p className="text-xs text-gray-400 mt-1">
-                                        Trả bằng app ngân hàng trên cùng điện thoại: sao chép từng dòng rồi dán vào app.
+                                        Nếu bạn chuyển khoản bằng ứng dụng ngân hàng trên chính điện thoại này: sao chép từng dòng rồi dán vào ứng dụng.
                                     </p>
                                 </div>
                                 {[
@@ -782,7 +782,7 @@ export default function QRPaymentPage() {
                     className="h-14 px-4 bg-white/5 border border-white/10 text-gray-300 hover:text-red-400 hover:bg-red-500/10 rounded-2xl transition-all duration-300 flex items-center justify-center gap-2 shrink-0 active:scale-95 shadow-none"
                 >
                     <XCircle className="w-5 h-5" />
-                    <span className="font-bold text-sm">Hủy</span>
+                    <span className="font-bold text-sm">Hủy đơn</span>
                 </Button>
 
                 <Button
@@ -905,12 +905,12 @@ export default function QRPaymentPage() {
                         <AlertDialogDescription className="text-gray-300 text-center">
                             Đơn sẽ bị hủy và bạn quay lại trang đặt vé.
                             <br />
-                            <span className="text-amber-300">Nếu bạn vừa chuyển khoản, hãy chọn "Đóng" và chờ xác nhận.</span>
+                            <span className="text-amber-300">Nếu bạn vừa chuyển khoản, hãy chọn &quot;Giữ đơn&quot; và chờ xác nhận.</span>
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel className="h-11 bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white">
-                            Đóng
+                            Giữ đơn
                         </AlertDialogCancel>
                         <AlertDialogAction
                             onClick={() => {

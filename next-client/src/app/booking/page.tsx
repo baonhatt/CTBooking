@@ -67,6 +67,28 @@ import { useAuthState } from '@/hooks/useAuthState';
 import { getPublicSchedule } from '@/lib/api/schedule';
 import { useCart, cartStore } from '@/store/cartStore';
 
+// Days a paid booking code stays valid when the branch sets none (server/lib/ticket-expiry.ts DEFAULT_TICKET_EXPIRY_DAYS)
+const DEFAULT_TICKET_EXPIRY_DAYS = 10;
+
+/**
+ * The branch's ticket_expiry_days from its settings (a JSON text, or an already parsed object), read the way
+ * server/lib/ticket-expiry.ts normalizeTicketExpiryDays reads it: a whole number of days from 1 to 365, else the default.
+ */
+function branchTicketExpiryDays(settings: unknown): number {
+  let value: unknown;
+  try {
+    const parsed = typeof settings === 'string' ? (settings.trim() ? JSON.parse(settings) : null) : settings;
+    value = (parsed as { ticket_expiry_days?: unknown } | null)?.ticket_expiry_days;
+  } catch {
+    // A broken settings text means "no number here"
+    value = undefined;
+  }
+  let days = Number.NaN;
+  if (typeof value === 'number') days = value;
+  else if (typeof value === 'string' && /^\s*\d+\s*$/.test(value)) days = Number(value);
+  return Number.isInteger(days) && days >= 1 && days <= 365 ? days : DEFAULT_TICKET_EXPIRY_DAYS;
+}
+
 export default function BookingPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -75,6 +97,9 @@ export default function BookingPage() {
   const { userName } = useAuthState();
   const [authChecked, setAuthChecked] = useState(false);
   useEffect(() => setAuthChecked(true), []);
+
+  // How many days the booking code stays valid at this branch, told in the tick box before paying
+  const ticketExpiryDays = branchTicketExpiryDays(selectedBranch?.settings);
 
   // Opening hours of the branch, shown with its address at the top
   const [branchHours, setBranchHours] = useState<{ opensAt: string; closesAt: string } | null>(null);
@@ -307,7 +332,7 @@ export default function BookingPage() {
   );
   const removeOtherBranchItems = () => {
     otherBranchItems.forEach((item) => removeItem(item.id));
-    toast.success('Đã xóa các dịch vụ của chi nhánh khác khỏi giỏ hàng');
+    toast.success('Đã xóa các gói của chi nhánh khác khỏi giỏ hàng');
   };
 
   // The features of a selected item: from the package as loaded for this branch, else the copy saved in the cart
@@ -448,7 +473,7 @@ export default function BookingPage() {
     const errors: { [key: string]: string } = {};
 
     if (selectedItems.length === 0) {
-      errors.cart = 'Giỏ hàng của bạn đang trống. Vui lòng chọn ít nhất 1 dịch vụ.';
+      errors.cart = 'Giỏ hàng của bạn đang trống. Vui lòng chọn ít nhất 1 gói.';
     }
 
 
@@ -488,7 +513,7 @@ export default function BookingPage() {
       return 'số điện thoại 10 số, bắt đầu bằng 0';
     }
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || Boolean(emailError)) return 'email nhận vé hợp lệ';
-    if (!confirmChecked) return 'tích đồng ý điều khoản đặt vé';
+    if (!confirmChecked) return 'đánh dấu đồng ý điều khoản';
     return '';
   }, [selectedItems.length, name, phone, phoneError, email, emailError, confirmChecked]);
 
@@ -509,7 +534,7 @@ export default function BookingPage() {
     if (isProcessing) return;
     if (selectedItems.length === 0) {
       toast.error('Giỏ hàng trống', {
-        description: 'Vui lòng chọn dịch vụ trước khi thanh toán'
+        description: 'Vui lòng chọn gói trước khi thanh toán'
       });
       return;
     }
@@ -522,7 +547,7 @@ export default function BookingPage() {
     }
     if (!confirmChecked) {
       toast.error('Chưa xác nhận điều khoản', {
-        description: 'Vui lòng đánh dấu tick đồng ý điều khoản đặt vé'
+        description: 'Vui lòng đánh dấu ô đồng ý điều khoản đặt vé'
       });
       focusFirstProblem();
       return;
@@ -535,7 +560,7 @@ export default function BookingPage() {
     if (isProcessing || isBookingSubmittingRef.current) return;
     isBookingSubmittingRef.current = true;
     setIsProcessing(true);
-    // Set once the order exists and the next page is opening: the buttons stay on "Đang tạo đơn…" until then
+    // Set once the order exists and the next page is opening: the buttons stay on "Đang tạo đơn..." until then
     let isLeavingPage = false;
     try {
       const vr_items: VRPackageItem[] = vrItems.map((i) => ({
@@ -560,7 +585,7 @@ export default function BookingPage() {
         });
 
         if (validation?.status && validation.status !== 200) {
-          throw new Error(validation?.message || 'Không thể xác thực thông tin đặt vé VR');
+          throw new Error(validation?.message || 'Thông tin đặt vé chưa hợp lệ, vui lòng kiểm tra lại.');
         }
         canonicalTotal = Number(validation.total_price ?? totalPrice);
 
@@ -575,7 +600,7 @@ export default function BookingPage() {
           paymentMethod
         });
         if (res?.error || !res?.booking) {
-          throw new Error(res?.error || 'Không thể tạo đặt vé VR');
+          throw new Error(res?.error || 'Chưa tạo được đơn VR, vui lòng thử lại.');
         }
         booking = res.booking;
       } else {
@@ -596,7 +621,7 @@ export default function BookingPage() {
         });
 
         if (!validation?.status) {
-          throw new Error(validation?.message || 'Không thể xác thực thông tin đặt vé');
+          throw new Error(validation?.message || 'Thông tin đặt vé chưa hợp lệ, vui lòng kiểm tra lại.');
         }
         canonicalTotal = Number(validation.totalPrice ?? totalPrice);
 
@@ -753,7 +778,7 @@ export default function BookingPage() {
                     <span>Xác nhận đơn hàng</span>
                     {hasSelectedItems && (
                       <span className="text-xs sm:text-xs font-bold px-2.5 py-1 sm:px-3 sm:py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
-                        {selectedItems.length} dịch vụ đã chọn
+                        {selectedItems.length} gói đã chọn
                       </span>
                     )}
                   </h1>
@@ -804,7 +829,7 @@ export default function BookingPage() {
                     <div className="text-base sm:text-lg font-bold text-white flex items-center justify-between">
                       <h2 className="flex items-center gap-2.5 text-base sm:text-lg font-bold text-white">
                         <span className="w-1.5 h-6 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full" />
-                        <span>Chi tiết dịch vụ đã chọn</span>
+                        <span>Chi tiết gói đã chọn</span>
                       </h2>
                     </div>
                   </CardHeader>
@@ -814,8 +839,8 @@ export default function BookingPage() {
                       <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3">
                         <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
                         <p className="text-xs sm:text-sm text-amber-100 flex-1">
-                          Giỏ hàng có {otherBranchItems.length} dịch vụ chọn ở chi nhánh khác (
-                          {otherBranchItems.map((item) => item.name).join(', ')}). Các dịch vụ này không được tính vào đơn tại{' '}
+                          Giỏ hàng có {otherBranchItems.length} gói chọn ở chi nhánh khác (
+                          {otherBranchItems.map((item) => item.name).join(', ')}). Các gói này không được tính vào đơn tại{' '}
                           <b>{selectedBranch?.name}</b>.
                         </p>
                         <Button
@@ -836,7 +861,7 @@ export default function BookingPage() {
                         <div>
                           <h4 className="font-bold text-white text-base">Giỏ hàng của bạn đang trống</h4>
                           <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1">
-                            Vui lòng chọn gói vé xem phim 8K hoặc gói trải nghiệm VR từ trang chủ để tiếp tục đặt vé.
+                            Vui lòng chọn gói vé phim 8K hoặc gói trải nghiệm VR từ trang chủ để tiếp tục đặt vé.
                           </p>
                         </div>
                         <div className="flex items-center justify-center gap-3 pt-2">
@@ -995,8 +1020,8 @@ export default function BookingPage() {
                                     }
                                   }}
                                   className="w-11 h-11 shrink-0 flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
-                                  title="Xóa mục này"
-                                  aria-label="Xóa mục này"
+                                  title="Xóa gói này"
+                                  aria-label="Xóa gói này"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -1179,7 +1204,7 @@ export default function BookingPage() {
                             setEmailError('');
                             setEmailSuggestion(null);
                           } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
-                            setEmailError('Email không đúng định dạng');
+                            setEmailError('Email không hợp lệ');
                             setEmailSuggestion(null);
                           } else {
                             setEmailError('');
@@ -1264,7 +1289,7 @@ export default function BookingPage() {
                             onClick={() => {
                               setAppliedVoucher(null);
                               setVoucherCode('');
-                              toast.info('Đã hủy áp dụng mã giảm giá');
+                              toast.info('Đã bỏ mã giảm giá');
                             }}
                           >
                             <X className="w-4 h-4" />
@@ -1304,7 +1329,7 @@ export default function BookingPage() {
                       <div className="flex justify-between items-center text-slate-300">
                         <span className="flex items-center gap-1.5">
                           <Film className="w-3.5 h-3.5 text-cyan-400" />
-                          Vé xem phim 8K ({totalMovieCount} gói)
+                          Gói vé phim 8K ({totalMovieCount} gói)
                         </span>
                         <span className="font-semibold text-white">{movieSubtotal.toLocaleString('vi-VN')} ₫</span>
                       </div>
@@ -1336,7 +1361,7 @@ export default function BookingPage() {
                     <div className="pt-3 border-t border-white/10 flex justify-between items-end">
                       <div>
                         <p className="text-xs uppercase tracking-wider text-slate-400 font-bold">Tổng thanh toán</p>
-                        <p className="text-xs text-slate-500">Đã bao gồm VAT &amp; dịch vụ</p>
+                        <p className="text-xs text-slate-500">Đã bao gồm VAT</p>
                       </div>
                       <div className="text-right">
                         <p className="text-2xl sm:text-3xl font-black bg-gradient-to-r from-cyan-300 via-cyan-400 to-blue-400 bg-clip-text text-transparent drop-shadow-[0_0_20px_rgba(6,182,212,0.35)]">
@@ -1368,7 +1393,8 @@ export default function BookingPage() {
                           htmlFor="agree-terms"
                           className="text-xs leading-relaxed text-slate-400 cursor-pointer select-none py-1"
                         >
-                          Tôi đã kiểm tra kỹ thông tin đơn hàng và đồng ý với điều khoản đặt vé của Cinesphere.
+                          Tôi đã kiểm tra kỹ thông tin đơn hàng và đồng ý: vé đã thanh toán không hủy, không hoàn tiền;
+                          mã đặt vé dùng được trong {ticketExpiryDays} ngày; đưa mã cho nhân viên tại quầy để nhận vé.
                         </label>
                       </div>
                     </div>
@@ -1384,7 +1410,7 @@ export default function BookingPage() {
                         {isProcessing ? (
                           <span className="flex items-center justify-center gap-2 text-white">
                             <Loader2 className="w-5 h-5 animate-spin" />
-                            <span>Đang tạo đơn…</span>
+                            <span>Đang tạo đơn...</span>
                           </span>
                         ) : (
                           <span className="flex items-center justify-center gap-2">
@@ -1409,7 +1435,7 @@ export default function BookingPage() {
                     Lưu ý khi đến rạp
                   </h4>
                   <ul className="grid grid-cols-1 gap-y-1.5 text-xs sm:text-sm text-slate-300 list-inside list-disc">
-                    <li>Vui lòng có mặt trước giờ chiếu 10-15 phút.</li>
+                    <li>Vui lòng đến trước suất bạn muốn xem 10–15 phút.</li>
                     <li>Đưa mã đặt vé cho nhân viên tại quầy để nhận vé và vào xem.</li>
                     <li>Phòng chiếu trang bị hệ thống âm thanh vòm &amp; Hologram 8K.</li>
                   </ul>
@@ -1429,7 +1455,7 @@ export default function BookingPage() {
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
                 <p className="text-xs text-slate-400 uppercase font-bold truncate">
-                  Tổng ({selectedItems.reduce((s, i) => s + i.quantity, 0)} mục)
+                  Tổng ({selectedItems.reduce((s, i) => s + i.quantity, 0)} gói)
                 </p>
                 <p className="text-lg font-black text-cyan-300 leading-tight">{totalPrice.toLocaleString('vi-VN')} ₫</p>
               </div>
@@ -1439,7 +1465,7 @@ export default function BookingPage() {
                 onClick={handleCheckoutSubmit}
                 className="px-5 h-12 shrink-0 bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-black font-extrabold text-sm rounded-xl shadow-lg active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
               >
-                {isProcessing ? 'Đang tạo đơn…' : 'Xác nhận & thanh toán'}
+                {isProcessing ? 'Đang tạo đơn...' : 'Xác nhận & thanh toán'}
               </Button>
             </div>
           </div>
@@ -1465,7 +1491,7 @@ export default function BookingPage() {
                   {email}
                 </span>
                 <span className="block text-xs text-slate-400">
-                  Vui lòng đảm bảo email trên là chính xác để không bỏ lỡ mã vé.
+                  Vui lòng đảm bảo email trên là chính xác để không bỏ lỡ mã đặt vé.
                 </span>
                 {/* The payment rule, said before the order exists, so the 10-minute countdown is no surprise */}
                 <span className="block">
@@ -1493,7 +1519,7 @@ export default function BookingPage() {
                 {isProcessing ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Đang tạo đơn…</span>
+                    <span>Đang tạo đơn...</span>
                   </>
                 ) : (
                   <span>Đúng, tiến hành thanh toán</span>

@@ -230,9 +230,9 @@ export default function Checkout() {
         const copyBookingCode = async () => {
                 if (!bookingCode) return;
                 if (await copyText(bookingCode)) {
-                        toast.success('Đã sao chép mã');
+                        toast.success('Đã sao chép mã đặt vé');
                 } else {
-                        toast.error('Không sao chép được, hãy nhấn giữ vào mã để chọn');
+                        toast.error('Không sao chép được, hãy nhấn giữ vào mã đặt vé để chọn');
                 }
         };
 
@@ -355,14 +355,14 @@ export default function Checkout() {
                                                                         ) : codeFailed ? (
                                                                                 <>
                                                                                         <p className="text-sm text-slate-300 leading-relaxed">
-                                                                                                Chưa tải được mã. Mã đã được gửi tới email của bạn, hoặc bạn bấm thử lại.
+                                                                                                Chưa hiển thị được mã. Bạn xem mã trong email hoặc bấm &quot;Thử lại&quot;.
                                                                                         </p>
                                                                                         <Button type="button" variant="outline" onClick={recheck} className="h-11 px-5">
                                                                                                 Thử lại
                                                                                         </Button>
                                                                                 </>
                                                                         ) : (
-                                                                                <p className="text-sm text-slate-400">Đang lấy mã...</p>
+                                                                                <p className="text-sm text-slate-400">Đang lấy mã đặt vé...</p>
                                                                         )}
                                                                 </div>
                                                         )}
@@ -375,7 +375,7 @@ export default function Checkout() {
                                                                         {slowProcessing && (
                                                                                 <>
                                                                                         <p className="text-amber-300">
-                                                                                                Việc xác nhận lâu hơn bình thường. Nếu bạn đã chuyển khoản, hãy giữ lại nội dung chuyển khoản
+                                                                                                Xác nhận đang lâu hơn bình thường. Nếu bạn đã chuyển khoản, hãy giữ lại nội dung chuyển khoản
                                                                                                 và liên hệ hotline <b className="text-white whitespace-nowrap">{hotline}</b>.
                                                                                         </p>
                                                                                         <Button type="button" variant="outline" onClick={recheck} className="h-11 px-5">
@@ -531,7 +531,7 @@ export default function Checkout() {
                                                                 {((order?.voucher_discount_amount && order.voucher_discount_amount > 0) || (order?.original_total_price && order.original_total_price > order?.amount)) && (
                                                                         <div className="bg-white/[0.03] border border-white/10 rounded-xl p-2.5 space-y-1 text-xs">
                                                                                 <div className="flex justify-between items-center text-slate-400">
-                                                                                        <span>Tạm tính (giá gốc)</span>
+                                                                                        <span>Tạm tính</span>
                                                                                         <span className="line-through">{formatMoney(order?.original_total_price || (Number(order?.amount || 0) + Number(order?.voucher_discount_amount || 0)))} ₫</span>
                                                                                 </div>
                                                                                 {(order?.voucher_code_snapshot || order?.voucher_code || (order?.voucher_discount_amount && order.voucher_discount_amount > 0)) && (

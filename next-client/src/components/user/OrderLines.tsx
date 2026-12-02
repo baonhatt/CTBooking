@@ -208,7 +208,7 @@ export function OrderLinesList({ items }: { items: OrderItem[] }) {
   const movieLines = movieLinesOf(items);
   const vrLines = vrLinesOf(items);
   if (items.length === 0) {
-    return <div className="text-slate-400 italic text-xs">Không có chi tiết gói vé</div>;
+    return <div className="text-slate-400 italic text-xs">Không có chi tiết gói</div>;
   }
   return (
     <div className="space-y-3">
@@ -276,7 +276,7 @@ export function OrderTotals({
       </div>
 
       <div className="flex justify-between items-center pt-3 border-t border-white/5 border-dashed">
-        <span className="text-gray-300 font-black uppercase tracking-widest text-sm">Tổng cộng:</span>
+        <span className="text-gray-300 font-black uppercase tracking-widest text-sm">Tổng thanh toán:</span>
         <span className="text-emerald-400 font-black text-2xl tracking-tighter tabular-nums drop-shadow-sm">
           {formatMoney(total)} <span className="text-lg">₫</span>
         </span>

@@ -171,7 +171,7 @@ export default function CartDrawer() {
                       {totalItemsCount}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400">Chọn các dịch vụ để tiến hành đặt vé</p>
+                  <p className="text-xs text-slate-400">Chọn các gói để tiến hành đặt vé</p>
                 </div>
               </div>
 
@@ -237,7 +237,7 @@ export default function CartDrawer() {
                       }}
                       className="flex-1 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-xs h-10 rounded-xl"
                     >
-                      <Ticket className="w-3.5 h-3.5 mr-1.5" /> Gói vé chiếu phim
+                      <Ticket className="w-3.5 h-3.5 mr-1.5" /> Gói vé phim
                     </Button>
                     <Button
                       onClick={() => {
