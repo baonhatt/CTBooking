@@ -183,6 +183,26 @@ User chọn làm hết việc còn lại; sửa code xong thì preview rồi liv
 
 Lên live C4: migration 0014 (chỉ thêm cột) chạy **trước** backend (code mới ghi cột mới); code cũ không biết cột nên chạy trước là vô hại.
 
+## Rà bố cục admin (trưởng nhóm, 02/12 — chờ user chọn làm mục nào)
+
+Xem trên admin local khổ 1440px, tài khoản Super Admin và nhân viên thử. Đã giao làm luôn (user yêu cầu): C6b đổi mật khẩu vào hộp thoại; C10 bấm tên / ảnh ở thanh trên → menu "Hồ sơ" + "Đăng xuất"; Hồ sơ hiện vai trò bằng tên tiếng Việt và đúng "Lần đăng nhập cuối".
+
+| # | Màn | Thấy gì | Đề xuất |
+|---|---|---|---|
+| L1 | Mọi màn | Ô đỏ "N việc cần xử lý" ở đầu thanh bên chiếm chỗ cố định, trùng với số đỏ cạnh mục "Đơn cần xử lý" | Bỏ ô lớn, giữ số đỏ cạnh menu (hoặc thu ô thành 1 dòng gọn) |
+| L2 | Bảng điều khiển | Khung "Phân tích thu chi" ghi "CỔNG SỐ 1 / TỔNG THU CỔNG 1 / GIAO DỊCH CỔNG 1" trong khi chỉ có 1 cách thanh toán (VietQR) | Đổi thành "Doanh thu" / "Số đơn", bỏ chữ "cổng" |
+| L3 | Bảng điều khiển | Vòng tròn ghi "TỔNG 25717k" | Ghi "25,7 triệu" |
+| L4 | Bảng điều khiển | Nút thời gian xếp "Năm · Ngày · Tháng"; khung Top 5 xếp "Tuần · Tháng · Năm" | Cùng một thứ tự: Ngày · Tuần · Tháng · Năm |
+| L5 | Danh sách phim | Thời lượng hiện "8.36'" (số lẻ phút); web khách lại ghi "5 phút 30 giây" | Hiện "8 phút 22 giây" như web khách; ô nhập thời lượng nói rõ đơn vị |
+| L6 | Danh sách phim | Thanh lọc tách 2 hàng, nút "Làm mới" lẻ một mình ở hàng 2 | Gom vào 1 hàng (hoặc đưa "Làm mới" lên đầu trang như các màn khác) |
+| L7 | Hóa đơn & đơn hàng | Tên menu "Hóa đơn & đơn hàng" nhưng tiêu đề trang "Lịch sử giao dịch" | Thống nhất một tên |
+| L8 | Hóa đơn & đơn hàng | Ô ngày hiện "mm/dd/yyyy" (kiểu Mỹ) | Ngày kiểu Việt Nam dd/mm/yyyy |
+| L9 | Soát vé | Ô tìm và hộp hướng dẫn hẹp hơn hàng tiêu đề (nút "Làm mới" lệch xa bên phải) | Cùng một bề rộng |
+| L10 | Cấu hình hệ thống | Khi tắt 2FA nhân viên thì các ô "Hết hạn sau / Độ dài mã" mờ không sửa được, nhưng từ C6 mã đổi mật khẩu dùng chính các số này; thẻ nhân viên cũng không có ô "Chờ giữa 2 lần gửi" (C6 đang dùng) | Luôn cho sửa; thêm ô "Chờ giữa 2 lần gửi" ở thẻ nhân viên; đơn vị "ký tự" → "số" |
+| L11 | Quản lý tệp media | Thư viện tệp đang có phải bấm "Thư viện media của website" mới thấy; nửa phải trống lớn khi chưa chọn tệp | Khi chưa chọn tệp, nửa phải hiện danh sách tệp của vị trí đang chọn |
+
+Ghi chú: mục chữ khó hiểu (ví dụ "Áp dụng cho file mới; file thay thế giữ chi nhánh của file cũ" ở màn media, "Nếu khách thanh toán qua Ngân hàng, tìm nội dung có mã CS…" ở Soát vé) nằm trong C8.
+
 ## Thử trên giao diện ở local (trưởng nhóm, 01/12/2026 chiều, sau khi user về)
 
 User giao: thử kỹ trên trình duyệt ở local trước, xong hết mới đưa preview và review lại toàn bộ. Cách làm: DB local dựng lại từ bản sao preview `db_backup/preview-20261201-1625-before-batch2.sql` (đã có 0013; DB local cũ để ở `worker/.wrangler/state-backup-2026-12-01T09-40-08-018Z`); code `main` = `7becff3`; worker / admin / web khách local; thao tác trên Chrome của user (cửa sổ admin local đăng nhập Super Admin local, các cửa sổ khách / nhân viên thử tách riêng). Dữ liệu thử đều `ZZ…` / `@example.com` (mail local gửi thật, chỉ tới `example.com`). Mã OTP thử đọc / dò từ DB local. Không đụng preview / live.
