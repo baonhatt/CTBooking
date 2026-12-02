@@ -50,7 +50,8 @@ function sendCredentialsAndHidePassword(
     kind,
     staff,
     password,
-    loginUrl: resolve_staff_login_url(c.req.header('Origin'), getEmailBrand().clientBaseUrl),
+    // The admin site the request came from, else the admin site setting (ADMIN_BASE_URL), never the customer site
+    loginUrl: resolve_staff_login_url(c.req.header('Origin'), getEmailBrand().adminBaseUrl),
     sendMailFn: mailer,
     context
   });
