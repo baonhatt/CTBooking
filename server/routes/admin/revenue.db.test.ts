@@ -253,10 +253,16 @@ describe('top packages', () => {
       { booking_id: 103, package_id: null, package_type: 'vr', package_name: 'Đã xóa', unit_price: 1, quantity: 1, line_total: 0 }
     ]);
 
+    insertRows(raw, 'branches', [
+      { id: 1, name: 'HCM | CN 1', code: 'CN1', created_at: 'x', updated_at: 'x' },
+      { id: 2, name: 'HN | CN 2', code: 'CN2', created_at: 'x', updated_at: 'x' }
+    ]);
     const result: any = await metrics(2026);
     const byId = new Map(result.topTicketsWeek.map((item: any) => [item.id, item]));
     // Package 1: 2 + 1 + 1 (branch 2) = 4 tickets
     expect(byId.get(1)).toMatchObject({ title: 'Vé 1 người', count: 4, revenue: 400000 });
+    // Sold in both branches: both names are shown under the package
+    expect((byId.get(1) as any).branchNames).toEqual(['HCM | CN 1', 'HN | CN 2']);
     // VR package 7: 2 + 1 = 3 entries; 150.000 (after the voucher) + 80.000
     expect(byId.get(7)).toMatchObject({ title: 'VR 7', count: 3, revenue: 230000 });
     expect(result.topTicketsWeek).toHaveLength(3);
@@ -265,6 +271,7 @@ describe('top packages', () => {
     const branch1: any = await metrics(2026, [1]);
     const branch1ById = new Map(branch1.topTicketsWeek.map((item: any) => [item.id, item]));
     expect(branch1ById.get(1)).toMatchObject({ count: 3, revenue: 300000 });
+    expect((branch1ById.get(1) as any).branchNames).toEqual(['HCM | CN 1']);
   });
 });
 

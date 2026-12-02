@@ -21,19 +21,38 @@ import {
  */
 
 /** One group of order lines for the "top packages" table: a package (or, without one, a name) and its totals. */
-type TopPackageRow = { package_id: number | null; package_name: string | null; revenue: number; count: number; last_at: string | null };
+type TopPackageRow = {
+  package_id: number | null;
+  package_name: string | null;
+  branch_id?: number | null;
+  revenue: number;
+  count: number;
+  last_at: string | null;
+};
 
 /**
- * The 5 packages that brought the most, from line totals grouped by (package, name). The rows of one package are
- * added up and named after the most recent one; lines without a package keep their own name (id 0).
+ * The 5 packages that brought the most, from line totals grouped by (package, name, branch of the order). The rows of
+ * one package are added up and named after the most recent one; lines without a package keep their own name (id 0).
+ * branchIds = the branches whose orders sold it (two packages of the same name in two branches are told apart).
  */
 export function topPackagesFromRows(rows: TopPackageRow[]) {
-  const groups = new Map<string, { id: number; title: string; revenue: number; count: number; last_at: string }>();
+  const groups = new Map<
+    string,
+    { id: number; title: string; revenue: number; count: number; last_at: string; branchIds: Set<number> }
+  >();
   for (const row of rows) {
     const key = row.package_id ? `id:${row.package_id}` : `name:${row.package_name || ''}`;
-    const group = groups.get(key) || { id: Number(row.package_id || 0), title: '', revenue: 0, count: 0, last_at: '' };
+    const group = groups.get(key) || {
+      id: Number(row.package_id || 0),
+      title: '',
+      revenue: 0,
+      count: 0,
+      last_at: '',
+      branchIds: new Set<number>()
+    };
     group.revenue += Number(row.revenue || 0);
     group.count += Number(row.count || 0);
+    if (row.branch_id) group.branchIds.add(Number(row.branch_id));
     const lastAt = String(row.last_at || '');
     if (!group.title || lastAt > group.last_at) {
       group.title = row.package_name || 'Gói không tên';
@@ -42,7 +61,13 @@ export function topPackagesFromRows(rows: TopPackageRow[]) {
     groups.set(key, group);
   }
   return Array.from(groups.values())
-    .map(({ id, title, revenue, count }) => ({ id, title, revenue, count }))
+    .map(({ id, title, revenue, count, branchIds }) => ({
+      id,
+      title,
+      revenue,
+      count,
+      branchIds: Array.from(branchIds).sort((a, b) => a - b)
+    }))
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 5);
 }
@@ -262,6 +287,7 @@ export async function getDashboardMetricsImpl(
     .select({
       package_id: items.package_id,
       package_name: items.package_name,
+      branch_id: tables.bookings.branch_id,
       revenue: sql<number>`coalesce(sum(${items.line_total}), 0)`,
       count: sql<number>`coalesce(sum(${items.quantity}), 0)`,
       last_at: sql<string>`max(${tables.bookings.created_at})`
@@ -275,8 +301,23 @@ export async function getDashboardMetricsImpl(
         sqlRevenueTimeInRange(tables.bookings, topRange)
       )
     )
-    .groupBy(items.package_id, items.package_name);
-  const topTicketsWeek = topPackagesFromRows(topRows);
+    .groupBy(items.package_id, items.package_name, tables.bookings.branch_id);
+  const topPackages = topPackagesFromRows(topRows);
+
+  // The names of the branches that sold each top package, shown under its name (read only, totals unchanged)
+  const topBranchIds = Array.from(new Set(topPackages.flatMap((item) => item.branchIds)));
+  const branchNameById = new Map<number, string>();
+  if (topBranchIds.length > 0 && tables.branches) {
+    const branchRows = await anyDb
+      .select({ id: tables.branches.id, name: tables.branches.name })
+      .from(tables.branches)
+      .where(inArray(tables.branches.id, topBranchIds));
+    for (const branch of branchRows) branchNameById.set(Number(branch.id), String(branch.name));
+  }
+  const topTicketsWeek = topPackages.map(({ branchIds, ...item }) => ({
+    ...item,
+    branchNames: branchIds.map((branchId) => branchNameById.get(branchId)).filter((name): name is string => !!name)
+  }));
 
   // Top VIP Users (year-filtered)
   const topUsersRaw = await anyDb
@@ -489,7 +530,12 @@ export async function getDashboardMetricsImpl(
     return {
       ...withoutMoney,
       revenue_hidden: true,
-      topTicketsWeek: (metrics.topTicketsWeek || []).map((item: any) => ({ id: item.id, title: item.title, count: item.count })),
+      topTicketsWeek: (metrics.topTicketsWeek || []).map((item: any) => ({
+        id: item.id,
+        title: item.title,
+        count: item.count,
+        branchNames: item.branchNames
+      })),
       paymentStats: (metrics.paymentStats || []).map((item: any) => ({ method: item.method, count: item.count }))
     };
   }

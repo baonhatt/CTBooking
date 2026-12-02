@@ -26,6 +26,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { format, formatDistanceToNow } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import { formatVnd, paymentMethodLabel } from '@/lib/format';
+import { BranchName } from '@/components/admin/BranchName';
 
 interface Metrics {
   totalMovies: number;
@@ -36,7 +37,7 @@ interface Metrics {
   revenue_hidden?: boolean;
   revenueTotal?: number;
   revenueByMethod?: { cash: number; vietqr: number };
-  topTicketsWeek: Array<{ id: number; title: string; revenue?: number; count: number }>;
+  topTicketsWeek: Array<{ id: number; title: string; revenue?: number; count: number; branchNames?: string[] }>;
   paymentStats: Array<{ method: string; revenue?: number; count: number }>;
   topVipUsers?: Array<{ userId: number; name?: string; email: string; totalSpent: number; bookingCount: number }>;
   ticketUsage: { used: number; total: number };
@@ -676,6 +677,14 @@ export default function DashboardContent({
                       <p className="text-sm font-bold text-slate-800 truncate group-hover:text-blue-600 transition-colors">
                         {pkg.title}
                       </p>
+                      {/* Which branch sold it: two packages of the same name in two branches are told apart */}
+                      {pkg.branchNames && pkg.branchNames.length > 0 && (
+                        <div className="mt-0.5 flex flex-wrap gap-1">
+                          {pkg.branchNames.map((branchName) => (
+                            <BranchName key={branchName} name={branchName} layout="inline" className="text-slate-500" />
+                          ))}
+                        </div>
+                      )}
                       <p className="text-[11px] text-slate-400 font-bold">
                         {pkg.revenue !== undefined ? 'Doanh thu: ' + pkg.revenue.toLocaleString('vi-VN') + ' đ' : ''}
                       </p>
