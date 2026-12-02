@@ -54,7 +54,7 @@ paymentsRouter.get('/api/admin/sepay/check', requireStaffAuth, requirePermission
     const r = await checkSepayTransactionImpl(code, amount, sepayToken);
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -127,7 +127,7 @@ paymentsRouter.get('/api/admin/transactions', requireStaffAuth, requirePermissio
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -157,7 +157,7 @@ paymentsRouter.get('/api/admin/transactions/export', requireStaffAuth, requirePe
     const rows = items.slice(0, EXPORT_MAX_ROWS);
     return c.json({ items: rows, total, truncated: total > rows.length, limit: EXPORT_MAX_ROWS });
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -197,11 +197,11 @@ paymentsRouter.get(
         restrictBranchIds
       );
 
-      if (!r) return c.json({ message: 'Không tìm thấy' }, 404);
+      if (!r) return c.json({ message: 'Không tìm thấy đơn.' }, 404);
 
       return c.json(r);
     } catch (err: any) {
-      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+      return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
     }
   }
 );
@@ -259,7 +259,7 @@ paymentsRouter.post('/api/admin/confirm-booking', requireStaffAuth, requirePermi
   } catch (err: any) {
     logSystemError('confirm-booking', err, body);
 
-    return c.json({ message: err?.message || 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ message: err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 
@@ -289,7 +289,7 @@ paymentsRouter.get('/api/admin/unmatched-transfers', requireStaffAuth, requirePe
     return c.json(r, 200);
   } catch (err: any) {
     logSystemError('unmatched-transfers-list', err);
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 
@@ -316,7 +316,7 @@ paymentsRouter.post(
       return c.json({ ...r, status: r.status >= 400 ? 'error' : 'success' }, r.status);
     } catch (err: any) {
       logSystemError('unmatched-transfers-assign', err, body);
-      return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+      return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
     }
   }
 );
@@ -340,7 +340,7 @@ paymentsRouter.post(
       return c.json({ ...r, status: r.status >= 400 ? 'error' : 'success' }, r.status);
     } catch (err: any) {
       logSystemError('unmatched-transfers-ignore', err, body);
-      return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+      return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
     }
   }
 );
@@ -359,7 +359,7 @@ paymentsRouter.get('/api/admin/action-items/count', requireStaffAuth, requirePer
     return c.json(await countActionItemsImpl(db, getD1Tables(schema), getRestrictBranchIds(c)), 200);
   } catch (err: any) {
     logSystemError('action-items-count', err);
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 
@@ -368,7 +368,7 @@ paymentsRouter.get('/api/admin/action-items/:kind', requireStaffAuth, requirePer
     const db = drizzle(c.env.cinema_db, { schema });
     const args = { status: c.req.query('status'), page: Number(c.req.query('page')), pageSize: Number(c.req.query('pageSize')) };
     const kind = c.req.param('kind');
-    if (kind !== 'orders' && kind !== 'emails') return c.json({ status: 'error', message: 'Không tìm thấy' }, 404);
+    if (kind !== 'orders' && kind !== 'emails') return c.json({ status: 'error', message: 'Không tìm thấy dữ liệu.' }, 404);
     const r =
       kind === 'orders'
         ? await listOrderIssuesImpl(db, getD1Tables(schema), args, getRestrictBranchIds(c))
@@ -376,7 +376,7 @@ paymentsRouter.get('/api/admin/action-items/:kind', requireStaffAuth, requirePer
     return c.json(r, 200);
   } catch (err: any) {
     logSystemError('action-items-list', err);
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 
@@ -418,10 +418,10 @@ paymentsRouter.post(
         const r = await resendEmailIssueImpl(db, tables, { id }, staffOf(c), restrict, getMailer(c), renderBooking, c.executionCtx);
         return actionItemReply(c, r);
       }
-      return c.json({ status: 'error', message: 'Không tìm thấy' }, 404);
+      return c.json({ status: 'error', message: 'Không tìm thấy dữ liệu.' }, 404);
     } catch (err: any) {
       logSystemError('action-items-action', err, body);
-      return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+      return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
     }
   }
 );
@@ -454,7 +454,7 @@ paymentsRouter.post('/api/admin/bookings-resend-email', requireStaffAuth, requir
     return c.json({ ...(r as any), status: status >= 400 ? 'error' : 'success' }, status as any);
   } catch (err: any) {
     logSystemError('resend-booking-email', err, body);
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 

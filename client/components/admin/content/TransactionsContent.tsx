@@ -162,13 +162,13 @@ const renderPackageCell = (tx: Tx) => {
 
 // Status shown in the list: payment status first, then the ticket use state of a paid order
 const getTxListStatus = (tx: Tx): { text: string; tone: StatusTone } => {
-  if (tx.paymentStatus === 'expired') return { text: 'Đã hết hạn', tone: 'neutral' };
+  if (tx.paymentStatus === 'expired') return { text: 'Hết hạn thanh toán', tone: 'neutral' };
   if (tx.paymentStatus === 'failed' || tx.paymentStatus === 'cancelled') return { text: 'Đã hủy', tone: 'danger' };
   if (tx.paymentStatus === 'pending') return { text: 'Chờ thanh toán', tone: 'warning' };
   if (tx.paymentStatus === 'paid') {
     if (tx.is_used) return { text: 'Đã sử dụng', tone: 'info' };
-    if (tx.expired) return { text: 'Đã quá hạn', tone: 'warning' };
-    return { text: 'Đang đợi dùng', tone: 'success' };
+    if (tx.expired) return { text: 'Vé hết hạn', tone: 'warning' };
+    return { text: 'Chưa dùng', tone: 'success' };
   }
   return { text: 'Không rõ', tone: 'neutral' };
 };
@@ -209,8 +209,8 @@ const ORDER_ACTION_LABELS: Record<string, string> = {
   confirm_payment: 'xác nhận thanh toán',
   cancel_payment: 'hủy thanh toán',
   check_in: 'soát vé',
-  force_checkin: 'duyệt vé quá hạn',
-  resend_booking_email: 'gửi lại mail vé',
+  force_checkin: 'vẫn cho vào dù vé đã hết hạn',
+  resend_booking_email: 'gửi lại email vé',
   action_item_resolved: 'xử lý khoản tiền',
   unmatched_transfer_matched: 'gán chuyển khoản'
 };
@@ -218,7 +218,7 @@ const ORDER_ACTION_LABELS: Record<string, string> = {
 const MONEY_SOURCE_LABEL: Record<string, string> = {
   sepay: 'Chuyển khoản',
   manual: 'Xác nhận tay',
-  free: 'Đơn 0đ',
+  free: 'Đơn 0 đ',
   legacy: 'Dữ liệu cũ'
 };
 
@@ -347,7 +347,7 @@ export default function TransactionsContent({
           const details = await getTransactionById(selectedTxId);
           setTxDetails(details);
         } catch (err) {
-          setDetailsError('Không thể tải thông tin giao dịch');
+          setDetailsError('Không tải được thông tin đơn');
           console.error('Lỗi load transaction details:', err);
         } finally {
           setIsLoadingDetails(false);
@@ -385,7 +385,7 @@ export default function TransactionsContent({
           bold
           color="text-emerald-700"
         />
-        <InfoRow label="Sale phụ trách" value={saleLabel} bold color="text-blue-700" />
+        <InfoRow label="Nhân viên bán hàng phụ trách" value={saleLabel} bold color="text-blue-700" />
       </div>
     );
   };
@@ -502,20 +502,20 @@ export default function TransactionsContent({
       });
       const items = res?.items || [];
       if (items.length === 0) {
-        notify.error('Không tìm thấy giao dịch nào phù hợp với bộ lọc');
+        notify.error('Không có đơn nào khớp bộ lọc');
         return;
       }
-      exportTransactionsData(items, branches, 'danh_sach_giao_dich_tat_ca');
+      exportTransactionsData(items, branches, 'danh_sach_don_hang_tat_ca');
       if (res?.truncated) {
         notify.warning(
           `Chỉ xuất ${items.length} trong ${res.total} dòng`,
           'Hãy thu hẹp bộ lọc (khoảng ngày, chi nhánh) rồi xuất lại phần còn lại.'
         );
       } else {
-        notify.success(`Đã xuất thành công ${items.length} giao dịch ra file Excel`);
+        notify.success(`Đã xuất ${items.length} đơn ra file Excel`);
       }
     } catch (err: any) {
-      notify.error(err, 'Lỗi xuất dữ liệu');
+      notify.error(err, 'Không xuất được dữ liệu');
     } finally {
       setIsExporting(false);
     }
@@ -526,8 +526,8 @@ export default function TransactionsContent({
       notify.error('Không có dữ liệu trên trang hiện tại để xuất');
       return;
     }
-    exportTransactionsData(data, branches, `danh_sach_giao_dich_trang_${currentPage}`);
-    notify.success(`Đã xuất ${data.length} giao dịch trang ${currentPage} ra file Excel`);
+    exportTransactionsData(data, branches, `danh_sach_don_hang_trang_${currentPage}`);
+    notify.success(`Đã xuất ${data.length} đơn của trang ${currentPage} ra file Excel`);
   };
 
   // One badge for the state of the open transaction, used in the modal title and in its payment section
@@ -537,8 +537,8 @@ export default function TransactionsContent({
     const isExpired = txDetails?.payment_info?.expired;
     if (paymentStatus === 'paid') {
       if (isUsed) return <StatusBadge tone="info">Đã sử dụng</StatusBadge>;
-      if (isExpired) return <StatusBadge tone="warning">Đã quá hạn</StatusBadge>;
-      return <StatusBadge tone="success">Đang đợi dùng</StatusBadge>;
+      if (isExpired) return <StatusBadge tone="warning">Vé hết hạn</StatusBadge>;
+      return <StatusBadge tone="success">Chưa dùng</StatusBadge>;
     }
     if (paymentStatus === 'pending') {
       return (
@@ -548,7 +548,7 @@ export default function TransactionsContent({
         </span>
       );
     }
-    if (paymentStatus === 'expired') return <StatusBadge status="expired" />;
+    if (paymentStatus === 'expired') return <StatusBadge tone="neutral">Hết hạn thanh toán</StatusBadge>;
     if (paymentStatus === 'failed' || paymentStatus === 'cancelled') return <StatusBadge tone="danger">Đã hủy</StatusBadge>;
     return null;
   };
@@ -558,8 +558,8 @@ export default function TransactionsContent({
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Hóa đơn & đơn hàng"
-        description={`${transactionsLength} giao dịch. Quản lý, đối soát và xuất file thống kê doanh thu hệ thống.`}
+        title="Đơn hàng"
+        description={`${transactionsLength} đơn. Tra cứu, đối soát và xuất Excel.`}
         actions={
           <>
             {canExport && (
@@ -582,7 +582,7 @@ export default function TransactionsContent({
                     <Download className="h-4 w-4 text-slate-600" />
                     <div className="flex flex-col">
                       <span className="font-semibold">Xuất toàn bộ theo bộ lọc</span>
-                      <span className="text-[11px] text-slate-400">({transactionsLength} giao dịch)</span>
+                      <span className="text-[11px] text-slate-400">({transactionsLength} đơn)</span>
                     </div>
                   </DropdownMenuItem>
                   <DropdownMenuItem
@@ -592,7 +592,7 @@ export default function TransactionsContent({
                     <FileSpreadsheet className="h-4 w-4 text-slate-600" />
                     <div className="flex flex-col">
                       <span className="font-semibold">Xuất trang hiện tại</span>
-                      <span className="text-[11px] text-slate-400">({data.length} giao dịch)</span>
+                      <span className="text-[11px] text-slate-400">({data.length} đơn)</span>
                     </div>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -617,8 +617,8 @@ export default function TransactionsContent({
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
               <Input
-                aria-label="Tìm email, số điện thoại hoặc mã đặt chỗ"
-                placeholder="Tìm email, SĐT hoặc mã đặt chỗ..."
+                aria-label="Tìm email, số điện thoại hoặc mã đặt vé"
+                placeholder="Tìm email, SĐT hoặc mã đặt vé..."
                 value={localTxQuery}
                 onChange={(e) => setLocalTxQuery(e.target.value)}
                 className="h-10 rounded-xl border-slate-200 bg-slate-50 pl-10 transition-all focus:bg-white focus:ring-2 focus:ring-blue-600/20"
@@ -639,7 +639,7 @@ export default function TransactionsContent({
             <button
               onClick={() => { setBookingTypeFilter?.('movie'); setPage(1); }}
               className={`px-3 h-7 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${bookingTypeFilter === 'movie' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-blue-600'}`}
-            ><Film size={11} /> Vé Phim</button>
+            ><Film size={11} /> Vé phim</button>
             <button
               onClick={() => { setBookingTypeFilter?.('vr'); setPage(1); }}
               className={`px-3 h-7 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${bookingTypeFilter === 'vr' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-500 hover:text-purple-600'}`}
@@ -703,7 +703,6 @@ export default function TransactionsContent({
               className={`${FILTER_SELECT_CLASS} w-40`}
             >
               <option value="">Tất cả phương thức</option>
-              <option value="cash">Tiền mặt</option>
               <option value="vietqr">VietQR</option>
             </select>
 
@@ -772,9 +771,9 @@ export default function TransactionsContent({
               <TableRow className="hover:bg-transparent border-none">
                 {/* Small columns (type, quantity, actions) are kept narrow; the space goes to the branch,
                     customer and product, which hold long names */}
-                <TableHead className={`w-[100px] px-2 text-center ${ADMIN_TH}`}>Mã đặt chỗ</TableHead>
+                <TableHead className={`w-[100px] px-2 text-center ${ADMIN_TH}`}>Mã đặt vé</TableHead>
                 <TableHead className={`w-[150px] px-2.5 ${ADMIN_TH}`}>Chi nhánh</TableHead>
-                <TableHead className={`w-[160px] px-2.5 ${ADMIN_TH}`}>Người dùng</TableHead>
+                <TableHead className={`w-[160px] px-2.5 ${ADMIN_TH}`}>Khách hàng</TableHead>
                 <TableHead className={`w-[84px] px-1 text-center ${ADMIN_TH}`}>Loại</TableHead>
                 <TableHead className={`w-[190px] px-2.5 ${ADMIN_TH}`}>Sản phẩm</TableHead>
                 <TableHead className={`w-[40px] whitespace-nowrap px-1 text-center ${ADMIN_TH}`}>SL</TableHead>
@@ -794,7 +793,7 @@ export default function TransactionsContent({
                 <TableRow>
                   <TableCell colSpan={9} className="p-0">
                     <EmptyState
-                      title={hasListFilter ? 'Không tìm thấy giao dịch' : 'Chưa có giao dịch'}
+                      title={hasListFilter ? 'Không tìm thấy đơn' : 'Chưa có đơn'}
                       description={hasListFilter ? 'Thử đổi từ khóa hoặc khoảng thời gian.' : undefined}
                     />
                   </TableCell>
@@ -807,7 +806,7 @@ export default function TransactionsContent({
                         key={t.id}
                         className="hover:bg-gray-50 transition-colors border-b border-gray-200 min-h-[52px]"
                       >
-                        <TableCell className="font-mono text-xs text-gray-600 text-center px-2" title={`Mã đặt chỗ: ${t.booking_code || t.id}`}>
+                        <TableCell className="font-mono text-xs text-gray-600 text-center px-2" title={`Mã đặt vé: ${t.booking_code || t.id}`}>
                           {t.booking_code || `#${t.id}`}
                         </TableCell>
                         <TableCell className="px-2.5 text-slate-600">
@@ -884,12 +883,12 @@ export default function TransactionsContent({
                             const dateToUse =
                               t.paymentStatus === 'paid' && t.paidAt ? t.paidAt : isStopped ? t.updatedAt : t.createdAt;
                             const titleLabel =
-                              t.paymentStatus === 'paid' && t.paidAt ? 'Thanh toán' : isStopped ? 'Dừng' : 'Tạo';
+                              t.paymentStatus === 'paid' && t.paidAt ? 'Thanh toán lúc' : isStopped ? 'Hủy hoặc hết hạn lúc' : 'Tạo lúc';
 
                             return (
                               <div
                                 className="flex flex-col gap-0.5 cursor-help"
-                                title={`Thời gian ${titleLabel}: ${formatVnDateTime(dateToUse)}`}
+                                title={`${titleLabel}: ${formatVnDateTime(dateToUse)}`}
                               >
                                 <span className="text-slate-700 font-bold text-[11px]">
                                   {dateToUse
@@ -945,22 +944,22 @@ export default function TransactionsContent({
         page={currentPage}
         totalPages={totalPages}
         onPageChange={setPage}
-        totalLabel={`${transactionsLength} giao dịch`}
+        totalLabel={`${transactionsLength} đơn`}
       />
 
-      {/* --- MODAL CHI TIẾT GIAO DỊCH --- */}
+      {/* --- MODAL CHI TIẾT ĐƠN --- */}
       <AdminDialog
         open={isDetailsOpen}
         onClose={() => setIsDetailsOpen(false)}
         mode="view"
         size="lg"
-        title="Chi tiết giao dịch"
+        title="Chi tiết đơn"
         subtitle={
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="flex items-center gap-2">
-              Mã đặt chỗ:
+              Mã đặt vé:
               <span className="font-bold text-slate-900">
-                <CopyableText text={headerBookingCode} label="mã đặt chỗ" />
+                <CopyableText text={headerBookingCode} label="mã đặt vé" />
               </span>
             </span>
             <span>
@@ -985,18 +984,18 @@ export default function TransactionsContent({
                   <div className="space-y-4">
                     <SectionHeader color="text-blue-600" title="Khách hàng" icon={<UserIcon size={16} />} />
                     <div className="bg-slate-50 rounded-xl p-5 border border-slate-100 space-y-4 shadow-sm">
-                      <InfoRow label="Họ và Tên" value={txDetails.user?.fullname} bold />
+                      <InfoRow label="Họ và tên" value={txDetails.user?.fullname} bold />
                       <InfoRow label="Email" value={txDetails.user?.email} color="text-blue-600" />
                       <InfoRow
                         label="Email tài khoản"
-                        value={txDetails.user?.email_auth ? txDetails.user?.email_auth : 'VÃNG LAI'}
+                        value={txDetails.user?.email_auth ? txDetails.user?.email_auth : 'Khách vãng lai'}
                         color="text-red-600"
                       />
                       <div className="flex justify-between items-end border-t border-slate-200/60 pt-3 gap-2">
                         <InfoRow label="Số điện thoại" value={txDetails.user?.phone} />
                         <InfoRow
-                          label="Chi Nhánh"
-                          value={txDetails.branch?.name || 'Vãng lai'}
+                          label="Chi nhánh"
+                          value={txDetails.branch?.name || 'Chưa có chi nhánh'}
                           bold
                           color="text-slate-900"
                         />
@@ -1099,7 +1098,7 @@ export default function TransactionsContent({
                       </div>
                     </div>
 
-                    {/* Hàng 2: Mã đặt chỗ & Đối soát */}
+                    {/* Hàng 2: Mã đặt vé & Đối soát */}
                     <div className="grid grid-cols-1 md:grid-cols-3 p-6 gap-8">
                       <div>
                         <p className="text-[11px] text-slate-400 uppercase font-bold mb-2">Phương thức</p>
@@ -1110,7 +1109,7 @@ export default function TransactionsContent({
 
                       <div className="md:border-x md:px-8">
                         <p className="text-[11px] text-blue-500 uppercase font-bold mb-2 italic whitespace-nowrap">
-                          Mã đặt chỗ
+                          Mã đặt vé
                         </p>
                         <div
                           className={`flex items-center gap-2 ${
@@ -1120,7 +1119,7 @@ export default function TransactionsContent({
                           }`}
                         >
                           {txDetails.booking_details?.booking_code ? (
-                            <CopyableText text={txDetails.booking_details.booking_code} label="mã đặt chỗ" />
+                            <CopyableText text={txDetails.booking_details.booking_code} label="mã đặt vé" />
                           ) : (
                             <span className="text-xs text-slate-400 font-medium italic">Chưa phát hành</span>
                           )}
@@ -1136,7 +1135,7 @@ export default function TransactionsContent({
                             text={
                               txDetails.booking_details?.pay_txt_code || txDetails.payment_info?.transaction_id || ''
                             }
-                            label="nội dung đối soát"
+                            label="nội dung chuyển khoản"
                           />
                         </div>
                       </div>

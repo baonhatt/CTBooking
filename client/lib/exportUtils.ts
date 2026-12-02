@@ -72,7 +72,7 @@ export function exportToStyledExcel<T = any>(
   filename: string,
   columns: ExportColumn<T>[],
   data: T[],
-  sheetTitle: string = 'Danh sách giao dịch'
+  sheetTitle: string = 'Danh sách đơn'
 ) {
   if (!data || data.length === 0) {
     throw new Error('Không có dữ liệu để xuất');
@@ -258,22 +258,28 @@ export function formatTicketPackageListing(transaction: any): string {
   const listing = orderItemsListing(orderItemsOf(transaction));
   if (listing) return listing;
   if (transaction.booking_type === 'vr') return 'Trải nghiệm VR';
-  if (transaction.booking_type === 'combo_vr') return 'Combo Phim + VR';
+  if (transaction.booking_type === 'combo_vr') return 'Combo phim + VR';
   return 'Vé xem phim';
 }
 
 /**
- * Định dạng xuất dữ liệu danh sách giao dịch
+ * Định dạng xuất dữ liệu danh sách đơn
  */
 export function exportTransactionsData(
   transactions: any[],
   branches: any[] = [],
-  filenamePrefix: string = 'danh_sach_giao_dich',
+  filenamePrefix: string = 'danh_sach_don_hang',
   format: 'excel' | 'csv' = 'excel'
 ) {
   const columns: ExportColumn<any>[] = [
     {
-      header: 'Mã GD (ID)',
+      // The code the customer gives at the counter
+      header: 'Mã đặt vé',
+      formatter: (t) => t.booking_code || '---',
+      align: 'center'
+    },
+    {
+      header: 'Số đơn (nội bộ)',
       key: 'id',
       align: 'center'
     },
@@ -302,16 +308,17 @@ export function exportTransactionsData(
     {
       header: 'Chi nhánh',
       formatter: (t) => {
-        if (!t.branch_id) return 'Tất cả chi nhánh';
+        if (!t.branch_id) return 'Chưa có chi nhánh';
         const found = branches.find((b) => b.id === t.branch_id);
-        return found?.name || `Chi nhánh #${t.branch_id}`;
+        // The list of branches leaves out deleted ones (same words as the screen)
+        return found?.name || 'Chi nhánh đã xóa';
       },
       align: 'left'
     },
     {
       header: 'Dịch vụ',
       formatter: (t) => {
-        if (t.booking_type === 'combo_vr') return 'Combo Phim + VR';
+        if (t.booking_type === 'combo_vr') return 'Combo phim + VR';
         if (t.booking_type === 'vr') return 'Trải nghiệm VR';
         return 'Vé xem phim';
       },
@@ -329,24 +336,24 @@ export function exportTransactionsData(
       align: 'center'
     },
     {
-      header: 'Giá gốc (VNĐ)',
+      header: 'Giá gốc (đ)',
       formatter: (t) => Number(t.originalTotalPrice ?? t.original_price ?? t.totalPrice ?? 0),
       align: 'right',
       isCurrency: true
     },
     {
-      header: 'Mã Voucher',
+      header: 'Mã voucher',
       formatter: (t) => t.voucher_code || '---',
       align: 'center'
     },
     {
-      header: 'Tiền giảm voucher (VNĐ)',
+      header: 'Tiền giảm voucher (đ)',
       formatter: (t) => Number(t.voucher_discount_amount || 0),
       align: 'right',
       isCurrency: true
     },
     {
-      header: 'Tổng thực thu (VNĐ)',
+      header: 'Tổng thực thu (đ)',
       formatter: (t) => (t.paymentStatus === 'paid' ? Number(t.totalPrice || 0) : 0),
       align: 'right',
       isCurrency: true
@@ -375,18 +382,18 @@ export function exportTransactionsData(
         if (t.paymentStatus === 'expired') return 'Hết hạn thanh toán';
         if (t.paymentStatus === 'pending') return 'Chờ thanh toán';
         if (t.is_used) return 'Đã sử dụng';
-        if (t.expired) return 'Đã quá hạn';
-        return 'Đang đợi dùng';
+        if (t.expired) return 'Vé hết hạn';
+        return 'Chưa dùng';
       },
       align: 'center'
     },
     {
-      header: 'Sale phụ trách',
+      header: 'Nhân viên bán hàng phụ trách',
       formatter: (t) => t.sale_name || 'Voucher chung',
       align: 'left'
     },
     {
-      header: 'Email Sale',
+      header: 'Email nhân viên bán hàng',
       formatter: (t) => t.sale_email || '---',
       align: 'left'
     }
@@ -398,6 +405,6 @@ export function exportTransactionsData(
   if (format === 'csv') {
     exportToCSV(`${filename}.csv`, columns, transactions);
   } else {
-    exportToStyledExcel(`${filename}.xls`, columns, transactions, 'Báo Cáo Giao Dịch');
+    exportToStyledExcel(`${filename}.xls`, columns, transactions, 'Báo cáo đơn hàng');
   }
 }

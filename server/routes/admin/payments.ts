@@ -205,7 +205,7 @@ export async function listTransactionsImpl(
       branch_id: tx.branch_id,
       email: tx.email || '',
       phone: tx.phone || '',
-      userName: row.user_fullname || 'Khách Vãng Lai',
+      userName: row.user_fullname || 'Khách vãng lai',
       // The lines of the order (packages as bought)
       items: lines.items,
       ticketCount: finalTicketCount,
@@ -419,14 +419,14 @@ export async function getTransactionByIdImpl(
     items: lines.items,
     user: {
       email_auth: account?.email || '',
-      fullname: booking.name || 'Tên mặc định',
+      fullname: booking.name || 'Chưa có tên',
       email: booking.email || '',
       phone: booking.phone || '',
       is_active: account?.is_active ?? true
     },
     branch: {
       id: booking.branch_id,
-      name: branch?.name || 'Vãng lai'
+      name: branch?.name || (booking.branch_id ? 'Chi nhánh đã xóa' : 'Chưa có chi nhánh')
     },
     voucher_info: {
       voucher_id: booking.voucher_id,

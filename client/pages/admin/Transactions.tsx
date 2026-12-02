@@ -30,7 +30,8 @@ export default function TransactionsPage() {
   const [txStatus, setTxStatus] = useState<'paid' | 'all'>(initialFilters.txStatus ?? 'all');
   const [sortKey, setSortKey] = useState<'created_at' | 'paid_at'>(initialFilters.sortKey ?? 'created_at');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>(initialFilters.sortDir ?? 'desc');
-  const [paymentMethod, setPaymentMethod] = useState<string>(initialFilters.paymentMethod ?? '');
+  // The filter offers VietQR only now; a "cash" choice saved before would filter without being shown, so it is dropped
+  const [paymentMethod, setPaymentMethod] = useState<string>(initialFilters.paymentMethod === 'vietqr' ? 'vietqr' : '');
   const [fromDate, setFromDate] = useState<string>(initialFilters.fromDate ?? '');
   const [toDate, setToDate] = useState<string>(initialFilters.toDate ?? '');
   const [bookingTypeFilter, setBookingTypeFilter] = useState<'all' | 'movie' | 'vr'>(
@@ -130,7 +131,7 @@ export default function TransactionsPage() {
       );
       setTotalTransactions(total);
     } catch (error) {
-      console.error('Lỗi load giao dịch:', error);
+      console.error('Lỗi tải danh sách đơn:', error);
     } finally {
       setIsLoading(false);
     }

@@ -159,17 +159,17 @@ export async function assignUnmatchedTransferImpl(
 ) {
   const payCode = String(args.pay_code || '').trim().toUpperCase();
   if (!/^CS\d{6,20}$/.test(payCode)) {
-    return { status: 400, message: 'Vui lòng nhập mã đơn dạng CS… (nội dung chuyển khoản của đơn).' };
+    return { status: 400, message: 'Vui lòng nhập nội dung chuyển khoản của đơn (dạng CS...).' };
   }
 
   // Money of another branch's account (or of no branch) is not found for staff of some branches; the order must also be
   // of one of their branches (checked by confirmBookingImpl, 403)
   const transfer = await readTransfer(db, tables, args.id, restrictToBranchIds);
-  if (!transfer) return { status: 404, message: 'Không tìm thấy giao dịch.' };
-  if (transfer.result !== 'unmatched') return { status: 409, message: 'Giao dịch này đã được xử lý.' };
+  if (!transfer) return { status: 404, message: 'Không tìm thấy khoản chuyển.' };
+  if (transfer.result !== 'unmatched') return { status: 409, message: 'Khoản chuyển này đã được xử lý.' };
 
   const booking = await db.query.bookings.findFirst({ where: eq(tables.bookings.pay_txt_code, payCode) });
-  if (!booking) return { status: 404, message: `Không tìm thấy đơn có mã ${payCode}.` };
+  if (!booking) return { status: 404, message: `Không tìm thấy đơn có nội dung chuyển khoản ${payCode}.` };
   if (String(booking.payment_status || '').toLowerCase() === 'paid') {
     return { status: 409, message: `Đơn ${payCode} đã thanh toán rồi.` };
   }
@@ -205,7 +205,7 @@ export async function assignUnmatchedTransferImpl(
     tables,
     'unmatched_transfer_matched',
     transfer.id,
-    `Gán chuyển khoản ${Number(transfer.amount).toLocaleString('vi-VN')} ₫ (mã GD ${transfer.bank_ref || transfer.sepay_id || 'không có'}) vào đơn ${payCode} (giá ${Number(booking.total_price || 0).toLocaleString('vi-VN')} ₫). Ghi chú: ${note.text}${accountWarning ? `. Cảnh báo: ${accountWarning}` : ''}`,
+    `Gán khoản chuyển ${Number(transfer.amount).toLocaleString('vi-VN')} đ (mã GD ${transfer.bank_ref || transfer.sepay_id || 'không có'}) vào đơn ${payCode} (giá ${Number(booking.total_price || 0).toLocaleString('vi-VN')} đ). Ghi chú: ${note.text}${accountWarning ? `. Cảnh báo: ${accountWarning}` : ''}`,
     staff,
     {
       booking_id: booking.id,
@@ -256,7 +256,7 @@ export async function ignoreUnmatchedTransferImpl(
 
   // Only money that reached an account of the staff member's branches (the Super Admin: every transfer)
   const row = await readTransfer(db, tables, args.id, restrictToBranchIds);
-  if (!row) return { status: 404, message: 'Không tìm thấy giao dịch.' };
+  if (!row) return { status: 404, message: 'Không tìm thấy khoản chuyển.' };
   const rowAmount = row && row.amount !== null && row.amount !== undefined ? Number(row.amount) : null;
   // never more than the money, never dated before the day it came in
   const refund = readRefund(args.refund, rowAmount, vnTodayDate(), row?.transfer_at || row?.created_at || null);
@@ -270,13 +270,13 @@ export async function ignoreUnmatchedTransferImpl(
     .where(and(eq(payments.id, args.id), unmatchedRows(payments), eq(payments.result, 'unmatched')))
     .returning({ id: payments.id, sepay_id: payments.sepay_id });
   if (!Array.isArray(changed) || changed.length === 0) {
-    return { status: 409, message: 'Giao dịch không còn ở trạng thái chưa xử lý.' };
+    return { status: 409, message: 'Khoản chuyển này đã được xử lý.' };
   }
-  await writeAudit(db, tables, 'unmatched_transfer_ignored', args.id, `Bỏ qua chuyển khoản #${args.id}: ${note}${refundLine ? '; ' + refundLine : ''}`, staff, {
+  await writeAudit(db, tables, 'unmatched_transfer_ignored', args.id, `Bỏ qua khoản chuyển ${rowAmount === null ? 'không rõ số tiền' : `${rowAmount.toLocaleString('vi-VN')} đ`} (mã GD ${row.bank_ref || row.sepay_id || 'không có'}): ${note}${refundLine ? '; ' + refundLine : ''}`, staff, {
     note,
     ...refund.fields
   });
-  return { status: 200, message: 'Đã bỏ qua giao dịch.' };
+  return { status: 200, message: 'Đã bỏ qua khoản chuyển.' };
 }
 
 async function writeAudit(

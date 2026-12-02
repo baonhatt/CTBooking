@@ -6,12 +6,12 @@ export async function checkSepayTransactionImpl(
   if (!code || String(code).trim() === '' || String(code).toLowerCase() === 'null' || String(code).toLowerCase() === 'undefined') {
     return {
       success: false,
-      message: 'Mã giao dịch trống hoặc không hợp lệ nên không thể kiểm tra'
+      message: 'Đơn chưa có nội dung chuyển khoản hợp lệ nên không kiểm tra được.'
     };
   }
 
   if (!sepayToken) {
-    throw new Error('Thiếu cấu hình SEPAY_API_TOKEN trên hệ thống');
+    throw new Error('SePay chưa được cài đặt, báo bộ phận kỹ thuật.');
   }
 
   const url = `https://my.sepay.vn/userapi/transactions/list?keyword=${encodeURIComponent(code)}`;
@@ -26,13 +26,13 @@ export async function checkSepayTransactionImpl(
     });
 
     if (!res.ok) {
-      throw new Error(`Lỗi kết nối tới SePay: ${res.status} ${res.statusText}`);
+      throw new Error(`SePay answered ${res.status} ${res.statusText}`);
     }
 
     const data: any = await res.json();
     
     if (data.status !== 200) {
-      throw new Error(data.message || 'Lỗi truy vấn SePay');
+      throw new Error(data.message || 'SePay refused the query');
     }
 
     const transactions = data.transactions || [];
@@ -40,7 +40,7 @@ export async function checkSepayTransactionImpl(
     if (transactions.length === 0) {
       return {
         success: false,
-        message: 'Không tìm thấy giao dịch nào khớp với mã này trên hệ thống SePay'
+        message: 'SePay chưa ghi nhận khoản chuyển nào có nội dung này.'
       };
     }
 
@@ -61,7 +61,7 @@ export async function checkSepayTransactionImpl(
       if (amountIn >= expectedAmount) {
         return {
           success: true,
-          message: 'Giao dịch hợp lệ'
+          message: 'Đã nhận đủ tiền.'
         };
       } else {
         foundMismatch = true;
@@ -74,16 +74,18 @@ export async function checkSepayTransactionImpl(
     if (foundMismatch) {
       return {
         success: false,
-        message: `Tìm thấy giao dịch chứa mã này nhưng số tiền không khớp. Thực nhận: ${highestAmount.toLocaleString('vi-VN')}đ, Yêu cầu: ${expectedAmount.toLocaleString('vi-VN')}đ.`
+        message: `Có khoản chuyển chứa nội dung này nhưng chưa đủ tiền: đã nhận ${highestAmount.toLocaleString('vi-VN')} đ, cần ${expectedAmount.toLocaleString('vi-VN')} đ.`
       };
     }
 
     return {
       success: false,
-      message: 'Không tìm thấy bất kỳ lịch sử chuyển khoản nào chứa mã này'
+      message: 'Không tìm thấy khoản chuyển nào chứa nội dung này.'
     };
 
   } catch (err: any) {
-    throw new Error(err.message || 'Lỗi gọi API SePay');
+    // The technical reason (status, SePay's own English text) goes to the log; staff read one plain sentence
+    console.error('[sepay] check error:', err?.message || err);
+    throw new Error('Không kết nối được SePay.');
   }
 }

@@ -560,7 +560,7 @@ describe('"Chuyển khoản chưa khớp" by branch account (B36)', () => {
         STAFF,
         BRANCH_1_STAFF
       );
-      expect(ignored).toEqual({ status: 404, message: 'Không tìm thấy giao dịch.' });
+      expect(ignored).toEqual({ status: 404, message: 'Không tìm thấy khoản chuyển.' });
       const assigned: any = await assignUnmatchedTransferImpl(db, tables, { id: rowOf(sepayId), pay_code: PAY_CODE, note: 'Đã đối chiếu' }, STAFF, BRANCH_1_STAFF);
       expect(assigned.status).toBe(404);
     }

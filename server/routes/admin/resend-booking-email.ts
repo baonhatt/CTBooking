@@ -29,12 +29,12 @@ export async function resendBookingEmailImpl(
 ) {
   const bookingId = Number(body.booking_id);
   if (!Number.isInteger(bookingId) || bookingId <= 0) {
-    return { status: 400, message: 'Thiếu mã đơn cần gửi lại email.' };
+    return { status: 400, message: 'Chưa chọn đơn cần gửi lại email.' };
   }
 
   const bookingsTable = tables.bookings;
   const booking = await db.query.bookings.findFirst({ where: eq(bookingsTable.id, bookingId) });
-  if (!booking) return { status: 404, message: 'Không tìm thấy đặt vé.' };
+  if (!booking) return { status: 404, message: 'Không tìm thấy đơn.' };
 
   if (restrictToBranchIds !== null) {
     if (booking.branch_id === null || booking.branch_id === undefined) {
@@ -85,7 +85,7 @@ export async function resendBookingEmailImpl(
       'resend_booking_email',
       'booking',
       bookingId,
-      'Nhân viên gửi lại email xác nhận của đơn #' + bookingId + '.',
+      'Nhân viên gửi lại email vé của đơn ' + (booking.booking_code || booking.pay_txt_code || 'chưa có mã đặt vé') + '.',
       staff.id || null,
       staff.email,
       staff.fullname

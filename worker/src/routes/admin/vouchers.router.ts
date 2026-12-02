@@ -60,7 +60,7 @@ vouchersRouter.get('/api/admin/vouchers', requireStaffAuth, requirePermission('v
 
     return c.json(r, 200 as any);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500 as any);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500 as any);
   }
 });
 
@@ -79,7 +79,7 @@ vouchersRouter.get('/api/admin/vouchers/package-options', requireStaffAuth, requ
     );
     return c.json(r, 200 as any);
   } catch (err: any) {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500 as any);
+    return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500 as any);
   }
 });
 
@@ -102,10 +102,10 @@ vouchersRouter.get('/api/admin/vouchers/:id', requireStaffAuth, requirePermissio
       Number(c.req.query('redemption_limit') || 0) || undefined
     );
 
-    if (!r) return c.json({ message: 'Voucher không tồn tại' }, 404 as any);
+    if (!r) return c.json({ message: 'Không tìm thấy voucher.' }, 404 as any);
     return c.json(r, 200 as any);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500 as any);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500 as any);
   }
 });
 
@@ -130,7 +130,7 @@ vouchersRouter.post('/api/admin/vouchers', requireStaffAuth, requirePermission('
     return c.json(r, 201 as any);
   } catch (err: any) {
     const errStatus = Number(err?.statusCode) || 500;
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, errStatus as any);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, errStatus as any);
   }
 });
 
@@ -158,7 +158,7 @@ vouchersRouter.put('/api/admin/vouchers/:id', requireStaffAuth, requirePermissio
     return c.json(r, 200 as any);
   } catch (err: any) {
     const errStatus = Number(err?.statusCode) || 500;
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, errStatus as any);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, errStatus as any);
   }
 });
 
@@ -188,7 +188,7 @@ vouchersRouter.post(
       return c.json(r, 200 as any);
     } catch (err: any) {
       const errStatus = Number(err?.statusCode) || 500;
-      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, errStatus as any);
+      return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, errStatus as any);
     }
   }
 );
@@ -212,11 +212,11 @@ vouchersRouter.delete('/api/admin/vouchers/:id', requireStaffAuth, requirePermis
       restrictBranchIds
     );
 
-    if (!r) return c.json({ status: 'error', message: 'Voucher không tồn tại' }, 404 as any);
+    if (!r) return c.json({ status: 'error', message: 'Không tìm thấy voucher.' }, 404 as any);
     return c.json(r, 200 as any);
   } catch (err: any) {
     const errStatus = Number(err?.statusCode) || 500;
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, errStatus as any);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, errStatus as any);
   }
 });
 
@@ -246,7 +246,7 @@ vouchersRouter.post(
       return c.json(r, 200 as any);
     } catch (err: any) {
       const errStatus = Number(err?.statusCode) || 500;
-      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, errStatus as any);
+      return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, errStatus as any);
     }
   }
 );
@@ -281,7 +281,7 @@ vouchersRouter.get(
 
       return c.json(r, 200 as any);
     } catch (err: any) {
-      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500 as any);
+      return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500 as any);
     }
   }
 );

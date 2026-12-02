@@ -543,18 +543,18 @@ export default function VouchersContent(props: Props) {
 
     const handleCopyBookingCode = (bookingCode: string) => {
         navigator.clipboard.writeText(bookingCode);
-        notify.copied('mã đặt chỗ');
+        notify.copied('mã đặt vé');
     };
 
     const handleToggleStatus = async (id: number, currentStatus: boolean) => {
         setIsTogglingId(id);
         try {
             await toggleVoucherStatusApi(id);
-            notify.success(!currentStatus ? 'Đã bật voucher' : 'Đã ẩn voucher');
+            notify.success(!currentStatus ? 'Đã kích hoạt voucher' : 'Đã ngừng hoạt động voucher');
             setVoucherToToggle(null);
             onRefresh();
         } catch (err: any) {
-            notify.error(err, 'Lỗi khi thay đổi trạng thái');
+            notify.error(err, 'Không đổi được trạng thái voucher');
         } finally {
             setIsTogglingId(null);
         }
@@ -568,7 +568,7 @@ export default function VouchersContent(props: Props) {
             setVoucherToDelete(null);
             onRefresh();
         } catch (err: any) {
-            notify.error(err, 'Xóa voucher thất bại');
+            notify.error(err, 'Không xóa được voucher');
         } finally {
             setIsDeletingId(null);
         }
@@ -583,15 +583,15 @@ export default function VouchersContent(props: Props) {
             setVoucherToRestore(null);
             onRefresh();
         } catch (err: any) {
-            notify.error(err, 'Khôi phục thất bại');
+            notify.error(err, 'Không khôi phục được voucher');
         } finally {
             setIsRestoringId(null);
         }
     };
 
     const formatMoney = (n: number | null | undefined) => {
-        if (n === null || n === undefined || isNaN(Number(n))) return '0₫';
-        return Number(n).toLocaleString('vi-VN') + '₫';
+        if (n === null || n === undefined || isNaN(Number(n))) return '0 đ';
+        return Number(n).toLocaleString('vi-VN') + ' đ';
     };
 
     const executeSave = async (payload: any) => {
@@ -609,7 +609,7 @@ export default function VouchersContent(props: Props) {
             setEditData(null);
             onRefresh();
         } catch (err: any) {
-            const message = err.message || 'Lưu voucher thất bại';
+            const message = err.message || 'Không lưu được voucher';
             if (String(message).includes('đã tồn tại')) {
                 // Duplicate code: show it under the code field
                 setConfirmSaveData(null);
@@ -668,7 +668,7 @@ export default function VouchersContent(props: Props) {
         if (payload.scope !== 'all') {
             const packages_chosen = package_choice_of(payload);
             if (!packages_chosen.all_packages && packages_chosen.package_ids.length === 0) {
-                errors.packages = 'Vui lòng chọn ít nhất một gói áp dụng hoặc tích "Tất cả gói"';
+                errors.packages = 'Vui lòng chọn ít nhất một gói áp dụng hoặc chọn "Tất cả gói"';
             }
         }
         const branches_chosen = branch_scope_of(payload);
@@ -750,7 +750,7 @@ export default function VouchersContent(props: Props) {
                 }
                 if (Number(originalItem.min_order_value || 0) !== Number(payload.min_order_value || 0)) {
                     changes.push(
-                        `Đơn hàng tối thiểu: ${formatMoney(originalItem.min_order_value)} → ${formatMoney(payload.min_order_value)}`
+                        `Đơn tối thiểu: ${formatMoney(originalItem.min_order_value)} → ${formatMoney(payload.min_order_value)}`
                     );
                 }
 
@@ -828,10 +828,10 @@ export default function VouchersContent(props: Props) {
         <div className="space-y-6 font-sans">
             {/* PAGE HEADER */}
             <PageHeader
-                title={isDeletedView ? 'Quản lý mã giảm giá đã xóa' : 'Quản lý mã giảm giá'}
+                title={isDeletedView ? 'Voucher đã xóa' : 'Mã giảm giá (Voucher)'}
                 description={
                     isDeletedView
-                        ? `Đang hiển thị ${data.length} voucher trong thùng rác`
+                        ? `Đang hiển thị ${data.length} voucher đã xóa`
                         : `Đang hiển thị ${data.length} voucher`
                 }
             />
@@ -903,7 +903,7 @@ export default function VouchersContent(props: Props) {
                             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${scopeFilter === 'movie' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-900'
                                 }`}
                         >
-                            <Film className="w-3.5 h-3.5" /> Chỉ Phim
+                            <Film className="w-3.5 h-3.5" /> Chỉ phim
                         </button>
                     </div>
 
@@ -911,11 +911,11 @@ export default function VouchersContent(props: Props) {
                     {!isDeletedView && (
                         <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-200 h-10">
                             <span className="text-[11px] font-bold text-slate-500 uppercase whitespace-nowrap">
-                                Chỉ hiện khả dụng
+                                Chỉ hiện đang hoạt động
                             </span>
                             <Switch
                                 checked={showActiveOnly}
-                                aria-label="Chỉ hiện voucher khả dụng"
+                                aria-label="Chỉ hiện voucher đang hoạt động"
                                 onCheckedChange={setShowActiveOnly}
                                 className="data-[state=checked]:bg-green-500 data-[state=unchecked]:bg-gray-300 cursor-pointer"
                             />
@@ -971,7 +971,7 @@ export default function VouchersContent(props: Props) {
                             }}
                             className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer h-10"
                         >
-                            <option value="all">Tất cả Sale</option>
+                            <option value="all">Tất cả nhân viên bán hàng</option>
                             {staffList.map((st) => (
                                 <option key={st.id} value={String(st.id)}>
                                     {st.fullname}
@@ -1099,15 +1099,15 @@ export default function VouchersContent(props: Props) {
                                                 <div className="flex flex-wrap items-center gap-1.5">
                                                     {v.scope === 'movie' ? (
                                                         <Badge variant="outline" className="gap-1 border-blue-200 bg-blue-50 text-[11px] font-semibold text-blue-700">
-                                                            <Film size={10} /> Phim
+                                                            <Film size={10} /> Chỉ phim
                                                         </Badge>
                                                     ) : v.scope === 'all' ? (
                                                         <Badge variant="outline" className="gap-1 border-indigo-200 bg-indigo-50 text-[11px] font-semibold text-indigo-700">
-                                                            <TicketIcon size={10} /> Toàn đơn
+                                                            <TicketIcon size={10} /> Cả phim và VR
                                                         </Badge>
                                                     ) : (
                                                         <Badge variant="outline" className="gap-1 border-purple-200 bg-purple-50 text-[11px] font-semibold text-purple-700">
-                                                            <Gamepad2 size={10} /> VR
+                                                            <Gamepad2 size={10} /> Chỉ VR
                                                         </Badge>
                                                     )}
                                                     {v.sale_name ? (
@@ -1160,14 +1160,14 @@ export default function VouchersContent(props: Props) {
                                                     <span className="text-[11px] font-semibold text-emerald-600">Thu: {formatMoney(v.total_revenue)}</span>
                                                 ) : null}
                                                 {v.per_user_limit ? (
-                                                    <span className="text-[11px] text-slate-400">{v.per_user_limit} lượt/người dùng</span>
+                                                    <span className="text-[11px] text-slate-400">{v.per_user_limit} lượt mỗi khách</span>
                                                 ) : null}
                                             </div>
                                         </TableCell>
                                         <TableCell>
                                             <div className="flex flex-col items-start gap-1">
                                                 {expired ? (
-                                                    <StatusBadge tone="danger">Hết hiệu lực</StatusBadge>
+                                                    <StatusBadge tone="danger">Đã hết hạn</StatusBadge>
                                                 ) : future ? (
                                                     <StatusBadge tone="info">Chưa bắt đầu</StatusBadge>
                                                 ) : (
@@ -1178,12 +1178,12 @@ export default function VouchersContent(props: Props) {
                                                     {v.valid_from ? (
                                                         <>
                                                             {formatVnDate(v.valid_from)}
-                                                            {v.valid_until ? <> → {formatVnDate(v.valid_until)}</> : ' → Vĩnh viễn'}
+                                                            {v.valid_until ? <> → {formatVnDate(v.valid_until)}</> : ' → Không thời hạn'}
                                                         </>
                                                     ) : v.valid_until ? (
                                                         <>→ hết {formatVnDate(v.valid_until)}</>
                                                     ) : (
-                                                        <span className="font-medium text-slate-400">Vĩnh viễn</span>
+                                                        <span className="font-medium text-slate-400">Không thời hạn</span>
                                                     )}
                                                 </span>
                                             </div>
@@ -1269,20 +1269,20 @@ export default function VouchersContent(props: Props) {
                         ? editData?.scope === 'movie'
                             ? 'Chỉnh sửa voucher phim'
                             : editData?.scope === 'all'
-                                ? 'Chỉnh sửa voucher tổng hợp'
+                                ? 'Chỉnh sửa voucher cả phim và VR'
                                 : 'Chỉnh sửa voucher VR'
                         : editData?.scope === 'movie'
-                            ? 'Thêm voucher phim mới'
+                            ? 'Thêm voucher phim'
                             : editData?.scope === 'all'
-                                ? 'Thêm voucher mới'
-                                : 'Thêm voucher VR mới'
+                                ? 'Thêm voucher'
+                                : 'Thêm voucher VR'
                 }
                 subtitle={
                     editData?.scope === 'movie'
-                        ? 'Áp dụng cho vé xem phim — loại giảm, giới hạn & chi nhánh'
+                        ? 'Chỉ phim: mức giảm, giới hạn và chi nhánh'
                         : editData?.scope === 'all'
-                            ? 'Áp dụng cho tất cả dịch vụ — loại giảm, giới hạn & chi nhánh'
-                            : 'Áp dụng cho dịch vụ trải nghiệm VR — loại giảm, giới hạn & chi nhánh'
+                            ? 'Cả phim và VR: mức giảm, giới hạn và chi nhánh'
+                            : 'Chỉ VR: mức giảm, giới hạn và chi nhánh'
                 }
                 footer={
                     <AdminDialogFooter
@@ -1295,15 +1295,15 @@ export default function VouchersContent(props: Props) {
                             <div className="flex items-center gap-2 text-xs text-slate-500">
                                 {editData?.scope === 'movie' ? (
                                     <Badge variant="outline" className="border-blue-200 bg-blue-50 text-[11px] font-semibold text-blue-700">
-                                        <Film className="mr-1 inline h-3 w-3" /> Phạm vi: Phim
+                                        <Film className="mr-1 inline h-3 w-3" /> Phạm vi: Chỉ phim
                                     </Badge>
                                 ) : editData?.scope === 'all' ? (
                                     <Badge variant="outline" className="border-indigo-200 bg-indigo-50 text-[11px] font-semibold text-indigo-700">
-                                        <TicketIcon className="mr-1 inline h-3 w-3" /> Phạm vi: Tất cả
+                                        <TicketIcon className="mr-1 inline h-3 w-3" /> Phạm vi: Cả phim và VR
                                     </Badge>
                                 ) : (
                                     <Badge variant="outline" className="border-purple-200 bg-purple-50 text-[11px] font-semibold text-purple-700">
-                                        <Gamepad2 className="mr-1 inline h-3 w-3" /> Phạm vi: VR
+                                        <Gamepad2 className="mr-1 inline h-3 w-3" /> Phạm vi: Chỉ VR
                                     </Badge>
                                 )}
                                 <span className="hidden md:inline">
@@ -1332,7 +1332,7 @@ export default function VouchersContent(props: Props) {
                                             <Input
                                                 id="fmi_voucher_code"
                                                 aria-invalid={!!fieldErrors.code}
-                                                placeholder="VD: VR20OFF"
+                                                placeholder="Ví dụ: VR20OFF"
                                                 value={editData?.code || ''}
                                                 onChange={(e) => update_fields({ code: e.target.value.replace(/[^a-zA-Z0-9_\-]/g, '') })}
                                                 disabled={!isCodeEditable}
@@ -1384,7 +1384,7 @@ export default function VouchersContent(props: Props) {
                                         <Input
                                             id="fmi_voucher_name"
                                             aria-invalid={!!fieldErrors.name}
-                                            placeholder="VD: Khai trương VR Giảm 20%"
+                                            placeholder="Ví dụ: Khai trương VR giảm 20%"
                                             value={editData?.name || ''}
                                             onChange={(e) => update_fields({ name: e.target.value })}
                                             className={ADMIN_INPUT}
@@ -1392,7 +1392,7 @@ export default function VouchersContent(props: Props) {
                                         />
                                     </FormField>
 
-                                    <FormField label="Nhân viên Sale phụ trách" helper="Ghi nhận hoa hồng / doanh số">
+                                    <FormField label="Nhân viên bán hàng phụ trách" helper="Ghi nhận doanh số theo nhân viên">
                                         <Select
                                             value={editData?.sale_staff_id ? String(editData.sale_staff_id) : 'none'}
                                             onValueChange={(val) => {
@@ -1410,10 +1410,10 @@ export default function VouchersContent(props: Props) {
                                             }}
                                         >
                                             <SelectTrigger className={`${ADMIN_INPUT} bg-white`}>
-                                                <SelectValue placeholder="-- Chọn nhân viên Sale phụ trách --" />
+                                                <SelectValue placeholder="Chọn nhân viên bán hàng phụ trách" />
                                             </SelectTrigger>
                                             <SelectContent className="rounded-xl">
-                                                <SelectItem value="none">-- Không gán Sale (voucher chung) --</SelectItem>
+                                                <SelectItem value="none">Không gán nhân viên (voucher chung)</SelectItem>
                                                 {staffList.map((st) => (
                                                     <SelectItem key={st.id} value={String(st.id)}>
                                                         {st.fullname} ({st.email})
@@ -1445,9 +1445,9 @@ export default function VouchersContent(props: Props) {
                                                 <SelectValue placeholder="Chọn phạm vi áp dụng" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value="all">Toàn bộ hóa đơn (tất cả dịch vụ)</SelectItem>
-                                                <SelectItem value="vr">Trải nghiệm VR</SelectItem>
-                                                <SelectItem value="movie">Vé xem phim</SelectItem>
+                                                <SelectItem value="all">Cả phim và VR</SelectItem>
+                                                <SelectItem value="vr">Chỉ VR</SelectItem>
+                                                <SelectItem value="movie">Chỉ phim</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     </FormField>
@@ -1485,7 +1485,7 @@ export default function VouchersContent(props: Props) {
                                     </div>
 
                                     <FormField
-                                        label={`Giá trị giảm (${editData?.discount_type === 'fixed' ? 'VNĐ' : '1-100 %'})`}
+                                        label={`Giá trị giảm (${editData?.discount_type === 'fixed' ? 'đ' : '1-100 %'})`}
                                         htmlFor="fmi_voucher_discount_value"
                                         required
                                         error={fieldErrors.discount_value}
@@ -1494,7 +1494,7 @@ export default function VouchersContent(props: Props) {
                                             id="fmi_voucher_discount_value"
                                             aria-invalid={!!fieldErrors.discount_value}
                                             type="text"
-                                            placeholder={editData?.discount_type === 'fixed' ? 'VD: 50000' : 'VD: 20'}
+                                            placeholder={editData?.discount_type === 'fixed' ? 'Ví dụ: 50000' : 'Ví dụ: 20'}
                                             value={
                                                 editData?.discount_value !== undefined && editData?.discount_value !== null
                                                     ? Number(editData.discount_value).toLocaleString('vi-VN')
@@ -1512,7 +1512,7 @@ export default function VouchersContent(props: Props) {
                                         <FormField label="Giảm tối đa / đơn (để trống = không giới hạn)">
                                             <Input
                                                 type="text"
-                                                placeholder="VD: 50000"
+                                                placeholder="Ví dụ: 50000"
                                                 value={editData?.max_discount ? Number(editData.max_discount).toLocaleString('vi-VN') : ''}
                                                 onChange={(e) => {
                                                     const v = Number(e.target.value.replace(/[^\d]/g, ''));
@@ -1526,7 +1526,7 @@ export default function VouchersContent(props: Props) {
                                         </FormField>
                                     ) : null}
 
-                                    <FormField label="Đơn hàng tối thiểu (VNĐ)">
+                                    <FormField label="Đơn tối thiểu (đ)">
                                         <Input
                                             type="text"
                                             placeholder="Để trống hoặc 0 = không yêu cầu"
@@ -1567,7 +1567,7 @@ export default function VouchersContent(props: Props) {
                                                 className={ADMIN_INPUT}
                                             />
                                         </FormField>
-                                        <FormField label="Lượt / 1 người dùng">
+                                        <FormField label="Số lượt mỗi khách">
                                             <Input
                                                 placeholder="Mặc định 1"
                                                 value={editData?.per_user_limit ?? 1}
@@ -1622,7 +1622,7 @@ export default function VouchersContent(props: Props) {
                                                 htmlFor="voucher-is-permanent"
                                                 className="text-xs font-bold text-indigo-700 cursor-pointer select-none"
                                             >
-                                                Áp dụng vĩnh viễn
+                                                Không thời hạn
                                             </label>
                                         </div>
                                     </div>
@@ -1660,7 +1660,7 @@ export default function VouchersContent(props: Props) {
                                     </div>
                                     <p className="text-[11px] text-slate-400">
                                         {isPermanent
-                                            ? 'Voucher có hiệu lực vĩnh viễn (áp dụng ngay lập tức và không bao giờ hết hạn).'
+                                            ? 'Voucher dùng được ngay và không có hạn.'
                                             : 'Voucher bắt đầu và kết thúc theo ngày giờ đã chọn ở trên.'}
                                     </p>
                                 </FormSection>
@@ -1762,7 +1762,7 @@ export default function VouchersContent(props: Props) {
                                                             className="text-[11px] border-green-300 bg-green-50 text-green-700 px-2 py-0 rounded-full"
                                                         >
                                                             <Check className="mr-1 inline h-3 w-3" />
-                                                            Chỉ áp {appliedList.length} gói
+                                                            Chỉ áp dụng {appliedList.length} gói
                                                         </Badge>
                                                     )}
                                                     {mode === 'all' && (
@@ -1770,7 +1770,7 @@ export default function VouchersContent(props: Props) {
                                                             variant="outline"
                                                             className="text-[11px] border-slate-300 bg-slate-50 text-slate-600 px-2 py-0 rounded-full"
                                                         >
-                                                            Áp tất cả
+                                                            Áp dụng mọi gói
                                                         </Badge>
                                                     )}
                                                     <span className="ml-auto text-[11px] font-normal text-slate-500">{scopeConfig.hint}</span>
@@ -1826,7 +1826,7 @@ export default function VouchersContent(props: Props) {
                                                 </div>
                                                 {mode === 'whitelist' && appliedList.length === 0 && (
                                                     <p className="rounded-md bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-700">
-                                                        Chưa chọn gói nào: hãy chọn gói áp dụng hoặc tích "Tất cả gói"
+                                                        Chưa chọn gói nào: hãy chọn gói áp dụng hoặc chọn "Tất cả gói"
                                                     </p>
                                                 )}
                                                 <FieldError message={fieldErrors.packages} />
@@ -1880,8 +1880,8 @@ export default function VouchersContent(props: Props) {
 
                                     <div className="flex items-center justify-between pt-3 border-t border-slate-100">
                                         <div>
-                                            <Label htmlFor="fmi_voucher_is_active" className="text-xs font-semibold text-gray-700 block">Trạng thái kích hoạt</Label>
-                                            <p className="text-[11px] text-slate-400">Bật = khách hàng có thể áp dụng voucher</p>
+                                            <Label htmlFor="fmi_voucher_is_active" className="text-xs font-semibold text-gray-700 block">Kích hoạt</Label>
+                                            <p className="text-[11px] text-slate-400">Bật để khách dùng được mã này</p>
                                         </div>
                                         <Switch
                                             id="fmi_voucher_is_active"
@@ -1916,7 +1916,7 @@ export default function VouchersContent(props: Props) {
                 mode="view"
                 size="lg"
                 icon={<Eye className="h-5 w-5" />}
-                title="Hồ sơ voucher"
+                title="Chi tiết voucher"
                 titleExtra={
                     selectedVoucher ? (
                         <>
@@ -1935,7 +1935,7 @@ export default function VouchersContent(props: Props) {
                             )}
                             {(!selectedVoucher.scope || selectedVoucher.scope === 'all') && (
                                 <Badge variant="outline" className="gap-1 border-indigo-200 bg-indigo-50 text-[11px] font-bold uppercase text-indigo-700">
-                                    <TicketIcon className="h-3 w-3" /> Mọi dịch vụ
+                                    <TicketIcon className="h-3 w-3" /> Cả phim và VR
                                 </Badge>
                             )}
                         </>
@@ -2006,7 +2006,7 @@ export default function VouchersContent(props: Props) {
 
                                                     <div className="w-full md:w-56 shrink-0 bg-blue-50/50 border border-blue-100 rounded-xl p-3.5 space-y-1">
                                                         <p className="text-[11px] uppercase font-bold text-blue-600 flex items-center gap-1.5 mb-1">
-                                                            <User size={12} /> NHÂN VIÊN SALE PHỤ TRÁCH
+                                                            <User size={12} /> NHÂN VIÊN BÁN HÀNG PHỤ TRÁCH
                                                         </p>
                                                         {displaySaleName ? (
                                                             <div>
@@ -2016,18 +2016,18 @@ export default function VouchersContent(props: Props) {
                                                                 )}
                                                             </div>
                                                         ) : (
-                                                            <p className="text-xs text-slate-500 italic">Không gán Sale (voucher chung)</p>
+                                                            <p className="text-xs text-slate-500 italic">Không gán nhân viên (voucher chung)</p>
                                                         )}
                                                     </div>
                                                 </div>
                                             </div>
 
-                                            {/* KHỐI 2: THIẾT LẬP TÀI CHÍNH */}
+                                            {/* KHỐI 2: MỨC GIẢM & ĐIỀU KIỆN */}
                                             <div className={`${ADMIN_CARD} p-4 space-y-3`}>
                                                 <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                                                     <div className="flex items-center gap-2">
                                                         <Percent size={15} className="text-emerald-500" />
-                                                        <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wide">THIẾT LẬP TÀI CHÍNH</h3>
+                                                        <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wide">MỨC GIẢM & ĐIỀU KIỆN</h3>
                                                     </div>
                                                     <StatusBadge status={selectedVoucher.is_active ? 'active' : 'inactive'} />
                                                 </div>
@@ -2051,7 +2051,7 @@ export default function VouchersContent(props: Props) {
                                                         </p>
                                                     </div>
                                                     <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                                                        <p className="text-[11px] uppercase font-bold text-slate-400 mb-1">ĐƠN HÀNG TỐI THIỂU</p>
+                                                        <p className="text-[11px] uppercase font-bold text-slate-400 mb-1">ĐƠN TỐI THIỂU</p>
                                                         <p className="font-bold text-slate-800">{formatMoney(selectedVoucher.min_order_value || 0)}</p>
                                                     </div>
                                                     <div className="bg-emerald-50/60 rounded-xl p-3 border border-emerald-100">
@@ -2077,7 +2077,7 @@ export default function VouchersContent(props: Props) {
                                                             <p className="font-semibold text-slate-800">
                                                                 {selectedVoucher.valid_from ? formatVnDateTime(selectedVoucher.valid_from) : 'Từ khi tạo'}
                                                                 {' → '}
-                                                                {selectedVoucher.valid_until ? formatVnDateTime(selectedVoucher.valid_until) : 'Không hết hạn'}
+                                                                {selectedVoucher.valid_until ? formatVnDateTime(selectedVoucher.valid_until) : 'Không thời hạn'}
                                                             </p>
                                                         </div>
 
@@ -2105,7 +2105,7 @@ export default function VouchersContent(props: Props) {
                                                                 ) : null}
                                                             </div>
                                                             <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                                                                <p className="text-[11px] uppercase font-bold text-slate-400 mb-0.5">GIỚI HẠN / 1 NGƯỜI DÙNG</p>
+                                                                <p className="text-[11px] uppercase font-bold text-slate-400 mb-0.5">SỐ LƯỢT MỖI KHÁCH</p>
                                                                 <p className="font-bold text-slate-800">{selectedVoucher.per_user_limit ?? 1} lượt</p>
                                                             </div>
                                                         </div>
@@ -2122,10 +2122,10 @@ export default function VouchersContent(props: Props) {
                                                         {(() => {
                                                             const scopeText =
                                                                 selectedVoucher.scope === 'vr'
-                                                                    ? 'Dịch vụ Trải nghiệm VR'
+                                                                    ? 'Chỉ VR'
                                                                     : selectedVoucher.scope === 'movie'
-                                                                        ? 'Vé xem phim & gói phim'
-                                                                        : 'Tất cả dịch vụ hệ thống';
+                                                                        ? 'Chỉ phim'
+                                                                        : 'Cả phim và VR';
 
                                                             const hasSpecificApplied = applied.length > 0;
                                                             const isAllPackages = !hasSpecificApplied && !noPackageYet;
@@ -2138,7 +2138,7 @@ export default function VouchersContent(props: Props) {
                                                                         </span>
                                                                         {isAllPackages ? (
                                                                             <Badge variant="outline" className="border-purple-200 bg-purple-50 text-purple-700 text-[11px] font-semibold px-2 py-0.5 rounded-full">
-                                                                                Áp dụng tất cả ({detailPackages.length > 0 ? detailPackages.length : 'Tất cả'} gói)
+                                                                                Áp dụng mọi gói{detailPackages.length > 0 ? ` (${detailPackages.length} gói)` : ''}
                                                                             </Badge>
                                                                         ) : noPackageYet ? (
                                                                             <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700 text-[11px] font-semibold px-2 py-0.5 rounded-full">
@@ -2146,7 +2146,7 @@ export default function VouchersContent(props: Props) {
                                                                             </Badge>
                                                                         ) : (
                                                                             <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px] font-semibold px-2 py-0.5 rounded-full">
-                                                                                Chỉ áp dụng {applied.length} gói chỉ định
+                                                                                Chỉ áp dụng {applied.length} gói
                                                                             </Badge>
                                                                         )}
                                                                     </div>
@@ -2223,7 +2223,7 @@ export default function VouchersContent(props: Props) {
                                                     <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
                                                         <History size={15} className="text-slate-500" />
                                                         <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                                                            LỊCH SỬ GIAO DỊCH ({recent.length}
+                                                            LỊCH SỬ DÙNG MÃ ({recent.length}
                                                             {selectedVoucher.redemption_total_count ? ` / ${selectedVoucher.redemption_total_count}` : ''} LẦN DÙNG GẦN NHẤT)
                                                         </h3>
                                                     </div>
@@ -2231,7 +2231,7 @@ export default function VouchersContent(props: Props) {
                                                         <Table>
                                                             <TableHeader className="bg-slate-50">
                                                                 <TableRow className="hover:bg-transparent border-none">
-                                                                    <TableHead className="text-[11px] font-bold uppercase py-2">MÃ VÉ</TableHead>
+                                                                    <TableHead className="text-[11px] font-bold uppercase py-2">MÃ ĐẶT VÉ</TableHead>
                                                                     <TableHead className="text-[11px] font-bold uppercase py-2">MỨC GIẢM</TableHead>
                                                                     <TableHead className="text-[11px] font-bold uppercase py-2">THỜI GIAN</TableHead>
                                                                 </TableRow>
@@ -2247,8 +2247,8 @@ export default function VouchersContent(props: Props) {
                                                                                         type="button"
                                                                                         onClick={() => handleCopyBookingCode(r.booking_code)}
                                                                                         className="text-slate-400 hover:text-slate-700"
-                                                                                        aria-label="Sao chép mã đặt chỗ"
-                                                                                        title="Sao chép mã đặt chỗ (dán vào ô tìm kiếm ở mục Giao dịch)"
+                                                                                        aria-label="Sao chép mã đặt vé"
+                                                                                        title="Sao chép mã đặt vé (dán vào ô tìm kiếm ở trang Đơn hàng)"
                                                                                     >
                                                                                         <Copy className="w-3 h-3" />
                                                                                     </button>
@@ -2327,11 +2327,11 @@ export default function VouchersContent(props: Props) {
                             ))}
                         </span>
                         <span className="block text-xs italic text-slate-500">
-                            Thay đổi này sẽ tác động trực tiếp đến mức ưu đãi khi khách hàng áp dụng voucher cho các đơn hàng mới.
+                            Thay đổi này sẽ tác động trực tiếp đến mức ưu đãi khi khách hàng áp dụng voucher cho các đơn mới.
                         </span>
                     </span>
                 }
-                confirmText="Xác nhận lưu"
+                confirmText="Lưu"
                 busy={isSaving}
                 onConfirm={() => confirmSaveData && executeSave(confirmSaveData.payload)}
             />
@@ -2341,7 +2341,7 @@ export default function VouchersContent(props: Props) {
                 open={!!voucherToToggle}
                 onOpenChange={(open) => !open && setVoucherToToggle(null)}
                 variant={voucherToToggle?.currentStatus ? 'warning' : 'info'}
-                title={voucherToToggle?.currentStatus ? 'Xác nhận ẩn voucher' : 'Xác nhận kích hoạt voucher'}
+                title={voucherToToggle?.currentStatus ? 'Ngừng hoạt động voucher?' : 'Kích hoạt voucher?'}
                 description={(() => {
                     const toggled = data.find((row) => row.id === voucherToToggle?.id);
                     return (
@@ -2353,18 +2353,18 @@ export default function VouchersContent(props: Props) {
                             <span className="block">
                                 {voucherToToggle?.currentStatus ? (
                                     <>
-                                        Voucher sẽ <strong>không còn áp dụng được</strong> cho khách hàng.
+                                        Khách <strong>không dùng được</strong> mã này nữa.
                                     </>
                                 ) : (
                                     <>
-                                        Voucher sẽ <strong>hiển thị công khai</strong> và sẵn sàng cho khách hàng áp dụng.
+                                        Khách dùng được mã này.
                                     </>
                                 )}
                             </span>
                         </span>
                     );
                 })()}
-                confirmText={voucherToToggle?.currentStatus ? 'Đồng ý ẩn' : 'Đồng ý kích hoạt'}
+                confirmText={voucherToToggle?.currentStatus ? 'Ngừng hoạt động' : 'Kích hoạt'}
                 busy={isTogglingId !== null}
                 onConfirm={() => {
                     if (voucherToToggle) handleToggleStatus(voucherToToggle.id, voucherToToggle.currentStatus);

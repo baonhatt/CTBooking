@@ -11,6 +11,14 @@ export const CONFIRMABLE_STATUSES = ['paid', 'failed'];
 const TRANSACTION_ID_MAX_LENGTH = 100;
 /** Most money rows one confirmation may accept */
 const MAX_ACCEPTED_ROWS = 20;
+/** The payment status words of the audit line (the same words as the Đơn hàng screen) */
+const PAYMENT_STATUS_WORDS: Record<string, string> = {
+  paid: 'Đã thanh toán',
+  pending: 'Chờ thanh toán',
+  failed: 'Đã hủy',
+  cancelled: 'Đã hủy',
+  expired: 'Hết hạn thanh toán'
+};
 
 export interface ConfirmStaff {
   id?: number;
@@ -66,14 +74,14 @@ export async function confirmBookingImpl(
 ) {
   const paymentId = Number(body.payment_id);
   if (!Number.isInteger(paymentId) || paymentId <= 0) {
-    return { status: 400, message: 'Thiếu mã đơn cần xác nhận.' };
+    return { status: 400, message: 'Chưa chọn đơn cần xác nhận.' };
   }
 
   const requestedStatus = String(body.payment_status ?? '')
     .trim()
     .toLowerCase();
   if (!CONFIRMABLE_STATUSES.includes(requestedStatus)) {
-    return { status: 400, message: 'Trạng thái không hợp lệ. Chỉ nhận paid hoặc failed.' };
+    return { status: 400, message: 'Trạng thái không hợp lệ: chỉ xác nhận thanh toán hoặc hủy thanh toán.' };
   }
 
   const chosen = readChosenRows(body.payment_ids);
@@ -89,12 +97,12 @@ export async function confirmBookingImpl(
 
   const booking = await db.query.bookings.findFirst({ where: eq(tables.bookings.id, paymentId) });
   if (!booking) {
-    return { status: 404, message: 'Không tìm thấy đặt vé.' };
+    return { status: 404, message: 'Không tìm thấy đơn.' };
   }
 
   if (restrictToBranchIds !== null) {
     if (booking.branch_id === null || booking.branch_id === undefined) {
-      return { status: 403, message: 'Đơn này chưa có chi nhánh, chỉ Super Admin được xác nhận.' };
+      return { status: 403, message: 'Đơn này chưa có chi nhánh, chỉ siêu quản trị được xác nhận.' };
     }
     if (!restrictToBranchIds.includes(Number(booking.branch_id))) {
       return { status: 403, message: 'Bạn không có quyền xác nhận đơn thuộc chi nhánh khác.' };
@@ -131,7 +139,7 @@ export async function confirmBookingImpl(
     const extra = chosenAmounts.length === 1 ? chosenAmounts[0] - Math.round(Number(booking.total_price || 0)) : 0;
     if (extra <= 0) return { status: 400, message: 'Chỉ ghi tiền hoàn khi nhận một khoản chuyển dư.' };
     if (refund.refund_amount > extra) {
-      return { status: 400, message: `Số tiền hoàn không được lớn hơn phần chuyển dư (${extra.toLocaleString('vi-VN')} ₫).` };
+      return { status: 400, message: `Số tiền hoàn không được lớn hơn phần chuyển dư (${extra.toLocaleString('vi-VN')} đ).` };
     }
     const tooEarly = refundDateProblem(refund.refunded_at, chosenMoneyAt);
     if (tooEarly) return { status: 400, message: tooEarly };
@@ -181,7 +189,7 @@ export async function confirmBookingImpl(
       requestedStatus === 'paid' ? 'confirm_payment' : 'cancel_payment',
       'booking',
       paymentId,
-      `Nhân viên ${requestedStatus === 'paid' ? 'xác nhận thanh toán' : 'huỷ thanh toán'} đơn #${paymentId} (trạng thái trước: ${previousStatus || 'rỗng'}). Ghi chú: ${note.text}${refundLine ? '; ' + refundLine : ''}.${warnings}`,
+      `Nhân viên ${requestedStatus === 'paid' ? 'xác nhận thanh toán' : 'hủy thanh toán'} đơn ${booking.booking_code || booking.pay_txt_code || 'chưa có mã đặt vé'} (trước đó: ${PAYMENT_STATUS_WORDS[previousStatus] || previousStatus || 'chưa có trạng thái'}). Ghi chú: ${note.text}${refundLine ? '; ' + refundLine : ''}.${warnings}`,
       staff.id || null,
       staff.email,
       staff.fullname,

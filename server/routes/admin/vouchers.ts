@@ -549,7 +549,7 @@ export async function createVoucherImpl(
   restrictToBranchIds?: number[] | null
 ) {
   const cleanCode = (args.code || '').trim().toUpperCase();
-  if (!cleanCode) throw Object.assign(new Error('Mã voucher không được trống'), { statusCode: 400 });
+  if (!cleanCode) throw Object.assign(new Error('Vui lòng nhập mã voucher.'), { statusCode: 400 });
   validateVoucherFields({ ...args, scope: args.scope || 'all' });
   const dValue = Number(args.discount_value);
   // Where and on what it applies: the form must say so; a missing choice is refused (never "every branch")
@@ -595,7 +595,7 @@ export async function createVoucherImpl(
     if (!voucher) {
       voucher = await anyDb.query.vouchers.findFirst({ where: eq(tables.vouchers.code, cleanCode) });
     }
-    if (!voucher) throw new Error('Không thể tạo voucher');
+    if (!voucher) throw new Error('Không tạo được voucher.');
     await runBatch(anyDb, [
       ...(await branchScopeStatements(anyDb, 'voucher', voucher.id, branchScope)),
       ...(await voucherPackagesStatements(anyDb, voucher.id, packageChoice))
@@ -674,7 +674,7 @@ export async function updateVoucherImpl(
   if (restrictToBranchIds !== null && restrictToBranchIds !== undefined) {
     const hasAccess = staffMayModify(oldScope, restrictToBranchIds);
     if (!hasAccess) {
-      const err: any = new Error('Voucher thuộc nhiều chi nhánh hoặc chi nhánh khác, chỉ Super Admin hoặc người quản lý đủ các chi nhánh đó được sửa');
+      const err: any = new Error('Voucher thuộc nhiều chi nhánh hoặc chi nhánh khác, chỉ siêu quản trị hoặc người quản lý đủ các chi nhánh đó sửa được.');
       err.statusCode = 403;
       throw err;
     }
@@ -794,7 +794,7 @@ export async function toggleVoucherStatusImpl(
   if (restrictToBranchIds !== null && restrictToBranchIds !== undefined) {
     const hasAccess = staffMayModify(await readVoucherScope(anyDb, id), restrictToBranchIds);
     if (!hasAccess) {
-      const err: any = new Error('Không có quyền thay đổi trạng thái voucher này');
+      const err: any = new Error('Bạn không có quyền kích hoạt hoặc ngừng hoạt động voucher này.');
       err.statusCode = 403;
       throw err;
     }
@@ -814,7 +814,7 @@ export async function toggleVoucherStatusImpl(
       'update',
       'voucher',
       id,
-      `${newStatus ? 'Kích hoạt' : 'Vô hiệu hóa'} voucher: ${existing.code}`,
+      `${newStatus ? 'Kích hoạt' : 'Ngừng hoạt động'} voucher: ${existing.code}`,
       staffInfo.id,
       staffInfo.email,
       staffInfo.fullname,

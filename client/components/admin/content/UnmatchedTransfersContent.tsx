@@ -58,7 +58,7 @@ const STATUS_TABS: Array<{ key: UnmatchedTransfer['status']; label: string }> = 
 // HELPERS
 // ============================================================
 
-const format_money = (amount: number) => `${Number(amount || 0).toLocaleString('vi-VN')} ₫`;
+const format_money = (amount: number) => `${Number(amount || 0).toLocaleString('vi-VN')} đ`;
 
 /** The account the money reached, as SePay reported it (main account / virtual account), or '' when unknown */
 function receiving_account(transfer: UnmatchedTransfer) {
@@ -75,7 +75,7 @@ function format_time(value: string | null) {
 // PAGE
 // ============================================================
 
-// One tab of the "Đơn cần xử lý" page (ActionItemsContent), which has the page title and the reload button
+// One tab of the "Việc cần xử lý" page (ActionItemsContent), which has the page title and the reload button
 export default function UnmatchedTransfersContent() {
   const can_resolve = useStaffPermission('ticket_check', 'validate');
   const [status, set_status] = useState<UnmatchedTransfer['status']>('open');
@@ -160,7 +160,7 @@ export default function UnmatchedTransfersContent() {
         ) : items.length === 0 ? (
           <EmptyState
             title={status === 'open' ? 'Không có chuyển khoản nào cần xử lý' : 'Chưa có dữ liệu'}
-            description={status === 'open' ? 'Mọi khoản tiền vào đều đã khớp với đơn hàng.' : undefined}
+            description={status === 'open' ? 'Mọi khoản tiền vào đều đã khớp với đơn.' : undefined}
           />
         ) : (
           <table className="w-full min-w-[760px] text-sm">
@@ -207,7 +207,7 @@ export default function UnmatchedTransfersContent() {
                           </button>
                         </div>
                       ) : (
-                        <span className="text-xs text-slate-400">Cần quyền xác nhận thanh toán</span>
+                        <span className="text-xs text-slate-400">Cần quyền "Soát vé – Xác nhận vé"</span>
                       )
                     ) : (
                       <div className="space-y-1 text-xs text-slate-600">
@@ -240,7 +240,7 @@ export default function UnmatchedTransfersContent() {
         page={page}
         totalPages={total_pages}
         onPageChange={set_page}
-        totalLabel={`${total} giao dịch`}
+        totalLabel={`${total} khoản chuyển`}
       />
 
       <AssignDialog transfer={assign_target} onClose={() => set_assign_target(null)} onDone={after_change} />
@@ -350,13 +350,13 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
     >
       <div className="space-y-3 text-sm">
         <label htmlFor="fmi_assign_pay_code" className="block font-semibold text-slate-700">
-          Mã đơn (nội dung chuyển khoản của đơn, dạng CS…)
+          Nội dung chuyển khoản của đơn (dạng CS...)
         </label>
         <Input
           id="fmi_assign_pay_code"
           value={pay_code}
           onChange={(event) => set_pay_code(event.target.value.toUpperCase())}
-          placeholder="VD: CS176382012345"
+          placeholder="Ví dụ: CS176382012345"
           className={`${ADMIN_INPUT} font-mono`}
           autoFocus
         />
@@ -373,7 +373,7 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
           id="fmi_assign_note"
           value={note}
           onChange={(event) => set_note(event.target.value)}
-          placeholder="VD: Khách ghi sai nội dung, đã gọi xác nhận SĐT / Thiếu 5.000 ₫, khách trả tiền mặt"
+          placeholder="Ví dụ: Khách ghi sai nội dung, đã gọi xác nhận SĐT / Thiếu 5.000 đ, khách trả tiền mặt"
           rows={3}
           maxLength={300}
         />
@@ -381,8 +381,8 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
           <AlertTriangle className="h-4 w-4 shrink-0" />
           {/* one span: in a flex row every loose text and <b> would become its own column */}
           <span>
-            Đơn sẽ được chuyển sang <b>đã thanh toán</b> và gửi mail vé cho khách, kể cả khi tiền thiếu hoặc dư: hãy ghi rõ lý
-            do. Tìm mã đơn ở trang Hóa đơn &amp; đơn hàng theo SĐT hoặc email khách.
+            Đơn sẽ được chuyển sang <b>đã thanh toán</b> và gửi email vé cho khách, kể cả khi tiền thiếu hoặc dư: hãy ghi rõ lý
+            do. Tìm đơn ở trang Đơn hàng theo SĐT hoặc email khách; nội dung chuyển khoản nằm trong chi tiết đơn.
           </span>
         </p>
       </div>
@@ -411,7 +411,7 @@ function IgnoreDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
     set_busy(true);
     try {
       await ignoreUnmatchedTransferApi(transfer.id, note.trim(), refund_payload(refund));
-      notify.success('Đã bỏ qua giao dịch');
+      notify.success('Đã bỏ qua khoản chuyển');
       onClose();
       onDone();
     } catch (error) {
@@ -457,7 +457,7 @@ function IgnoreDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
           id="fmi_ignore_note"
           value={note}
           onChange={(event) => set_note(event.target.value)}
-          placeholder="VD: Không phải tiền vé / Đã hoàn tiền cho khách ngày …"
+          placeholder="Ví dụ: Không phải tiền vé / Đã hoàn tiền cho khách ngày ..."
           rows={3}
           maxLength={300}
         />
