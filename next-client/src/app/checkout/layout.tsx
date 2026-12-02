@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Xác Nhận Thanh Toán',
+  title: 'Xác nhận thanh toán',
   robots: { index: false, follow: false }
 };
 

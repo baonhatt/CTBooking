@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Film, Gamepad2 } from 'lucide-react';
 import { voucherScopeLabel } from '@shared/booking-invoice';
+import { formatDurationMinutes } from '@shared/duration';
 import {
   type OrderItem,
   type OrderItemMovie,
@@ -56,15 +57,15 @@ function LineAmount({ line, className }: { line: OrderItem; className: string })
   );
 }
 
-/** One movie of a package: icon, title and length ("(8p)" stays right after the title, also when the title wraps). */
+/** One movie of a package: icon, title and length ("(5 phút 20 giây)" stays right after the title, also when the title wraps). */
 function MovieEntry({ movie }: { movie: OrderItemMovie }) {
   return (
     <span className="flex items-start gap-1.5 min-w-0">
       <Film className="w-3 h-3 mt-[2px] shrink-0 text-slate-500" />
       <span className="min-w-0 break-words">
         {movie.title}
-        {movie.duration_min ? (
-          <span className="ml-1.5 text-slate-500 whitespace-nowrap">({movie.duration_min}p)</span>
+        {formatDurationMinutes(movie.duration_min) ? (
+          <span className="ml-1.5 text-slate-500 whitespace-nowrap">({formatDurationMinutes(movie.duration_min)})</span>
         ) : null}
       </span>
     </span>
@@ -147,12 +148,13 @@ function LineMovies({ line }: { line: OrderItem }) {
 // ==================== LINE GROUPS ====================
 
 function MovieLines({ lines }: { lines: OrderItem[] }) {
-  const ticketCount = lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
+  // A movie package may hold several tickets (a group package), so the count is of packages, not tickets
+  const packageCount = lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
   return (
     <div className="space-y-3 rounded-xl bg-white/[0.03] border border-white/5 p-3">
       <div className="flex justify-between items-center text-xs text-gray-400 font-bold uppercase tracking-wider">
         <span>Gói vé phim</span>
-        <span>{ticketCount} vé</span>
+        <span>{packageCount} gói</span>
       </div>
       {lines.map((line, lineIndex) => (
         <div key={line.id ?? lineIndex} className="space-y-1">
@@ -186,7 +188,9 @@ function VrLines({ lines }: { lines: OrderItem[] }) {
         <div key={line.id ?? lineIndex} className="flex justify-between items-center gap-3 text-sm">
           <span className="text-purple-100 font-medium max-w-[60%]">
             {orderItemName(line)}
-            {line.duration_min ? <span className="ml-1 text-xs text-gray-400">({line.duration_min}&apos;)</span> : null}
+            {formatDurationMinutes(line.duration_min) ? (
+              <span className="ml-1 text-xs text-gray-400">({formatDurationMinutes(line.duration_min)})</span>
+            ) : null}
             {isOrderItemDiscounted(line) ? <DiscountedBadge /> : null}
           </span>
           <div className="flex items-center gap-3">

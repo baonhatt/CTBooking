@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { optimizeCloudinaryUrl } from '@/lib/utils';
 import { useBranch } from '@/hooks/useBranch';
+import { formatDurationMinutes } from '@shared/duration';
 
 export default function CartDrawer() {
   const router = useRouter();
@@ -329,7 +330,7 @@ export default function CartDrawer() {
                               <span className="text-xs text-cyan-300 font-medium">Hologram 8K đa chiều</span>
                             ) : (
                               <span className="text-xs text-purple-300 font-medium">
-                                {item.duration_min ? `${item.duration_min} phút • ` : ''}Thực tế ảo
+                                {formatDurationMinutes(item.duration_min) ? `${formatDurationMinutes(item.duration_min)} • ` : ''}Thực tế ảo
                               </span>
                             )}
                           </div>
@@ -394,7 +395,7 @@ export default function CartDrawer() {
                     disabled={selectedCount === 0}
                     className="h-12 px-6 rounded-xl font-extrabold text-sm sm:text-base bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 hover:from-cyan-400 hover:via-blue-500 hover:to-purple-500 text-white shadow-[0_0_30px_rgba(59,130,246,0.4)] disabled:opacity-50 disabled:cursor-not-allowed group transition-all"
                   >
-                    <span>Tiến hành Đặt vé</span>
+                    <span>Tiến hành đặt vé</span>
                     <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
                   </Button>
                 </div>

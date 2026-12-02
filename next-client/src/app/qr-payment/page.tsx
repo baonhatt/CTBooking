@@ -521,7 +521,7 @@ export default function QRPaymentPage() {
                         <h1 className="text-xl font-bold">Chưa thể thanh toán chuyển khoản</h1>
                         <p className="text-gray-300 leading-relaxed">
                             Chi nhánh này chưa có tài khoản nhận chuyển khoản nên chưa thể thanh toán bằng mã QR.
-                            Vui lòng gọi hotline <span className="font-bold text-blue-400">{hotline}</span> để được hỗ trợ đặt vé.
+                            Vui lòng gọi hotline <span className="font-bold text-blue-400 whitespace-nowrap">{hotline}</span> để được hỗ trợ đặt vé.
                         </p>
                         <Button onClick={performCancelPayment} className="bg-red-600 hover:bg-red-500 text-white">
                             Hủy đơn và quay lại
@@ -735,7 +735,7 @@ export default function QRPaymentPage() {
                                         {SUPPORT_HOURS_TEXT}
                                         {openingHoursText(branchHours.opensAt, branchHours.closesAt)}:
                                     </span>
-                                    <a href={`tel:${hotline.replace(/[^0-9+]/g, '')}`} className="text-sm text-blue-400 font-black tracking-tight">
+                                    <a href={`tel:${hotline.replace(/[^0-9+]/g, '')}`} className="shrink-0 whitespace-nowrap text-sm text-blue-400 font-black tracking-tight">
                                         {hotline}
                                     </a>
                                 </div>
@@ -815,7 +815,7 @@ export default function QRPaymentPage() {
                             <br />
                             <br />
                             Nếu bạn đã chuyển khoản mà sau 5 phút vẫn chưa thấy xác nhận, vui lòng liên hệ hotline{' '}
-                            <span className="font-bold text-blue-400">{hotline}</span> và cung cấp nội dung chuyển khoản.
+                            <span className="font-bold text-blue-400 whitespace-nowrap">{hotline}</span> và cung cấp nội dung chuyển khoản.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -849,7 +849,7 @@ export default function QRPaymentPage() {
                                     <p>
                                         Đơn đã hết hạn nên hệ thống không tự xác nhận. Nhân viên sẽ đối chiếu khoản chuyển và xác nhận vé
                                         (hoặc hoàn tiền) cho bạn. Cần hỗ trợ nhanh, liên hệ hotline{' '}
-                                        <span className="font-bold text-blue-400">{hotline}</span> và cung cấp thông tin dưới đây.
+                                        <span className="font-bold text-blue-400 whitespace-nowrap">{hotline}</span> và cung cấp thông tin dưới đây.
                                     </p>
                                     <div className="flex items-center justify-between gap-2">
                                         <p className="min-w-0">

@@ -259,7 +259,7 @@ export default function Checkout() {
                                                 <p className="text-sm text-slate-300 leading-relaxed">
                                                         Thiết bị này không còn lưu đơn vừa đặt. Nếu đơn đã thanh toán, mã đặt vé đã được gửi tới email bạn dùng khi đặt vé;
                                                         nếu có đăng nhập, bạn cũng xem lại được ở mục Tài khoản. Cần hỗ trợ, vui lòng gọi hotline{' '}
-                                                        <b className="text-white">{hotline}</b>.
+                                                        <b className="text-white whitespace-nowrap">{hotline}</b>.
                                                 </p>
                                                 <div className="flex flex-col gap-2 pt-2">
                                                         <Button className="h-11 bg-blue-600 hover:bg-blue-700 text-white" onClick={() => router.push('/account')}>
@@ -376,7 +376,7 @@ export default function Checkout() {
                                                                                 <>
                                                                                         <p className="text-amber-300">
                                                                                                 Việc xác nhận lâu hơn bình thường. Nếu bạn đã chuyển khoản, hãy giữ lại nội dung chuyển khoản
-                                                                                                và liên hệ hotline <b className="text-white">{hotline}</b>.
+                                                                                                và liên hệ hotline <b className="text-white whitespace-nowrap">{hotline}</b>.
                                                                                         </p>
                                                                                         <Button type="button" variant="outline" onClick={recheck} className="h-11 px-5">
                                                                                                 Kiểm tra lại
@@ -394,7 +394,7 @@ export default function Checkout() {
                                                                                 Vé sẽ được gửi tới email của bạn khi xác nhận xong.
                                                                         </p>
                                                                         <p className="text-slate-300">
-                                                                                Cần hỗ trợ ngay, vui lòng gọi hotline <b className="text-white">{hotline}</b>
+                                                                                Cần hỗ trợ ngay, vui lòng gọi hotline <b className="text-white whitespace-nowrap">{hotline}</b>
                                                                                 {order?.pay_txt_code ? <> và cung cấp nội dung chuyển khoản <b className="text-white">{order.pay_txt_code}</b></> : null}.
                                                                         </p>
                                                                 </div>
@@ -406,7 +406,7 @@ export default function Checkout() {
                                                                                 Đơn hàng chưa được thanh toán, đã bị hủy hoặc đã hết hạn thanh toán.
                                                                         </p>
                                                                         <p className="text-slate-300">
-                                                                                Nếu bạn đã chuyển khoản, vui lòng liên hệ hotline <b className="text-white">{hotline}</b> và
+                                                                                Nếu bạn đã chuyển khoản, vui lòng liên hệ hotline <b className="text-white whitespace-nowrap">{hotline}</b> và
                                                                                 cung cấp số tiền cùng nội dung chuyển khoản
                                                                                 {order?.pay_txt_code ? <> (<b className="text-white">{order.pay_txt_code}</b>)</> : null}.
                                                                         </p>
@@ -484,7 +484,7 @@ export default function Checkout() {
                                                                                 </div>
                                                                                 <div>
                                                                                         <p className="text-xs font-bold text-slate-500 uppercase tracking-widest leading-none mb-1">Hotline hỗ trợ</p>
-                                                                                        <a href={`tel:${hotline.replace(/[^0-9+]/g, '')}`} className="text-sm font-bold text-slate-100">
+                                                                                        <a href={`tel:${hotline.replace(/[^0-9+]/g, '')}`} className="text-sm font-bold text-slate-100 whitespace-nowrap">
                                                                                                 {hotline}
                                                                                         </a>
                                                                                 </div>
@@ -531,7 +531,7 @@ export default function Checkout() {
                                                                 {((order?.voucher_discount_amount && order.voucher_discount_amount > 0) || (order?.original_total_price && order.original_total_price > order?.amount)) && (
                                                                         <div className="bg-white/[0.03] border border-white/10 rounded-xl p-2.5 space-y-1 text-xs">
                                                                                 <div className="flex justify-between items-center text-slate-400">
-                                                                                        <span>Tạm tính (Giá gốc)</span>
+                                                                                        <span>Tạm tính (giá gốc)</span>
                                                                                         <span className="line-through">{formatMoney(order?.original_total_price || (Number(order?.amount || 0) + Number(order?.voucher_discount_amount || 0)))} ₫</span>
                                                                                 </div>
                                                                                 {(order?.voucher_code_snapshot || order?.voucher_code || (order?.voucher_discount_amount && order.voucher_discount_amount > 0)) && (
@@ -602,7 +602,7 @@ export default function Checkout() {
                                                                         >
                                                                                 <Sparkles className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                                                                                 <span>
-                                                                                        Hệ thống đã gửi {!isVR ? 'thông tin vé chi tiết và ' : 'thông tin trải nghiệm VR chi tiết và '}<b>Mã đặt vé</b> tới <b>{order?.email}</b>. Quý khách vui
+                                                                                        Hệ thống đã gửi {!isVR ? 'thông tin vé chi tiết và ' : 'thông tin trải nghiệm VR chi tiết và '}<b>mã đặt vé</b> tới <b>{order?.email}</b>. Bạn vui
                                                                                         lòng kiểm tra email (bao gồm cả thư rác).
                                                                                 </span>
                                                                         </motion.div>

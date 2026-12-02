@@ -535,6 +535,8 @@ export default function BookingPage() {
     if (isProcessing || isBookingSubmittingRef.current) return;
     isBookingSubmittingRef.current = true;
     setIsProcessing(true);
+    // Set once the order exists and the next page is opening: the buttons stay on "Đang tạo đơn…" until then
+    let isLeavingPage = false;
     try {
       const vr_items: VRPackageItem[] = vrItems.map((i) => ({
         vr_package_id: i.packageId,
@@ -691,26 +693,33 @@ export default function BookingPage() {
         );
         localStorage.removeItem('pendingOrder');
         localStorage.removeItem('qrPaymentData');
+        isLeavingPage = true;
         router.push('/checkout');
         return;
       }
 
       // The countdown ends on the server's deadline (moved onto this browser's clock), not on the browser's own idea of 10 minutes
       localStorage.setItem('qrPaymentEndTime', String(paymentDeadlineMs));
+      isLeavingPage = true;
       router.push('/qr-payment');
       return;
     } catch (err: any) {
       console.error('Booking failed:', err);
+      setShowEmailConfirmDialog(false);
       toast.error('Đặt vé thất bại', {
         description: err?.message || 'Chưa đặt được vé. Vui lòng thử lại; nếu vẫn lỗi, hãy gọi hotline.'
       });
     } finally {
-      setIsProcessing(false);
-      isBookingSubmittingRef.current = false;
+      if (!isLeavingPage) {
+        setIsProcessing(false);
+        isBookingSubmittingRef.current = false;
+      }
     }
   };
 
   const isLoadingPage = isLoadingBranch || isLoadingTickets || isLoadingVrPackages;
+  // An empty cart shows only the empty block with its two buttons: no step bar, no "0 dịch vụ", no "edit cart" button
+  const hasSelectedItems = selectedItems.length > 0;
 
   return (
     <UserLayout>
@@ -726,9 +735,11 @@ export default function BookingPage() {
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 sm:pt-36 pb-44 lg:pb-20">
           {/* Where the customer is in the purchase; the first step opens the cart */}
-          <div className="pb-4">
-            <BookingSteps current={BOOKING_STEP.details} onCartClick={openCart} />
-          </div>
+          {hasSelectedItems && (
+            <div className="pb-4">
+              <BookingSteps current={BOOKING_STEP.details} onCartClick={openCart} />
+            </div>
+          )}
 
           {/* Header Title Bar */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 mb-6 sm:mb-8 pb-5 sm:pb-6 border-b border-white/10">
@@ -739,10 +750,12 @@ export default function BookingPage() {
                 </span>
                 <div className="space-y-1.5 sm:space-y-2">
                   <h1 className="text-xl sm:text-3xl font-black text-white tracking-wide flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 items-start">
-                    <span>Xác Nhận Đơn Hàng</span>
-                    <span className="text-xs sm:text-xs font-bold px-2.5 py-1 sm:px-3 sm:py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
-                      {selectedItems.length} dịch vụ đã chọn
-                    </span>
+                    <span>Xác nhận đơn hàng</span>
+                    {hasSelectedItems && (
+                      <span className="text-xs sm:text-xs font-bold px-2.5 py-1 sm:px-3 sm:py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
+                        {selectedItems.length} dịch vụ đã chọn
+                      </span>
+                    )}
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-400">
                     Chi nhánh:{' '}
@@ -760,16 +773,18 @@ export default function BookingPage() {
               </div>
             </div>
 
-            <div className="hidden md:flex items-center gap-3">
-              <Button
-                variant="outline"
-                onClick={openCart}
-                className="h-11 text-xs px-5 border-white/15 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white rounded-xl font-bold flex items-center justify-center gap-2 transition-all"
-              >
-                <ShoppingCart className="w-4 h-4 text-cyan-400" />
-                <span>Chỉnh sửa giỏ hàng</span>
-              </Button>
-            </div>
+            {hasSelectedItems && (
+              <div className="hidden md:flex items-center gap-3">
+                <Button
+                  variant="outline"
+                  onClick={openCart}
+                  className="h-11 text-xs px-5 border-white/15 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white rounded-xl font-bold flex items-center justify-center gap-2 transition-all"
+                >
+                  <ShoppingCart className="w-4 h-4 text-cyan-400" />
+                  <span>Chỉnh sửa giỏ hàng</span>
+                </Button>
+              </div>
+            )}
           </div>
 
           {isLoadingPage ? (
@@ -789,7 +804,7 @@ export default function BookingPage() {
                     <div className="text-base sm:text-lg font-bold text-white flex items-center justify-between">
                       <h2 className="flex items-center gap-2.5 text-base sm:text-lg font-bold text-white">
                         <span className="w-1.5 h-6 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full" />
-                        <span>Chi Tiết Dịch Vụ Đã Chọn</span>
+                        <span>Chi tiết dịch vụ đã chọn</span>
                       </h2>
                     </div>
                   </CardHeader>
@@ -1067,7 +1082,7 @@ export default function BookingPage() {
                   <CardHeader className="bg-white/[0.06] border-b border-white/[0.14] py-3 px-4 sm:py-4 sm:px-5">
                     <CardTitle className="text-base font-bold text-white flex items-center gap-2.5">
                       <span className="w-1.5 h-6 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full" />
-                      <span>Thông Tin Nhận Vé</span>
+                      <span>Thông tin nhận vé</span>
                     </CardTitle>
                   </CardHeader>
 
@@ -1087,7 +1102,7 @@ export default function BookingPage() {
                     {/* Họ tên */}
                     <div className="space-y-1.5">
                       <Label htmlFor="booking-name" className="text-xs font-semibold text-slate-300">
-                        Họ và Tên <span className="text-cyan-400">*</span>
+                        Họ và tên <span className="text-cyan-400">*</span>
                       </Label>
                       <Input
                         id="booking-name"
@@ -1113,7 +1128,7 @@ export default function BookingPage() {
                     {/* SĐT */}
                     <div className="space-y-1.5">
                       <Label htmlFor="booking-phone" className="text-xs font-semibold text-slate-300">
-                        Số Điện Thoại <span className="text-cyan-400">*</span>
+                        Số điện thoại <span className="text-cyan-400">*</span>
                       </Label>
                       <Input
                         id="booking-phone"
@@ -1146,7 +1161,7 @@ export default function BookingPage() {
                     {/* Email */}
                     <div className="space-y-1.5">
                       <Label htmlFor="booking-email" className="text-xs font-semibold text-slate-300">
-                        Email Nhận Mã Đặt Vé <span className="text-cyan-400">*</span>
+                        Email nhận mã đặt vé <span className="text-cyan-400">*</span>
                       </Label>
                       <Input
                         id="booking-email"
@@ -1211,7 +1226,7 @@ export default function BookingPage() {
                   <CardHeader className="bg-white/[0.06] border-b border-white/[0.14] py-3 px-4 sm:py-4 sm:px-5">
                     <CardTitle className="text-base font-bold text-white flex items-center gap-2.5">
                       <span className="w-1.5 h-6 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full" />
-                      <span>Thanh Toán</span>
+                      <span>Thanh toán</span>
                     </CardTitle>
                   </CardHeader>
 
@@ -1219,7 +1234,7 @@ export default function BookingPage() {
                     <div className="pb-4 border-b border-white/10">
                     {/* Voucher */}
                     <div className="space-y-2">
-                      <Label className="text-xs font-semibold text-slate-300">Mã Giảm Giá (Voucher)</Label>
+                      <Label className="text-xs font-semibold text-slate-300">Mã giảm giá (voucher)</Label>
                       {appliedVoucher ? (
                         <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -1261,11 +1276,14 @@ export default function BookingPage() {
                             type="text"
                             autoComplete="off"
                             autoCapitalize="characters"
-                            placeholder="NHẬP MÃ GIẢM GIÁ"
+                            placeholder="Nhập mã giảm giá"
                             value={voucherCode}
                             onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
                             onKeyDown={(e) => e.key === 'Enter' && applyVoucher()}
-                            className="h-11 bg-[#0e1730] border-white/[0.2] text-white placeholder:text-slate-400 uppercase font-mono font-bold text-base md:text-sm rounded-xl"
+                            // The mono font only once a code is typed: it breaks the accented capitals of the placeholder
+                            className={`h-11 bg-[#0e1730] border-white/[0.2] text-white placeholder:text-slate-400 placeholder:font-normal placeholder:normal-case uppercase font-bold text-base md:text-sm rounded-xl ${
+                              voucherCode ? 'font-mono' : ''
+                            }`}
                           />
                           <Button
                             type="button"
@@ -1286,7 +1304,7 @@ export default function BookingPage() {
                       <div className="flex justify-between items-center text-slate-300">
                         <span className="flex items-center gap-1.5">
                           <Film className="w-3.5 h-3.5 text-cyan-400" />
-                          Vé xem phim 8K ({totalMovieCount} vé)
+                          Vé xem phim 8K ({totalMovieCount} gói)
                         </span>
                         <span className="font-semibold text-white">{movieSubtotal.toLocaleString('vi-VN')} ₫</span>
                       </div>
@@ -1308,7 +1326,7 @@ export default function BookingPage() {
                       <div className="flex justify-between items-center text-emerald-400 pt-2 border-t border-white/5">
                         <span className="flex items-center gap-1.5 font-semibold">
                           <Tag className="w-3.5 h-3.5" />
-                          Giảm giá Voucher ({appliedVoucher?.voucher_details?.code?.toUpperCase()})
+                          Giảm giá voucher ({appliedVoucher?.voucher_details?.code?.toUpperCase()})
                         </span>
                         <span className="font-bold">-{voucherDiscount.toLocaleString('vi-VN')} ₫</span>
                       </div>
@@ -1366,11 +1384,11 @@ export default function BookingPage() {
                         {isProcessing ? (
                           <span className="flex items-center justify-center gap-2 text-white">
                             <Loader2 className="w-5 h-5 animate-spin" />
-                            <span>Đang khởi tạo đơn hàng...</span>
+                            <span>Đang tạo đơn…</span>
                           </span>
                         ) : (
                           <span className="flex items-center justify-center gap-2">
-                            <span>Xác Nhận &amp; Thanh Toán</span>
+                            <span>Xác nhận &amp; thanh toán</span>
                             <ArrowRight className="w-5 h-5" />
                           </span>
                         )}
@@ -1421,14 +1439,20 @@ export default function BookingPage() {
                 onClick={handleCheckoutSubmit}
                 className="px-5 h-12 shrink-0 bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-black font-extrabold text-sm rounded-xl shadow-lg active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
               >
-                {isProcessing ? 'Đang xử lý...' : 'Xác nhận & thanh toán'}
+                {isProcessing ? 'Đang tạo đơn…' : 'Xác nhận & thanh toán'}
               </Button>
             </div>
           </div>
         )}
 
         {/* EMAIL CONFIRMATION MODAL */}
-        <AlertDialog open={showEmailConfirmDialog} onOpenChange={setShowEmailConfirmDialog}>
+        <AlertDialog
+          open={showEmailConfirmDialog}
+          onOpenChange={(isOpen) => {
+            // No closing (Esc, outside click) while the order is being created
+            if (!isProcessing) setShowEmailConfirmDialog(isOpen);
+          }}
+        >
           <AlertDialogContent className="bg-slate-900 border border-white/15 text-white max-w-md rounded-2xl p-6">
             <AlertDialogHeader>
               <AlertDialogTitle className="text-lg font-bold flex items-center gap-2 text-white">
@@ -1462,7 +1486,6 @@ export default function BookingPage() {
                 onClick={(e) => {
                   e.preventDefault();
                   if (isProcessing || isBookingSubmittingRef.current) return;
-                  setShowEmailConfirmDialog(false);
                   performBooking();
                 }}
                 className="bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-black font-extrabold text-sm rounded-xl h-11 px-5 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
@@ -1470,7 +1493,7 @@ export default function BookingPage() {
                 {isProcessing ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Đang xử lý...</span>
+                    <span>Đang tạo đơn…</span>
                   </>
                 ) : (
                   <span>Đúng, tiến hành thanh toán</span>

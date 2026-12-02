@@ -19,7 +19,7 @@ interface BookingStepsProps {
 /** The progress line at the top of /booking, /qr-payment and /checkout. */
 export default function BookingSteps({ current, onCartClick }: BookingStepsProps) {
   return (
-    <ol className="flex items-center gap-1.5 sm:gap-3 py-2" aria-label="Các bước đặt vé">
+    <ol className="flex items-center gap-1.5 md:gap-3 py-2" aria-label="Các bước đặt vé">
       {BOOKING_STEP_LABELS.map((label, index) => {
         const isDone = index < current;
         const isCurrent = index === current;
@@ -38,10 +38,10 @@ export default function BookingSteps({ current, onCartClick }: BookingStepsProps
             </span>
             <span
               className={cn(
-                'whitespace-nowrap text-xs font-semibold sm:text-sm',
+                'whitespace-nowrap text-xs font-semibold md:text-sm',
                 isCurrent ? 'text-white' : isDone ? 'text-slate-300' : 'text-slate-500',
-                // On a narrow phone only the current step keeps its name
-                !isCurrent && 'hidden min-[420px]:inline'
+                // On a narrow phone only the current step keeps its name (all four names need about 440px)
+                !isCurrent && 'hidden min-[480px]:inline'
               )}
             >
               {label}
@@ -49,13 +49,15 @@ export default function BookingSteps({ current, onCartClick }: BookingStepsProps
           </>
         );
         return (
-          <li key={label} className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2" aria-current={isCurrent ? 'step' : undefined}>
+          // Each step is as wide as its circle and name, and the free width goes to the lines between them, so a
+          // name never runs into the next step's circle (equal-width steps were too narrow for "Thanh toán" on a phone)
+          <li key={label} className="flex flex-auto items-center gap-1.5 md:gap-2" aria-current={isCurrent ? 'step' : undefined}>
             {isCartStep ? (
-              <button type="button" onClick={onCartClick} className="flex min-h-[44px] items-center gap-1.5 sm:gap-2 hover:opacity-80">
+              <button type="button" onClick={onCartClick} className="flex min-h-[44px] items-center gap-1.5 md:gap-2 hover:opacity-80">
                 {marker}
               </button>
             ) : (
-              <span className="flex items-center gap-1.5 sm:gap-2">{marker}</span>
+              <span className="flex items-center gap-1.5 md:gap-2">{marker}</span>
             )}
             {index < BOOKING_STEP_LABELS.length - 1 && (
               <span className={cn('h-px min-w-[8px] flex-1 transition-colors', isDone ? 'bg-emerald-500/60' : 'bg-white/15')} />
