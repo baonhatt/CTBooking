@@ -1,5 +1,6 @@
 'use client';
-import { LogOut, Settings, LayoutDashboard, UserCircle, ChevronDown } from 'lucide-react';
+import { LogOut, Settings, LayoutDashboard, UserCircle, ChevronDown, ReceiptText } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
 import AccountAvatar, { HEADER_PILL, givenName } from '@/components/user/header/AccountAvatar';
 import {
   DropdownMenu,
@@ -16,11 +17,34 @@ interface UserMenuProps {
   userName: string;
   tooltipPrefix?: string;
   extraMenuOptions: Array<{ label: string; action: () => void }>;
-  onNavigateAccount: () => void;
   onLogout: () => void;
 }
 
-export function UserMenu({ userName, tooltipPrefix, extraMenuOptions, onNavigateAccount, onLogout }: UserMenuProps) {
+// The two parts of the account page, opened by the hash the page reads (account/page.tsx, readHash)
+const ACCOUNT_PAGE = '/account';
+const ACCOUNT_LINKS = [
+  { label: 'Đơn hàng của tôi', hash: '#transaction', icon: ReceiptText },
+  { label: 'Thông tin cá nhân', hash: '#profile', icon: UserCircle }
+];
+
+const MENU_ITEM_CLASS =
+  'flex items-center gap-3.5 px-3 py-3 rounded-xl cursor-pointer text-white/80 hover:text-white focus:bg-white/5 focus:text-white transition-all duration-200 group border border-transparent focus:border-white/5';
+
+export function UserMenu({ userName, tooltipPrefix, extraMenuOptions, onLogout }: UserMenuProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+
+  // On the account page already, only the hash changes: setting it fires "hashchange", which the page listens to and
+  // switches the tab (a router push to the same page would change the address without that event). From any other
+  // page the router opens the account page, which reads the hash when it loads.
+  const openAccountPart = (hash: string) => {
+    if (pathname === ACCOUNT_PAGE) {
+      if (window.location.hash !== hash) window.location.hash = hash;
+      return;
+    }
+    router.push(`${ACCOUNT_PAGE}${hash}`);
+  };
+
   const getIconForLabel = (label: string) => {
     const l = label.toLowerCase();
     if (l.includes('admin') || l.includes('quản trị') || l.includes('dashboard')) {
@@ -71,21 +95,20 @@ export function UserMenu({ userName, tooltipPrefix, extraMenuOptions, onNavigate
         <DropdownMenuSeparator className="bg-white/5 mx-1" />
 
         <div className="p-1.5 space-y-1">
-          <DropdownMenuItem
-            onClick={onNavigateAccount}
-            className="flex items-center gap-3.5 px-3 py-3 rounded-xl cursor-pointer text-white/80 hover:text-white focus:bg-white/5 focus:text-white transition-all duration-200 group border border-transparent focus:border-white/5"
-          >
-            <div className="w-9 h-9 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-400 group-hover:scale-105 transition-transform duration-300">
-              <UserCircle className="h-5 w-5" />
-            </div>
-            <span className="text-[15px] font-semibold tracking-wide">Tài khoản của tôi</span>
-          </DropdownMenuItem>
+          {ACCOUNT_LINKS.map((link) => (
+            <DropdownMenuItem key={link.hash} onClick={() => openAccountPart(link.hash)} className={MENU_ITEM_CLASS}>
+              <div className="w-9 h-9 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-400 group-hover:scale-105 transition-transform duration-300">
+                <link.icon className="h-5 w-5" />
+              </div>
+              <span className="text-[15px] font-semibold tracking-wide">{link.label}</span>
+            </DropdownMenuItem>
+          ))}
 
           {extraMenuOptions.map((opt, idx) => (
             <DropdownMenuItem
               key={`extra-${idx}`}
               onClick={opt.action}
-              className="flex items-center gap-3.5 px-3 py-3 rounded-xl cursor-pointer text-white/80 hover:text-white focus:bg-white/5 focus:text-white transition-all duration-200 group border border-transparent focus:border-white/5"
+              className={MENU_ITEM_CLASS}
             >
               <div className="w-9 h-9 rounded-lg bg-purple-500/10 flex items-center justify-center text-purple-400 group-hover:scale-105 transition-transform duration-300">
                 {getIconForLabel(opt.label)}

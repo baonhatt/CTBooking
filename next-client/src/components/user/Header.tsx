@@ -372,7 +372,6 @@ export default function Header({
                                 userName={userName || 'User'}
                                 tooltipPrefix={tooltipPrefix}
                                 extraMenuOptions={extraMenuOptions}
-                                onNavigateAccount={() => router.push('/account')}
                                 onLogout={handleLogout}
                             />
                         </div>
