@@ -163,7 +163,7 @@ export default function DeletedStaffPage() {
                       setSortDir(sortField === 'fullname' && sortDir === 'asc' ? 'desc' : 'asc');
                     }}
                   >
-                    Họ tên {sortField === 'fullname' && (sortDir === 'asc' ? '↑' : '↓')}
+                    Họ và tên {sortField === 'fullname' && (sortDir === 'asc' ? '↑' : '↓')}
                   </TableHead>
                   <TableHead className={ADMIN_TH}>SĐT</TableHead>
                   <TableHead className={ADMIN_TH}>Vai trò</TableHead>

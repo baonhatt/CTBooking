@@ -120,7 +120,7 @@ const FIELD_LABELS: Record<string, string> = {
   schema_type: 'Kiểu schema',
   author_id: 'Tác giả',
   // staff and role
-  fullname: 'Họ tên',
+  fullname: 'Họ và tên',
   avatar: 'Ảnh đại diện',
   isSuperAdmin: 'Siêu quản trị',
   forcePasswordChange: 'Chờ đổi mật khẩu',

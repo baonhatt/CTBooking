@@ -352,7 +352,7 @@ export default function UsersContent({
       <InfoRow label="Trạng thái">
         <StatusBadge status={userDetails.is_active ? 'active' : 'locked'} />
       </InfoRow>
-      <InfoRow label="Họ tên">
+      <InfoRow label="Họ và tên">
         <span className="font-semibold">{userDetails.fullname}</span>
       </InfoRow>
       <InfoRow label="Email">

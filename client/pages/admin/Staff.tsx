@@ -765,7 +765,7 @@ export default function StaffPage() {
                 className={errors.email ? `${ADMIN_INPUT} border-destructive` : ADMIN_INPUT}
               />
             </FormField>
-            <FormField label="Họ tên" required error={errors.fullname}>
+            <FormField label="Họ và tên" required error={errors.fullname}>
               <Input
                 value={formData.fullname}
                 onChange={(e) => {
@@ -849,7 +849,7 @@ export default function StaffPage() {
                 className={`${ADMIN_INPUT} cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500`}
               />
             </FormField>
-            <FormField label="Họ tên" required error={errors.fullname}>
+            <FormField label="Họ và tên" required error={errors.fullname}>
               <Input
                 value={formData.fullname}
                 onChange={(e) => {
@@ -1029,7 +1029,7 @@ export default function StaffPage() {
                   <div className="flex items-start gap-3">
                     <Info className="mt-1 h-3.5 w-3.5 shrink-0 text-slate-400" />
                     <div className="space-y-0.5">
-                      <Label className="text-[11px] font-medium uppercase text-slate-500">Họ tên</Label>
+                      <Label className="text-[11px] font-medium uppercase text-slate-500">Họ và tên</Label>
                       <div className="text-sm font-medium text-slate-700">{selectedStaff.fullname}</div>
                     </div>
                   </div>
