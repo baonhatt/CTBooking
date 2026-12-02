@@ -40,10 +40,16 @@ export function htmlToPlainText(html: string): string {
     .replace(/<style[\s\S]*?<\/style>/gi, '')
     .replace(/<div style="display:none[\s\S]*?<\/div>/gi, '');
 
-  const withLinks = withoutHidden.replace(
+  // Line breaks and indentation of the HTML source mean nothing (as in a browser): only the tags below make lines,
+  // so a row such as "Gói VIP × 2  300.000 ₫" stays on one line and the text follows the order of the mail
+  const flat = withoutHidden.replace(/\s+/g, ' ');
+
+  const withLinks = flat.replace(
     /<a\s[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi,
     (_match, href: string, label: string) => {
       const text = label.replace(/<[^>]+>/g, '').trim();
+      // A phone number or an email address already reads as itself
+      if (/^(tel|mailto):/i.test(href)) return text;
       return href && href !== '#' && text !== href ? `${text} (${href})` : text;
     }
   );
@@ -52,10 +58,12 @@ export function htmlToPlainText(html: string): string {
     .replace(/<\/(tr|p|div|h[1-6]|li|table)>/gi, '\n')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/t[dh]>/gi, '  ')
+    .replace(/<li[^>]*>/gi, '- ')
     .replace(/<[^>]+>/g, '')
     .replace(/&[a-z#0-9]+;/gi, decode_entity)
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/[ \t]{2,}/g, '  ')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]{2,}/g, '  ').trim())
+    .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }

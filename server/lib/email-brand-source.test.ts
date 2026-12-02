@@ -36,7 +36,12 @@ beforeEach(() => {
 describe('branch_contact_details', () => {
   it('prefers the hotline in the branch settings over its phone number', () => {
     const details = branch_contact_details({ phone: '028 111', settings: JSON.stringify({ hotline: '1900 6868' }), email: 'q1@c.test', address: '1 A' });
-    expect(details).toEqual({ hotline: '1900 6868', supportEmail: 'q1@c.test', companyAddress: '1 A' });
+    expect(details).toEqual({ hotline: '1900 6868', supportEmail: 'q1@c.test', companyName: '', companyAddress: '1 A' });
+  });
+
+  it('takes the company name and address of the branch settings, as the customer site footer does', () => {
+    const settings = JSON.stringify({ company_name: 'Công ty A', company_address: '5 Đường B' });
+    expect(branch_contact_details({ settings, address: '1 A' })).toMatchObject({ companyName: 'Công ty A', companyAddress: '5 Đường B' });
   });
 
   it('falls back to the phone when there is no hotline, and survives broken settings', () => {

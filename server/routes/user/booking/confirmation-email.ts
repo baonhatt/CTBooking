@@ -1,8 +1,10 @@
+import { and, eq, isNull, or } from 'drizzle-orm';
 import * as schema from '../../../../shared/schema';
 import { lineGross, loadOrderItems, orderLineFields, type OrderItem } from '../../../lib/order-lines';
-import { getBookingEmailTemplate, originalTotalOf } from '../../../lib/booking-utils';
+import { generateBookingCode, getBookingEmailTemplate, originalTotalOf } from '../../../lib/booking-utils';
 import { EMAIL_SUBJECTS, movieListText, type BookingEmailData } from '../../../lib/email-templates';
 import type { ItemLine } from '../../../lib/email-layout';
+import { formatDateForDb } from '../../../lib/date-utils';
 import { mailQueue } from '../../../lib/mail-queue';
 import { getPublicScheduleImpl } from '../showtimes';
 
@@ -16,14 +18,39 @@ export interface BookingEmailSource {
 }
 
 /**
- * Why the email log of a mail sent without a booking code says "failed": the mail went out (named by the transfer
- * content CS…, never by the internal id), and staff see it under "Email gửi lỗi" to check the order and send it again.
+ * The booking code the mail shows. A paid order always gets one when it becomes paid (update.ts); should one still be
+ * missing, a code is made and saved now, only into an empty column (a code another request saved first wins and is
+ * used), so the mail never goes out without the real code.
  */
-export function missingBookingCodeMessage(payTxtCode: string | null | undefined): string {
-  const payCode = String(payTxtCode || '').trim();
-  return payCode
-    ? `Đơn chưa có mã đặt vé: thư đã gửi kèm nội dung chuyển khoản ${payCode} thay cho mã đặt vé. Kiểm tra đơn rồi gửi lại thư.`
-    : 'Đơn chưa có mã đặt vé và nội dung chuyển khoản: thư đã gửi không có mã. Kiểm tra đơn rồi gửi lại thư.';
+export async function ensureBookingCode(anyDb: any, booking: any, bookingCode: string | null | undefined): Promise<string> {
+  const known = String(bookingCode || booking?.booking_code || '').trim();
+  if (known) return known;
+
+  const newCode = await generateBookingCode(anyDb);
+  const saved = await anyDb
+    .update(schema.bookings)
+    .set({ booking_code: newCode, updated_at: formatDateForDb(new Date()) })
+    .where(
+      and(
+        eq(schema.bookings.id, Number(booking.id)),
+        or(isNull(schema.bookings.booking_code), eq(schema.bookings.booking_code, ''))
+      )
+    )
+    .returning({ booking_code: schema.bookings.booking_code });
+  if (Array.isArray(saved) && saved.length > 0) {
+    console.warn(`[MailQueue] Đơn ${booking.id} đã thanh toán nhưng chưa có mã đặt vé: đã tạo mã mới trước khi gửi thư vé.`);
+    return newCode;
+  }
+
+  // Another request saved a code in the meantime: use that one
+  const rows = await anyDb
+    .select({ booking_code: schema.bookings.booking_code })
+    .from(schema.bookings)
+    .where(eq(schema.bookings.id, Number(booking.id)))
+    .limit(1);
+  const stored = String(rows?.[0]?.booking_code || '').trim();
+  if (!stored) throw new Error('Không lưu được mã đặt vé cho đơn, thư vé chưa gửi.');
+  return stored;
 }
 
 /** The branch's opening hours from its schedule, as the booking page shows them; none when they cannot be read */
@@ -53,10 +80,8 @@ function email_line(line: OrderItem, fallbackName: string): ItemLine {
 
 /**
  * Builds the "booking confirmed" email for a paid booking and puts it in the mail queue.
- * It is used when a booking becomes paid and when staff send the email again. The queue writes an email log row
- * (status pending, then sent or failed) for every call.
- * An order without a booking code still gets its mail (named by the transfer content CS…), and its log row is marked
- * failed with the reason, so staff notice it.
+ * It is used when a booking becomes paid and when staff send the email again (same subject, same content). The queue
+ * writes an email log row (status pending, then sent or failed) for every call.
  */
 export function queueBookingConfirmationEmail(args: {
   anyDb: any;
@@ -72,13 +97,14 @@ export function queueBookingConfirmationEmail(args: {
   const { anyDb, tables, source, updatedBooking, bookingCode, sendMailFn, getBookingEmailHtml, context } = args;
   const booking = source.booking;
   const bookingType = booking.booking_type || 'movie';
-  const payTxtCode = booking.pay_txt_code || null;
-  const subject = EMAIL_SUBJECTS.bookingConfirmation(bookingCode, payTxtCode);
+  // No booking code in the subject: it is the ticket, and a subject shows on a locked screen
+  const subject = EMAIL_SUBJECTS.bookingConfirmation(source.branch_name);
 
   // Sent in the background through the mail queue, so the response is not held up
   mailQueue.add(
     async () => {
       try {
+        const code = await ensureBookingCode(anyDb, booking, bookingCode);
         // The lines of the order (packages as bought, with their movies)
         const lines = orderLineFields((await loadOrderItems(anyDb, [Number(booking.id)])).get(Number(booking.id)) || []);
         const packageLines = lines.items.filter((line) => line.package_type === 'movie').map((line) => email_line(line, 'Gói vé phim'));
@@ -86,9 +112,9 @@ export function queueBookingConfirmationEmail(args: {
         const hours = await branch_hours(anyDb, booking.branch_id);
 
         const templateData: BookingEmailData = {
-          bookingCode: bookingCode || '',
-          payTxtCode,
+          bookingCode: code,
           customerName: booking.name || '',
+          hasAccount: Boolean(booking.user_id),
           // The movies of every line, for the older template data; the lines above already carry them
           movieTitle: JSON.stringify(lines.movie_titles),
           durationMin: JSON.stringify(lines.movie_durations),
@@ -122,8 +148,6 @@ export function queueBookingConfirmationEmail(args: {
         console.error(`[MailQueue] Lỗi gửi mail cho booking ${booking.id}:`, err);
         throw err;
       }
-      // Sent, but without a booking code: the log row says failed, with the reason, for staff to check
-      if (!bookingCode) throw new Error(missingBookingCodeMessage(payTxtCode));
     },
     {
       db: anyDb,

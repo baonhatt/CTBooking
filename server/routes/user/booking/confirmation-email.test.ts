@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as schema from '../../../../shared/schema';
-import { queueBookingConfirmationEmail, missingBookingCodeMessage } from './confirmation-email';
+import { queueBookingConfirmationEmail, ensureBookingCode } from './confirmation-email';
 import { validateBookingInput } from './validate';
 import { getBookingByCodeImpl } from './query';
 import { mailQueue } from '../../../lib/mail-queue';
@@ -32,6 +32,16 @@ function orderDb(packageName: string) {
     { booking_id: 55, package_id: 6, package_type: 'vr', package_name: 'VR 15 phút', unit_price: 30000, quantity: 1, voucher_discount_amount: 10000 }
   ]);
   return db;
+}
+
+/** A database holding paid order 55 (with the given booking code) and its lines */
+function paidOrderDb(bookingCode: string | null) {
+  const { db, raw } = makeSqliteDb(['bookings', 'booking_items', 'booking_item_movies', 'email_logs']);
+  insertRows(raw, 'bookings', [
+    { id: 55, payment_status: 'paid', booking_code: bookingCode, total_price: 120000, ticket_count: 3, created_at: 'x', updated_at: 'x' }
+  ]);
+  insertOrderLines(raw, [{ booking_id: 55, package_id: 4, package_type: 'movie', package_name: 'Vé đôi', unit_price: 50000, quantity: 2, movies: [] }]);
+  return { db, raw };
 }
 
 beforeEach(() => {
@@ -85,12 +95,13 @@ describe('queueBookingConfirmationEmail', () => {
     expect(metadata.emailLogsTable).toBe(tables.email_logs);
   });
 
-  it('sends it to the order address with the booking code in the subject', async () => {
+  it('sends it to the order address, with the booking code in the mail and not in the subject', async () => {
     const { sent } = await runQueuedTask(booking);
 
     expect(sent).toHaveLength(1);
     expect(sent[0].to).toBe('guest@example.com');
-    expect(sent[0].subject).toContain('ABCD2345');
+    expect(sent[0].subject).toBe('Đặt vé thành công – Cinesphere');
+    expect(sent[0].subject).not.toContain('ABCD2345');
   });
 
   it('hands the order lines to the template at their price before the discount, each package with its movies', async () => {
@@ -118,13 +129,13 @@ describe('queueBookingConfirmationEmail', () => {
     expect(templateData.vrEmptyNotice).toBe(true);
   });
 
-  it('hands over when the order was made, how it was paid, the transfer content and amounts as numbers', async () => {
+  it('hands over the code, when the order was made, how it was paid and amounts as numbers', async () => {
     const { templateData } = await runQueuedTask({ ...booking, created_at: '2026-12-02T07:14:00.000Z', payment_method: 'vietqr' });
 
     expect(templateData).toMatchObject({
       bookedAt: '2026-12-02T07:14:00.000Z',
       paymentMethod: 'vietqr',
-      payTxtCode: 'CS123456789012',
+      bookingCode: 'ABCD2345',
       totalPrice: 120000,
       originalTotal: 130000,
       discountAmt: 10000,
@@ -132,13 +143,13 @@ describe('queueBookingConfirmationEmail', () => {
     });
   });
 
-  it('an order without a booking code: the mail names the transfer content (never the internal id), and the log says why', async () => {
-    let thrown: any = null;
+  it('a paid order without a booking code gets one made and saved before the mail, and the mail shows it', async () => {
     const sent: any[] = [];
+    const db = paidOrderDb(null);
     queueBookingConfirmationEmail({
-      anyDb: orderDb('Vé đôi'),
+      anyDb: db.db,
       tables,
-      source: { booking },
+      source: { booking: { ...booking, booking_code: null }, branch_name: 'Cinesphere Vạn Hạnh Mall' },
       updatedBooking: booking,
       bookingCode: null,
       sendMailFn: async (to, subject, html) => {
@@ -146,26 +157,42 @@ describe('queueBookingConfirmationEmail', () => {
       }
     });
     const [task, metadata] = (mailQueue.add as any).mock.calls[0];
-    try {
-      await task();
-    } catch (error) {
-      thrown = error;
-    }
+    await task();
 
-    // Sent all the same, named by the transfer content
+    const saved = db.raw.prepare('SELECT booking_code FROM bookings WHERE id = 55').get() as any;
+    expect(saved.booking_code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
     expect(sent).toHaveLength(1);
-    expect(sent[0].subject).toContain('CS123456789012');
-    expect(sent[0].html).toContain('CS123456789012');
-    expect(metadata.subject).toContain('CS123456789012');
-    for (const text of [sent[0].subject, metadata.subject]) expect(text).not.toMatch(/\b55\b/);
-    // ...and the queue marks the log row failed with this reason (shown under "Email gửi lỗi")
-    expect(thrown?.message).toBe(missingBookingCodeMessage('CS123456789012'));
-    expect(thrown.message).toContain('chưa có mã đặt vé');
+    expect(sent[0].html).toContain(saved.booking_code);
+    // Neither the code nor the transfer content nor the internal id is in the subject
+    for (const text of [sent[0].subject, metadata.subject]) {
+      expect(text).toBe('Đặt vé thành công – Cinesphere Vạn Hạnh Mall');
+    }
   });
 
-  it('an order with a booking code is not marked failed', async () => {
-    const { sent } = await runQueuedTask(booking);
-    expect(sent).toHaveLength(1);
+  it('an order that has a booking code keeps it (no new code, nothing written)', async () => {
+    const db = paidOrderDb('KEEP2345');
+    expect(await ensureBookingCode(db.db, { id: 55, booking_code: 'KEEP2345' }, 'KEEP2345')).toBe('KEEP2345');
+    const saved = db.raw.prepare('SELECT booking_code, updated_at FROM bookings WHERE id = 55').get() as any;
+    expect(saved).toEqual({ booking_code: 'KEEP2345', updated_at: 'x' });
+  });
+
+  it('a code another request saved first wins: it is used and not overwritten', async () => {
+    const db = paidOrderDb('FIRST234');
+    // The order row read earlier had no code, but the database has one by now
+    expect(await ensureBookingCode(db.db, { id: 55, booking_code: null }, null)).toBe('FIRST234');
+    expect((db.raw.prepare('SELECT booking_code FROM bookings WHERE id = 55').get() as any).booking_code).toBe('FIRST234');
+  });
+
+  it('the subject never holds the booking code; the first mail and a mail sent again have the same one', async () => {
+    const { sent } = await runQueuedTask(booking, { branch_name: 'Cinesphere Vạn Hạnh Mall' });
+    expect(sent[0].subject).toBe('Đặt vé thành công – Cinesphere Vạn Hạnh Mall');
+    expect(sent[0].subject).not.toContain('ABCD2345');
+  });
+
+  it('only an order of an account gets the "Xem vé của tôi" button', async () => {
+    expect((await runQueuedTask({ ...booking, user_id: 9 })).templateData.hasAccount).toBe(true);
+    vi.clearAllMocks();
+    expect((await runQueuedTask({ ...booking, user_id: null })).templateData.hasAccount).toBe(false);
   });
 
   it('hands the package lines to the template, and the template escapes the name', async () => {

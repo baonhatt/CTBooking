@@ -1,10 +1,11 @@
 // ============================================================
 // CINESPHERE - Where the mail footer gets its contact details
 //
-// The hotline, support email and address in a mail footer come from, in this order:
-//   1. the worker env (SUPPORT_HOTLINE, SUPPORT_EMAIL, COMPANY_ADDRESS), if set;
-//   2. the default branch in "Quản lý chi nhánh" (hotline from its settings, else its phone; its email; its address);
-//   3. nothing: the footer then leaves that line out.
+// The hotline, support email, company name and address in a mail footer come from, in this order:
+//   1. the worker env (SUPPORT_HOTLINE, SUPPORT_EMAIL, COMPANY_NAME, COMPANY_ADDRESS), if set;
+//   2. the default branch in "Quản lý chi nhánh" (hotline from its settings, else its phone; its email; the company
+//      name and address of its settings, else its own address), as the customer site's footer shows them;
+//   3. the built-in defaults of email-layout.ts.
 // The default branch is read at most once every few minutes per worker instance.
 // ============================================================
 
@@ -23,16 +24,18 @@ export function branch_contact_details(branch: {
   email?: string | null;
   settings?: string | null;
 }): BranchBrandFallback {
-  let settingsHotline = '';
+  let settings: any = {};
   if (branch.settings) {
     try {
-      settingsHotline = String(JSON.parse(branch.settings)?.hotline || '').trim();
+      settings = JSON.parse(branch.settings) || {};
     } catch {}
   }
+  const text = (value: unknown) => String(value || '').trim();
   return {
-    hotline: settingsHotline || String(branch.phone || '').trim(),
-    supportEmail: String(branch.email || '').trim(),
-    companyAddress: String(branch.address || '').trim()
+    hotline: text(settings.hotline) || text(branch.phone),
+    supportEmail: text(branch.email),
+    companyName: text(settings.company_name),
+    companyAddress: text(settings.company_address) || text(branch.address)
   };
 }
 

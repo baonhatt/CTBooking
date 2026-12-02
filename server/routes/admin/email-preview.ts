@@ -35,8 +35,8 @@ function with_text(template: PreviewTemplate) {
 
 /** A booking sample's branch: name, address, phone, opening hours (sample data) */
 const SAMPLE_BRANCH = {
-  branchName: 'Cinesphere Quận 1',
-  branchAddress: '123 Đường Điện Ảnh, Phường 1, Quận 1',
+  branchName: 'Cinesphere Vạn Hạnh Mall',
+  branchAddress: 'Tầng 6, Vạn Hạnh Mall, 11 Sư Vạn Hạnh, Quận 10',
   branchPhone: '1900 1234',
   branchOpensAt: '10:00',
   branchClosesAt: '22:00'
@@ -53,11 +53,12 @@ function build_samples(): PreviewTemplate[] {
       id: 'booking_movie',
       name: 'Đặt vé (chỉ gói phim)',
       audience: 'user',
-      subject: EMAIL_SUBJECTS.bookingConfirmation('A7K9M2B5'),
+      subject: EMAIL_SUBJECTS.bookingConfirmation(SAMPLE_BRANCH.branchName),
       sent: true,
       html: getBookingEmailTemplate(SAMPLE_SITE, {
         customerName: 'Nguyễn Văn Phim',
         bookingCode: 'A7K9M2B5',
+        hasAccount: true,
         packageLines: [
           {
             name: 'Gói VIP',
@@ -81,11 +82,12 @@ function build_samples(): PreviewTemplate[] {
       id: 'booking_vr',
       name: 'Đặt vé (chỉ gói VR)',
       audience: 'user',
-      subject: EMAIL_SUBJECTS.bookingConfirmation('VR8K3M2T'),
+      subject: EMAIL_SUBJECTS.bookingConfirmation('Cinesphere Gò Vấp'),
       sent: true,
       html: getBookingEmailTemplate(SAMPLE_SITE, {
         customerName: 'Lê Thế Giới Ảo',
         bookingCode: 'VR8K3M2T',
+        hasAccount: true,
         vrLines: [{ name: 'VR Đua xe tốc độ (30 phút)', quantity: 1, unitPrice: 150000, lineTotal: 150000 }],
         branchName: 'Cinesphere Gò Vấp',
         branchAddress: '456 Quang Trung, Phường 10, Gò Vấp',
@@ -101,11 +103,12 @@ function build_samples(): PreviewTemplate[] {
       id: 'booking_combo',
       name: 'Đặt vé (gói phim + gói VR)',
       audience: 'user',
-      subject: EMAIL_SUBJECTS.bookingConfirmation('CB9R8T2Z'),
+      subject: EMAIL_SUBJECTS.bookingConfirmation(SAMPLE_BRANCH.branchName),
       sent: true,
       html: getBookingEmailTemplate(SAMPLE_SITE, {
         customerName: 'Trần Đại Gia',
         bookingCode: 'CB9R8T2Z',
+        hasAccount: true,
         packageLines: [
           {
             name: 'Gói VIP',
@@ -131,9 +134,9 @@ function build_samples(): PreviewTemplate[] {
     },
     {
       id: 'booking_movie_novoucher',
-      name: 'Đặt vé (không mã giảm giá, không có tên)',
+      name: 'Đặt vé (khách vãng lai, không mã giảm giá, không có tên)',
       audience: 'user',
-      subject: EMAIL_SUBJECTS.bookingConfirmation('H4N8Q2WX'),
+      subject: EMAIL_SUBJECTS.bookingConfirmation(SAMPLE_BRANCH.branchName),
       sent: true,
       html: getBookingEmailTemplate(SAMPLE_SITE, {
         customerName: '',
@@ -150,25 +153,6 @@ function build_samples(): PreviewTemplate[] {
         ...SAMPLE_BRANCH,
         originalTotal: 80000,
         totalPrice: 80000,
-        expiryDate: tomorrow,
-        bookedAt: booked_at,
-        paymentMethod: 'vietqr'
-      })
-    },
-    {
-      id: 'booking_no_code',
-      name: 'Đặt vé (đơn chưa có mã đặt vé)',
-      audience: 'user',
-      // Should not happen: the mail then carries the transfer content, and its log row is marked failed for staff
-      subject: EMAIL_SUBJECTS.bookingConfirmation('', 'CS260512345678'),
-      sent: true,
-      html: getBookingEmailTemplate(SAMPLE_SITE, {
-        customerName: 'Phạm Khách Hàng',
-        payTxtCode: 'CS260512345678',
-        packageLines: [{ name: 'Gói VIP', quantity: 1, unitPrice: 150000, lineTotal: 150000 }],
-        ...SAMPLE_BRANCH,
-        originalTotal: 150000,
-        totalPrice: 150000,
         expiryDate: tomorrow,
         bookedAt: booked_at,
         paymentMethod: 'vietqr'

@@ -183,6 +183,9 @@ describe('layout and brand settings', () => {
     expect(bare).toContain(`Gọi hotline <a href="tel:0366431179"`);
     expect(bare).toContain(DEFAULT_HOTLINE);
     expect(bare).not.toContain('Đường Phim');
+    // The company and its address as the customer site's footer gives them by default
+    expect(bare).toContain('Công ty TNHH CÔNG NGHỆ VR VIỆT NAM');
+    expect(bare).toContain('Vạn Hạnh Mall, số 11 đường Sư Vạn Hạnh');
 
     configureEmailBrand({ SUPPORT_HOTLINE: '1900 6868', COMPANY_ADDRESS: '1 Đường Phim, Quận 1', SUPPORT_EMAIL: 'help@cinesphere.test' });
     const full = getBookingEmailTemplate('https://cinesphere.com.vn', {});
@@ -237,7 +240,6 @@ describe('layout and brand settings', () => {
     expect(html).toContain('&minus;50.000 ₫');
     expect(html).toContain('Tổng cộng');
     expect(html).toContain('500.000 ₫');
-    expect(html).toContain('https://cinesphere.com.vn/account');
     // No unit price column, no ticket count row, no ticket type row (the × count says it)
     expect(html).not.toContain('Đơn giá');
     expect(html).not.toContain('Số lượng vé');
@@ -294,11 +296,52 @@ describe('layout and brand settings', () => {
     expect(html).not.toContain('Quý khách');
   });
 
-  it('a booking without a booking code shows the transfer content instead, never an internal id', () => {
-    const html = getBookingEmailTemplate('https://cinesphere.com.vn', { payTxtCode: 'CS260512345678' });
-    expect(html).toContain('Mã đơn (nội dung chuyển khoản)');
-    expect(html).toContain('CS260512345678');
-    expect(html).not.toContain('KHÔNG RÕ');
+  it('an order of an account gets the "Xem vé của tôi" button; a guest order an invitation to sign up instead', () => {
+    const own = getBookingEmailTemplate('https://cinesphere.com.vn', { bookingCode: 'A7K9M2B5', hasAccount: true });
+    expect(own).toContain('href="https://cinesphere.com.vn/account"');
+    expect(own).toContain('Xem vé của tôi');
+    expect(own).not.toContain('Tạo tài khoản bằng email này');
+    const guest = getBookingEmailTemplate('https://cinesphere.com.vn', { bookingCode: 'A7K9M2B5' });
+    expect(guest).not.toContain('/account');
+    expect(guest).toContain('Tạo tài khoản bằng email này để xem lại vé bất cứ lúc nào.');
+    expect(guest).toContain('href="https://cinesphere.com.vn/?register=1"');
+  });
+
+  it('the code box says staff type or scan the code, and the transfer content never stands in for it', () => {
+    const html = getBookingEmailTemplate('https://cinesphere.com.vn', { bookingCode: 'A7K9M2B5', payTxtCode: 'CS260512345678' } as any);
+    expect(html).toContain('Nhân viên sẽ nhập hoặc quét mã này tại quầy.');
+    expect(html).not.toContain('CS260512345678');
+  });
+
+  it('the booking preview text shows until when, never the code; its footer the reason and the branch company', () => {
+    const html = getBookingEmailTemplate('https://cinesphere.com.vn', {
+      bookingCode: 'A7K9M2B5',
+      expiryDate: '2026-12-05T07:14:00.000Z',
+      branchName: 'Cinesphere Vạn Hạnh Mall',
+      branchSettings: JSON.stringify({ company_name: 'Công ty Chi Nhánh', company_address: '9 Đường C' })
+    });
+    const preheader = html.match(/<div style="display:none[^>]*>([^&<]*)/)?.[1] || '';
+    expect(preheader).toBe('Dùng được đến 05/12/2026 14:14 · Mở thư để xem mã đặt vé');
+    expect(preheader).not.toContain('A7K9M2B5');
+    expect(html).toContain('Bạn nhận email này vì đã đặt vé tại Cinesphere.');
+    expect(html).toContain('Công ty Chi Nhánh');
+    expect(html).toContain('9 Đường C');
+  });
+
+  it('every mail: 4px accent stripe, logo with its name, lang="vi", 44px button, a reason in the footer, no code in the preview', () => {
+    for (const [name, build] of Object.entries(ALL_MAILS)) {
+      const html = build();
+      expect(html, name).toContain('height:4px;');
+      expect(html, name).toContain('alt="Cinesphere"');
+      expect(html, name).toContain('<html lang="vi"');
+      expect(html, name).toContain('Bạn nhận email này vì');
+      const preheader = html.match(/<div style="display:none[^>]*>([^&<]*)/)?.[1] || '';
+      expect(preheader, name).not.toBe('');
+      expect(preheader, name).not.toMatch(/\d{6}/);
+      if (html.includes('padding:12px 28px')) expect(html, name).toContain('line-height:20px;');
+    }
+    expect(ALL_MAILS.otp()).toContain('Mã có hiệu lực 5 phút. Không đưa mã cho ai.');
+    expect(ALL_MAILS.staffLogin()).toContain('Bạn nhận email này vì có tài khoản nhân viên Cinesphere.');
   });
 
   it('one look: no gradient, emoji, dashed border, purple, red, green or pink in any mail', () => {
@@ -322,7 +365,7 @@ describe('layout and brand settings', () => {
   it('every subject: "Cinesphere" as on the web, no emoji, no code of an OTP', () => {
     const subjects = [
       ...Object.values(EMAIL_SUBJECTS).filter((value): value is string => typeof value === 'string'),
-      EMAIL_SUBJECTS.bookingConfirmation('A7K9M2B5')
+      EMAIL_SUBJECTS.bookingConfirmation('Cinesphere Vạn Hạnh Mall')
     ];
     for (const subject of subjects) {
       expect(subject).toContain('Cinesphere');
@@ -330,9 +373,11 @@ describe('layout and brand settings', () => {
       expect(subject).not.toMatch(/\p{Extended_Pictographic}/u);
       expect(subject).not.toMatch(/\d{4,}/u);
     }
-    expect(EMAIL_SUBJECTS.bookingConfirmation('A7K9M2B5')).toContain('mã đặt vé A7K9M2B5');
-    expect(EMAIL_SUBJECTS.bookingConfirmation(null, 'CS260512345678')).toContain('mã đơn CS260512345678');
-    expect(EMAIL_SUBJECTS.bookingConfirmation(null, null)).toBe('Đặt vé Cinesphere thành công');
+    // The ticket mail: the short branch name, never the booking code
+    expect(EMAIL_SUBJECTS.bookingConfirmation('Cinesphere Vạn Hạnh Mall')).toBe('Đặt vé thành công – Cinesphere Vạn Hạnh Mall');
+    expect(EMAIL_SUBJECTS.bookingConfirmation('Gò Vấp')).toBe('Đặt vé thành công – Cinesphere Gò Vấp');
+    expect(EMAIL_SUBJECTS.bookingConfirmation(null)).toBe('Đặt vé thành công – Cinesphere');
+    expect(EMAIL_SUBJECTS.bookingConfirmation('Cinesphere')).toBe('Đặt vé thành công – Cinesphere');
     expect(otpSubjectOf('login')).toBe('Mã đăng nhập Cinesphere');
     expect(otpSubjectOf('register')).toBe('Mã xác nhận đăng ký Cinesphere');
   });
