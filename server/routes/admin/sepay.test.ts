@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { checkSepayTransactionImpl } from './sepay';
+import { checkSepayTransactionImpl, sepayTransactionsUrl, sepayVnDateTime } from './sepay';
 
 const KEY_REFUSED = 'SePay từ chối kiểm tra (khóa kết nối sai hoặc hết hạn), báo bộ phận kỹ thuật.';
 const NOT_CHECKED = 'SePay chưa kiểm tra được khoản chuyển này, vui lòng thử lại sau.';
@@ -103,5 +103,72 @@ describe('checkSepayTransactionImpl: a successful check', () => {
   it('reads a transfer of enough money', async () => {
     stubFetch(200, { status: 200, transactions: [{ transaction_content: 'TT CS12345', amount_in: '100000' }] });
     await expect(check()).resolves.toEqual({ success: true, message: 'Đã nhận đủ tiền.' });
+  });
+});
+
+describe('where the check looks (SePay has no text search)', () => {
+  it('writes SePay dates in Vietnam time, whatever the server zone', () => {
+    expect(sepayVnDateTime(new Date('2026-12-02T01:30:05.000Z'))).toBe('2026-12-02 08:30:05');
+    expect(sepayVnDateTime(new Date('2026-12-31T18:00:00.000Z'))).toBe('2027-01-01 01:00:00');
+  });
+
+  it('asks for the branch account from an hour before to a day after the order, the maximum page, and no keyword', () => {
+    const url = new URL(sepayTransactionsUrl({ accountNumber: ' 0071000123456 ', orderCreatedAt: '2026-12-02T03:15:00.000Z' }));
+    expect(url.origin + url.pathname).toBe('https://my.sepay.vn/userapi/transactions/list');
+    expect(url.searchParams.get('account_number')).toBe('0071000123456');
+    // 03:15Z = 10:15 Vietnam time; one hour earlier
+    expect(url.searchParams.get('transaction_date_min')).toBe('2026-12-02 09:15:00');
+    expect(url.searchParams.get('transaction_date_max')).toBe('2026-12-03 10:15:00');
+    expect(url.searchParams.get('limit')).toBe('5000');
+    expect(url.searchParams.has('keyword')).toBe(false);
+  });
+
+  it('an order whose branch has no account: only the date window', () => {
+    const url = new URL(sepayTransactionsUrl({ accountNumber: null, orderCreatedAt: '2026-12-02T03:15:00.000Z' }));
+    expect(url.searchParams.has('account_number')).toBe(false);
+    expect(url.searchParams.get('transaction_date_min')).toBe('2026-12-02 09:15:00');
+  });
+
+  it('sends the built URL and still matches the content and the amount itself', async () => {
+    const fetchMock = stubFetch(200, {
+      status: 200,
+      transactions: [
+        { transaction_content: 'CHUYEN TIEN KHAC', amount_in: '999999' },
+        { transaction_content: 'MBVCB.123 CS12345 THANH TOAN', amount_in: '100000.00' }
+      ]
+    });
+    const result = await checkSepayTransactionImpl('CS12345', 100000, 'token-value', {
+      accountNumber: '0071000123456',
+      orderCreatedAt: '2026-12-02T03:15:00.000Z'
+    });
+    expect(result).toEqual({ success: true, message: 'Đã nhận đủ tiền.' });
+    const calledUrl = new URL(String((fetchMock.mock.calls[0] as any[])[0]));
+    expect(calledUrl.searchParams.has('keyword')).toBe(false);
+    expect(calledUrl.searchParams.get('account_number')).toBe('0071000123456');
+  });
+
+  it('an order older than the latest 5000 transactions is still found thanks to the date window', async () => {
+    // A SePay account with 6000 transactions an hour apart, newest first; the order's transfer is among the oldest
+    const all = Array.from({ length: 6000 }, (_, index) => ({
+      transaction_content: index === 5800 ? 'CS777 THANH TOAN' : `KHAC ${index}`,
+      amount_in: '100000',
+      transaction_date: sepayVnDateTime(new Date(Date.UTC(2026, 11, 2, 12, 0, 0) - index * 3_600_000))
+    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const params = new URL(input).searchParams;
+        const min = params.get('transaction_date_min');
+        const max = params.get('transaction_date_max');
+        const inWindow = all.filter((tx) => (!min || tx.transaction_date >= min) && (!max || tx.transaction_date <= max));
+        return { ok: true, status: 200, statusText: 'OK', json: async () => ({ status: 200, transactions: inWindow.slice(0, 5000) }) };
+      })
+    );
+    const orderCreatedAt = new Date(Date.UTC(2026, 11, 2, 12, 0, 0) - 5800 * 3_600_000 - 5 * 60_000).toISOString();
+
+    // Without the window (the old keyword query, which SePay ignores) only the latest 5000 come back: not found
+    expect((await checkSepayTransactionImpl('CS777', 100000, 'token-value')).success).toBe(false);
+    // With the window the order's transfer is in the list
+    expect((await checkSepayTransactionImpl('CS777', 100000, 'token-value', { orderCreatedAt })).success).toBe(true);
   });
 });

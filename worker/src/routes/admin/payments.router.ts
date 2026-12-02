@@ -23,7 +23,7 @@ const getD1Tables = (schema: any) => ({
 import { getBookingEmailTemplate } from '../../../../server/lib/email-templates';
 import { logSystemError } from '../../utils';
 import { listTransactionsImpl, getTransactionByIdImpl } from '../../../../server/routes/admin/payments';
-import { checkSepayTransactionImpl } from '../../../../server/routes/admin/sepay';
+import { checkSepayTransactionImpl, sepayCheckWindowImpl } from '../../../../server/routes/admin/sepay';
 import { confirmBookingImpl } from '../../../../server/routes/admin/confirm-booking';
 import {
   listUnmatchedTransfersImpl,
@@ -50,8 +50,11 @@ paymentsRouter.get('/api/admin/sepay/check', requireStaffAuth, requirePermission
     const amount = Number(c.req.query('amount') || 0);
 
     const sepayToken = c.env.SEPAY_API_TOKEN;
+    // Look only in the order's branch account, around the order's time (SePay has no text search)
+    const db = drizzle(c.env.cinema_db, { schema });
+    const window = await sepayCheckWindowImpl(db, code);
 
-    const r = await checkSepayTransactionImpl(code, amount, sepayToken);
+    const r = await checkSepayTransactionImpl(code, amount, sepayToken, window);
     return c.json(r);
   } catch (err: any) {
     return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);

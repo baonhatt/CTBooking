@@ -1,3 +1,7 @@
+import { eq, or } from 'drizzle-orm';
+import * as schema from '../../../shared/schema';
+import { branchAccountNumber } from '../webhook/sepay';
+
 /** What staff read when SePay refuses the connection key (wrong or expired token) */
 const SEPAY_KEY_REFUSED = 'SePay từ chối kiểm tra (khóa kết nối sai hoặc hết hạn), báo bộ phận kỹ thuật.';
 /** What staff read when SePay answered but did not check this transfer (another 4xx, an error status in its body) */
@@ -30,10 +34,67 @@ function staffMessageForBodyError(data: any): string {
   return SEPAY_NOT_CHECKED;
 }
 
+// ==================== WHERE TO LOOK ====================
+// SePay's transaction list (GET /userapi/transactions/list) has no text search: its filters are account_number,
+// transaction_date_min / _max, since_id, limit, reference_number, amount_in / _out, and without them it returns only
+// the latest 5000 transactions of the whole SePay account. So the check asks for the order's own branch account in a
+// window around the order (an hour before it, a day after it), and the transfer content is still matched here.
+// The window has an end too: checked weeks later, "everything since the order" could again pass 5000 transactions.
+
+/** How far before the order the window starts (a transfer is never older than its order; margin for clock drift) */
+const WINDOW_BEFORE_ORDER_MS = 60 * 60 * 1000;
+/** How far after the order it ends (payment is due within 10 minutes; a late transfer still counts for a day) */
+const WINDOW_AFTER_ORDER_MS = 24 * 60 * 60 * 1000;
+/** SePay's maximum page; the window keeps the list short, so nothing inside it is cut off */
+const SEPAY_LIST_LIMIT = 5000;
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/** An instant as SePay writes dates, in Vietnam time: "YYYY-MM-DD HH:mm:ss" (no Date time-zone lookup involved) */
+export function sepayVnDateTime(instant: Date): string {
+  const vn = new Date(instant.getTime() + VN_OFFSET_MS);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return (
+    `${vn.getUTCFullYear()}-${pad(vn.getUTCMonth() + 1)}-${pad(vn.getUTCDate())} ` +
+    `${pad(vn.getUTCHours())}:${pad(vn.getUTCMinutes())}:${pad(vn.getUTCSeconds())}`
+  );
+}
+
+export type SepayCheckWindow = { accountNumber?: string | null; orderCreatedAt?: string | null };
+
+/** The list URL for one order: its branch account (when known), from an hour before to a day after the order */
+export function sepayTransactionsUrl(window: SepayCheckWindow = {}): string {
+  const params = new URLSearchParams();
+  const account = String(window.accountNumber || '').trim();
+  if (account) params.set('account_number', account);
+  const created = window.orderCreatedAt ? new Date(window.orderCreatedAt) : null;
+  if (created && !Number.isNaN(created.getTime())) {
+    params.set('transaction_date_min', sepayVnDateTime(new Date(created.getTime() - WINDOW_BEFORE_ORDER_MS)));
+    params.set('transaction_date_max', sepayVnDateTime(new Date(created.getTime() + WINDOW_AFTER_ORDER_MS)));
+  }
+  params.set('limit', String(SEPAY_LIST_LIMIT));
+  return `https://my.sepay.vn/userapi/transactions/list?${params.toString()}`;
+}
+
+/** The window of the order whose transfer content (or booking code) is this code: its branch account and creation time */
+export async function sepayCheckWindowImpl(db: any, code: string): Promise<SepayCheckWindow> {
+  const trimmed = String(code || '').trim();
+  if (!trimmed) return {};
+  const [order] = await db
+    .select({ branch_id: schema.bookings.branch_id, created_at: schema.bookings.created_at })
+    .from(schema.bookings)
+    .where(or(eq(schema.bookings.pay_txt_code, trimmed), eq(schema.bookings.booking_code, trimmed)))
+    .limit(1);
+  if (!order) return {};
+  return { accountNumber: await branchAccountNumber(db, order.branch_id), orderCreatedAt: order.created_at };
+}
+
+// ==================== THE CHECK ====================
+
 export async function checkSepayTransactionImpl(
   code: string,
   expectedAmount: number,
-  sepayToken: string
+  sepayToken: string,
+  window: SepayCheckWindow = {}
 ) {
   if (!code || String(code).trim() === '' || String(code).toLowerCase() === 'null' || String(code).toLowerCase() === 'undefined') {
     return {
@@ -46,7 +107,7 @@ export async function checkSepayTransactionImpl(
     throw new Error('SePay chưa được cài đặt, báo bộ phận kỹ thuật.');
   }
 
-  const url = `https://my.sepay.vn/userapi/transactions/list?keyword=${encodeURIComponent(code)}`;
+  const url = sepayTransactionsUrl(window);
   // Staff wait at most this long; past it the check stops and reads "Không kết nối được SePay."
   const SEPAY_TIMEOUT_MS = 10_000;
   
