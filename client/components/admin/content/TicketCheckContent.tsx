@@ -442,7 +442,7 @@ export default function TicketCheckContent() {
       />
 
       {/* Search Section */}
-      <div className="max-w-3xl space-y-4">
+      <div className="space-y-4">
         <div className="flex gap-3">
           <div className="relative flex-1 group">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 group-focus-within:text-blue-500 transition-colors" />

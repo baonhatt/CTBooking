@@ -27,15 +27,29 @@ describe('validateSettingsPatch', () => {
     expect(patch.admin_otp_settings?.otp_length).toBe(8);
   });
 
-  it('accepts the edges of every range', () => {
-    for (const [key, min, max] of [
-      ['otp_length', 4, 8],
-      ['otp_expiry_minutes', 1, 30],
-      ['otp_resend_cooldown_seconds', 10, 300],
-      ['max_otp_attempts', 3, 10]
-    ] as const) {
-      expect(() => validateSettingsPatch({ otp_settings: { [key]: min } })).not.toThrow();
-      expect(() => validateSettingsPatch({ otp_settings: { [key]: max } })).not.toThrow();
+  it('accepts the edges of every range, for customers and for staff', () => {
+    for (const group of ['otp_settings', 'admin_otp_settings']) {
+      for (const [key, min, max] of [
+        ['otp_length', 4, 8],
+        ['otp_expiry_minutes', 1, 30],
+        ['otp_resend_cooldown_seconds', 10, 300],
+        ['max_otp_attempts', 3, 10]
+      ] as const) {
+        expect(() => validateSettingsPatch({ [group]: { [key]: min } })).not.toThrow();
+        expect(() => validateSettingsPatch({ [group]: { [key]: max } })).not.toThrow();
+      }
+    }
+  });
+
+  // The staff password-change code waits this long between two sends (staff-auth.ts), so both cards take 10-300
+  it.each(['otp_settings', 'admin_otp_settings'])('%s: the resend wait is saved within 10-300 seconds only', (group) => {
+    expect((validateSettingsPatch({ [group]: { otp_resend_cooldown_seconds: 45 } }) as any)[group]).toEqual({
+      otp_resend_cooldown_seconds: 45
+    });
+    for (const bad of [9, 301]) {
+      expect(() => validateSettingsPatch({ [group]: { otp_resend_cooldown_seconds: bad } })).toThrow(
+        expect.objectContaining({ statusCode: 400 })
+      );
     }
   });
 
