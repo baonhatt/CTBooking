@@ -1,4 +1,5 @@
 import { siteConfig } from '@/config/site';
+import { serverFetchSignal } from '@/lib/api/server-timeout';
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? '';
 
@@ -18,7 +19,8 @@ export async function getSiteMediaApi(options?: {
   const path = `${API}/api/site-media${params.toString() ? `?${params.toString()}` : ''}`;
 
   const res = await fetch(path, {
-    next: { revalidate: 3600 }, // Cache for 1 hour by default
+    next: { revalidate: 3600 }, // Cache for 1 hour by default (Next keeps only a 200 answer)
+    signal: serverFetchSignal(),
     headers: {
       // Thêm headers để giúp SEO bot nhận diện request server-side
       ...(typeof window === 'undefined' && {

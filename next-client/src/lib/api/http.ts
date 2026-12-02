@@ -1,6 +1,7 @@
 import { announceMaintenance, isMaintenanceReply } from '@/lib/maintenance';
 import { siteConfig } from '@/config/site';
 import { clearCustomerProfile } from '@/lib/customer-session';
+import { serverFetchSignal } from '@/lib/api/server-timeout';
 
 // Sử dụng biến môi trường Next.js thay vì Vite syntax
 // Trong SSR (Server-Side Rendering), luôn dùng NEXT_PUBLIC_API_URL để gọi API
@@ -53,6 +54,8 @@ export async function request<T>(path: string, init: RequestInit = {}) {
   try {
     res = await fetch(url, {
       ...init,
+      // A server-side call (a page being drawn) gives up after a short wait (server-timeout.ts)
+      signal: serverFetchSignal(init.signal),
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',

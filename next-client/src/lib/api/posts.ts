@@ -1,4 +1,5 @@
 import { siteConfig } from '@/config/site';
+import { serverFetchSignal } from '@/lib/api/server-timeout';
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? '';
 
@@ -62,7 +63,7 @@ export async function getPublicPosts(options?: {
 
   const res = await fetch(`${API}/api/posts?${params.toString()}`, {
     cache: 'no-store',
-    signal: options?.signal,
+    signal: serverFetchSignal(options?.signal),
     headers: {
       // Thêm headers để giúp SEO bot nhận diện request server-side
       ...(typeof window === 'undefined' && {
@@ -79,6 +80,7 @@ export async function getPublicPosts(options?: {
 export async function getPostBySlugId(slugId: string): Promise<PostItem | null> {
   const res = await fetch(`${API}/api/posts/${slugId}`, {
     cache: 'no-store',
+    signal: serverFetchSignal(),
     headers: {
       // Thêm headers để giúp SEO bot nhận diện request server-side
       ...(typeof window === 'undefined' && {

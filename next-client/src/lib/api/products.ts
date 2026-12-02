@@ -1,4 +1,5 @@
 import { siteConfig } from '@/config/site';
+import { serverFetchSignal } from '@/lib/api/server-timeout';
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? '';
 
@@ -10,6 +11,7 @@ export async function getActiveTickets(branchId?: number, options?: { signal?: A
   // Vô hiệu hóa cache: luôn lấy danh sách vé mới nhất (tickets-active hỗ trợ branch_id)
   const res = await fetch(url, {
     cache: 'no-store',
+    signal: serverFetchSignal(options?.signal),
     // In the browser, send the session cookie so a signed-in customer also gets the member-only packages
     ...(typeof window !== 'undefined' && { credentials: 'include' as RequestCredentials }),
     headers: {

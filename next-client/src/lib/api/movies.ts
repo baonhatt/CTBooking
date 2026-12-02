@@ -1,4 +1,5 @@
 import { siteConfig } from '@/config/site';
+import { serverFetchSignal } from '@/lib/api/server-timeout';
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? '';
 
@@ -36,6 +37,7 @@ export async function getActiveMoviesToday(branchId?: number): Promise<ActiveMov
   // Vô hiệu hóa cache: luôn lấy dữ liệu phim mới nhất từ server
   const res = await fetch(urlStr, {
     cache: 'no-store',
+    signal: serverFetchSignal(),
     headers: {
       // Chỉ gửi User-Agent khi chạy server-side (SSR) để tránh lỗi CORS trên browser
       ...(typeof window === 'undefined' && {
