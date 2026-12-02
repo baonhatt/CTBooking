@@ -200,19 +200,22 @@ export default function Header({
         setIsLoginOpen(false);
     };
 
-    // Links such as /?login=1 (after a password reset) and /?forgot=1 (an expired reset link) open the dialog, then
-    // the parameter is dropped from the address
+    // Links such as /?login=1 (after a password reset), /?forgot=1 (an expired reset link) and /?register=1 (the ticket
+    // email of a guest order) open the dialog, then the parameter is dropped from the address
     useEffect(() => {
         const wantsLogin = searchParams.get('login') === '1';
         const wantsForgot = searchParams.get('forgot') === '1';
-        if (!wantsLogin && !wantsForgot) return;
+        const wantsRegister = searchParams.get('register') === '1';
+        if (!wantsLogin && !wantsForgot && !wantsRegister) return;
         if (!isLoggedIn) {
             if (wantsForgot) setIsForgetPassOpen(true);
+            else if (wantsRegister) setIsRegisterOpen(true);
             else setIsLoginOpen(true);
         }
         const params = new URLSearchParams(searchParams.toString());
         params.delete('login');
         params.delete('forgot');
+        params.delete('register');
         const query = params.toString();
         router.replace(query ? `${pathname}?${query}` : pathname);
     }, [searchParams]);
