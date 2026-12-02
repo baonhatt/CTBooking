@@ -307,9 +307,9 @@ export default function VRShowcase({
                           type="button"
                           size="sm"
                           onClick={() => handleBookNow(pkg, 1)}
-                          className="flex-1 min-w-0 px-2 sm:px-3 bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-pink-600 hover:to-purple-600 text-white text-xs sm:text-sm font-bold rounded-lg sm:rounded-xl h-11 shadow-[0_0_15px_rgba(168,85,247,0.3)] hover:scale-[1.02] active:scale-95 transition-all"
+                          className="flex-1 min-w-0 px-1.5 min-[360px]:px-2 sm:px-3 bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-pink-600 hover:to-purple-600 text-white text-[11px] min-[360px]:text-xs sm:text-sm font-bold rounded-lg sm:rounded-xl h-11 shadow-[0_0_15px_rgba(168,85,247,0.3)] hover:scale-[1.02] active:scale-95 transition-all"
                         >
-                          {/* No icon on a phone: icon + text did not fit next to the cart button */}
+                          {/* No icon on a phone: icon + text did not fit next to the cart button; below 360px a smaller text */}
                           <Zap className="hidden sm:block w-4 h-4 mr-1.5" />
                           Đặt vé ngay
                         </Button>
