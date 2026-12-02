@@ -367,26 +367,19 @@ export default function AdminLayout({
               </div>
             </div>
 
-            {/* Red alert: things staff must handle. Click opens "Đơn cần xử lý". */}
+            {/* Things staff must handle: one compact line (the menu item "Đơn cần xử lý" carries the same red count,
+                but its group may be folded). Click opens "Đơn cần xử lý". */}
             {unmatchedCount > 0 && (
               <button
                 type="button"
                 onClick={() => go('action-items')}
-                title={`${unmatchedCount} việc cần xử lý`}
-                className={`mb-4 w-full rounded-xl border border-red-500/40 bg-red-500/15 text-left text-red-200 hover:bg-red-500/25 transition-colors ${
-                  isRail ? 'lg:flex lg:justify-center lg:p-2.5' : ''
-                } p-3`}
+                title={`${unmatchedCount} việc cần xử lý. Bấm để xem.`}
+                className={`mb-4 flex w-full items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-left text-xs font-semibold text-red-300 transition-colors hover:bg-red-500/20 ${
+                  isRail ? 'lg:justify-center lg:px-0' : ''
+                }`}
               >
-                <span className={`flex items-center gap-2 ${isRail ? 'lg:justify-center' : ''}`}>
-                  <span className="relative shrink-0">
-                    <AlertTriangle className="h-5 w-5 text-red-400" />
-                    <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-red-500 animate-ping" />
-                  </span>
-                  <span className={`min-w-0 ${isRail ? 'lg:hidden' : ''}`}>
-                    <span className="block text-sm font-bold text-red-300">{unmatchedCount} việc cần xử lý</span>
-                    <span className="block text-xs text-red-200/80">Đơn, chuyển khoản hoặc mail cần nhân viên. Bấm để xem.</span>
-                  </span>
-                </span>
+                <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
+                <span className={`truncate ${isRail ? 'lg:hidden' : ''}`}>{unmatchedCount} việc cần xử lý</span>
               </button>
             )}
 
