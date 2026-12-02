@@ -14,7 +14,7 @@ import {
   resendBookingEmailApi
 } from '@/lib/api';
 import { getAdminBranchOptions } from '@/lib/api/branches';
-import { formatVnDateTime } from '@/lib/format';
+import { formatVnDateTime, formatVnd, paymentMethodLabel } from '@/lib/format';
 import { voucherScopeLabel } from '@shared/booking-invoice';
 import { OrderItemsTable } from '@/components/admin/common/OrderItemsTable';
 import {
@@ -108,11 +108,10 @@ interface TicketInfo {
   email_status?: { state: 'sent' | 'failed' | 'pending' | 'none'; at: string | null };
 }
 
+// "80.000 đ" like the rest of the admin; an empty or unreadable amount shows 0 đ
 const formatMoney = (n: number | string | null | undefined) => {
-  if (n === null || n === undefined || n === '') return '0₫';
-  const num = Number(n);
-  if (isNaN(num)) return '0₫';
-  return num.toLocaleString('vi-VN') + '₫';
+  const num = Number(n ?? 0);
+  return formatVnd(Number.isFinite(num) ? num : 0);
 };
 
 // ============================================================
@@ -924,7 +923,7 @@ export default function TicketCheckContent() {
                 <div className="flex justify-between items-center text-xs opacity-60 font-medium tracking-widest">
                   <span>Phương thức</span>
                   <span className="text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded">
-                    {ticketInfo.payment_method || 'VIETQR'}
+                    {paymentMethodLabel(ticketInfo.payment_method || 'vietqr')}
                   </span>
                 </div>
                 <div className="pt-5 border-t border-slate-800 flex justify-between items-end">
@@ -932,8 +931,8 @@ export default function TicketCheckContent() {
                   <span
                     className={`text-4xl font-black leading-none tracking-tighter ${ticketInfo.expired ? 'text-slate-400' : 'text-green-400'}`}
                   >
-                    {Number(ticketInfo.total_price).toLocaleString('vi-VN')}
-                    <span className="text-base ml-1 font-bold">đ</span>
+                    {Number(ticketInfo.total_price).toLocaleString('vi-VN')}{' '}
+                    <span className="text-base font-bold">đ</span>
                   </span>
                 </div>
               </CardContent>

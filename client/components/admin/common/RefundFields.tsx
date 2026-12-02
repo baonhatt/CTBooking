@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatVnd } from '@/lib/format';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { FormField } from '@/components/admin/common/FormField';
@@ -65,7 +66,7 @@ export function refund_payload(value: RefundInput) {
 }
 
 function format_money(amount: number) {
-  return `${Math.round(Number(amount) || 0).toLocaleString('vi-VN')} ₫`;
+  return formatVnd(Math.round(Number(amount) || 0));
 }
 
 function format_day(value: string | null) {
@@ -156,7 +157,7 @@ export function RefundFields(props: {
 // SUMMARY
 // ============================================================
 
-/** "Đã hoàn 50.000 ₫ · 01/12/2026 · mã FT…" under a closed row */
+/** "Đã hoàn 50.000 đ · 01/12/2026 · mã FT…" under a closed row */
 export function RefundSummary({ refund }: { refund: StoredRefund | null | undefined }) {
   if (!refund || !refund.amount) return null;
   return (
@@ -178,7 +179,7 @@ export function extra_of(received: number | null, needed: number | null): number
   return Math.max(0, Math.round(Number(received)) - Math.round(Number(needed)));
 }
 
-/** "Nhận 210.000 ₫ · giá đơn 200.000 ₫ → dư 10.000 ₫", shown before a staff member accepts money by hand */
+/** "Nhận 210.000 đ · giá đơn 200.000 đ → dư 10.000 đ", shown before a staff member accepts money by hand */
 export function AmountCheck({ received, needed }: { received: number | null; needed: number | null }) {
   if (received === null || needed === null) return null;
   const difference = Math.round(Number(received)) - Math.round(Number(needed));

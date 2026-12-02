@@ -2,6 +2,7 @@
  * Tiện ích xuất dữ liệu Excel (.xls) có màu sắc định dạng & CSV (UTF-8 BOM)
  */
 
+import { formatVnd } from './format';
 import { orderItemsListing, orderItemsOf, orderItemsQuantity } from './order-items';
 
 export interface ExportColumn<T = any> {
@@ -40,12 +41,11 @@ export function formatExportDateTime(val: any): string {
 }
 
 /**
- * Định dạng tiền tệ chuẩn tiếng Việt: 500.000 ₫
+ * Tiền trong Excel như mọi chỗ khác của admin: "500.000 đ" (giá trị trống / không đọc được = 0 đ)
  */
 export function formatExportCurrency(val: any): string {
   const num = Number(val);
-  if (isNaN(num) || num === 0) return '0 ₫';
-  return `${num.toLocaleString('vi-VN')} ₫`;
+  return formatVnd(Number.isFinite(num) ? num : 0);
 }
 
 /**
