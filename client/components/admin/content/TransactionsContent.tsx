@@ -39,6 +39,7 @@ import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminD
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
 import { StatusBadge, type StatusTone } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
+import { VnDateInput } from '@/components/admin/common/VnDateInput';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton, InlineLoading } from '@/components/admin/common/EmptyState';
 import { notify } from '@/components/admin/common/notify';
@@ -174,6 +175,9 @@ const getTxListStatus = (tx: Tx): { text: string; tone: StatusTone } => {
 
 const FILTER_SELECT_CLASS =
   'h-10 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-600/20';
+
+// The date range fields (dd/mm/yyyy text with a calendar button)
+const DATE_FILTER_INPUT_CLASS = 'h-7 rounded-lg border-0 bg-white pl-2 text-xs shadow-sm';
 
 const ICON_BUTTON_CLASS =
   'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition-all hover:bg-slate-50 active:scale-95';
@@ -554,7 +558,7 @@ export default function TransactionsContent({
   return (
     <div className="space-y-4">
       <PageHeader
-        title="Lịch sử giao dịch"
+        title="Hóa đơn & đơn hàng"
         description={`${transactionsLength} giao dịch. Quản lý, đối soát và xuất file thống kê doanh thu hệ thống.`}
         actions={
           <>
@@ -662,21 +666,21 @@ export default function TransactionsContent({
             {/* Date range */}
             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-200 h-10">
               <span className="text-[11px] font-medium text-slate-400">Từ</span>
-              <Input
-                type="date"
+              <VnDateInput
                 value={fromDate}
                 aria-label="Từ ngày"
-                onChange={(e) => setFromDate?.(e.target.value)}
-                className="w-36 h-7 bg-white border-0 shadow-sm text-xs rounded-lg px-2"
+                onChange={(value) => setFromDate?.(value)}
+                className="w-32"
+                inputClassName={DATE_FILTER_INPUT_CLASS}
               />
               <span className="text-slate-300">—</span>
               <span className="text-[11px] font-medium text-slate-400">Đến</span>
-              <Input
-                type="date"
+              <VnDateInput
                 value={toDate}
                 aria-label="Đến ngày"
-                onChange={(e) => setToDate?.(e.target.value)}
-                className="w-36 h-7 bg-white border-0 shadow-sm text-xs rounded-lg px-2"
+                onChange={(value) => setToDate?.(value)}
+                className="w-32"
+                inputClassName={DATE_FILTER_INPUT_CLASS}
               />
             </div>
 
