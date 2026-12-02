@@ -578,12 +578,12 @@ export default function TicketCheckContent() {
                     </div>
                   </div>
                   <Badge
-                    className={`px-4 py-1.5 flex gap-2 items-center border-none font-black text-sm shadow-sm text-white ${
+                    className={`px-3 py-1 flex gap-2 items-center border font-semibold text-sm shadow-none ${
                       headerTone === 'purple'
-                        ? 'bg-purple-600'
+                        ? 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-50'
                         : headerTone === 'combo'
-                          ? 'bg-indigo-600'
-                          : 'bg-red-500'
+                          ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                          : 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-50'
                     }`}
                   >
                     {showVr ? <Gamepad2 size={16} /> : <User size={16} />}
@@ -914,26 +914,16 @@ export default function TicketCheckContent() {
               </CardContent>
             </Card>
 
-            {/* Card thông tin thanh toán - Chuyển màu nếu VR hoặc hết hạn */}
-            <Card
-              className={`${ticketInfo.expired ? 'bg-gray-500' : headerTone === 'purple' ? 'bg-purple-600' : headerTone === 'combo' ? 'bg-indigo-600' : 'bg-blue-600'} text-white overflow-hidden relative shadow-lg transition-colors`}
-            >
-              <CheckCircle2 className="absolute -top-4 -right-4 opacity-10 w-32 h-32" />
-              <CardContent className="p-6 space-y-5 relative z-10">
-                <div className="flex justify-between items-center text-xs opacity-60 font-medium tracking-widest">
-                  <span>Phương thức</span>
-                  <span className="text-amber-400 bg-amber-400/10 px-2 py-0.5 rounded">
-                    {paymentMethodLabel(ticketInfo.payment_method || 'vietqr')}
-                  </span>
+            {/* Payment summary: a plain light card like the rest of the admin */}
+            <Card className={ADMIN_CARD}>
+              <CardContent className="p-5 space-y-4">
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="text-slate-500">Phương thức</span>
+                  <span className="text-slate-700">{paymentMethodLabel(ticketInfo.payment_method || 'vietqr')}</span>
                 </div>
-                <div className="pt-5 border-t border-slate-800 flex justify-between items-end">
-                  <span className="text-xs font-medium opacity-60">Tổng thanh toán:</span>
-                  <span
-                    className={`text-4xl font-black leading-none tracking-tighter ${ticketInfo.expired ? 'text-slate-400' : 'text-green-400'}`}
-                  >
-                    {Number(ticketInfo.total_price).toLocaleString('vi-VN')}{' '}
-                    <span className="text-base font-bold">đ</span>
-                  </span>
+                <div className="flex items-baseline justify-between gap-3 border-t border-slate-200 pt-4">
+                  <span className="text-sm font-semibold text-slate-600">Tổng thanh toán</span>
+                  <span className="text-2xl font-bold text-slate-900">{formatMoney(ticketInfo.total_price)}</span>
                 </div>
               </CardContent>
             </Card>
