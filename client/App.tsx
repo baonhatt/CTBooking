@@ -8,6 +8,8 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import LoadingScreen from './components/LoadingScreen';
 import { HelmetProvider } from 'react-helmet-async';
+import { AdminMaintenanceGate } from '@/admin/maintenance/AdminMaintenanceGate';
+import { installAdminMaintenanceWatch } from '@/lib/maintenance';
 const Maintenance = lazy(() => import('./pages/Maintenance'));
 
 // Lazy load secondary pages to reduce initial bundle size
@@ -25,6 +27,9 @@ const queryClient = new QueryClient({
 });
 
 const isMaintenanceMode = import.meta.env.VITE_IS_MAINTENANCE === 'true';
+
+// A 503 maintenance from any admin API switches the app to the admin maintenance page (AdminMaintenanceGate)
+installAdminMaintenanceWatch();
 
 const App = () => (
   <HelmetProvider>
@@ -139,11 +144,13 @@ const App = () => (
             }}
           />
           <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-            <Suspense fallback={<LoadingScreen />}>
-              <Routes>
-                <Route path="/*" element={<AdminGate />} />
-              </Routes>
-            </Suspense>
+            <AdminMaintenanceGate>
+              <Suspense fallback={<LoadingScreen />}>
+                <Routes>
+                  <Route path="/*" element={<AdminGate />} />
+                </Routes>
+              </Suspense>
+            </AdminMaintenanceGate>
           </BrowserRouter>
         </TooltipProvider>
       </QueryClientProvider>
