@@ -316,10 +316,10 @@ describe('changing the password from the profile (old + new + OTP)', () => {
   }
 
   it('the profile learns the OTP length and resend wait from the settings', async () => {
-    env.SETTINGS_KV = makeKv({ admin_otp_settings: { enable_2fa: false, otp_length: 4, otp_resend_cooldown_seconds: 45 } });
+    env.SETTINGS_KV = makeKv({ admin_otp_settings: { enable_2fa: false, otp_length: 4, otp_expiry_minutes: 5, otp_resend_cooldown_seconds: 45 } });
     const thisDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
     const me = await call('GET', '/api/admin/auth/me', thisDevice);
-    expect(me.body.otp).toEqual({ length: 4, resendCooldownSeconds: 45 });
+    expect(me.body.otp).toEqual({ length: 4, expiryMinutes: 5, resendCooldownSeconds: 45 });
     const { code } = await sendOtp(thisDevice);
     expect(code).toMatch(/^\d{4}$/);
   });
@@ -384,6 +384,22 @@ describe('changing the password from the profile (old + new + OTP)', () => {
       otp: wrongCode
     });
     expect(result.status).toBe(400);
+    expect((await call('GET', '/api/admin/auth/me', otherDevice)).status).toBe(200);
+    await signIn('staff.two@example.com', STAFF_PASSWORD);
+  });
+  it('an expired OTP: 400 and nothing changes', async () => {
+    const thisDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
+    const otherDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
+    const { code } = await sendOtp(thisDevice);
+    raw.prepare("UPDATE staff_tokens SET expired_at = '2020-01-01T00:00:00.000Z' WHERE staff_id = 2 AND type = 'otp'").run();
+
+    const result = await call('POST', '/api/admin/auth/change-password-with-otp', thisDevice, {
+      oldPassword: STAFF_PASSWORD,
+      newPassword: NEW_PASSWORD,
+      otp: code
+    });
+    expect(result.status).toBe(400);
+    expect(result.body.message).toBe('OTP đã hết hạn');
     expect((await call('GET', '/api/admin/auth/me', otherDevice)).status).toBe(200);
     await signIn('staff.two@example.com', STAFF_PASSWORD);
   });

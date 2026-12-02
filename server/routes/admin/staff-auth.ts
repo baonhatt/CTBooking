@@ -337,10 +337,13 @@ export async function staffGetMeImpl(db: any, tables: any, kv: any, staffId: num
 
   // Only what the profile page reads. The signed-in staff member, the permissions and the branch ids come with the
   // login reply and are kept by the staff store, so they are not sent again here.
-  // The profile's password form draws one box per OTP digit and counts down before the code can be sent again
+  // The profile's password form draws one box per OTP digit, says how long the code lasts and counts down before
+  // it can be sent again. Only these numbers leave the settings.
   const settings: any = await getGlobalSettingsImpl(kv, db);
+  const staffOtpCode = staffOtpCodeOf(settings);
   const otp = {
-    length: staffOtpCodeOf(settings).length,
+    length: staffOtpCode.length,
+    expiryMinutes: staffOtpCode.expiryMinutes,
     resendCooldownSeconds: Number(settings?.admin_otp_settings?.otp_resend_cooldown_seconds) || 30
   };
 

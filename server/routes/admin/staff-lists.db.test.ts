@@ -124,7 +124,7 @@ describe('GET /api/admin/auth/me (profile)', () => {
       branchNames: ['CN 1', 'CN 2'],
       staff: { createdAt: '2026-01-01' },
       // no settings stored: the default staff OTP length and resend wait
-      otp: { length: 6, resendCooldownSeconds: 30 }
+      otp: { length: 6, expiryMinutes: 5, resendCooldownSeconds: 30 }
     });
   });
 });

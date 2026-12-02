@@ -33,7 +33,7 @@ export default function ProfilePage() {
         roleNames?: string[];
         branchNames?: string[];
         staff?: { createdAt?: string };
-        otp?: { length?: number; resendCooldownSeconds?: number };
+        otp?: { length?: number; expiryMinutes?: number; resendCooldownSeconds?: number };
       }>('/api/admin/auth/me')
   });
   const roleNames = meData?.roleNames || [];
@@ -42,12 +42,14 @@ export default function ProfilePage() {
   // Staff OTP settings from the server (4-8 digits, default 6; wait between two sends, default 30 seconds)
   const otpLength = Math.min(8, Math.max(4, meData?.otp?.length || 6));
   const resendCooldownSeconds = meData?.otp?.resendCooldownSeconds || 30;
+  const otpExpiryMinutes = meData?.otp?.expiryMinutes || 5;
 
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [otpDigits, setOtpDigits] = useState<string[]>(() => Array(6).fill(''));
   const [resendSecondsLeft, setResendSecondsLeft] = useState(0);
+  const [otpSent, setOtpSent] = useState(false);
   const otp = otpDigits.join('');
   const otpComplete = otp.length === otpLength;
 
@@ -69,6 +71,7 @@ export default function ProfilePage() {
     onSuccess: (data: any) => {
       if (data.status === 'success') {
         notify.success(data.message);
+        setOtpSent(true);
         setResendSecondsLeft(resendCooldownSeconds);
       } else {
         notify.error(data.message);
@@ -90,6 +93,7 @@ export default function ProfilePage() {
         setConfirmPassword('');
         setOtpDigits(Array(otpLength).fill(''));
         setResendSecondsLeft(0);
+        setOtpSent(false);
       } else {
         notify.error(data.message);
       }
@@ -275,8 +279,9 @@ export default function ProfilePage() {
                   </Button>
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
-                  Bấm "Gửi OTP" để nhận mã qua email nhân viên (kiểm tra mật khẩu cũ trước khi gửi). Đổi xong, các thiết bị
-                  khác đang đăng nhập tài khoản này sẽ bị đăng xuất.
+                  {otpSent
+                    ? `Đã gửi mã OTP tới email của bạn. Mã có hiệu lực trong ${otpExpiryMinutes} phút.`
+                    : 'Bấm "Gửi OTP" để nhận mã qua email.'}
                 </p>
               </div>
 
