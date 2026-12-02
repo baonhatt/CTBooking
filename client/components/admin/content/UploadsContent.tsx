@@ -455,7 +455,7 @@ export default function UploadsContent() {
           if (target) {
             setPendingTargetId(target.id);
             setConfirmMessage(
-              `Mục ${getSectionLabel(section)} đã đạt giới hạn 6 video. Hành động này sẽ ghi đè lên video thứ 6.`
+              `Mục ${getSectionLabel(section)} đã đủ 6 video. Tải lên sẽ thay video thứ 6 (theo thứ tự hiển thị) bằng tệp mới.`
             );
             setOpenConfirm(true);
             return;
@@ -644,7 +644,7 @@ export default function UploadsContent() {
       }
       setOpenMediaModal(true);
     } catch (err: any) {
-      notify.error(err, 'Không thể tải site media');
+      notify.error(err, 'Không tải được thư viện media');
     }
   };
 
@@ -664,7 +664,7 @@ export default function UploadsContent() {
   // Same rule as checkAndPrepareUpload: the two banners hold one file, the technology list up to 6
   const slot_rule_text =
     section === 'technology_section2'
-      ? 'Tối đa 6 tệp: khi đã đủ 6, tệp mới sẽ ghi đè tệp thứ 6.'
+      ? 'Tối đa 6 tệp: khi đã đủ 6, tệp mới sẽ thay tệp thứ 6.'
       : 'Vị trí này dùng 1 tệp: tải tệp mới lên sẽ thay thế tệp đang có.';
 
   const close_media_library = () => {
@@ -980,7 +980,7 @@ export default function UploadsContent() {
               helper={
                 branch_scope_status(mediaBranchScope) === 'none'
                   ? 'Chưa chọn chi nhánh: media được lưu nhưng chưa hiện ở chi nhánh nào'
-                  : 'Áp dụng cho file mới; file thay thế giữ chi nhánh của file cũ'
+                  : 'Chỉ áp dụng cho tệp tải lên mới. Tệp thay vào chỗ tệp cũ sẽ giữ chi nhánh của tệp cũ.'
               }
             >
               <BranchMultiSelect
@@ -1073,8 +1073,8 @@ export default function UploadsContent() {
               <div className={`${ADMIN_CARD} flex h-full min-h-[400px] items-center justify-center border-dashed border-slate-300`}>
                 <EmptyState
                   icon={<Monitor className="h-6 w-6" />}
-                  title="Chưa có tệp nào được chọn"
-                  description="Chọn một tệp để xem trước nội dung và thuộc tính trước khi tải lên."
+                  title={`Đã chọn ${files.length} tệp`}
+                  description='Chỉ xem trước được khi chọn 1 tệp. Nhấn "Bắt đầu tải lên" để tải tất cả các tệp này lên.'
                 />
               </div>
             )}

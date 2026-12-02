@@ -169,7 +169,7 @@ function WaitingPaymentChoice({
       <span className="mt-2 block font-semibold text-slate-900">
         {accepted.length > 0
           ? `Chấp nhận ${formatMoney(acceptedTotal)} / giá đơn ${formatMoney(orderPrice)}`
-          : `Không chọn khoản nào: ghi nhận xác nhận tay bằng giá đơn ${formatMoney(orderPrice)}`}
+          : `Không chọn khoản nào: đơn được ghi là bạn đã thu ${formatMoney(orderPrice)} (xác nhận tay).`}
       </span>
     </span>
   );
@@ -339,7 +339,7 @@ export default function TicketCheckContent() {
               return;
             }
           } catch (e: any) {
-            setSepayCheckError(e.message || 'Lỗi gọi API kiểm tra SePay');
+            setSepayCheckError(e.message || 'Không kết nối được SePay để kiểm tra tiền');
             setConfirmType('force_payment' as any);
             setUseLoading(false);
             return;
@@ -964,7 +964,7 @@ export default function TicketCheckContent() {
             : (confirmType as string) === 'force_checkin'
               ? 'Duyệt du di vé quá hạn?'
               : (confirmType as string) === 'force_payment'
-                ? 'Cảnh báo duyệt bỏ qua lỗi SePay'
+                ? 'Chưa kiểm tra được tiền qua SePay'
                 : 'Xác nhận thanh toán?'
         }
         description={
@@ -973,9 +973,9 @@ export default function TicketCheckContent() {
               {confirmType === 'checkin'
                 ? `Bạn đang thực hiện cho ${ticketInfo?.ticket_count} khách vào cổng. Hành động này không thể hoàn tác.`
                 : (confirmType as string) === 'force_checkin'
-                  ? `Vé mã ${ticketInfo?.booking_code} đã hết hạn. Bạn có chắc chắn muốn duyệt du di cho khách vào cổng không? Thao tác này sẽ được lưu lại trong nhật ký hệ thống (Audit Log).`
+                  ? `Vé mã ${ticketInfo?.booking_code} đã hết hạn. Bạn có chắc chắn muốn duyệt du di cho khách vào cổng không? Thao tác này sẽ được ghi lại trong Nhật ký hoạt động.`
                   : (confirmType as string) === 'force_payment'
-                    ? `Hệ thống gặp vấn đề: ${sepayCheckError}. Bạn có chắc chắn ĐÃ NHẬN ĐỦ TIỀN và ép hệ thống xác nhận bỏ qua tự động?`
+                    ? `SePay chưa xác nhận được tiền của đơn này: ${sepayCheckError}. Chỉ bấm xác nhận khi bạn đã tự xem sao kê và chắc chắn ĐÃ NHẬN ĐỦ TIỀN. Vẫn xác nhận thanh toán?`
                     : `Bạn đã đối soát thành công số tiền ${Number(ticketInfo?.total_price).toLocaleString('vi-VN')}đ cho mã đặt chỗ ${ticketInfo?.booking_code || ticketInfo?.pay_txt_code || ''}?`}
             </span>
             {confirmType === 'payment' && (ticketInfo?.waiting_payments?.length || 0) > 0 && (

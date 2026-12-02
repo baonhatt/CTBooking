@@ -211,8 +211,8 @@ export default function SettingsPage() {
       let message: string;
       if (kind === 'staff') {
         message = nextConfig.enable_2fa
-          ? 'Bật xác thực 2 lớp cho nhân viên? Chỉ bật khi TẤT CẢ nhân viên (trừ Super Admin) có email thật, vì họ sẽ nhận mã OTP qua email để đăng nhập.'
-          : 'Tắt xác thực 2 lớp cho nhân viên? Đăng nhập admin sẽ chỉ cần mật khẩu.';
+          ? 'Bật xác thực 2 lớp cho nhân viên? Chỉ bật khi TẤT CẢ nhân viên (trừ siêu quản trị) có email thật, vì họ sẽ nhận mã OTP qua email để đăng nhập.'
+          : 'Tắt xác thực 2 lớp cho nhân viên? Nhân viên đăng nhập sẽ chỉ cần mật khẩu.';
       } else {
         message = nextConfig.enable_2fa
           ? 'Bật xác thực OTP cho khách hàng? Khách sẽ nhận mã OTP qua email khi đăng nhập.'
@@ -264,7 +264,7 @@ export default function SettingsPage() {
 
         {loadFailed && (
           <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 flex items-center justify-between gap-3">
-            <span>Không tải được cấu hình hiện tại nên chưa thể lưu, để tránh ghi đè giá trị thật.</span>
+            <span>Chưa tải được cài đặt đang dùng nên tạm chưa lưu được (để không lưu đè lên cài đặt cũ). Bấm Tải lại.</span>
             <button onClick={fetchSettings} className="font-semibold underline">
               Tải lại
             </button>
@@ -272,8 +272,8 @@ export default function SettingsPage() {
         )}
 
         <OtpCard
-          title="Đăng nhập nhân viên (Admin)"
-          description="Nhân viên nhận mã qua email. Các con số bên dưới dùng cho cả hai loại mã: mã đăng nhập (khi bật xác thực 2 lớp) và mã đổi mật khẩu (luôn dùng, kể cả khi tắt). Super Admin không cần mã khi đăng nhập."
+          title="Đăng nhập nhân viên"
+          description="Nhân viên nhận mã qua email. Các con số bên dưới dùng cho cả hai loại mã: mã đăng nhập (khi bật xác thực 2 lớp) và mã đổi mật khẩu (luôn dùng, kể cả khi tắt). Siêu quản trị không cần mã khi đăng nhập."
           savedConfig={staffConfig}
           canEdit={canManageSettings && isLoaded}
           isSaving={savingKey === 'staff'}
