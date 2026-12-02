@@ -148,6 +148,8 @@ Lặt vặt:
 | 4. Thử nốt ở local | B23: thêm suất vào chi nhánh đã xóa → 400 "Chi nhánh đã bị xóa, không thể thêm suất chiếu" ✅. B18: đơn của chi nhánh đã xóa → danh sách ghi "Chi nhánh đã xóa", chi tiết hiện tên chi nhánh ✅ (chi nhánh còn đơn thì không xóa được, nên chỉ gặp ở dữ liệu cũ; thử bằng cách gán tạm đơn thử ở DB local). |
 | Lỗi mới khi thử | N4: từ chối xóa chi nhánh (mặc định / còn mục gắn / có lịch sử đơn) trả 500 → sửa thành 400 kèm lý do. N5: hộp xóa chi nhánh ghi "không thể hoàn tác" dù xóa mềm, có khôi phục → "Bạn có thể khôi phục lại từ mục "Xem đã xóa"". N6: B11 còn sót hộp xóa vai trò ở trang chi tiết vai trò (`RoleDetailPage.tsx`). Cùng commit sửa thụt dòng `UnmatchedTransfersContent.tsx`. Commit `59a64c7`; 2 test mới (`branch-close.db.test.ts`); tsc sạch, vitest 1447/1447; thử lại trên admin local ✅ (xóa chi nhánh mặc định → 400; hộp xóa ghi có thể khôi phục). |
 
+**B36 (user chốt 02/12, phiên Trang HTML làm):** "Chuyển khoản chưa khớp" theo chi nhánh. Nhân viên có giới hạn chi nhánh (`restrictToBranchIds`) chỉ thấy, đếm, "Gán vào đơn", "Bỏ qua" (kể cả ghi tiền hoàn) các khoản `unmatched` mà tài khoản nhận (`payments.account_number` / `sub_account`, so như `receivingAccountMismatch` trong `server/routes/webhook/sepay.ts`) là tài khoản ngân hàng của một chi nhánh của họ (`branch_payment_accounts`). Khoản vào tài khoản không thuộc chi nhánh nào, hoặc SePay không gửi số tài khoản: chỉ Super Admin. Gán vào đơn: thêm điều kiện đơn thuộc chi nhánh của nhân viên (nếu chưa có). File: `server/routes/admin/unmatched-transfers.ts` (list, count, assign, ignore), `worker/src/routes/admin/payments.router.ts` (truyền `restrictToBranchIds`), `server/routes/admin/action-items.ts` (số đếm trên thanh bên dùng `countOpenUnmatchedTransfersImpl`). Test: nhân viên CN A không thấy / không bỏ qua được khoản vào tài khoản CN B (404 hoặc 403), không thấy khoản tài khoản lạ; Super Admin thấy hết; số đếm khớp.
+
 Còn lại sau 02/12 sáng:
 - Preview đợt 4 cho `59a64c7` (backend + admin; không migration) rồi kiểm lại.
 - `docs/luong-du-lieu.html` theo `59a64c7` (xóa chi nhánh 400, 2 câu hộp xóa).
@@ -205,6 +207,8 @@ Dữ liệu thử còn trong DB local (chỉ local): tài khoản khách `zz-kha
 ## Quyết định chờ user
 
 (Trưởng nhóm ghi các quyết định nghiệp vụ đã tạm chọn khi user vắng, để user xem lại.)
+
+**User chốt 02/12/2026:** (1) A2 — giữ: đơn thuộc tài khoản đang đăng nhập; (3) khôi phục voucher — giữ: bật lại; (4) "Chuyển khoản chưa khớp" — **chỉ chi nhánh mình** (mục mới B36, sửa code); thử B13 và B27 trên preview — cho phép. Còn chờ: (6) cột mô tả nhật ký, (7) user chạy lệnh kiểm thể loại trùng trên live, lên live.
 
 1. **A2 — đơn của khách chưa đăng nhập gắn tài khoản nào** (tạm chọn 01/12):
    - Khách đã đăng nhập: đơn thuộc tài khoản của phiên, dù ô email gõ email khác (ô email chỉ là nơi nhận vé).
