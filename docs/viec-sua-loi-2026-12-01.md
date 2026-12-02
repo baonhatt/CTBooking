@@ -208,7 +208,7 @@ Dữ liệu thử còn trong DB local (chỉ local): tài khoản khách `zz-kha
 
 (Trưởng nhóm ghi các quyết định nghiệp vụ đã tạm chọn khi user vắng, để user xem lại.)
 
-**User chốt 02/12/2026:** (1) A2 — giữ: đơn thuộc tài khoản đang đăng nhập; (3) khôi phục voucher — giữ: bật lại; (4) "Chuyển khoản chưa khớp" — **chỉ chi nhánh mình** (mục mới B36, sửa code); thử B13 và B27 trên preview — cho phép. Còn chờ: (6) cột mô tả nhật ký, (7) user chạy lệnh kiểm thể loại trùng trên live, lên live.
+**User chốt 02/12/2026:** (1) A2 — giữ: đơn thuộc tài khoản đang đăng nhập; (3) khôi phục voucher — giữ: bật lại; (4) "Chuyển khoản chưa khớp" — **chỉ chi nhánh mình** (mục mới B36, sửa code); thử B13 và B27 trên preview — cho phép. (6) cột mô tả nhật ký — **để sau** (không làm trong đợt này). Còn chờ: (7) user chạy lệnh kiểm thể loại trùng trên live, lên live.
 
 1. **A2 — đơn của khách chưa đăng nhập gắn tài khoản nào** (tạm chọn 01/12):
    - Khách đã đăng nhập: đơn thuộc tài khoản của phiên, dù ô email gõ email khác (ô email chỉ là nơi nhận vé).
