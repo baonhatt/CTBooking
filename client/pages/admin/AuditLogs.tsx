@@ -22,6 +22,7 @@ import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminD
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
 import { StatusBadge, type StatusTone } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
+import { VnDateInput } from '@/components/admin/common/VnDateInput';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import {
@@ -142,8 +143,9 @@ const ENTITY_LABELS: Record<string, string> = {
 const FILTER_SELECT_CLASS =
   'h-10 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-600/20';
 
+// The text field of the date filters (the width is on the field's box: w-[140px])
 const DATE_INPUT_CLASS =
-  'h-10 w-[140px] cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-600/20';
+  'h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-600/20 focus-visible:ring-offset-0';
 
 export default function AuditLogsPage() {
   const navigate = useNavigate();
@@ -338,20 +340,20 @@ export default function AuditLogsPage() {
           ))}
         </select>
 
-        <input
-          type="date"
+        <VnDateInput
           value={filterFromDate}
-          onChange={(e) => setFilterFromDate(e.target.value)}
-          className={DATE_INPUT_CLASS}
+          onChange={setFilterFromDate}
+          className="w-[140px]"
+          inputClassName={DATE_INPUT_CLASS}
           title="Từ ngày"
           aria-label="Từ ngày"
         />
 
-        <input
-          type="date"
+        <VnDateInput
           value={filterToDate}
-          onChange={(e) => setFilterToDate(e.target.value)}
-          className={DATE_INPUT_CLASS}
+          onChange={setFilterToDate}
+          className="w-[140px]"
+          inputClassName={DATE_INPUT_CLASS}
           title="Đến ngày"
           aria-label="Đến ngày"
         />

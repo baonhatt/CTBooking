@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/admin/common/EmptyState';
+import { VnDateInput, VnMonthInput } from '@/components/admin/common/VnDateInput';
 import { ADMIN_BTN_OUTLINE, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
 import {
   Film,
@@ -71,6 +72,10 @@ function formatVndShort(amount: number) {
   if (amount >= 1000000) return one_decimal(amount / 1000000) + ' triệu';
   return formatVnd(amount);
 }
+
+// The text field of the day / month filter (focus ring kept as the native input had it)
+const DATE_FILTER_INPUT_CLASS =
+  'bg-white border border-slate-200 rounded-xl h-10 px-3 text-sm font-medium text-slate-700 shadow-sm group-hover:border-blue-300 transition-all outline-none focus-visible:ring-4 focus-visible:ring-blue-500/10 focus-visible:ring-offset-0';
 
 interface Props {
   metrics: Metrics;
@@ -468,12 +473,22 @@ export default function DashboardContent({
                     Chọn thời gian
                   </p>
                   <div className="relative group">
-                    <input
-                      type={dateFilterType === 'day' ? 'date' : 'month'}
-                      value={selectedDate}
-                      onChange={(e) => setSelectedDate(e.target.value)}
-                      className="w-full bg-white border border-slate-200 rounded-xl h-10 px-3 text-sm font-medium text-slate-700 shadow-sm group-hover:border-blue-300 focus:ring-4 ring-blue-500/10 transition-all outline-none"
-                    />
+                    {/* Day mode: dd/mm/yyyy (value yyyy-mm-dd); month mode: mm/yyyy (value yyyy-mm) */}
+                    {dateFilterType === 'day' ? (
+                      <VnDateInput
+                        value={selectedDate}
+                        onChange={setSelectedDate}
+                        aria-label="Chọn ngày"
+                        inputClassName={DATE_FILTER_INPUT_CLASS}
+                      />
+                    ) : (
+                      <VnMonthInput
+                        value={selectedDate}
+                        onChange={setSelectedDate}
+                        aria-label="Chọn tháng"
+                        inputClassName={DATE_FILTER_INPUT_CLASS}
+                      />
+                    )}
                   </div>
                 </div>
                 <Button

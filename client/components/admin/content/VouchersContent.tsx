@@ -63,6 +63,7 @@ import { PageHeader } from '@/components/admin/common/PageHeader';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
+import { VnDateTimeInput } from '@/components/admin/common/VnDateTimeInput';
 import { notify } from '@/components/admin/common/notify';
 import {
     ADMIN_INPUT,
@@ -1631,30 +1632,26 @@ export default function VouchersContent(props: Props) {
                                         className={`grid grid-cols-2 gap-3 transition-opacity ${isPermanent ? 'opacity-40 pointer-events-none' : ''}`}
                                     >
                                         <FormField label="Bắt đầu từ" htmlFor="fmi_voucher_valid_from">
-                                            <Input
+                                            <VnDateTimeInput
                                                 id="fmi_voucher_valid_from"
-                                                type="datetime-local"
                                                 disabled={isPermanent}
                                                 value={toLocalDatetimeString(editData?.valid_from)}
-                                                onChange={(e) => {
-                                                    const dt = e.target.value;
+                                                onChange={(dt) => {
                                                     update_fields({ valid_from: dt ? fromLocalDatetimeString(dt) : null });
                                                 }}
-                                                className={ADMIN_INPUT}
+                                                inputClassName={ADMIN_INPUT}
                                             />
                                         </FormField>
                                         <FormField label="Hết hạn" htmlFor="fmi_voucher_valid_until" error={fieldErrors.valid_until}>
-                                            <Input
+                                            <VnDateTimeInput
                                                 id="fmi_voucher_valid_until"
                                                 aria-invalid={!!fieldErrors.valid_until}
-                                                type="datetime-local"
                                                 disabled={isPermanent}
                                                 value={toLocalDatetimeString(editData?.valid_until)}
-                                                onChange={(e) => {
-                                                    const dt = e.target.value;
+                                                onChange={(dt) => {
                                                     update_fields({ valid_until: dt ? fromLocalDatetimeString(dt) : null });
                                                 }}
-                                                className={ADMIN_INPUT}
+                                                inputClassName={ADMIN_INPUT}
                                             />
                                         </FormField>
                                     </div>

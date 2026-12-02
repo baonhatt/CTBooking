@@ -10,6 +10,7 @@ import { formatToVNDatetimeLocal, vnDatetimeLocalToUTC } from '@/lib/utils';
 import { useIsSuperAdmin, useStaffBranchIds } from '@/hooks/useStaffPermission';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
+import { VnDateTimeInput } from '@/components/admin/common/VnDateTimeInput';
 import { notify } from '@/components/admin/common/notify';
 import { ADMIN_INPUT, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
 
@@ -466,17 +467,17 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
 
               <div className="grid grid-cols-12 gap-4">
                 <FormField label="Ngày phát hành" className="col-span-12 lg:col-span-6">
-                  <input
-                    type="datetime-local"
+                  <VnDateTimeInput
+                    aria-label="Ngày phát hành"
                     value={editData?.release_date ? formatToVNDatetimeLocal(editData.release_date) : ''}
-                    onChange={(e) => {
+                    onChange={(value) => {
                       setEditData({
                         ...editData,
-                        release_date: e.target.value ? vnDatetimeLocalToUTC(e.target.value) : undefined
+                        release_date: value ? vnDatetimeLocalToUTC(value) : undefined
                       });
                       setIsDirty(true);
                     }}
-                    className="h-10 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none transition-all focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+                    inputClassName={ADMIN_INPUT}
                   />
                 </FormField>
 

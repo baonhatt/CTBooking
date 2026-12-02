@@ -21,6 +21,7 @@ import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { EmptyState, InlineLoading } from '@/components/admin/common/EmptyState';
 import { notify } from '@/components/admin/common/notify';
+import { VnTimeInput } from '@/components/admin/common/VnDateTimeInput';
 import { ADMIN_BTN_OUTLINE, ADMIN_BTN_PRIMARY, ADMIN_CARD, ADMIN_INPUT, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
 import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import { getAllMoviesForPicker } from '@/lib/api/movies';
@@ -704,14 +705,13 @@ export default function ShowtimesContent({
                       <Label htmlFor={FORM_FIELD_IDS.start_time}>
                         Giờ bắt đầu <span className="text-red-500">*</span>
                       </Label>
-                      <Input
+                      <VnTimeInput
                         id={FORM_FIELD_IDS.start_time}
-                        type="time"
-                        aria-required="true"
+                        aria-required
                         aria-invalid={!!formErrors.start_time}
                         value={form.start_time}
-                        onChange={(e) => handleStartChange(e.target.value)}
-                        className={ADMIN_INPUT}
+                        onChange={handleStartChange}
+                        inputClassName={ADMIN_INPUT}
                       />
                       <FieldError message={formErrors.start_time} />
                     </div>
@@ -719,17 +719,16 @@ export default function ShowtimesContent({
                       <Label htmlFor={FORM_FIELD_IDS.end_time}>
                         Giờ kết thúc <span className="text-red-500">*</span>
                       </Label>
-                      <Input
+                      <VnTimeInput
                         id={FORM_FIELD_IDS.end_time}
-                        type="time"
-                        aria-required="true"
+                        aria-required
                         aria-invalid={!!formErrors.end_time}
                         value={form.end_time}
-                        onChange={(e) => {
+                        onChange={(value) => {
                           clearFormError('end_time');
-                          setForm((prev) => ({ ...prev, end_time: e.target.value }));
+                          setForm((prev) => ({ ...prev, end_time: value }));
                         }}
-                        className={ADMIN_INPUT}
+                        inputClassName={ADMIN_INPUT}
                       />
                       <FieldError message={formErrors.end_time} />
                     </div>

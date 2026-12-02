@@ -2,6 +2,7 @@ import React from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { FormField } from '@/components/admin/common/FormField';
+import { VnDateInput } from '@/components/admin/common/VnDateInput';
 import { ADMIN_INPUT } from '@/components/admin/common/adminTokens';
 
 /*
@@ -122,13 +123,12 @@ export function RefundFields(props: {
             />
           </FormField>
           <FormField label="Ngày hoàn" htmlFor={`${idPrefix}_date`} required>
-            <Input
+            <VnDateInput
               id={`${idPrefix}_date`}
-              type="date"
               max={today_vn()}
               value={value.date}
-              onChange={(event) => set({ date: event.target.value })}
-              className={ADMIN_INPUT}
+              onChange={(date) => set({ date })}
+              inputClassName={ADMIN_INPUT}
             />
           </FormField>
           <FormField

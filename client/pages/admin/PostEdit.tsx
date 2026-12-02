@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { BranchMultiSelect } from '@/components/admin/BranchMultiSelect';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { FormField } from '@/components/admin/common/FormField';
+import { VnDateTimeInput } from '@/components/admin/common/VnDateTimeInput';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { notify } from '@/components/admin/common/notify';
@@ -582,13 +583,13 @@ export default function PostEditPage() {
                   htmlFor="fmi_post_published_at"
                   helper="Giờ Việt Nam. Chỉ chọn ngày đã qua (không hẹn giờ đăng được). Để trống thì lấy lúc bấm Xuất bản."
                 >
-                  <Input
+                  <VnDateTimeInput
                     disabled={!isEditMode}
                     id="fmi_post_published_at"
-                    type="datetime-local"
-                    className={`${ADMIN_INPUT} ${changedClass('published_at')}`}
+                    inputClassName={`${ADMIN_INPUT} ${changedClass('published_at')}`}
+                    max={formatToVNDatetimeLocal(new Date())}
                     value={formatToVNDatetimeLocal(editData.published_at)}
-                    onChange={(e) => setEditData({ ...editData, published_at: vnDatetimeLocalToUTC(e.target.value) || undefined })}
+                    onChange={(value) => setEditData({ ...editData, published_at: vnDatetimeLocalToUTC(value) || undefined })}
                   />
                 </FormField>
                 <FormField
