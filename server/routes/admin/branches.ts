@@ -662,7 +662,7 @@ export async function deleteBranchImpl(
   if (!existing) return null;
 
   if (existing.is_default) {
-    throw new Error('Không thể xóa chi nhánh mặc định');
+    throw branchError('Không thể xóa chi nhánh mặc định', 400);
   }
 
   // Movies, packages, vouchers, posts and media still linked to the branch (records of every branch do not count:
@@ -676,7 +676,10 @@ export async function deleteBranchImpl(
     usage.media ? `${usage.media} ảnh/video` : ''
   ].filter(Boolean);
   if (linked.length > 0) {
-    throw new Error(`Không thể xóa chi nhánh vì còn ${linked.join(', ')} gắn với chi nhánh này. Hãy bỏ chi nhánh khỏi các mục đó trước.`);
+    throw branchError(
+      `Không thể xóa chi nhánh vì còn ${linked.join(', ')} gắn với chi nhánh này. Hãy bỏ chi nhánh khỏi các mục đó trước.`,
+      400
+    );
   }
 
   const [bookings] = await anyDb
@@ -685,7 +688,7 @@ export async function deleteBranchImpl(
     .where(eq(tables.bookings.branch_id, id));
 
   if (bookings?.count > 0) {
-    throw new Error(`Không thể xóa chi nhánh vì có ${bookings.count} giao dịch trong lịch sử`);
+    throw branchError(`Không thể xóa chi nhánh vì có ${bookings.count} giao dịch trong lịch sử`, 400);
   }
 
   // Check if any staff is assigned to this branch

@@ -674,7 +674,7 @@ export default function RoleDetailPage() {
           onOpenChange={setIsDeleteDialogOpen}
           variant="danger"
           title="Xóa vai trò"
-          description={<>Bạn có chắc chắn muốn xóa vai trò "{role.name}"? Hành động này không thể hoàn tác.</>}
+          description={<>Bạn có chắc chắn muốn xóa vai trò "{role.name}"? Bạn có thể khôi phục lại từ mục "Xem đã xóa".</>}
           onConfirm={handleDelete}
           busy={deleteMutation.isPending}
         />

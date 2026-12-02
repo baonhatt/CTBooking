@@ -504,8 +504,8 @@ export default function BranchesPage() {
         title="Xóa chi nhánh"
         description={
           <>
-            Bạn có chắc chắn muốn xóa chi nhánh {branchToDeleteItem ? `"${branchToDeleteItem.name}"` : 'này'}? Hành động này không
-            thể hoàn tác.
+            Bạn có chắc chắn muốn xóa chi nhánh {branchToDeleteItem ? `"${branchToDeleteItem.name}"` : 'này'}? Bạn có thể khôi phục lại
+            từ mục "Xem đã xóa".
           </>
         }
         busy={isDeleting}

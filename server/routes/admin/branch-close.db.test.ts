@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
-import { createBranchImpl, toggleBranchOpenImpl, toggleBranchStatusImpl, updateBranchImpl } from './branches';
+import { createBranchImpl, deleteBranchImpl, toggleBranchOpenImpl, toggleBranchStatusImpl, updateBranchImpl } from './branches';
 import { formatDateForDb } from '../../lib/date-utils';
 
 // Closing or hiding a branch while customers are paying there is refused with a 400 (B4, B20); an empty bank account
@@ -102,5 +102,38 @@ describe('bank account of a branch (B28)', () => {
     expect(accountRows()).toEqual([{ branch_id: 2, account_number: '0071000123' }]);
     await updateBranchImpl(db, tables, 2, { settings: JSON.stringify(emptyAccount) }, staffInfo);
     expect(accountRows()).toEqual([]);
+  });
+});
+
+describe('deleting a branch that may not be deleted (N4, 02/12)', () => {
+  const deleteTables = { ...tables, movies: S.movies, ticket_packages: S.ticket_packages };
+
+  beforeEach(() => {
+    ({ db, raw } = makeSqliteDb([
+      'branches', 'bookings', 'auditLogs', 'staffBranches', 'movies', 'ticket_packages', 'vouchers', 'posts', 'site_media',
+      'movie_branches', 'package_branches', 'voucher_branches', 'post_branches', 'site_media_branches'
+    ]));
+    insertRows(raw, 'branches', [
+      { id: 1, name: 'Mặc định', code: 'MD01', is_default: true, is_active: true, is_open: true, created_at: NOW, updated_at: NOW },
+      { id: 2, name: 'Vạn Hạnh', code: 'VH01', is_default: false, is_active: true, is_open: true, created_at: NOW, updated_at: NOW }
+    ]);
+  });
+
+  it('the default branch is refused with a 400 (the route answers 400, not 500)', async () => {
+    await expect(deleteBranchImpl(db, deleteTables, 1, staffInfo)).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'Không thể xóa chi nhánh mặc định'
+    });
+  });
+
+  it('a branch with orders in its history is refused with a 400 and stays', async () => {
+    insertRows(raw, 'bookings', [
+      { id: 1, branch_id: 2, payment_status: 'expired', total_price: 100000, email: 'khach@example.com', created_at: NOW, updated_at: NOW }
+    ]);
+    await expect(deleteBranchImpl(db, deleteTables, 2, staffInfo)).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'Không thể xóa chi nhánh vì có 1 giao dịch trong lịch sử'
+    });
+    expect(raw.prepare('SELECT deleted_at FROM branches WHERE id = 2').get().deleted_at).toBeNull();
   });
 });

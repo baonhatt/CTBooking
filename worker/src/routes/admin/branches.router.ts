@@ -205,7 +205,9 @@ branchesRouter.delete('/api/admin/branches/:id', requireStaffAuth, requirePermis
 
     return c.json({ status: 'success', message: 'Đã xóa chi nhánh' });
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    // a refused delete (default branch, still linked, has orders) is a 400 with its message, anything else a 500
+    const status = err?.statusCode === 400 ? 400 : 500;
+    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, status);
   }
 });
 
