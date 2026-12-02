@@ -6,6 +6,9 @@
 // The site-wide hotline, shown when the branch has none of its own
 export const DEFAULT_HOTLINE = '036 643 1179';
 
+// The site-wide contact email (the footer shows it when the branch has none; the maintenance page always)
+export const DEFAULT_CONTACT_EMAIL = 'cinesphere0629@gmail.com';
+
 /**
  * The branch hotline from its phone, else from its settings (a JSON text, or an already parsed object) field
  * `hotline`. A missing or broken value gives '' so the caller can try another source before the default.

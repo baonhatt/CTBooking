@@ -57,6 +57,14 @@ SUPER_ADMIN_FULLNAME = "Super Admin"
 # --- Security ---
 TURNSTILE_SECRET = "0x4AAAAAAE1v1BW9DhZPu7hc76CmgkUo2II"
 
+# Maintenance mode (C11): "1" closes the customer API / the admin API with a 503 "maintenance" reply; the bank
+# webhooks, the cron job and GET /api/maintenance keep working (worker/src/maintenance.ts). Change it in the
+# Cloudflare dashboard (Worker > Settings > Variables) for an immediate effect; the next deploy sets it back to the
+# value written here.
+MAINTENANCE_SITE = "0"
+MAINTENANCE_ADMIN = "0"
+
+
 # --- SePay Webhook ---
 # SEPAY_API_KEY là Cloudflare Secret — set qua:
 #   wrangler secret put SEPAY_API_KEY --config worker/wrangler.toml
@@ -121,6 +129,14 @@ CLOUDINARY_API_KEY = "818788716941232"
 
 # --- Security ---
 TURNSTILE_SECRET = "0x4AAAAAAE1v1BW9DhZPu7hc76CmgkUo2II"
+
+# Maintenance mode (C11): "1" closes the customer API / the admin API with a 503 "maintenance" reply; the bank
+# webhooks, the cron job and GET /api/maintenance keep working (worker/src/maintenance.ts). Change it in the
+# Cloudflare dashboard (Worker > Settings > Variables) for an immediate effect; the next deploy sets it back to the
+# value written here.
+MAINTENANCE_SITE = "0"
+MAINTENANCE_ADMIN = "0"
+
 
 # -----------------------------------------------------------------------------
 # D1 Database (preview)

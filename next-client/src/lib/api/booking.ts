@@ -1,3 +1,4 @@
+import { announceMaintenance, isMaintenanceReply } from '@/lib/maintenance';
 import { request, buildUrl } from '@/lib/api/http';
 import { VRPackageItem } from './vr-packages';
 import type { OrderItem } from '@/lib/order-items';
@@ -119,7 +120,11 @@ export async function fetchBookingStatus(
       headers: { [ORDER_TOKEN_HEADER]: orderToken },
       signal: options.signal
     });
-    if (!res.ok) return { ok: false, httpStatus: res.status };
+    if (!res.ok) {
+      // The payment page polls this: a maintenance reply shows the maintenance page (with the payment note)
+      if (await isMaintenanceReply(res)) announceMaintenance();
+      return { ok: false, httpStatus: res.status };
+    }
     return { ok: true, data: (await res.json()) as BookingStatus };
   } catch {
     return { ok: false, httpStatus: null };

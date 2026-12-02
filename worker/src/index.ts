@@ -22,6 +22,7 @@ import { isLocal } from './utils';
 import { refreshEmailBrandFromBranches } from '../../server/lib/email-brand-source';
 import { safeErrorMessage } from '../../server/lib/db-errors';
 import { hideDatabaseText } from './hide-database-text';
+import { maintenanceGate, maintenanceStatus } from './maintenance';
 import { runWithRequestOrigin } from '../../server/lib/audit-logger';
 
 type Variables = {
@@ -68,6 +69,10 @@ type Bindings = {
   SUPER_ADMIN_EMAIL: string;
   SUPER_ADMIN_PASSWORD: string;
   SUPER_ADMIN_FULLNAME: string;
+
+  // Maintenance mode, "1" = on (maintenance.ts)
+  MAINTENANCE_SITE?: string;
+  MAINTENANCE_ADMIN?: string;
 };
 
 const app = new Hono<{ Variables: Variables; Bindings: Bindings }>();
@@ -99,6 +104,11 @@ app.use(
     credentials: true
   })
 );
+
+// 1'. Maintenance mode (MAINTENANCE_SITE / MAINTENANCE_ADMIN): right after CORS, so the browser can read the 503, and
+// before anything that touches the database. GET /api/maintenance tells the sites which part is closed (maintenance.ts)
+app.get('/api/maintenance', maintenanceStatus);
+app.use('*', maintenanceGate);
 
 // 1a. No database text (SQL, driver codes) in any error reply: hide-database-text.ts
 app.use('*', hideDatabaseText);

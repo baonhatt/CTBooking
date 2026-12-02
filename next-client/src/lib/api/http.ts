@@ -1,3 +1,4 @@
+import { announceMaintenance, isMaintenanceReply } from '@/lib/maintenance';
 import { siteConfig } from '@/config/site';
 import { clearCustomerProfile } from '@/lib/customer-session';
 
@@ -69,6 +70,8 @@ export async function request<T>(path: string, init: RequestInit = {}) {
     throw err;
   }
   if (!res.ok) {
+    // The site is under maintenance: the gate shows the maintenance page (lib/maintenance.ts)
+    if (await isMaintenanceReply(res)) announceMaintenance();
     const serverMessage = await readErrorMessage(res);
 
 

@@ -5,6 +5,7 @@ import { Toaster } from 'sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import React, { useEffect, useState } from 'react';
 import { checkCustomerSession, clearCustomerProfile, hasStoredProfile, removeLegacyTokens } from '@/lib/customer-session';
+import { MaintenanceGate } from '@/components/MaintenanceGate';
 
 export default function Providers({ children }: React.PropsWithChildren) {
   const [queryClient] = useState(
@@ -68,7 +69,8 @@ export default function Providers({ children }: React.PropsWithChildren) {
             }
           }}
         />
-        {children as any}
+        {/* Under maintenance the gate shows the maintenance page instead of the site (C11) */}
+        <MaintenanceGate>{children as any}</MaintenanceGate>
       </TooltipProvider>
     </QueryClientProvider>
   );
