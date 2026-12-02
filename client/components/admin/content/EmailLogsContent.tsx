@@ -34,6 +34,7 @@ import {
   User as UserIcon
 } from 'lucide-react';
 import { EMAIL_TYPE_OPTIONS, email_type_label } from '@/lib/emailTypeLabels';
+import { email_log_later_time } from '@/lib/emailLogTimes';
 
 const recipient_type_label = (recipientType?: string | null) =>
   recipientType === 'staff' ? 'Nhân viên' : 'Khách hàng';
@@ -248,12 +249,7 @@ export default function EmailLogsContent() {
             <Clock size={10} className="text-slate-400" />
             {formatDateTime(log.created_at)}
           </div>
-          {log.sent_at && (
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-600">
-              <CheckCircle2 size={10} />
-              Gửi lúc: {formatDateTime(log.sent_at)}
-            </div>
-          )}
+          {renderLaterTime(log)}
         </div>
       </TableCell>
       <TableCell className="pr-4 text-right">
@@ -263,6 +259,19 @@ export default function EmailLogsContent() {
       </TableCell>
     </TableRow>
   );
+
+  // "Gửi lúc …" / "Gửi lỗi lúc …" under the creation time, only when it is a different minute
+  const renderLaterTime = (log: any) => {
+    const later = email_log_later_time(log);
+    if (!later) return null;
+    const isFailed = later.kind === 'failed';
+    return (
+      <div className={`flex items-center gap-1.5 text-[11px] font-medium ${isFailed ? 'text-red-600' : 'text-emerald-600'}`}>
+        {isFailed ? <AlertCircle size={10} /> : <CheckCircle2 size={10} />}
+        {later.label} {later.time}
+      </div>
+    );
+  };
 
   const renderTable = () => {
     if (isLoading) return <TableSkeleton rows={6} />;
@@ -287,6 +296,18 @@ export default function EmailLogsContent() {
   };
 
   // DETAIL MODAL
+  // The sending or failure time beside "Tạo lúc", only when it is a different minute
+  const renderDetailLaterTime = () => {
+    const later = email_log_later_time(selectedLog);
+    if (!later) return null;
+    return (
+      <div className="flex flex-col gap-1 text-right">
+        <span className="text-xs font-medium text-slate-500">{later.label}</span>
+        <span className="text-sm font-semibold text-slate-700">{later.time}</span>
+      </div>
+    );
+  };
+
   const renderDetailBody = () => {
     if (!selectedLog) return null;
     return (
@@ -350,10 +371,7 @@ export default function EmailLogsContent() {
             <span className="text-xs font-medium text-slate-500">Tạo lúc</span>
             <span className="text-sm font-semibold text-slate-700">{formatDateTime(selectedLog.created_at)}</span>
           </div>
-          <div className="flex flex-col gap-1 text-right">
-            <span className="text-xs font-medium text-slate-500">Gửi thành công lúc</span>
-            <span className="text-sm font-semibold text-slate-700">{formatDateTime(selectedLog.sent_at)}</span>
-          </div>
+          {renderDetailLaterTime()}
         </div>
       </div>
     );
@@ -380,7 +398,7 @@ export default function EmailLogsContent() {
         <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           <span>{loadError}</span>
           <button onClick={fetchData} className="font-semibold underline">
-            Tải lại
+            Thử lại
           </button>
         </div>
       )}

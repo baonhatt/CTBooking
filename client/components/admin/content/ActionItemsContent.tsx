@@ -7,7 +7,7 @@ import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH } from '@/components/admin/common/adminTokens';
+import { ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TEXT, ADMIN_TH } from '@/components/admin/common/adminTokens';
 import {
   AmountCheck,
   RefundFields,
@@ -29,6 +29,7 @@ import {
   type OrderIssue
 } from '@/lib/api/admin';
 import { email_type_label } from '@/lib/emailTypeLabels';
+import { formatVnDateTime, formatVnd } from '@/lib/format';
 import UnmatchedTransfersContent, { UNMATCHED_TRANSFERS_CHANGED_EVENT } from './UnmatchedTransfersContent';
 
 /*
@@ -45,13 +46,7 @@ const PAGE_SIZE = 20;
 
 type TabKey = 'transfers' | 'orders' | 'emails';
 
-const format_money = (amount: number | null) => (amount === null ? '—' : `${Number(amount).toLocaleString('vi-VN')} đ`);
-
-function format_time(value: string | null | undefined) {
-  if (!value) return '—';
-  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'));
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('vi-VN');
-}
+const format_money = (amount: number | null) => formatVnd(amount);
 
 const notify_changed = () => window.dispatchEvent(new Event(UNMATCHED_TRANSFERS_CHANGED_EVENT));
 
@@ -93,14 +88,14 @@ export default function ActionItemsContent() {
         actions={
           <button
             type="button"
-            className={ADMIN_BTN_OUTLINE}
+            className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}
             onClick={() => {
               set_reload_key((key) => key + 1);
               void load_counts();
             }}
           >
-            <RefreshCw className="mr-2 inline h-4 w-4" />
-            Tải lại
+            <RefreshCw className="h-4 w-4" />
+            {ADMIN_TEXT.refresh}
           </button>
         }
       />
@@ -193,7 +188,7 @@ function ResolvedCell({ resolved }: { resolved: OrderIssue['resolved'] }) {
       {resolved.note && <p className="text-slate-500">{resolved.note}</p>}
       <RefundSummary refund={resolved.refund} />
       <p className="text-slate-400">
-        {resolved.by || 'Hệ thống'} · {format_time(resolved.at)}
+        {resolved.by || 'Hệ thống'} · {formatVnDateTime(resolved.at)}
       </p>
     </div>
   );
@@ -255,7 +250,7 @@ function OrdersPanel() {
             <tbody className="divide-y divide-slate-100">
               {list.items.map((issue) => (
                 <tr key={issue.id} className="align-top">
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-600">{format_time(issue.created_at)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatVnDateTime(issue.created_at)}</td>
                   <td className="max-w-[260px] px-4 py-3">
                     <StatusBadge tone={issue.reason === 'sepay_duplicate' || issue.reason === 'sepay_wrong_account' ? 'info' : 'warning'}>
                       {issue.reason_label}
@@ -416,7 +411,7 @@ function EmailsPanel() {
             <tbody className="divide-y divide-slate-100">
               {list.items.map((issue) => (
                 <tr key={issue.id} className="align-top">
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-600">{format_time(issue.created_at)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatVnDateTime(issue.created_at)}</td>
                   <td className="px-4 py-3">
                     <StatusBadge tone="neutral">{email_type_label(issue.email_type)}</StatusBadge>
                   </td>

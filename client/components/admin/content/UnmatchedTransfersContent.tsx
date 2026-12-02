@@ -25,6 +25,7 @@ import {
   type RefundInput
 } from '@/components/admin/common/RefundFields';
 import { getBookingByCodeApi } from '@/lib/api/booking';
+import { formatVnDateTime, formatVnd } from '@/lib/format';
 import {
   assignUnmatchedTransferApi,
   getUnmatchedTransfersApi,
@@ -58,17 +59,11 @@ const STATUS_TABS: Array<{ key: UnmatchedTransfer['status']; label: string }> = 
 // HELPERS
 // ============================================================
 
-const format_money = (amount: number) => `${Number(amount || 0).toLocaleString('vi-VN')} đ`;
+const format_money = (amount: number) => formatVnd(Number(amount || 0));
 
 /** The account the money reached, as SePay reported it (main account / virtual account), or '' when unknown */
 function receiving_account(transfer: UnmatchedTransfer) {
   return [transfer.account_number, transfer.sub_account].filter((value) => value && String(value).trim()).join(' / ');
-}
-
-function format_time(value: string | null) {
-  if (!value) return '—';
-  const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'));
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('vi-VN');
 }
 
 // ============================================================
@@ -176,7 +171,7 @@ export default function UnmatchedTransfersContent() {
             <tbody className="divide-y divide-slate-100">
               {items.map((item) => (
                 <tr key={item.id} className="align-top">
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-600">{format_time(item.transfer_at || item.created_at)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatVnDateTime(item.transfer_at || item.created_at)}</td>
                   <td className="whitespace-nowrap px-4 py-3 text-right">
                     <div className="font-bold text-slate-800">{format_money(item.amount)}</div>
                     {receiving_account(item) && (
@@ -223,7 +218,7 @@ export default function UnmatchedTransfersContent() {
                           </>
                         )}
                         <p className="text-slate-400">
-                          {item.resolved_by_name || '—'} · {format_time(item.resolved_at)}
+                          {item.resolved_by_name || '—'} · {formatVnDateTime(item.resolved_at)}
                         </p>
                       </div>
                     )}
