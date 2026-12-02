@@ -648,3 +648,19 @@ User vắng 01/12 chiều, giao 3 phiên Claude sửa hết lỗi trong danh sá
 Còn chờ user (chi tiết mục "Quyết định chờ user" trong file theo dõi): cách gắn đơn khi khách đăng nhập gõ email khác (A2); khôi phục voucher bật lại; "Bỏ qua" chuyển khoản chưa khớp theo chi nhánh; cột mô tả cho nhật ký (cần migration); kiểm thể loại trùng tên trên live (B9, lệnh chỉ đọc có sẵn); các mục thử cần đăng nhập / tải tệp (B13, B27).
 
 Lên live (khi user đồng ý, mỗi bước hỏi trước): sao lưu → migration **0013** → `node scripts/copy-settings-to-d1.cjs --remote` → backend + admin cùng lúc từ cây sạch (`e0cc882` đổi chữ ký tải ảnh; copy `.env` vào cây sạch trước khi build admin, không thì admin thiếu biến Cloudinary — đã gặp ở admin preview đợt 1–4) → push `main` (web khách) → 3 `check` live + API → sơ đồ DB thêm `app_settings`. Khôi phục nếu cần: deploy lại backend / admin của `3e7379b` (code cũ không đọc `app_settings`, không cần quay DB); Time Travel chỉ khi dữ liệu sai.
+
+### 12.21 Lên LIVE: đợt sửa lỗi A / B + migration 0013 (02/12/2026)
+User duyệt lên live sau khi preview đạt (nhánh `preview` = `9e97d50`); mỗi bước ghi / đẩy lên live đã hỏi user. Phiên trưởng nhóm làm, từ cây sạch `.claude/worktrees/preview-deploy` ở `9e97d50` (đã có `.env`; sau `9e97d50` chỉ thêm commit tài liệu).
+
+| Giờ | Bước | Kết quả |
+|---|---|---|
+| 08:47 | Sao lưu (chỉ đọc) | `db_backup/live-20261202-0847-before-batchAB.sql` (38 bảng, 212 đơn, 54 dòng tiền); bookmark `0000add2-00000000-00005135-f3a5397986511b741437acb68ce047ae` (`db_backup/live-20261202-0847-bookmark.txt`); 0 đơn pending; chỉ còn 0013 chờ |
+| ~08:55 | Migration 0013 | `migrations apply` ✅; trước = sau: 212 đơn, 54 dòng tiền; 39 bảng (thêm `app_settings`, 0 dòng) |
+| ~08:58 | Backend | `npm run deploy:prod` → `bae68738-656d-4a21-8804-df44c2677d58` |
+| ~09:00 | Admin | `npm run pages:deploy:prod` → `93e28ec0`; bản build có tên Cloudinary và chữ mới ("phần tiền dư"), tệp đang được `admin.cinesphere.com.vn` phục vụ |
+| 09:00 | Cài đặt | `node scripts/copy-settings-to-d1.cjs --remote` (sau backend, đúng ghi chú trong 0013): 1 dòng `global_settings` = giá trị KV (2FA khách / nhân viên đang tắt, OTP 6 số / 5 phút / 30 giây) |
+| 09:01 | Kiểm | API khách 200; `/api/otp/settings` đúng 3 số; admin / "Chuyển khoản chưa khớp" không phiên 401; webhook không khóa 401; trang chủ + admin 200; `check-payments` 0 lỗi, `check` đơn 212/212, `migrate-branch-links check` 0 |
+| ~09:03 | Push | `main` `3e7379b..9d2e0b9` (fast-forward, không force) → web khách live tự build |
+| ~09:07 | Web khách live | Cloudflare Pages `cinema-next` production `bec49adf` (commit `9d2e0b9`) Active; `cinesphere.com.vn` gọi `api.cinesphere.com.vn`, bundle có `/api/otp/settings` (B5) và trang tài khoản tải theo `pageSize` (A3) |
+
+Khôi phục nếu cần (chỉ khi user đồng ý): deploy lại backend / admin của `3e7379b` (code cũ không đọc `app_settings`; bảng mới để nguyên, không cần quay DB); web khách: push lại không được (không force) — dùng "Rollback" bản `cinema-next` trên Cloudflare Pages. Time Travel về bookmark 08:47 chỉ khi dữ liệu sai. Còn theo dõi: giao dịch SePay thật đầu tiên sau đợt này (khoản chưa khớp hiện theo chi nhánh), lần lưu cài đặt đầu tiên trên màn Cài đặt (ghi D1).
