@@ -46,7 +46,7 @@ export function ForgetPasswordDialog({ isOpen, onOpenChange, onBackToLogin, auth
     }
 
     if (!turnstile.token) {
-      setSubmitError('Vui lòng hoàn thành bài kiểm tra bảo mật (CAPTCHA).');
+      setSubmitError('Vui lòng chờ bước kiểm tra bảo mật bên dưới xong (nếu có ô xác minh, hãy bấm vào ô đó).');
       return;
     }
 
@@ -58,10 +58,10 @@ export function ForgetPasswordDialog({ isOpen, onOpenChange, onBackToLogin, auth
         // Only an email was sent: the password is not changed until the customer opens the link in it
         setSentEmail(email);
       } else {
-        setSubmitError(String(data?.message || 'Yêu cầu thất bại, vui lòng thử lại'));
+        setSubmitError(String(data?.message || 'Chưa gửi được email, vui lòng thử lại.'));
       }
     } catch (err: any) {
-      setSubmitError(String(err?.message || 'Yêu cầu thất bại'));
+      setSubmitError(String(err?.message || 'Chưa gửi được email, vui lòng thử lại.'));
     } finally {
       setIsLoading(false);
       turnstile.reset();
@@ -76,7 +76,7 @@ export function ForgetPasswordDialog({ isOpen, onOpenChange, onBackToLogin, auth
       description={
         isFormStep
           ? 'Nhập email đã đăng ký, chúng tôi sẽ gửi liên kết để bạn đặt lại mật khẩu.'
-          : 'Chúng tôi đã gửi hướng dẫn đặt lại mật khẩu.'
+          : 'Nếu email này đã đăng ký tài khoản, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu.'
       }
       asideTitle="Lấy lại quyền truy cập"
       asideText="Liên kết đặt lại mật khẩu được gửi qua email và chỉ dùng được một lần."
@@ -129,9 +129,9 @@ export function ForgetPasswordDialog({ isOpen, onOpenChange, onBackToLogin, auth
             <MailCheck className="h-7 w-7" />
           </div>
           <div className="space-y-1">
-            <p className="font-semibold text-white">Đã gửi email hướng dẫn</p>
+            <p className="font-semibold text-white">Hãy kiểm tra email của bạn</p>
             <p className="text-sm leading-relaxed text-gray-300">
-              Vui lòng kiểm tra hộp thư (cả thư rác) của <strong className="break-all text-white">{sentEmail}</strong> để đặt lại mật khẩu.
+              Nếu <strong className="break-all text-white">{sentEmail}</strong> đã đăng ký tài khoản, bạn sẽ nhận được email có liên kết đặt lại mật khẩu (xem cả thư rác). Liên kết dùng được trong 60 phút.
             </p>
           </div>
           <div className="space-y-1">

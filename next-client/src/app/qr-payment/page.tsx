@@ -261,7 +261,7 @@ export default function QRPaymentPage() {
 
         if (!bookingId || !data.order_token || !isValidPayCode(payCode) || !deadlineMs) {
             clearPaymentStorage();
-            toast.error('Phiên thanh toán không còn hợp lệ. Vui lòng đặt vé lại.');
+            toast.error('Không tìm thấy đơn đang chờ thanh toán. Vui lòng đặt vé lại.');
             router.replace('/booking');
             return;
         }
@@ -360,7 +360,7 @@ export default function QRPaymentPage() {
             } else {
                 consecutiveFailures += 1;
                 if (consecutiveFailures === 3) {
-                    toast.warning('Mất kết nối tới máy chủ. Đang thử lại...', { id: 'qr-offline' });
+                    toast.warning('Chưa kết nối được để kiểm tra thanh toán. Trang đang tự thử lại...', { id: 'qr-offline' });
                 }
             }
 
@@ -455,16 +455,16 @@ export default function QRPaymentPage() {
 
         // 409: it was paid after all
         if (httpStatus === 409) {
-            toast.success('Giao dịch đã được thanh toán thành công!');
+            toast.success('Đơn này đã được thanh toán nên không hủy được.');
             goToSuccess();
             return;
         }
 
         clearPaymentStorage();
         if (httpStatus === null) {
-            toast.info('Chưa kết nối được máy chủ để hủy đơn. Đơn sẽ tự hết hạn sau ít phút.');
+            toast.info('Chưa hủy được đơn vì mất kết nối. Đơn chưa thanh toán sẽ tự hết hạn khi hết giờ thanh toán.');
         } else {
-            toast.info('Đã hủy thanh toán');
+            toast.info('Đã hủy đơn');
         }
         router.replace('/booking');
     };
@@ -478,8 +478,8 @@ export default function QRPaymentPage() {
                         <AlertTriangle className="w-12 h-12 text-amber-400 mx-auto" />
                         <h1 className="text-xl font-bold">Chưa thể thanh toán chuyển khoản</h1>
                         <p className="text-gray-300 leading-relaxed">
-                            Chi nhánh này chưa cấu hình tài khoản nhận tiền nên hệ thống không tạo mã QR để tránh chuyển nhầm.
-                            Vui lòng liên hệ hotline <span className="font-bold text-blue-400">{HOTLINE}</span>.
+                            Chi nhánh này chưa có tài khoản nhận chuyển khoản nên chưa thể thanh toán bằng mã QR.
+                            Vui lòng gọi hotline <span className="font-bold text-blue-400">{HOTLINE}</span> để được hỗ trợ đặt vé.
                         </p>
                         <Button onClick={performCancelPayment} className="bg-red-600 hover:bg-red-500 text-white">
                             Hủy đơn và quay lại
@@ -519,10 +519,10 @@ export default function QRPaymentPage() {
                                     </span>
                                 </div>
                             </div>
-                            <p className="text-xs text-gray-500 mt-1">Trang tự cập nhật khi nhận được tiền</p>
+                            <p className="text-xs text-gray-500 mt-1">Hãy chuyển khoản trước khi hết giờ. Trang tự cập nhật khi nhận được tiền.</p>
                             {isLowTime && (
                                 <p className="text-xs text-red-300 mt-1">
-                                    Sắp hết thời gian thanh toán. Nếu đã chuyển khoản, hãy giữ trang này mở để chờ xác nhận.
+                                    Sắp hết giờ. Nếu chưa chuyển, hãy chuyển ngay; chuyển sau khi hết giờ sẽ không được xác nhận tự động. Nếu đã chuyển, hãy giữ trang này mở để chờ xác nhận.
                                 </p>
                             )}
                         </div>
@@ -562,7 +562,7 @@ export default function QRPaymentPage() {
                                     <div className="flex items-center justify-center gap-2.5 text-xs text-amber-200/90 bg-amber-500/10 py-3 px-4 rounded-xl border border-amber-500/20 shadow-sm">
                                         <Info className="w-4 h-4 text-amber-400 shrink-0" />
                                         <span className="font-bold tracking-tight">
-                                            Vui lòng giữ nguyên số tiền và nội dung chuyển khoản.
+                                            Chuyển đúng {amountText} trong một lần và giữ nguyên nội dung chuyển khoản. Chuyển sai số tiền, chia nhiều lần hoặc chuyển sau khi hết giờ thì vé không được xác nhận tự động mà phải chờ nhân viên kiểm tra.
                                         </span>
                                     </div>
                                 </CardContent>
@@ -644,7 +644,7 @@ export default function QRPaymentPage() {
                                             {isLoadingDetails ? (
                                                 <div className="py-8 flex flex-col items-center justify-center gap-3">
                                                     <Loader2 className="w-8 h-8 animate-spin text-blue-400" />
-                                                    <p className="text-sm font-medium text-gray-400">Đang đồng bộ dữ liệu hóa đơn...</p>
+                                                    <p className="text-sm font-medium text-gray-400">Đang tải chi tiết đơn hàng...</p>
                                                 </div>
                                             ) : (
                                                 <div className="space-y-5">
@@ -674,8 +674,8 @@ export default function QRPaymentPage() {
                                             1
                                         </div>
                                         <div className="text-sm text-gray-300 leading-relaxed pt-1">
-                                            <strong className="text-white">Thanh toán tự động:</strong> hệ thống xác nhận và gửi vé ngay khi
-                                            nhận được tiền. Bạn không cần tải lại trang.
+                                            <strong className="text-white">Xác nhận tự động:</strong> khi bạn chuyển đúng số tiền, đúng nội dung và trước khi hết giờ,
+                                            hệ thống xác nhận và gửi mã đặt vé qua email ngay khi nhận được tiền. Bạn không cần tải lại trang.
                                         </div>
                                     </div>
                                     <div className="flex gap-4 items-start">
@@ -704,7 +704,7 @@ export default function QRPaymentPage() {
                                     className="w-auto h-14 px-6 bg-white/5 border border-white/10 text-gray-400 hover:bg-white/10 hover:text-red-400 rounded-2xl transition-all duration-300 flex items-center justify-center shrink-0 active:scale-95 shadow-none group"
                                 >
                                     <XCircle className="w-5 h-5 mr-2 group-hover:scale-110 transition-transform" />
-                                    <span className="font-bold text-sm">Hủy thanh toán</span>
+                                    <span className="font-bold text-sm">Hủy đơn</span>
                                 </Button>
 
                                 <Button
@@ -715,7 +715,7 @@ export default function QRPaymentPage() {
                                     {isChecking ? (
                                         <>
                                             <Loader2 className="w-6 h-6 mr-2 animate-spin" />
-                                            <span>Đang...</span>
+                                            <span>Đang kiểm tra...</span>
                                         </>
                                     ) : (
                                         <span className="flex items-center justify-center gap-2">
@@ -733,7 +733,7 @@ export default function QRPaymentPage() {
             <div className="sm:hidden fixed bottom-0 left-0 right-0 px-4 py-4 pb-7 bg-[#050915] border-t border-white/10 z-[60] flex items-center gap-3 shadow-[0_-10px_40px_rgba(0,0,0,0.8)]">
                 <Button
                     onClick={openCancelDialog}
-                    aria-label="Hủy thanh toán"
+                    aria-label="Hủy đơn"
                     className="h-14 px-4 bg-white/5 border border-white/10 text-gray-300 hover:text-red-400 hover:bg-red-500/10 rounded-2xl transition-all duration-300 flex items-center justify-center gap-2 shrink-0 active:scale-95 shadow-none"
                 >
                     <XCircle className="w-5 h-5" />
@@ -748,7 +748,7 @@ export default function QRPaymentPage() {
                     {isChecking ? (
                         <>
                             <Loader2 className="w-6 h-6 mr-2 animate-spin" />
-                            <span>Đang xử lý...</span>
+                            <span>Đang kiểm tra...</span>
                         </>
                     ) : (
                         <span className="flex items-center justify-center gap-2">
@@ -856,11 +856,9 @@ export default function QRPaymentPage() {
             <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
                 <AlertDialogContent className="bg-[#0f172a] border-white/10 text-white max-w-[400px]">
                     <AlertDialogHeader>
-                        <AlertDialogTitle className="text-xl font-bold text-white text-center">Hủy thanh toán?</AlertDialogTitle>
+                        <AlertDialogTitle className="text-xl font-bold text-white text-center">Hủy đơn này?</AlertDialogTitle>
                         <AlertDialogDescription className="text-gray-300 text-center">
-                            Bạn có muốn hủy thanh toán này
-                            <br />
-                            và quay lại trang đặt vé không?
+                            Đơn sẽ bị hủy và bạn quay lại trang đặt vé.
                             <br />
                             <span className="text-amber-300">Nếu bạn vừa chuyển khoản, hãy chọn "Đóng" và chờ xác nhận.</span>
                         </AlertDialogDescription>
@@ -876,7 +874,7 @@ export default function QRPaymentPage() {
                             }}
                             className="h-11 bg-red-600 hover:bg-red-700 text-white"
                         >
-                            Hủy thanh toán
+                            Hủy đơn
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>

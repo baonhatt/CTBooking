@@ -120,7 +120,7 @@ function LargePostCard({ post }: { post: PostItem }) {
           {post.title}
         </h2>
         <p className="text-slate-300 line-clamp-3 mb-5 text-sm sm:text-base">
-          {post.excerpt ?? 'Nhấp vào để đọc nội dung toàn diện từ đội ngũ Cinesphere.'}
+          {post.excerpt ?? 'Bấm để đọc toàn bộ bài viết.'}
         </p>
         <span className="text-[#00D2FF] font-semibold text-sm flex items-center gap-2 group-hover:underline">
           Xem chi tiết →

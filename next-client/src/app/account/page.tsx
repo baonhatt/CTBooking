@@ -148,11 +148,11 @@ export default function Account() {
 
             const deadlineMs = localDeadlineMs(t.payment_expires_at, serverClockOffset);
             if (deadlineMs === null) {
-                toast.error('Giao dịch thiếu thông tin hạn thanh toán.');
+                toast.error('Không mở được trang thanh toán cho đơn này. Vui lòng đặt vé lại.');
                 return;
             }
             if (Date.now() >= deadlineMs) {
-                toast.error('Đơn hàng này đã quá hạn thanh toán (10 phút) và không thể thanh toán.');
+                toast.error('Đơn này đã quá 10 phút nên không thanh toán được nữa. Vui lòng đặt vé lại.');
                 return;
             }
 
@@ -347,7 +347,7 @@ export default function Account() {
             toast.error('Không tìm thấy đơn này');
             setReloadKey((value) => value + 1);
         } else {
-            toast.error('Chưa kết nối được máy chủ để hủy đơn. Đơn sẽ tự hết hạn sau ít phút.');
+            toast.error('Chưa hủy được đơn, vui lòng thử lại. Nếu bạn không thanh toán, đơn cũng tự hết hạn khi hết 10 phút.');
         }
     };
 
@@ -455,7 +455,7 @@ export default function Account() {
         } catch (e: any) {
             const message = String(e?.message || '');
             if (/tên/i.test(message)) setNameError(message);
-            toast.error('Cập nhật thất bại', { description: message });
+            toast.error('Chưa lưu được thông tin, vui lòng thử lại', { description: message });
         } finally {
             setIsSavingProfile(false);
         }
@@ -576,7 +576,7 @@ export default function Account() {
 
                                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                                     <div className="space-y-2 group">
-                                                        <Label className="text-xs font-semibold text-gray-400 ml-1">Email (Định danh)</Label>
+                                                        <Label className="text-xs font-semibold text-gray-400 ml-1">Email (dùng để đăng nhập, không đổi được)</Label>
                                                         <div className="relative">
                                                             <Input
                                                                 className="h-11 bg-white/5 border-white/5 text-gray-500 cursor-not-allowed pr-10"
@@ -664,7 +664,7 @@ export default function Account() {
                                                 <div className="flex items-center justify-between">
                                                     <div className="text-xs text-gray-400 italic">
                                                         * {limitedTransactions.length} giao dịch, gồm cả vé đã mua bằng email này khi chưa đăng nhập
-                                                        <br />* Đơn chờ thanh toán tự hết hạn sau 10 phút nếu chưa thanh toán
+                                                        <br />* Đơn chờ thanh toán chỉ được xác nhận tự động khi bạn chuyển khoản một lần, đúng số tiền, đúng nội dung chuyển khoản, trong 10 phút kể từ lúc đặt. Chuyển trễ hoặc sai số tiền thì đơn không tự xác nhận mà chờ nhân viên kiểm tra.
                                                     </div>
                                                 </div>
 
@@ -802,7 +802,7 @@ export default function Account() {
                                                                                             </span>
                                                                                         ) : t.payment_status === 'failed' || t.payment_status === 'cancelled' ? (
                                                                                             <span className="text-rose-400 font-medium flex items-center gap-2 px-2 py-1 bg-rose-400/5 rounded-lg border border-rose-400/20">
-                                                                                                <XCircle size={14} /> Đã hủy thanh toán
+                                                                                                <XCircle size={14} /> Đơn đã hủy
                                                                                             </span>
                                                                                         ) : isLapsed ? (
                                                                                             <span className="text-slate-400 font-medium flex items-center gap-2 px-2 py-1 bg-slate-400/5 rounded-lg border border-slate-400/20">

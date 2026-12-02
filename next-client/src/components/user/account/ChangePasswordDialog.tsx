@@ -42,11 +42,11 @@ export default function ChangePasswordDialog({ open, onOpenChange, email }: Chan
       return;
     }
     if (!PASSWORD_PATTERN.test(newPassword)) {
-      setErrorMessage(`Mật khẩu mới chưa đủ mạnh. ${PASSWORD_RULE_TEXT}`);
+      setErrorMessage(`Mật khẩu mới chưa hợp lệ. ${PASSWORD_RULE_TEXT}`);
       return;
     }
     if (newPassword !== confirmPassword) {
-      setErrorMessage('Mật khẩu mới không khớp');
+      setErrorMessage('Mật khẩu nhập lại không khớp với mật khẩu mới');
       return;
     }
     if (newPassword === oldPassword) {
@@ -61,7 +61,7 @@ export default function ChangePasswordDialog({ open, onOpenChange, email }: Chan
       toast.success('Đã cập nhật mật khẩu. Các thiết bị khác đã được đăng xuất.');
       onOpenChange(false);
     } catch (error: any) {
-      setErrorMessage(error?.message ? `Đổi mật khẩu thất bại: ${error.message}` : 'Đổi mật khẩu thất bại');
+      setErrorMessage(error?.message ? error.message : 'Chưa đổi được mật khẩu, vui lòng thử lại.');
     } finally {
       setIsSaving(false);
     }

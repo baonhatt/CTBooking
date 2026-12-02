@@ -208,7 +208,7 @@ export default function CartDrawer() {
                 </label>
 
                 <span className="text-slate-400">
-                  Đã chọn: <strong className="text-cyan-300">{selectedCount}</strong> mục
+                  Đã chọn: <strong className="text-cyan-300">{selectedCount}</strong> gói
                 </span>
               </div>
             )}
@@ -374,9 +374,9 @@ export default function CartDrawer() {
                 <div className="flex items-center justify-between text-xs text-slate-400">
                   <div className="flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                    <span>Cam kết bảo mật &amp; giữ chỗ chuẩn xác</span>
+                    <span>Thanh toán chuyển khoản, mã đặt vé gửi qua email</span>
                   </div>
-                  <span>{selectedCount} sản phẩm đã chọn</span>
+                  <span>{selectedCount} gói đã chọn</span>
                 </div>
 
                 <div className="flex items-center justify-between pt-1">

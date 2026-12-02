@@ -99,7 +99,7 @@ export default function ConfirmToken() {
 
     // The same rule as the register form, so a password made there is accepted here
     if (!PASSWORD_PATTERN.test(newPassword)) {
-      setNewPasswordError(`Mật khẩu chưa đủ mạnh. ${PASSWORD_RULE_TEXT}`);
+      setNewPasswordError(`Mật khẩu chưa hợp lệ. ${PASSWORD_RULE_TEXT}`);
       return;
     }
 
@@ -153,7 +153,7 @@ export default function ConfirmToken() {
           </StatusIcon>
           <h1 className="text-xl font-bold text-white">Liên kết không còn hiệu lực</h1>
           <p className="text-sm leading-relaxed text-gray-300">
-            {submitError || 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'} Vui lòng yêu cầu một liên kết mới.
+            Liên kết đặt lại mật khẩu này đã được dùng hoặc đã hết hạn. Bấm nút bên dưới để nhận liên kết mới.
           </p>
           <div className="flex flex-col gap-2 pt-2">
             <Button

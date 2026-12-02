@@ -69,7 +69,7 @@ export async function request<T>(path: string, init: RequestInit = {}) {
           
           // Mở Login dialog qua global event
           window.dispatchEvent(new CustomEvent('open-login-dialog', { 
-            detail: { message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.' } 
+            detail: { message: 'Bạn đã bị đăng xuất. Vui lòng đăng nhập lại để tiếp tục.' } 
           }));
         }
       } else if (res.status === 403) {
@@ -79,7 +79,7 @@ export async function request<T>(path: string, init: RequestInit = {}) {
       }
     }
 
-    let errorMessage = `HTTP ${res.status}`;
+    let errorMessage = 'Đã có lỗi xảy ra, vui lòng thử lại.';
     try {
       const errorData = await res.json();
       if (errorData?.message) {

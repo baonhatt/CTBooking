@@ -93,7 +93,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                     </span>
                                 ) : tx.payment_status === 'failed' || tx.payment_status === 'cancelled' ? (
                                     <span className="text-xs px-2.5 py-1 rounded-full border font-bold tracking-tight border-rose-500/30 text-rose-400 bg-rose-500/5">
-                                        Đã hủy thanh toán
+                                        Đơn đã hủy
                                     </span>
                                 ) : (
                                     <span className="text-xs px-2.5 py-1 rounded-full border font-bold tracking-tight border-amber-500/30 text-amber-400 bg-amber-500/5">
@@ -109,7 +109,9 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                 >
                                     <div className="bg-[#0b1426] rounded-[1.4rem] p-6 text-center">
                                         <p className="text-xs text-gray-500 uppercase font-bold mb-4 tracking-[0.3em]">
-                                            Mã đặt vé: đưa mã này cho nhân viên tại rạp
+                                            {tx.payment_status === 'paid'
+                                                ? 'Mã đặt vé: đưa mã này cho nhân viên tại rạp'
+                                                : 'Đơn này chưa thanh toán xong nên chưa có mã đặt vé.'}
                                         </p>
 
                                         <div className="flex items-center justify-center gap-4 relative">
@@ -142,11 +144,13 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                             )}
                                         </div>
 
-                                        <p className="mt-6 text-xs text-gray-500 font-medium italic">
-                                            {tx.is_used
-                                                ? 'Cảm ơn bạn đã sử dụng dịch vụ!'
-                                                : 'Vui lòng không chia sẻ mã này với bất kỳ ai.'}
-                                        </p>
+                                        {(tx.is_used || tx.payment_status === 'paid') && (
+                                            <p className="mt-6 text-xs text-gray-500 font-medium italic">
+                                                {tx.is_used
+                                                    ? 'Cảm ơn bạn đã sử dụng dịch vụ!'
+                                                    : 'Chỉ đưa mã này cho nhân viên tại rạp, không gửi cho người khác.'}
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
                             </div>

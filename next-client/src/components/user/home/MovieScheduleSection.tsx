@@ -607,7 +607,7 @@ export default function MovieScheduleSection() {
                 </div>
                 {/* A ticket is good for any showtime of the day: the clock shows what plays when, it does not reserve a time */}
                 <p className="text-xs sm:text-sm text-slate-300">
-                  Chạm một giờ chiếu để xem phim chiếu lúc đó. Vé dùng được cho mọi suất trong ngày, không cần chọn trước.
+                  Chạm một giờ chiếu để biết phim nào chiếu lúc đó. Vé không ghi giờ chiếu: bạn vào xem suất nào cũng được, không cần chọn giờ trước.
                 </p>
 
                 <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 sm:gap-2 lg:grid-cols-6">

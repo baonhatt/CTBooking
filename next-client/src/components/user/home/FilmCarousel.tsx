@@ -290,7 +290,7 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
               </span>
             </h2>
             <p className="text-slate-300 text-sm sm:text-base max-w-2xl leading-relaxed">
-              Lướt qua các suất chiếu đa chiều. Chọn phim để mở chi tiết và chuyển tới bước đặt vé ngay.
+              Lướt để xem các phim đang chiếu. Chọn một phim để xem chi tiết, rồi bấm &quot;Đặt vé ngay&quot; để chọn gói vé.
             </p>
           </div>
           <div className="hidden md:flex items-center gap-3 self-end md:self-auto">

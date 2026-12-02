@@ -84,7 +84,7 @@ export default function PostSidebar({ postId, postTitle, postUrl }: PostSidebarP
             onClick={copyLink}
           >
             <Link2 className="w-3.5 h-3.5 mr-1.5" />
-            {copied ? 'Đã copy' : 'Copy link'}
+            {copied ? 'Đã sao chép' : 'Sao chép liên kết'}
           </Button>
           <a
             href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(postUrl)}`}

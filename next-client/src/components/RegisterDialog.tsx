@@ -98,7 +98,7 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
     try {
       if (showBusy) setIsCheckingEmail(true);
       const result = await auth.checkEmail(emailToCheck);
-      const message = result?.available === false ? String(result.message || 'Email đã tồn tại') : '';
+      const message = result?.available === false ? String(result.message || 'Email này đã có tài khoản. Hãy đăng nhập hoặc dùng email khác.') : '';
       checkedEmailRef.current = { email: emailToCheck, message };
       return message;
     } catch {
@@ -146,7 +146,7 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
     }
 
     if (!turnstile.token) {
-      setSubmitError('Vui lòng hoàn thành bài kiểm tra bảo mật (CAPTCHA).');
+      setSubmitError('Vui lòng chờ bước kiểm tra bảo mật bên dưới xong (nếu có ô xác minh, hãy bấm vào ô đó).');
       return;
     }
 
@@ -250,7 +250,7 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
                   if (confirmPassword && value === confirmPassword) setConfirmError('');
                 }}
                 onBlur={() => {
-                  if (password && !PASSWORD_PATTERN.test(password)) setPasswordError(`Mật khẩu chưa đủ mạnh. ${PASSWORD_RULE_TEXT}`);
+                  if (password && !PASSWORD_PATTERN.test(password)) setPasswordError(`Mật khẩu chưa hợp lệ. ${PASSWORD_RULE_TEXT}`);
                 }}
                 error={passwordError}
                 autoComplete="new-password"
@@ -302,7 +302,7 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
                 className="mt-0.5 h-5 w-5 shrink-0 border-white/40 data-[state=checked]:bg-blue-500"
               />
               <span className="select-none text-[13px] leading-relaxed text-gray-300">
-                Bằng việc đăng ký tài khoản, tôi đồng ý với Điều khoản dịch vụ và Chính sách bảo vệ của Cinesphere.
+                Tôi đồng ý với Điều khoản dịch vụ và Chính sách bảo mật thông tin của Cinesphere.
               </span>
             </label>
 

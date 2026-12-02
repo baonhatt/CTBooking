@@ -93,7 +93,7 @@ export function TurnstileBox({ containerRef, hasToken, loadFailed, skipped }: Tu
       ) : (
         <p className="flex items-center justify-center gap-1.5 text-xs text-gray-400">
           <ShieldCheck className={cn('h-3.5 w-3.5', hasToken ? 'text-emerald-400' : 'text-gray-500')} />
-          {hasToken ? 'Đã xác minh bảo mật' : 'Đang xác minh bảo mật...'}
+          {hasToken ? 'Đã xác minh bảo mật' : 'Đang kiểm tra bảo mật... Nếu thấy ô xác minh ở trên, hãy bấm vào ô đó.'}
         </p>
       )}
     </div>

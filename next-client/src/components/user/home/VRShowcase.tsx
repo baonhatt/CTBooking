@@ -33,13 +33,13 @@ const packageHighlights = [
   'Bộ rung phản hồi xúc giác Haptic Vest cảm nhận từng va chạm',
   'Hệ thống âm thanh vòm định vị 3D 360 độ siêu thực',
   'Phòng chơi biệt lập chuẩn an toàn, cảm biến không gian thực',
-  'Trợ tá hướng dẫn 1-kèm-1 nhiệt tình suốt lượt chơi'
+  'Nhân viên hướng dẫn kèm riêng suốt lượt chơi'
 ];
 
 const safetyGuidelines = [
   'Không dành cho người có tiền sử động kinh, cao huyết áp hoặc bệnh tim mạch nặng.',
   'Trẻ em dưới 8 tuổi cần có sự giám hộ của phụ huynh.',
-  'Hãy báo ngay cho trợ tá nếu bạn cảm thấy chóng mặt, buồn nôn trong quá trình trải nghiệm.',
+  'Hãy báo ngay cho nhân viên hướng dẫn nếu bạn thấy chóng mặt hoặc buồn nôn khi chơi.',
   'Luôn tuân thủ giới hạn khu vực chơi để tránh va chạm vật lý ngoài đời thực.'
 ];
 
@@ -282,7 +282,7 @@ export default function VRShowcase({
                     <div className="pt-2 sm:pt-4 border-t border-white/10 space-y-2 sm:space-y-3">
                       <div className="flex items-baseline justify-between">
                         <span className="text-xs sm:text-xs font-bold text-slate-400 uppercase tracking-wider">
-                          Giá vé
+                          Giá 1 lượt
                         </span>
                         <span className="text-sm sm:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-pink-300 to-white">
                           {formatMoney(Number(pkg.price || 0))}

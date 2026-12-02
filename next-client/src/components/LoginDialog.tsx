@@ -94,7 +94,7 @@ export function LoginDialog({
     }
 
     if (!turnstile.token) {
-      setSubmitError('Vui lòng hoàn thành bài kiểm tra bảo mật (CAPTCHA).');
+      setSubmitError('Vui lòng chờ bước kiểm tra bảo mật bên dưới xong (nếu có ô xác minh, hãy bấm vào ô đó).');
       return;
     }
 

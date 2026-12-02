@@ -234,7 +234,7 @@ export default function MovieSchedulePanel({ isOpen, onClose, branchId, branchNa
               <div className="text-center py-16 px-4">
                 <p className="text-sm font-semibold text-white">Chưa có lịch chiếu</p>
                 <p className="text-xs text-slate-400 mt-1">
-                  {branchName ? `${branchName} chưa cấu hình lịch chiếu.` : 'Vui lòng chọn chi nhánh.'}
+                  {branchName ? `${branchName} chưa đăng lịch chiếu. Vui lòng xem lại sau.` : 'Vui lòng chọn chi nhánh.'}
                 </p>
               </div>
             ) : (

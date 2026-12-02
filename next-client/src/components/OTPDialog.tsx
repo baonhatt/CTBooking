@@ -250,7 +250,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
 
     // The server asks for a fresh security check when a new code is sent
     if (!turnstile.token) {
-      setError('Đang xác minh bảo mật, vui lòng thử lại sau vài giây.');
+      setError('Bước kiểm tra bảo mật bên dưới chưa xong. Hãy đợi vài giây (hoặc bấm vào ô xác minh) rồi bấm “Gửi lại OTP”.');
       return;
     }
 
@@ -315,7 +315,13 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
           <div className={cn('font-mono text-2xl font-bold', timeLeft <= 60 ? 'text-red-400' : 'text-cyan-400')}>
             {formatTime(timeLeft)}
           </div>
-          <div className="mt-1 text-xs text-gray-400">{timeLeft <= 60 ? 'OTP sắp hết hạn' : 'OTP hết hạn sau'}</div>
+          <div className="mt-1 text-xs text-gray-400">
+            {timeLeft === 0
+              ? 'Mã OTP đã hết hạn. Bấm “Gửi lại OTP” để nhận mã mới.'
+              : timeLeft <= 60
+                ? 'OTP sắp hết hạn'
+                : 'OTP hết hạn sau'}
+          </div>
         </div>
 
         {/* OTP Input */}
@@ -371,7 +377,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
             ) : canResend ? (
               'Gửi lại OTP'
             ) : (
-              `Gửi lại sau ${resendCooldown}s`
+              `Gửi lại sau ${resendCooldown} giây`
             )}
             {!canResend && <RefreshCw className="ml-1 h-3 w-3" />}
           </Button>

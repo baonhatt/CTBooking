@@ -269,8 +269,8 @@ export default function Checkout() {
                                         <div className="w-full max-w-md text-center space-y-4 bg-[#1a2744] border border-white/[0.22] rounded-3xl p-6">
                                                 <h1 className="text-xl font-bold text-white">Không tìm thấy đơn gần đây</h1>
                                                 <p className="text-sm text-slate-300 leading-relaxed">
-                                                        Thiết bị này không còn lưu đơn vừa đặt. Mã đặt vé đã được gửi tới email bạn dùng khi đặt vé, và
-                                                        bạn xem lại được ở mục Tài khoản nếu có đăng nhập. Cần hỗ trợ, vui lòng gọi hotline{' '}
+                                                        Thiết bị này không còn lưu đơn vừa đặt. Nếu đơn đã thanh toán, mã đặt vé đã được gửi tới email bạn dùng khi đặt vé;
+                                                        nếu có đăng nhập, bạn cũng xem lại được ở mục Tài khoản. Cần hỗ trợ, vui lòng gọi hotline{' '}
                                                         <b className="text-white">{hotline}</b>.
                                                 </p>
                                                 <div className="flex flex-col gap-2 pt-2">
@@ -406,7 +406,7 @@ export default function Checkout() {
                                                                         </p>
                                                                         <p className="text-slate-300">
                                                                                 Cần hỗ trợ ngay, vui lòng gọi hotline <b className="text-white">{hotline}</b>
-                                                                                {order?.pay_txt_code ? <> và cung cấp mã <b className="text-white">{order.pay_txt_code}</b></> : null}.
+                                                                                {order?.pay_txt_code ? <> và cung cấp nội dung chuyển khoản <b className="text-white">{order.pay_txt_code}</b></> : null}.
                                                                         </p>
                                                                 </div>
                                                         )}
@@ -454,7 +454,7 @@ export default function Checkout() {
                                                                         </div>
                                                                         {order?.expiryDate && order?.booking_type !== 'vr' && (
                                                                                 <p className="text-xs font-bold text-amber-400">
-                                                                                        HSD: {new Date(order.expiryDate).toLocaleDateString('vi-VN')}
+                                                                                        Hạn dùng vé: {new Date(order.expiryDate).toLocaleDateString('vi-VN')}
                                                                                 </p>
                                                                         )}
                                                                 </div>
@@ -591,7 +591,7 @@ export default function Checkout() {
                                                                                 </span>
                                                                                 {order?.paidAt && (
                                                                                         <p className="text-xs text-slate-500 font-medium">
-                                                                                                Thực hiện lúc:{' '}
+                                                                                                Thanh toán lúc:{' '}
                                                                                                 {new Date(order.paidAt).toLocaleString('vi-VN', {
                                                                                                         day: '2-digit',
                                                                                                         month: '2-digit',

@@ -26,7 +26,7 @@ export default function ProtectedRoute({ children }: Props) {
     const sendToLogin = () => {
       clearCustomerProfile();
       window.dispatchEvent(new Event('user-auth-changed'));
-      toast.error('Vui lòng đăng nhập trước!', { duration: 3000 });
+      toast.error('Vui lòng đăng nhập để xem trang này.', { duration: 3000 });
       // The home page opens the login dialog for this address (the header of this page goes away with the redirect)
       router.replace('/?login=1');
     };

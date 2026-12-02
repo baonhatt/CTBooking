@@ -18,7 +18,7 @@ export function useAuthHandlers(setUserName: (name: string | null) => void) {
       router.push('/');
       toast.success('Đã đăng xuất');
     } catch (error) {
-      toast.error('Đăng xuất thất bại');
+      toast.error('Chưa đăng xuất được, vui lòng thử lại.');
       console.error('Logout error:', error);
     }
   };

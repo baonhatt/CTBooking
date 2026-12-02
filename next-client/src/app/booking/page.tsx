@@ -436,8 +436,8 @@ export default function BookingPage() {
       }
     } catch (err: any) {
       setAppliedVoucher(null);
-      toast.error('Mã không hợp lệ', {
-        description: err?.message || 'Vui lòng kiểm tra lại mã'
+      toast.error('Chưa kiểm tra được mã', {
+        description: 'Vui lòng thử lại sau ít phút'
       });
     } finally {
       setVoucherValidating(false);
@@ -515,7 +515,7 @@ export default function BookingPage() {
     }
     if (!validateForm()) {
       toast.error('Vui lòng hoàn tất thông tin', {
-        description: 'Kiểm tra lại các mục báo đỏ trên biểu mẫu'
+        description: 'Kiểm tra lại các ô đang báo lỗi (chữ màu cam)'
       });
       focusFirstProblem();
       return;
@@ -617,7 +617,7 @@ export default function BookingPage() {
 
       // The payment reference, the order token and the deadline all come from the server
       if (!booking || !isValidPayCode(booking.pay_txt_code) || !booking.order_token) {
-        throw new Error('Không nhận được mã thanh toán từ máy chủ. Vui lòng thử lại.');
+        throw new Error('Chưa tạo được nội dung chuyển khoản cho đơn. Vui lòng thử lại.');
       }
       const orderId: string = booking.pay_txt_code;
       const serverOffsetMs = serverClockOffsetMs(booking.server_now);
@@ -702,7 +702,7 @@ export default function BookingPage() {
     } catch (err: any) {
       console.error('Booking failed:', err);
       toast.error('Đặt vé thất bại', {
-        description: err?.message || 'Có lỗi xảy ra trong quá trình xử lý đơn hàng'
+        description: err?.message || 'Chưa đặt được vé. Vui lòng thử lại; nếu vẫn lỗi, hãy gọi hotline.'
       });
     } finally {
       setIsProcessing(false);
@@ -776,7 +776,7 @@ export default function BookingPage() {
             <Card className="bg-[#1a2744] border border-white/[0.22] text-white p-8 text-center rounded-2xl">
               <div className="flex flex-col items-center justify-center gap-3">
                 <div className="w-8 h-8 border-3 border-cyan-400 border-t-transparent rounded-full animate-spin" />
-                <p className="text-sm font-semibold text-slate-300">Đang chuẩn bị dữ liệu thanh toán...</p>
+                <p className="text-sm font-semibold text-slate-300">Đang tải đơn hàng...</p>
               </div>
             </Card>
           ) : (
@@ -1332,7 +1332,7 @@ export default function BookingPage() {
                       <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-2.5 shadow-inner">
                         <Info className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                         <p className="text-xs text-amber-400/90 leading-snug">
-                          Vé điện tử đã thanh toán <strong className="text-amber-300">không hoàn trả hoặc hủy vé</strong> dưới mọi hình thức.
+                          Vé đã thanh toán <strong className="text-amber-300">không hủy được và không hoàn tiền</strong>.
                         </p>
                       </div>
                     </div>
@@ -1436,7 +1436,7 @@ export default function BookingPage() {
                 Kiểm tra thông tin nhận vé
               </AlertDialogTitle>
               <AlertDialogDescription className="text-slate-300 text-sm leading-relaxed space-y-3 pt-2">
-                <span className="block">Mã đặt vé và hướng dẫn check-in sẽ được gửi trực tiếp tới email của bạn:</span>
+                <span className="block">Sau khi bạn thanh toán xong, mã đặt vé sẽ được gửi tới email này:</span>
                 <span className="block p-3 rounded-xl bg-white/5 border border-white/10 font-bold text-cyan-300 text-sm break-all text-center">
                   {email}
                 </span>

@@ -32,8 +32,7 @@ const Maintenance = () => {
           </h1>
 
           <p className="text-lg text-gray-300 leading-relaxed mb-8">
-            Chúng tôi đang tiến hành nâng cấp và bảo trì hệ thống để mang đến cho bạn trải nghiệm tốt nhất. Quá trình
-            này sẽ diễn ra trong thời gian ngắn. Xin lỗi vì sự bất tiện này!
+            Trang web đang được bảo trì nên tạm thời chưa đặt vé được. Vui lòng quay lại sau. Xin lỗi vì sự bất tiện này!
           </p>
 
           <div className="inline-flex flex-col items-center gap-2">
@@ -44,7 +43,6 @@ const Maintenance = () => {
               </span>
               <span>Đang tiến hành cập nhật...</span>
             </div>
-            <p className="text-xs text-gray-500 mt-2">Vui lòng quay lại sau.</p>
           </div>
 
           <div className="mt-8 border-t border-white/10 pt-6">
