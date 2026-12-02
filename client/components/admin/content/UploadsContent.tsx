@@ -58,7 +58,7 @@ import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
-import { EmptyState } from '@/components/admin/common/EmptyState';
+import { EmptyState, InlineLoading } from '@/components/admin/common/EmptyState';
 import { FormField } from '@/components/admin/common/FormField';
 import { notify } from '@/components/admin/common/notify';
 import { useHasStaffPermission, useIsSuperAdmin, useStaffBranchIds } from '@/hooks/useStaffPermission';
@@ -118,6 +118,8 @@ export default function UploadsContent() {
   const [stage, setStage] = useState<'idle' | 'compressing' | 'uploading' | 'done' | 'error'>('idle');
   const [openMediaModal, setOpenMediaModal] = useState(false);
   const [mediaItems, setMediaItems] = useState<any[]>([]);
+  // Load state of mediaItems, for the right panel that lists the files of the chosen position
+  const [mediaListState, setMediaListState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [mediaLoadingId, setMediaLoadingId] = useState<number | null>(null);
   const [playingVideoId, setPlayingVideoId] = useState<number | null>(null);
 
@@ -604,10 +606,42 @@ export default function UploadsContent() {
     setStage('idle');
   };
 
-  const open_media_library = async () => {
+  // The whole library (every position) in one request: the right panel and the library dialog read this same list
+  const load_media_library = async () => {
+    const { items } = await getSiteMediaApi({});
+    setMediaItems(items);
+    setMediaListState('ready');
+  };
+
+  // Load for the right panel: a failure shows its error state, unless a list is already on screen
+  const load_slot_media = async () => {
+    setMediaListState((state) => (state === 'ready' ? state : 'loading'));
     try {
-      const { items } = await getSiteMediaApi({});
-      setMediaItems(items);
+      await load_media_library();
+    } catch {
+      setMediaListState((state) => (state === 'ready' ? state : 'error'));
+    }
+  };
+
+  useEffect(() => {
+    load_slot_media();
+  }, []);
+
+  // A finished upload adds or replaces a file at its position: reload so the right panel shows it
+  const done_upload_count = uploads.filter((u) => u.status === 'done').length;
+  useEffect(() => {
+    if (done_upload_count > 0) load_slot_media();
+  }, [done_upload_count]);
+
+  // Opens the library dialog with a fresh list. From the right panel it opens on that position, with the clicked file selected.
+  const open_media_library = async (focus?: { folder: string; item?: any }) => {
+    try {
+      await load_media_library();
+      if (focus) {
+        setSelectedFolder(focus.folder);
+        setSearchQuery('');
+        setSelectedMediaItem(focus.item ?? null);
+      }
       setOpenMediaModal(true);
     } catch (err: any) {
       notify.error(err, 'Không thể tải site media');
@@ -616,13 +650,22 @@ export default function UploadsContent() {
 
   const refresh_media_library = async () => {
     try {
-      const { items } = await getSiteMediaApi({});
-      setMediaItems(items);
+      await load_media_library();
       notify.success('Đã làm mới dữ liệu media');
     } catch {
       notify.error('Không thể làm mới');
     }
   };
+
+  // Files already at the chosen position, in their display order (newest first when the order is equal)
+  const slot_media = mediaItems
+    .filter((m) => m.section === section)
+    .sort((a, b) => (a.display_order || 0) - (b.display_order || 0) || media_time(b) - media_time(a));
+  // Same rule as checkAndPrepareUpload: the two banners hold one file, the technology list up to 6
+  const slot_rule_text =
+    section === 'technology_section2'
+      ? 'Tối đa 6 tệp: khi đã đủ 6, tệp mới sẽ ghi đè tệp thứ 6.'
+      : 'Vị trí này dùng 1 tệp: tải tệp mới lên sẽ thay thế tệp đang có.';
 
   const close_media_library = () => {
     setOpenMediaModal(false);
@@ -640,8 +683,7 @@ export default function UploadsContent() {
         if (selectedMediaItem?.id === itemToDelete.id) {
           setSelectedMediaItem(null);
         }
-        const { items } = await getSiteMediaApi({});
-        setMediaItems(items);
+        await load_media_library();
         setItemToDelete(null);
       } else throw new Error();
     } catch {
@@ -655,6 +697,186 @@ export default function UploadsContent() {
     `flex w-full items-center justify-between rounded-xl border px-3 py-2 text-xs font-medium transition-all ${
       is_active ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-transparent text-slate-600 hover:bg-slate-100'
     }`;
+
+  // One library card (thumbnail, badges, name, branches, time, copy URL), used by the library dialog and the right panel
+  const render_media_card = (
+    m: any,
+    options: { is_selected: boolean; is_playing: boolean; on_select: () => void; on_play: () => void }
+  ) => (
+    <div
+      key={m.id}
+      onClick={options.on_select}
+      className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-white transition-all ${
+        options.is_selected
+          ? 'border-blue-500 shadow-md ring-2 ring-blue-500/30'
+          : 'border-slate-200 shadow-sm hover:border-blue-300 hover:shadow-md'
+      }`}
+    >
+      {/* Thumbnail (dark frame) */}
+      <div className="relative flex aspect-video items-center justify-center overflow-hidden bg-slate-900">
+        {m.type === 'image' ? (
+          <img
+            src={m.url}
+            alt={media_display_name(m)}
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          />
+        ) : (
+          <div
+            className="relative h-full w-full cursor-pointer"
+            onClick={(e) => {
+              e.stopPropagation();
+              options.on_play();
+            }}
+          >
+            {options.is_playing ? (
+              <video src={m.url} autoPlay controls className="h-full w-full object-cover" />
+            ) : (
+              <>
+                {getThumbnail(m.url, m.type) ? (
+                  <img
+                    src={getThumbnail(m.url, m.type)!}
+                    alt={media_display_name(m)}
+                    loading="lazy"
+                    className="h-full w-full object-cover opacity-80 transition-opacity group-hover:opacity-100"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center bg-slate-900">
+                    <FileVideo className="h-12 w-12 text-slate-600" />
+                  </div>
+                )}
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full border border-white/30 bg-blue-600/70 text-white backdrop-blur-md transition-transform group-hover:scale-110">
+                    <Play className="ml-0.5 h-5 w-5" />
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* Section and type badges */}
+        <div className="absolute left-2 top-2 rounded-md border border-slate-200 bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-slate-700 backdrop-blur-md">
+          {getSectionLabel(m.section)}
+        </div>
+        <div className="absolute right-2 top-2 flex items-center gap-1 rounded-md border border-slate-200 bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-slate-700 backdrop-blur-md">
+          {m.type === 'image' ? (
+            <FileImage className="h-3 w-3 text-emerald-600" />
+          ) : (
+            <FileVideo className="h-3 w-3 text-blue-600" />
+          )}
+          {m.type === 'image' ? 'Ảnh' : 'Video'}
+        </div>
+      </div>
+
+      {/* Info summary */}
+      <div className="flex flex-1 flex-col justify-between space-y-2 p-3">
+        <div>
+          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+            <span className="flex items-center gap-1.5">
+              {media_status_badge(m)}
+              <span title="Thứ tự hiển thị">#{m.display_order ?? 0}</span>
+            </span>
+            <span className="font-mono">{m.width && m.height ? `${m.width}x${m.height}` : m.format || '-'}</span>
+          </div>
+          <div className="mt-1 truncate text-sm font-medium text-slate-800" title={media_display_name(m)}>
+            {media_display_name(m)}
+          </div>
+          <BranchIdsBadge all_branches={m.all_branches} branch_ids={m.branch_ids} branches={branches} className="mt-1" />
+        </div>
+
+        <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-xs text-slate-500">
+          <span className="cursor-help" title={media_exact_time(m)}>
+            {m.updated_at ? formatDistanceToNow(new Date(m.updated_at), { addSuffix: true, locale: vi }) : '-'}
+          </span>
+          <RowActionButton
+            action="copy"
+            label="Sao chép URL"
+            onClick={(e) => {
+              e.stopPropagation();
+              copyToClipboard(m.url, m.id);
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+
+  // Right half while no file is picked: the files already at the chosen position, with the library cards
+  const render_slot_media_panel = () => (
+    <div className="relative h-full min-h-[420px]">
+      <div className={`${ADMIN_CARD} absolute inset-0 flex flex-col overflow-hidden`}>
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 p-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <FolderOpen className="h-4 w-4 shrink-0 text-amber-500" />
+              <span className="truncate text-sm font-semibold text-slate-800">Tệp hiện có: {getSectionLabel(section)}</span>
+              {mediaListState === 'ready' && <StatusBadge tone="neutral">{slot_media.length} tệp</StatusBadge>}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">{slot_rule_text}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={load_slot_media}
+              className={`${ADMIN_BTN_OUTLINE} w-10 px-0`}
+              title={ADMIN_TEXT.refresh}
+              aria-label={ADMIN_TEXT.refresh}
+            >
+              <RefreshCw className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => open_media_library({ folder: section })}
+              className={`${ADMIN_BTN_OUTLINE} gap-1.5`}
+              title="Mở vị trí này trong thư viện media"
+            >
+              <Maximize2 className="h-4 w-4" />
+              Mở trong thư viện
+            </Button>
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          {mediaListState === 'loading' && <InlineLoading />}
+          {mediaListState === 'error' && (
+            <EmptyState
+              icon={<AlertCircle className="h-6 w-6" />}
+              title="Không tải được danh sách tệp"
+              description="Kiểm tra kết nối rồi thử lại."
+              action={
+                <Button variant="outline" onClick={load_slot_media} className={`${ADMIN_BTN_OUTLINE} mt-2 gap-2`}>
+                  <RefreshCw className="h-4 w-4" />
+                  Thử lại
+                </Button>
+              }
+            />
+          )}
+          {mediaListState === 'ready' && slot_media.length === 0 && (
+            <EmptyState
+              icon={<FolderOpen className="h-6 w-6" />}
+              title="Chưa có tệp media nào ở vị trí này"
+              description="Chọn hoặc kéo thả tệp ở bên trái để tải lên cho vị trí này."
+            />
+          )}
+          {mediaListState === 'ready' && slot_media.length > 0 && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {slot_media.map((m) =>
+                render_media_card(m, {
+                  is_selected: false,
+                  is_playing: false,
+                  // The card opens the library on this file: details, play, delete are there
+                  on_select: () => open_media_library({ folder: section, item: m }),
+                  on_play: () => open_media_library({ folder: section, item: m })
+                })
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div>
@@ -794,16 +1016,18 @@ export default function UploadsContent() {
 
               <div className="hidden sm:block sm:flex-1" />
 
-              <Button variant="outline" onClick={open_media_library} className={`${ADMIN_BTN_OUTLINE} gap-2`}>
+              <Button variant="outline" onClick={() => open_media_library()} className={`${ADMIN_BTN_OUTLINE} gap-2`}>
                 <Grid3X3 className="h-4 w-4" />
                 Thư viện media của website
               </Button>
             </div>
           </div>
 
-          {/* Right column: preview card */}
+          {/* Right column: files of the chosen position while nothing is picked, else the preview card */}
           <div>
-            {files.length === 1 && previewUrl ? (
+            {files.length === 0 ? (
+              render_slot_media_panel()
+            ) : files.length === 1 && previewUrl ? (
               <div className={`${ADMIN_CARD} flex h-full flex-col overflow-hidden`}>
                 <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 p-4">
                   <div className="flex min-w-0 items-center gap-2">
@@ -1190,109 +1414,17 @@ export default function UploadsContent() {
               {/* GRID VIEW */}
               {explorerView === 'grid' && (
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                  {visible_media.map((m) => {
-                    const isSelected = selectedMediaItem?.id === m.id;
-                    return (
-                      <div
-                        key={m.id}
-                        onClick={() => setSelectedMediaItem(m)}
-                        className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-white transition-all ${
-                          isSelected
-                            ? 'border-blue-500 shadow-md ring-2 ring-blue-500/30'
-                            : 'border-slate-200 shadow-sm hover:border-blue-300 hover:shadow-md'
-                        }`}
-                      >
-                        {/* Thumbnail (dark frame) */}
-                        <div className="relative flex aspect-video items-center justify-center overflow-hidden bg-slate-900">
-                          {m.type === 'image' ? (
-                            <img
-                              src={m.url}
-                              alt={media_display_name(m)}
-                              loading="lazy"
-                              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                            />
-                          ) : (
-                            <div
-                              className="relative h-full w-full cursor-pointer"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setPlayingVideoId(m.id);
-                                setSelectedMediaItem(m);
-                              }}
-                            >
-                              {playingVideoId === m.id ? (
-                                <video src={m.url} autoPlay controls className="h-full w-full object-cover" />
-                              ) : (
-                                <>
-                                  {getThumbnail(m.url, m.type) ? (
-                                    <img
-                                      src={getThumbnail(m.url, m.type)!}
-                                      alt={media_display_name(m)}
-                                      loading="lazy"
-                                      className="h-full w-full object-cover opacity-80 transition-opacity group-hover:opacity-100"
-                                    />
-                                  ) : (
-                                    <div className="flex h-full w-full items-center justify-center bg-slate-900">
-                                      <FileVideo className="h-12 w-12 text-slate-600" />
-                                    </div>
-                                  )}
-                                  <div className="absolute inset-0 flex items-center justify-center">
-                                    <div className="flex h-10 w-10 items-center justify-center rounded-full border border-white/30 bg-blue-600/70 text-white backdrop-blur-md transition-transform group-hover:scale-110">
-                                      <Play className="ml-0.5 h-5 w-5" />
-                                    </div>
-                                  </div>
-                                </>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Section and type badges */}
-                          <div className="absolute left-2 top-2 rounded-md border border-slate-200 bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-slate-700 backdrop-blur-md">
-                            {getSectionLabel(m.section)}
-                          </div>
-                          <div className="absolute right-2 top-2 flex items-center gap-1 rounded-md border border-slate-200 bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-slate-700 backdrop-blur-md">
-                            {m.type === 'image' ? (
-                              <FileImage className="h-3 w-3 text-emerald-600" />
-                            ) : (
-                              <FileVideo className="h-3 w-3 text-blue-600" />
-                            )}
-                            {m.type === 'image' ? 'Ảnh' : 'Video'}
-                          </div>
-                        </div>
-
-                        {/* Info summary */}
-                        <div className="flex flex-1 flex-col justify-between space-y-2 p-3">
-                          <div>
-                            <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-                              <span className="flex items-center gap-1.5">
-                                {media_status_badge(m)}
-                                <span title="Thứ tự hiển thị">#{m.display_order ?? 0}</span>
-                              </span>
-                              <span className="font-mono">{m.width && m.height ? `${m.width}x${m.height}` : m.format || '-'}</span>
-                            </div>
-                            <div className="mt-1 truncate text-sm font-medium text-slate-800" title={media_display_name(m)}>
-                              {media_display_name(m)}
-                            </div>
-                            <BranchIdsBadge all_branches={m.all_branches} branch_ids={m.branch_ids} branches={branches} className="mt-1" />
-                          </div>
-
-                          <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-xs text-slate-500">
-                            <span className="cursor-help" title={media_exact_time(m)}>
-                              {m.updated_at ? formatDistanceToNow(new Date(m.updated_at), { addSuffix: true, locale: vi }) : '-'}
-                            </span>
-                            <RowActionButton
-                              action="copy"
-                              label="Sao chép URL"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                copyToClipboard(m.url, m.id);
-                              }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
+                  {visible_media.map((m) =>
+                    render_media_card(m, {
+                      is_selected: selectedMediaItem?.id === m.id,
+                      is_playing: playingVideoId === m.id,
+                      on_select: () => setSelectedMediaItem(m),
+                      on_play: () => {
+                        setPlayingVideoId(m.id);
+                        setSelectedMediaItem(m);
+                      }
+                    })
+                  )}
                 </div>
               )}
 
