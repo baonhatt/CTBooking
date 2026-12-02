@@ -140,6 +140,8 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
+  // The film details could not be loaded: the popup shows a retry instead of spinning forever
+  const [detailsFailed, setDetailsFailed] = useState(false);
   const [storeUpdateTrigger, setStoreUpdateTrigger] = useState(0);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(false);
@@ -221,28 +223,39 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
     emblaApi?.scrollNext();
   }, [emblaApi]);
 
+  // Loads one film's details into the store; used on open and by "Thử lại" in the popup
+  const loadDetails = async (movieId: number) => {
+    setDetailsFailed(false);
+    setIsLoadingDetails(true);
+    try {
+      const details = await getMovieById(movieId);
+      if (details) {
+        movieStore.setMovie(details);
+        setStoreUpdateTrigger((prev) => prev + 1);
+      } else {
+        // No details came back: without them the popup has nothing to show, same as an error
+        setDetailsFailed(true);
+      }
+    } catch (error) {
+      console.error(`Failed to fetch details for movie ${movieId}:`, error);
+      setDetailsFailed(true);
+    } finally {
+      setIsLoadingDetails(false);
+    }
+  };
+
   const handleOpen = async (film: any) => {
     if (!film.id || typeof film.id !== 'number') {
       return;
     }
     onSelectFilm?.();
     setSelectedMovieId(film.id);
+    setDetailsFailed(false);
     setIsModalOpen(true);
 
     const cachedMovie = movieStore.getMovie(film.id);
     if (!cachedMovie) {
-      setIsLoadingDetails(true);
-      try {
-        const details = await getMovieById(film.id);
-        if (details) {
-          movieStore.setMovie(details);
-          setStoreUpdateTrigger((prev) => prev + 1);
-        }
-      } catch (error) {
-        console.error(`Failed to fetch details for movie ${film.id}:`, error);
-      } finally {
-        setIsLoadingDetails(false);
-      }
+      await loadDetails(film.id);
     } else {
       setStoreUpdateTrigger((prev) => prev + 1);
     }
@@ -425,7 +438,22 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
             )}
             <div className={cn(isMobile ? 'px-0 pt-2 pb-6' : 'px-0 pt-6 pb-4')}>
               <div className={cn('grid gap-6', !isMobile && 'md:grid-cols-2')}>
-                {isLoadingDetails || !movieDetails ? (
+                {detailsFailed && !isLoadingDetails && !movieDetails ? (
+                  <div className="col-span-full flex items-center justify-center py-12">
+                    <div className="text-center">
+                      <p className="text-gray-300 mb-4">Không tải được thông tin phim.</p>
+                      <Button
+                        variant="outline"
+                        className="border-cyan-500/40 bg-transparent text-cyan-300 hover:bg-cyan-500/10 hover:text-cyan-200"
+                        onClick={() => {
+                          if (selectedMovieId) loadDetails(selectedMovieId);
+                        }}
+                      >
+                        Thử lại
+                      </Button>
+                    </div>
+                  </div>
+                ) : isLoadingDetails || !movieDetails ? (
                   <div className="col-span-full flex items-center justify-center py-12">
                     <div className="text-center">
                       <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-cyan-400 mx-auto mb-4"></div>

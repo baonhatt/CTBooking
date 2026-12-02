@@ -794,12 +794,18 @@ export default function Account() {
                                                                                                 <Clock size={14} /> Hết hạn thanh toán
                                                                                             </span>
                                                                                         ) : t.payment_received_late ? (
-                                                                                            <span
-                                                                                                className="text-amber-400 font-medium flex items-center gap-2 px-2 py-1 bg-amber-400/5 rounded-lg border border-amber-400/20"
-                                                                                                title="Đã nhận chuyển khoản sau khi đơn hết hạn. Nhân viên sẽ đối chiếu và xác nhận."
-                                                                                            >
-                                                                                                <Clock size={14} /> Đã nhận tiền – chờ xác nhận
-                                                                                            </span>
+                                                                                            // The explanation is visible text, not only a tooltip: phones never show a title
+                                                                                            <div className="flex flex-col gap-1">
+                                                                                                <span
+                                                                                                    className="self-start text-amber-400 font-medium flex items-center gap-2 px-2 py-1 bg-amber-400/5 rounded-lg border border-amber-400/20"
+                                                                                                    title="Đã nhận chuyển khoản sau khi đơn hết hạn. Nhân viên sẽ đối chiếu và xác nhận."
+                                                                                                >
+                                                                                                    <Clock size={14} /> Đã nhận tiền – chờ xác nhận
+                                                                                                </span>
+                                                                                                <p className="text-xs text-gray-400">
+                                                                                                    Đã nhận chuyển khoản sau khi đơn hết hạn. Nhân viên sẽ đối chiếu và xác nhận.
+                                                                                                </p>
+                                                                                            </div>
                                                                                         ) : t.payment_status === 'failed' || t.payment_status === 'cancelled' ? (
                                                                                             <span className="text-rose-400 font-medium flex items-center gap-2 px-2 py-1 bg-rose-400/5 rounded-lg border border-rose-400/20">
                                                                                                 <XCircle size={14} /> Đơn đã hủy

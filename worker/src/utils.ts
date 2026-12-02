@@ -93,7 +93,7 @@ export async function verifyTurnstile(
     return {
       ok: false,
       status: 403,
-      message: 'Thiếu mã xác thực bảo mật (CAPTCHA). Vui lòng tải lại trang và thử lại.'
+      message: 'Không xác minh được bạn không phải máy, vui lòng thử lại.'
     };
   }
 
@@ -109,7 +109,7 @@ export async function verifyTurnstile(
     });
     const verifyData: any = await verifyRes.json();
     if (!verifyData?.success) {
-      return { ok: false, status: 403, message: 'Xác minh CAPTCHA thất bại. Vui lòng tải lại trang.' };
+      return { ok: false, status: 403, message: 'Không xác minh được bạn không phải máy, vui lòng thử lại.' };
     }
     return { ok: true, status: 200, message: '' };
   } catch {
@@ -128,6 +128,9 @@ export async function hmacHex(algo: 'SHA-256' | 'SHA-512', key: string, message:
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
 }
+
+/** What a customer reads when something failed on our side; the real error goes to the logs (C9) */
+export const CUSTOMER_TRY_AGAIN = 'Hệ thống đang bận, vui lòng thử lại sau ít phút.';
 
 export function logSystemError(context: string, error: any, payload?: any) {
   const timestamp = new Date().toISOString();

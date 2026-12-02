@@ -1,6 +1,6 @@
 import { hasStaffSession } from '../middleware';
 import { Hono } from 'hono';
-import { isLocal, parseMediaUrl, logSystemError, withCache, getBookingEmailTemplate } from '../utils';
+import { isLocal, parseMediaUrl, logSystemError, withCache, getBookingEmailTemplate, CUSTOMER_TRY_AGAIN } from '../utils';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../../../shared/schema';
 import { getAllActiveMoviesToday } from '../../../server/routes/user/movies';
@@ -46,6 +46,15 @@ import {
 } from '../../../server/routes/admin/posts';
 import { withVoucherCustomer } from '../../../server/lib/order-account';
 
+
+// ============================================================
+// ERRORS THE CUSTOMER READS
+// ============================================================
+
+/** The error's own sentence when it is about the request (status below 500), else the try-again sentence */
+function customerErrorMessage(err: any, status: number): string {
+  return status < 500 && err?.message ? String(err.message) : CUSTOMER_TRY_AGAIN;
+}
 
 const publicRouter = new Hono<any>();
 
@@ -263,7 +272,8 @@ publicRouter.get('/api/getActiveMovies', async (c) => {
       }
     });
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    logSystemError(`public ${c.req.method} ${c.req.path}`, err);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -286,10 +296,9 @@ publicRouter.post('/api/validate-booking', async (c) => {
     return c.json(payload, status as any);
   } catch (err: any) {
     const status = err?.status || 500;
+    if (status >= 500) logSystemError('validate-booking', err);
 
-    const message = err?.message || 'Lỗi máy chủ nội bộ';
-
-    return c.json({ ok: false, message }, status);
+    return c.json({ ok: false, message: customerErrorMessage(err, status) }, status);
   }
 });
 
@@ -332,7 +341,7 @@ publicRouter.post('/api/create-booking', async (c) => {
     logSystemError('create-booking', err, body);
 
     // The reason stays in the server log. The customer gets no stack trace and no database text.
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -375,7 +384,7 @@ publicRouter.post('/api/cancel-booking', async (c) => {
     return c.json({ status: status >= 400 ? 'error' : 'success', message: (r as any).message }, status as any);
   } catch (err: any) {
     logSystemError('cancel-booking', err, body);
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -406,7 +415,7 @@ async function handleBookingStatus(c: any) {
     return c.json(bookingStatusPayload({ ...current, money_waiting: moneyWaiting }), 200);
   } catch (err: any) {
     logSystemError('booking-status', err);
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 }
 
@@ -440,7 +449,7 @@ publicRouter.get('/api/movies-detail/:id', async (c) => {
       }
     });
   } catch {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -458,7 +467,7 @@ publicRouter.get('/api/schedule', async (c) => {
     );
     return c.json(r, 200);
   } catch {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -503,7 +512,8 @@ publicRouter.get('/api/tickets-active', async (c) => {
       }
     });
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    logSystemError(`public ${c.req.method} ${c.req.path}`, err);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -586,7 +596,7 @@ publicRouter.get('/api/otp/settings', async (c) => {
     });
   } catch (err: any) {
     logSystemError('otp-settings', err);
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -611,7 +621,8 @@ publicRouter.get('/api/posts', async (c) => {
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    logSystemError(`public ${c.req.method} ${c.req.path}`, err);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -635,7 +646,8 @@ publicRouter.get('/api/posts/:identifier', async (c) => {
     };
     return c.json({ post: parsed }, 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    logSystemError(`public ${c.req.method} ${c.req.path}`, err);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -649,7 +661,8 @@ publicRouter.post('/api/posts/:id/view', async (c) => {
 
     return c.json({ status: 'success' });
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    logSystemError(`public ${c.req.method} ${c.req.path}`, err);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -668,7 +681,8 @@ publicRouter.get('/api/vr/packages', async (c) => {
     const visibleItems = await withoutMemberOnlyForVisitors(c, db, r.items || []);
     return c.json({ items: visibleItems.map(toPublicVrPackage) }, 200 as any);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500 as any);
+    logSystemError(`public ${c.req.method} ${c.req.path}`, err);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500 as any);
   }
 });
 
@@ -718,7 +732,8 @@ publicRouter.post('/api/vr/voucher/validate', async (c) => {
     );
   } catch (err: any) {
     const errStatus = Number(err?.statusCode) || 500;
-    return c.json({ valid: false, message: String(err?.message || 'Internal error') }, errStatus as any);
+    if (errStatus >= 500) logSystemError('vr-voucher-validate', err);
+    return c.json({ valid: false, message: customerErrorMessage(err, errStatus) }, errStatus as any);
   }
 });
 
@@ -741,7 +756,8 @@ publicRouter.post('/api/vr/validate-booking', async (c) => {
     delete clone.status;
     return c.json(clone, status as any);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500 as any);
+    logSystemError(`public ${c.req.method} ${c.req.path}`, err);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500 as any);
   }
 });
 
@@ -775,7 +791,7 @@ publicRouter.post('/api/vr/create-booking', async (c) => {
     return c.json(clone, status as any);
   } catch (err: any) {
     logSystemError('vr-create-booking', err);
-    return c.json({ success: false, error: 'Lỗi máy chủ nội bộ' }, 500 as any);
+    return c.json({ success: false, error: CUSTOMER_TRY_AGAIN }, 500 as any);
   }
 });
 
@@ -798,7 +814,8 @@ publicRouter.get('/api/branches/default', async (c) => {
 
     return c.json({ branch }, 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    logSystemError(`public ${c.req.method} ${c.req.path}`, err);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -816,7 +833,8 @@ publicRouter.get('/api/branches/:id', async (c) => {
 
     return c.json({ branch }, 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    logSystemError(`public ${c.req.method} ${c.req.path}`, err);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -829,7 +847,8 @@ publicRouter.get('/api/branches', async (c) => {
 
     return c.json({ items });
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    logSystemError(`public ${c.req.method} ${c.req.path}`, err);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 

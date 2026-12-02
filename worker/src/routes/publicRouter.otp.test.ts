@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import publicRouter from './publicRouter';
+import publicRouter from './publicRouter';
+import { CUSTOMER_TRY_AGAIN } from '../utils';
 import { getGlobalSettingsImpl } from '../../../server/lib/global-settings';
 
 // GET /api/otp/settings (B5): the customer OTP dialog reads its code length and timers. Only those three numbers of
@@ -38,9 +39,9 @@ describe('GET /api/otp/settings', () => {
     expect((await read()).body).toEqual({ status: 'success', otp_length: 6, otp_expiry_minutes: 5, otp_resend_cooldown_seconds: 30 });
   });
 
-  it('a failed read is a 500 with no detail', async () => {
+  it('a failed read is a 500 with no detail, in words the customer understands', async () => {
     (getGlobalSettingsImpl as any).mockRejectedValue(new Error('D1 down'));
 
-    expect(await read()).toEqual({ status: 500, body: { status: 'error', message: 'Lỗi máy chủ nội bộ' } });
+    expect(await read()).toEqual({ status: 500, body: { status: 'error', message: CUSTOMER_TRY_AGAIN } });
   });
 });

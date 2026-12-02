@@ -22,7 +22,7 @@ export async function updateUserProfileImpl(
   }
 ) {
   const { accountId, name, phone, gender, dob } = payload;
-  if (!accountId) return { status: 401, message: 'Unauthorized' };
+  if (!accountId) return { status: 401, message: 'Bạn đã bị đăng xuất, vui lòng đăng nhập lại.' };
   const account = await anyDb.query.accounts.findFirst({
     where: eq(tables.accounts.id, accountId)
   });
@@ -84,7 +84,7 @@ export async function updateUserProfileImpl(
 }
 
 export async function getUserProfileByAccountIdImpl(anyDb: any, tables: { accounts: any; users: any }, accountId: number) {
-  if (!accountId) return { status: 401, message: 'Unauthorized' };
+  if (!accountId) return { status: 401, message: 'Bạn đã bị đăng xuất, vui lòng đăng nhập lại.' };
 
   // Sử dụng JOIN để lấy dữ liệu trong 1 câu query
   const result = await anyDb

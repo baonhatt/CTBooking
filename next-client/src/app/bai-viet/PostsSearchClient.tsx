@@ -20,15 +20,21 @@ function usePostSearch(searchText: string) {
   const branchId = selectedBranch?.id ? Number(selectedBranch.id) : null;
   const [results, setResults] = useState<PostItem[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  // The last search failed (network or server), told apart from a real empty result
+  const [searchFailed, setSearchFailed] = useState(false);
+  // Bumped by "Thử lại" to run the same search again
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     const trimmedText = searchText.trim();
     if (!trimmedText) {
       setResults([]);
+      setSearchFailed(false);
       setIsSearching(false);
       return;
     }
     const controller = new AbortController();
+    setSearchFailed(false);
     setIsSearching(true);
     const timer = setTimeout(() => {
       getPublicPosts({
@@ -41,7 +47,10 @@ function usePostSearch(searchText: string) {
       })
         .then((response) => setResults(response.items ?? []))
         .catch((error) => {
-          if (error?.name !== 'AbortError') setResults([]);
+          if (error?.name !== 'AbortError') {
+            setResults([]);
+            setSearchFailed(true);
+          }
         })
         .finally(() => {
           if (!controller.signal.aborted) setIsSearching(false);
@@ -51,14 +60,16 @@ function usePostSearch(searchText: string) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [searchText, branchId]);
+  }, [searchText, branchId, retryCount]);
 
-  return { results, isSearching };
+  const retrySearch = () => setRetryCount((count) => count + 1);
+
+  return { results, isSearching, searchFailed, retrySearch };
 }
 
 export default function PostsSearchClient() {
   const [q, setQ] = useState('');
-  const { results: filtered, isSearching } = usePostSearch(q);
+  const { results: filtered, isSearching, searchFailed, retrySearch } = usePostSearch(q);
 
   return (
     <div className="mt-6 lg:mt-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-4 lg:gap-8 relative z-20">
@@ -76,6 +87,17 @@ export default function PostsSearchClient() {
           <div className="absolute top-12 left-0 right-0 bg-[#06101f] border border-white/10 rounded-lg shadow-xl shadow-cyan-500/10 overflow-hidden">
             {isSearching && filtered.length === 0 ? (
               <div className="p-4 text-sm text-slate-400">Đang tìm...</div>
+            ) : searchFailed ? (
+              <div className="p-4 text-sm text-slate-400 flex items-center justify-between gap-3">
+                <span>Không tải được kết quả, vui lòng thử lại.</span>
+                <button
+                  type="button"
+                  onClick={retrySearch}
+                  className="flex-shrink-0 text-[#00D2FF] font-medium hover:underline"
+                >
+                  Thử lại
+                </button>
+              </div>
             ) : filtered.length === 0 ? (
               <div className="p-4 text-sm text-slate-400">Không có kết quả.</div>
             ) : (

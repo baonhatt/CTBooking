@@ -37,30 +37,17 @@ import { useAuthState } from '@/hooks/useAuthState';
 import { voucherScopeLabel } from '@shared/booking-invoice';
 import { discountKindOfItems, orderItemsOf, orderKindBadge } from '@/lib/order-items';
 import { OrderLinesList } from '@/components/user/OrderLines';
+import { DEFAULT_HOTLINE, readBranchHotline } from '@/lib/branch-hotline';
 
 // The result page reads the order this browser saved. A paid order is kept for a day, so a refresh or a trip to the
 // home page does not lose it, and a shared device does not keep customer details for long.
 const SAVED_ORDER_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-// Shown when neither the order nor the branch has a hotline (same number as the payment page)
-const DEFAULT_HOTLINE = '036 643 1179';
 // After this long on "processing", the page tells the customer what to do and offers a re-check
 const SLOW_PROCESSING_MS = 60 * 1000;
 
 function isSavedOrderStale(saved: any): boolean {
         const paidTime = Date.parse(saved?.paidAt || '');
         return Number.isFinite(paidTime) && Date.now() - paidTime > SAVED_ORDER_MAX_AGE_MS;
-}
-
-// The hotline from the saved phone or from the branch settings (a JSON text). A broken value gives ''.
-function readHotline(phone: unknown, settings: unknown): string {
-        if (typeof phone === 'string' && phone.trim()) return phone.trim();
-        if (typeof settings !== 'string' || !settings.trim()) return '';
-        try {
-                const parsed = JSON.parse(settings);
-                return typeof parsed?.hotline === 'string' ? parsed.hotline.trim() : '';
-        } catch {
-                return '';
-        }
 }
 
 interface BranchInfo {
@@ -224,7 +211,7 @@ export default function Checkout() {
                                 const found = (branches?.items || []).find((branch: any) => Number(branch.id) === branchId);
                                 setBranchInfo({
                                         address: found?.address || undefined,
-                                        hotline: readHotline(found?.phone, found?.settings) || undefined,
+                                        hotline: readBranchHotline(found?.phone, found?.settings) || undefined,
                                         opensAt: schedule.opens_at,
                                         closesAt: schedule.closes_at
                                 });
@@ -235,8 +222,9 @@ export default function Checkout() {
                 };
         }, [order?.branch_id]);
 
+        // The hotline saved with the order, else the branch's current one, else the site-wide number
         const hotline =
-                readHotline(order?.branch_phone, order?.branch_settings) || branchInfo.hotline || DEFAULT_HOTLINE;
+                readBranchHotline(order?.branch_phone, order?.branch_settings) || branchInfo.hotline || DEFAULT_HOTLINE;
         const branchAddress = order?.branch_address || branchInfo.address || '';
 
         const copyBookingCode = async () => {

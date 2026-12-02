@@ -89,7 +89,8 @@ export async function validateVoucherForVRImpl(
     if (!isNaN(validFromMs) && nowMs < validFromMs) {
       return {
         valid: false,
-        message: `Mã giảm giá sẽ có hiệu lực từ ${new Date(voucher.valid_from).toLocaleString('vi-VN')}`,
+        // Vietnam time: the Worker's clock zone is UTC, so without timeZone the hour shown was 7 hours early
+        message: `Mã giảm giá sẽ có hiệu lực từ ${new Date(voucher.valid_from).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}`,
         error_code: 'VOUCHER_NOT_YET_VALID'
       };
     }

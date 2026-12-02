@@ -212,7 +212,8 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
       const data = await response.json();
 
       if (data.status === 'success' || data.status === 200) {
-        toast.success(purpose === 'register' ? 'Đăng ký thành công!' : 'Xác thực OTP thành công!');
+        // For sign-in, LoginDialog's onSuccess already says "Đăng nhập thành công": one toast is enough
+        if (purpose === 'register') toast.success('Đăng ký thành công!');
         onSuccess(data.user);
         onOpenChange(false);
       } else {

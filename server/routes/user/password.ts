@@ -139,7 +139,7 @@ export async function resetPasswordImpl(
     )
   });
   if (!tokenRecord) {
-    return { status: 400, message: 'Token không hợp lệ hoặc đã hết hạn!' };
+    return { status: 400, message: 'Liên kết đặt lại mật khẩu đã được dùng hoặc đã hết hạn. Vui lòng yêu cầu liên kết mới.' };
   }
 
   // Lấy thông tin tài khoản để kiểm tra mật khẩu cũ

@@ -12,7 +12,8 @@ import {
   getResetPasswordEmailTemplate,
   generateSessionToken,
   calculateSessionExpiry,
-  verifyTurnstile
+  verifyTurnstile,
+  CUSTOMER_TRY_AGAIN
 } from '../utils';
 import { requireAuth } from '../middleware';
 
@@ -176,7 +177,7 @@ userRouter.post('/api/login', async (c) => {
 
     return c.json(payload as any, status as any);
   } catch {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -198,7 +199,7 @@ userRouter.post('/api/register/verify', async (c) => {
     const body = await c.req.json().catch(() => ({}));
     const challenge = await readRegisterChallenge(resolveOrderTokenSecret(c.env, c.req.url), (body as any)?.otp_challenge);
     if (!challenge) {
-      return c.json({ status: 'error', message: 'Phiên đăng ký đã hết hạn, vui lòng đăng ký lại' }, 401);
+      return c.json({ status: 'error', message: 'Đăng ký đã quá thời gian chờ mã, vui lòng đăng ký lại.' }, 401);
     }
     const appBaseUrl = c.env.VITE_CLIENT_BASE_URL || 'https://cinesphere.com.vn';
     const r: any = await verifyRegistrationImpl(
@@ -223,7 +224,7 @@ userRouter.post('/api/register/verify', async (c) => {
     return c.json({ status: 'success', message: r.message, user: r.user, token: r.token }, 200);
   } catch (err: any) {
     logSystemError('register-verify', err);
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -243,7 +244,7 @@ userRouter.post('/api/register/resend', async (c) => {
     }
     const challenge = await readRegisterChallenge(resolveOrderTokenSecret(c.env, c.req.url), (body as any)?.otp_challenge);
     if (!challenge) {
-      return c.json({ status: 'error', message: 'Phiên đăng ký đã hết hạn, vui lòng đăng ký lại' }, 401);
+      return c.json({ status: 'error', message: 'Đăng ký đã quá thời gian chờ mã, vui lòng đăng ký lại.' }, 401);
     }
     const r: any = await resendRegistrationImpl(
       db,
@@ -257,12 +258,12 @@ userRouter.post('/api/register/resend', async (c) => {
     return c.json({ ...r, status: status >= 400 ? 'error' : 'success' }, status as any);
   } catch (err: any) {
     logSystemError('register-resend', err);
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
 // Shown when the OTP challenge is missing, forged or older than OTP_CHALLENGE_LIFETIME_MS
-const OTP_CHALLENGE_EXPIRED_MESSAGE = 'Phiên xác thực đã hết hạn, vui lòng đăng nhập lại';
+const OTP_CHALLENGE_EXPIRED_MESSAGE = 'Mã xác thực đã quá thời gian, vui lòng đăng nhập lại.';
 
 userRouter.post('/api/validate-otp', async (c) => {
   try {
@@ -325,7 +326,7 @@ userRouter.post('/api/validate-otp', async (c) => {
 
     return c.json(payload as any, status as any);
   } catch {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -374,7 +375,7 @@ userRouter.post('/api/resend-otp', async (c) => {
 
     return c.json(payload as any, status as any);
   } catch {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -434,7 +435,7 @@ userRouter.post('/api/check-email', async (c) => {
     return c.json({ status: 'success', ...result });
   } catch (err: any) {
     logSystemError('check-email', err, {});
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -486,7 +487,7 @@ userRouter.post('/api/register', async (c) => {
     // The details go to the system log only, never to the browser (they could show database or code internals)
     logSystemError('register', err, { email: (body as any)?.email });
 
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -569,7 +570,7 @@ userRouter.post('/api/forget-password', async (c) => {
   } catch (err: any) {
     logSystemError('forget-password', err, body);
 
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -584,7 +585,7 @@ userRouter.post('/api/reset-password/check', async (c) => {
     );
     return c.json({ status: 'success', ...result });
   } catch {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -612,7 +613,7 @@ userRouter.post('/api/reset-password', async (c) => {
 
     return c.json(payload, status as any);
   } catch {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -638,7 +639,7 @@ userRouter.post('/api/logout', async (c) => {
 
     return c.json({ status: 'success', message: 'Đăng xuất thành công' });
   } catch {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -662,7 +663,7 @@ userRouter.get('/api/user/profile', requireAuth, async (c) => {
       dob: r.dob
     });
   } catch {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -687,7 +688,7 @@ userRouter.post('/api/user/profile', requireAuth, async (c) => {
     if (status >= 400) return c.json({ status: 'error', message: (r as any).message }, status as any);
     return c.json({ status: 'success', message: 'Cập nhật thông tin thành công' });
   } catch {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -713,7 +714,7 @@ userRouter.post('/api/user/password', requireAuth, async (c) => {
 
     return c.json(payload, status);
   } catch {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 
@@ -781,7 +782,7 @@ userRouter.get('/api/user/transactions', requireAuth, async (c) => {
 
     return c.json(r, 200);
   } catch {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: CUSTOMER_TRY_AGAIN }, 500);
   }
 });
 

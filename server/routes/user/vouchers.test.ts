@@ -85,6 +85,18 @@ describe('Voucher Backend Validation', () => {
     expect(result.valid).toBe(true);
     expect(result.error_code).not.toBe('VOUCHER_EXPIRED');
   });
+
+  it('a voucher that starts later names its start in Vietnam time (C9)', async () => {
+    vi.setSystemTime(new Date('2026-09-21T10:00:00.000Z'));
+    // 08:00 on 22/09 in Vietnam = 01:00 UTC
+    const db = makeVoucherDb({ id: 1, code: 'LATER', is_active: true, valid_from: '2026-09-22T01:00:00.000Z', scope: 'vr' });
+
+    const result = await validateVoucherForVRImpl(db, voucherTables, { code: 'LATER' });
+
+    expect(result).toMatchObject({ valid: false, error_code: 'VOUCHER_NOT_YET_VALID' });
+    expect(result.message).toContain('08:00');
+    expect(result.message).toContain('22/9/2026');
+  });
 });
 
 describe('vouchers that take the whole price off', () => {

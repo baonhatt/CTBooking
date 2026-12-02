@@ -103,10 +103,12 @@ export function TurnstileBox({ containerRef, hasToken, loadFailed, skipped }: Tu
 // ---------------------------------------------------------------------------------------------------------------
 // PASSWORD RULE CHECKLIST
 // ---------------------------------------------------------------------------------------------------------------
-// Shows the same rule as PASSWORD_PATTERN (at least 6 characters, a letter and a digit) as ticks while the customer types
+// Shows the same three checks as PASSWORD_PATTERN (8 to 72 characters, a letter, a digit) as ticks while the customer
+// types, so an all-green list always means the form accepts the password
 export function PasswordChecklist({ password }: { password: string }) {
   const rules = [
-    { label: 'Ít nhất 8 ký tự', isMet: password.length >= 8 },
+    // Over 72 is rare (the fields stop at 50); the tick simply turns off instead of adding a fourth line
+    { label: 'Ít nhất 8 ký tự', isMet: password.length >= 8 && password.length <= 72 },
     { label: 'Có chữ', isMet: /[A-Za-z]/.test(password) },
     { label: 'Có số', isMet: /\d/.test(password) }
   ];

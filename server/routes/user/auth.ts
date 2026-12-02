@@ -315,7 +315,7 @@ export async function checkEmailAvailableImpl(
 ): Promise<{ available: true } | { available: false; message: string }> {
   const existing = await anyDb.query.accounts.findFirst({ where: accountEmailIs(tables.accounts.email, email) });
   if (existing) {
-    return { available: false, message: 'Email đã tồn tại' };
+    return { available: false, message: 'Email này đã có tài khoản. Hãy đăng nhập hoặc dùng email khác.' };
   }
 
   // The email of a staff member cannot be used for a customer account
@@ -325,7 +325,7 @@ export async function checkEmailAvailableImpl(
   });
   if (staffExist) {
     // The same answer as for a customer: nobody can use this form to find out who works here
-    return { available: false, message: 'Email đã tồn tại' };
+    return { available: false, message: 'Email này đã có tài khoản. Hãy đăng nhập hoặc dùng email khác.' };
   }
 
   return { available: true };
@@ -464,6 +464,8 @@ export async function registerImpl(
       emailSent: true
     };
   } catch (err: any) {
-    return { status: 500, message: `Server error: ${err?.message || String(err)}` };
+    // The customer reads a plain sentence; the real error goes to the logs
+    console.error('[Register] error:', err);
+    return { status: 500, message: 'Chưa đăng ký được, vui lòng thử lại sau ít phút.' };
   }
 }

@@ -22,6 +22,8 @@ import { toast } from 'sonner';
 import UserLayout from '@/layouts/UserLayout';
 import BookingSteps, { BOOKING_STEP } from '@/components/user/BookingSteps';
 import { buildUrl } from '@/lib/api/http';
+import { getPublicBranches } from '@/lib/api/branches';
+import { DEFAULT_HOTLINE, readBranchHotline } from '@/lib/branch-hotline';
 import { copyText } from '@/lib/clipboard';
 import { fetchBookingStatus, cancelBookingByToken } from '@/lib/api/booking';
 import {
@@ -53,8 +55,6 @@ interface BankInfo {
     bankCode: string;
 }
 
-// Same hotline as the other pages
-const HOTLINE = '036 643 1179';
 // The countdown turns red and warns when this many seconds are left
 const LOW_TIME_SECONDS = 120;
 
@@ -146,6 +146,8 @@ export default function QRPaymentPage() {
     const [qrFailed, setQrFailed] = useState(false);
     // Bottom edge of the fixed site header, so the countdown bar sticks right under it whatever its height is
     const [headerOffset, setHeaderOffset] = useState(85);
+    // The branch's hotline read from the public branch list, when the saved order does not carry one
+    const [listedHotline, setListedHotline] = useState('');
 
     const paymentDataRef = useRef<any>(null);
     // Set when the payment is over (paid, cancelled, expired): the countdown and the status checks stop.
@@ -316,6 +318,27 @@ export default function QRPaymentPage() {
         };
     }, []);
 
+    // The order's branch hotline, as on the result page: the saved order first, else the branch's public record
+    const savedHotline = readBranchHotline(paymentData?.branch_phone, paymentData?.branch_settings);
+    useEffect(() => {
+        const branchId = Number(paymentData?.branch_id);
+        if (!branchId || savedHotline) return;
+        let isCancelled = false;
+        getPublicBranches()
+            .then((branches) => {
+                if (isCancelled) return;
+                const found = (branches?.items || []).find((branch: any) => Number(branch.id) === branchId);
+                setListedHotline(readBranchHotline(found?.phone, found?.settings));
+            })
+            .catch(() => {
+                // No branch list: the site-wide number is shown
+            });
+        return () => {
+            isCancelled = true;
+        };
+    }, [paymentData?.branch_id, savedHotline]);
+    const hotline = savedHotline || listedHotline || DEFAULT_HOTLINE;
+
     // --- Auto polling: ask the server for the payment status until the payment is over ---
     useEffect(() => {
         const bookingId = Number(paymentData?.bookingId || paymentData?.booking_id) || 0;
@@ -479,7 +502,7 @@ export default function QRPaymentPage() {
                         <h1 className="text-xl font-bold">Chưa thể thanh toán chuyển khoản</h1>
                         <p className="text-gray-300 leading-relaxed">
                             Chi nhánh này chưa có tài khoản nhận chuyển khoản nên chưa thể thanh toán bằng mã QR.
-                            Vui lòng gọi hotline <span className="font-bold text-blue-400">{HOTLINE}</span> để được hỗ trợ đặt vé.
+                            Vui lòng gọi hotline <span className="font-bold text-blue-400">{hotline}</span> để được hỗ trợ đặt vé.
                         </p>
                         <Button onClick={performCancelPayment} className="bg-red-600 hover:bg-red-500 text-white">
                             Hủy đơn và quay lại
@@ -690,8 +713,8 @@ export default function QRPaymentPage() {
                                 </div>
                                 <div className="bg-white/5 px-4 py-3 border-t border-white/5 flex items-center gap-2">
                                     <span className="text-xs text-gray-400 font-medium">Hỗ trợ 24/7:</span>
-                                    <a href={`tel:${HOTLINE.replace(/\s/g, '')}`} className="text-sm text-blue-400 font-black tracking-tight">
-                                        {HOTLINE}
+                                    <a href={`tel:${hotline.replace(/[^0-9+]/g, '')}`} className="text-sm text-blue-400 font-black tracking-tight">
+                                        {hotline}
                                     </a>
                                 </div>
                             </div>
@@ -770,7 +793,7 @@ export default function QRPaymentPage() {
                             <br />
                             <br />
                             Nếu bạn đã chuyển khoản mà sau 5 phút vẫn chưa thấy xác nhận, vui lòng liên hệ hotline{' '}
-                            <span className="font-bold text-blue-400">{HOTLINE}</span> và cung cấp nội dung chuyển khoản.
+                            <span className="font-bold text-blue-400">{hotline}</span> và cung cấp nội dung chuyển khoản.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -804,7 +827,7 @@ export default function QRPaymentPage() {
                                     <p>
                                         Đơn đã hết hạn nên hệ thống không tự xác nhận. Nhân viên sẽ đối chiếu khoản chuyển và xác nhận vé
                                         (hoặc hoàn tiền) cho bạn. Cần hỗ trợ nhanh, liên hệ hotline{' '}
-                                        <span className="font-bold text-blue-400">{HOTLINE}</span> và cung cấp thông tin dưới đây.
+                                        <span className="font-bold text-blue-400">{hotline}</span> và cung cấp thông tin dưới đây.
                                     </p>
                                     <div className="flex items-center justify-between gap-2">
                                         <p className="min-w-0">

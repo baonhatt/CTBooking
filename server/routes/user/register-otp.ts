@@ -131,7 +131,7 @@ export async function verifyRegistrationImpl(
   const email = normalizeEmail(payload.email);
   const pending = await readPending(db, tables, email);
   if (!pending || pending.registration_id !== payload.registration_id) {
-    return { status: 410, message: 'Phiên đăng ký đã hết hạn, vui lòng đăng ký lại' };
+    return { status: 410, message: 'Đăng ký đã quá thời gian chờ mã, vui lòng đăng ký lại.' };
   }
 
   // Count this attempt first, in one statement: only while under the limit and for this very registration
@@ -161,7 +161,7 @@ export async function verifyRegistrationImpl(
     .where(and(eq(tables.register_pending.email, email), eq(tables.register_pending.registration_id, pending.registration_id)))
     .returning({ email: tables.register_pending.email });
   if (!Array.isArray(claimed) || claimed.length === 0) {
-    return { status: 410, message: 'Phiên đăng ký đã hết hạn, vui lòng đăng ký lại' };
+    return { status: 410, message: 'Đăng ký đã quá thời gian chờ mã, vui lòng đăng ký lại.' };
   }
 
   const created: any = await registerImpl(
@@ -213,7 +213,7 @@ export async function resendRegistrationImpl(
   const email = normalizeEmail(payload.email);
   const pending = await readPending(db, tables, email);
   if (!pending || pending.registration_id !== payload.registration_id) {
-    return { status: 410, message: 'Phiên đăng ký đã hết hạn, vui lòng đăng ký lại' };
+    return { status: 410, message: 'Đăng ký đã quá thời gian chờ mã, vui lòng đăng ký lại.' };
   }
   const { length, expiryMinutes, resendSeconds } = await codeSettings(kv, db);
   const waitSeconds = secondsToWait(pending.sent_at, resendSeconds);

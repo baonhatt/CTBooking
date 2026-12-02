@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import publicRouter from './publicRouter';
+import publicRouter from './publicRouter';
+import { CUSTOMER_TRY_AGAIN } from '../utils';
 import { makeOrderToken } from '../../../server/lib/order-token';
 import { createPaymentImpl } from '../../../server/routes/user/booking/create';
-import { createVRBookingImpl } from '../../../server/routes/user/vr-bookings';
+import { createVRBookingImpl, validateVRBookingImpl } from '../../../server/routes/user/vr-bookings';
 import { updatePaymentImpl } from '../../../server/routes/user/booking/update';
 import { validateSessionTokenImpl } from '../../../server/routes/user/auth';
 import { payFreeOrderNow } from '../../../server/routes/user/booking/free-order';
@@ -368,5 +369,28 @@ describe('POST /api/vr/create-booking', () => {
 
     expect(response.status).toBe(500);
     expect(createVRBookingImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('errors the customer reads (C9)', () => {
+  it('a failure on our side is a plain sentence, never the raw error text, with the same status code', async () => {
+    (validateVRBookingImpl as any).mockRejectedValue(new Error('D1_ERROR: no such column: vr_genre'));
+
+    const response = await post('/api/vr/validate-booking', { vr_items: [] });
+    const body: any = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.message).toBe(CUSTOMER_TRY_AGAIN);
+    expect(JSON.stringify(body)).not.toContain('vr_genre');
+  });
+
+  it('creating a VR order that fails on our side says to try again (the reply keeps its "error" key)', async () => {
+    (createVRBookingImpl as any).mockRejectedValue(new Error('TypeError: cannot read properties of undefined'));
+
+    const response = await post('/api/vr/create-booking', { vr_items: [] });
+    const body: any = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body).toEqual({ success: false, error: CUSTOMER_TRY_AGAIN });
   });
 });

@@ -163,7 +163,7 @@ export async function validateVRBookingImpl(anyDb: any, payload: VRBookingReques
       total_price: res.total_price
     };
   } catch (err: any) {
-    return { status: err.statusCode || 400, message: err.message || 'Lỗi validate' };
+    return { status: err.statusCode || 400, message: err.message || 'Chưa kiểm tra được đơn, vui lòng thử lại.' };
   }
 }
 
@@ -295,7 +295,7 @@ export async function createVRBookingImpl(
 
     if (!bookingRow) {
       await giveBackVoucherSlot();
-      return { success: false, error: 'Không thể tạo đặt VR', status: 500 };
+      return { success: false, error: 'Chưa tạo được đơn, vui lòng thử lại.', status: 500 };
     }
     const [withLines] = await withOrderLines(anyDb, [bookingRow]);
 
@@ -321,7 +321,7 @@ export async function createVRBookingImpl(
     };
   } catch (err: any) {
     await giveBackVoucherSlot();
-    return { success: false, error: err.message || 'Lỗi tạo VR booking', status: err.statusCode || err.status || 400 };
+    return { success: false, error: err.message || 'Chưa tạo được đơn, vui lòng thử lại.', status: err.statusCode || err.status || 400 };
   }
 }
 

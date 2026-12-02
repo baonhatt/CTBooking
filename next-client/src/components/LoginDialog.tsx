@@ -115,22 +115,13 @@ export function LoginDialog({
         saveSignedInUser(data.user);
         finishSignIn(data.user);
       } else {
-        const msg = data?.message || 'Đăng nhập thất bại';
-        if (msg.toLowerCase().includes('email')) {
-          setEmailError(msg);
-        } else if (msg.toLowerCase().includes('mật khẩu') || msg.toLowerCase().includes('password')) {
-          setPasswordError(msg);
-        }
-        setSubmitError(msg);
+        // The server's answer (for example "Email hoặc mật khẩu không đúng!") is about the pair, not one field: it goes
+        // in the error box only. Field errors stay for what is checked above (empty, bad email format).
+        setSubmitError(data?.message || 'Đăng nhập thất bại');
       }
     } catch (err: any) {
-      const msg = String(err?.message || 'Đăng nhập thất bại');
-      if (msg.toLowerCase().includes('email')) {
-        setEmailError(msg);
-      } else {
-        setSubmitError(msg);
-      }
-      toast.error(msg);
+      // A refused sign-in (wrong password, locked account, no network) arrives here; the box above the button shows it
+      setSubmitError(String(err?.message || 'Đăng nhập thất bại'));
     } finally {
       setIsLoading(false);
       // A token works once: the next try needs a new one

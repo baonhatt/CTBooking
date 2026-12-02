@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { MapPin, Menu, Phone, ShoppingCart, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { branchHotline } from '@/lib/branch-hotline';
 import { Sheet, SheetContent, SheetTrigger, SheetClose, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { ACCOUNT_LINKS, useOpenAccountPart } from '@/hooks/useAccountLinks';
 import {
@@ -25,20 +26,6 @@ interface MobileMenuProps {
   isBookingFlow?: boolean;
   totalCartCount?: number;
   onOpenCart?: () => void;
-}
-
-// The hotline shown in the menu: the branch's own, else the site-wide one
-const DEFAULT_HOTLINE = '036 643 1179';
-
-function branchHotline(branch: any): string {
-  if (branch?.phone) return String(branch.phone);
-  try {
-    const settings = typeof branch?.settings === 'string' ? JSON.parse(branch.settings) : branch?.settings;
-    if (settings?.hotline) return String(settings.hotline);
-  } catch {
-    // A broken settings text means "use the default"
-  }
-  return DEFAULT_HOTLINE;
 }
 
 export function MobileMenu({

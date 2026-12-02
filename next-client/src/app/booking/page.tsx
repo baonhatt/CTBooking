@@ -1443,6 +1443,10 @@ export default function BookingPage() {
                 <span className="block text-xs text-slate-400">
                   Vui lòng đảm bảo email trên là chính xác để không bỏ lỡ mã vé.
                 </span>
+                {/* The payment rule, said before the order exists, so the 10-minute countdown is no surprise */}
+                <span className="block">
+                  Sau khi tạo đơn, bạn có 10 phút để chuyển khoản đúng số tiền trong một lần.
+                </span>
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter className="flex flex-col-reverse sm:flex-row gap-2 pt-3">
