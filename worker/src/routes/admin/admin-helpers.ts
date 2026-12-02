@@ -45,15 +45,31 @@ export const getCloudHelpers = (c: Context, env: any) => {
       }
       return { url };
     },
-    deleter: async (url: string, type: 'image' | 'video' = 'image') => {
-      try {
-        const publicId = getPublicIdFromUrl(url);
-        if (publicId && hasCloudinary(env)) {
-          await deleteCloudinaryImage(env, publicId, type);
+    // Deletes a stored file. Callers often do not wait for it (the save answers at once), and a Worker stops work that
+    // is still running after the response: the delete is handed to waitUntil so it finishes even then (02/12, B27 on
+    // preview left the image on Cloudinary). Never throws.
+    deleter: (url: string, type: 'image' | 'video' = 'image'): Promise<void> => {
+      const work = (async () => {
+        try {
+          const publicId = getPublicIdFromUrl(url);
+          if (publicId && hasCloudinary(env)) {
+            await deleteCloudinaryImage(env, publicId, type);
+          }
+        } catch (err) {
+          console.warn('[Deleter] Cloudinary delete warning:', err);
         }
-      } catch (err) {
-        console.warn('[Deleter] Cloudinary delete warning:', err);
-      }
+      })();
+      keepAliveAfterResponse(c, work);
+      return work;
     }
   };
 };
+
+/** Lets the work finish after the response is sent (Workers waitUntil); outside a Worker request it just runs */
+function keepAliveAfterResponse(c: Context, work: Promise<unknown>) {
+  try {
+    c.executionCtx?.waitUntil?.(work);
+  } catch {
+    // no execution context (tests, scripts): the promise still runs
+  }
+}

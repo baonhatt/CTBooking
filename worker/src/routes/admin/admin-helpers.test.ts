@@ -85,3 +85,27 @@ describe('getCloudHelpers uploader: a failed upload is an error, never a stored 
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('getCloudHelpers deleter: the delete outlives the response (B27 on preview, 02/12)', () => {
+  it('hands the Cloudinary delete to waitUntil, so a caller that does not wait still gets the file deleted', async () => {
+    const fetchMock = stubFetch({ ok: true, json: { result: 'ok' } });
+    const kept: Promise<unknown>[] = [];
+    const context: any = { executionCtx: { waitUntil: (work: Promise<unknown>) => kept.push(work) } };
+    getCloudHelpers(context, env).deleter(CLOUD_URL);
+    expect(kept).toHaveLength(1);
+    await kept[0];
+    expect(String((fetchMock.mock.calls[0] as any)[0])).toBe('https://api.cloudinary.com/v1_1/cloud/image/destroy');
+    expect(postedFields(fetchMock).public_id).toBe('ctbooking/images/posts/image_a1b2c3');
+  });
+
+  it('still deletes, and never throws, without an execution context (tests, scripts) or when Cloudinary refuses', async () => {
+    stubFetch(new Error('network down'));
+    const context: any = {};
+    Object.defineProperty(context, 'executionCtx', {
+      get() {
+        throw new Error('This context has no ExecutionContext');
+      }
+    });
+    await expect(getCloudHelpers(context, env).deleter(CLOUD_URL)).resolves.toBeUndefined();
+  });
+});
