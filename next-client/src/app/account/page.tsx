@@ -504,11 +504,11 @@ export default function Account() {
                                 <Tabs value={tab} className="w-full">
                                     <TabsContent value="info" className="mt-0 outline-none">
                                         <div className="space-y-8 bg-[#1e2536]/50 p-4 sm:p-6 rounded-2xl border border-white/5">
-                                            {/* Section 1: Thông tin cá nhân */}
+                                            {/* Section 1: general details (the page title already says "Thông tin cá nhân") */}
                                             <div className="space-y-4">
                                                 <div className="flex items-center gap-2 pb-2 border-b border-white/5">
                                                     <User size={16} className="text-blue-400" />
-                                                    <h2 className="text-sm font-bold text-white uppercase tracking-wider">Thông tin cá nhân</h2>
+                                                    <h2 className="text-sm font-bold text-white uppercase tracking-wider">Thông tin chung</h2>
                                                 </div>
 
                                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
