@@ -27,6 +27,7 @@ import { PageHeader } from '@/components/admin/common/PageHeader';
 import { VnDateInput } from '@/components/admin/common/VnDateInput';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import {
   ADMIN_BTN_PRIMARY,
   ADMIN_BTN_OUTLINE,
@@ -256,8 +257,11 @@ export default function AuditLogsPage() {
     setIsDetailDialogOpen(true);
   };
 
+  // "Bỏ lọc" (toolbar and empty list): the search and every filter back to "show everything"
   const clearFilters = () => {
+    setLocalSearch('');
     setSearch('');
+    setPage(1);
     setFilterStaff('');
     setFilterAction('');
     setFilterEntityType('');
@@ -279,7 +283,7 @@ export default function AuditLogsPage() {
 
 
 
-  const hasFilter = Boolean(filterStaff || filterAction || filterEntityType || filterFromDate || filterToDate);
+  const hasFilter = Boolean(search || filterStaff || filterAction || filterEntityType || filterFromDate || filterToDate);
 
   const renderActionBadge = (action: string) => (
     <StatusBadge tone={ACTION_TONES[action] || 'neutral'}>{ACTION_LABELS[action] || action}</StatusBadge>
@@ -378,13 +382,7 @@ export default function AuditLogsPage() {
 
         <button
           type="button"
-          onClick={() => {
-            setLocalSearch('');
-            setSearch('');
-            setPage(1);
-            clearFilters();
-            refetchLogs();
-          }}
+          onClick={() => refetchLogs()}
           className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}
         >
           <RefreshCw className={`h-4 w-4 ${logsLoading ? 'animate-spin' : ''}`} />
@@ -406,7 +404,7 @@ export default function AuditLogsPage() {
       </TableCell>
       <TableCell>{renderActionBadge(log.action)}</TableCell>
       <TableCell className="text-sm text-slate-600">{formatEntityLabel(log)}</TableCell>
-      {showIpColumn && <TableCell className="font-mono text-sm text-slate-600">{log.ipAddress || EMPTY_VALUE}</TableCell>}
+      {showIpColumn && <TableCell className="text-sm text-slate-600">{log.ipAddress || EMPTY_VALUE}</TableCell>}
       <TableCell className="pr-4 text-right">
         <RowActions>
           <RowActionButton action="view" onClick={() => openDetailDialog(log)} />
@@ -418,8 +416,11 @@ export default function AuditLogsPage() {
   const renderTable = () => {
     if (logsLoading) return <TableSkeleton rows={6} />;
     if (logs.length === 0) {
-      const isFiltered = hasFilter || Boolean(search);
-      return <EmptyState title={isFiltered ? 'Không tìm thấy bản ghi nào' : 'Chưa có bản ghi nào'} />;
+      return hasFilter ? (
+        <EmptyState title="Không có bản ghi khớp bộ lọc" action={<ClearFiltersButton onClick={clearFilters} />} />
+      ) : (
+        <EmptyState title="Chưa có bản ghi nào" />
+      );
     }
     return (
       <Table>
@@ -563,9 +564,9 @@ export default function AuditLogsPage() {
             .map((side) => (
               <div key={side.title} className={`${ADMIN_CARD} overflow-hidden`}>
                 <div className="border-b border-slate-100 px-3 py-2 text-xs font-bold uppercase text-slate-500">{side.title}</div>
-                <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-slate-700">
+                <div className="max-h-80 overflow-auto whitespace-pre-wrap break-words p-3 text-xs text-slate-700">
                   {readableAuditJson(side.text)}
-                </pre>
+                </div>
               </div>
             ))}
         </div>

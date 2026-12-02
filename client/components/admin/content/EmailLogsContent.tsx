@@ -10,6 +10,8 @@ import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
+import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
 import {
   ADMIN_BTN_PRIMARY,
@@ -132,6 +134,15 @@ export default function EmailLogsContent() {
     setAppliedSearch(search);
   };
 
+  // "Bỏ lọc": every filter and the search back to "show everything"
+  const clear_filters = () => {
+    setSearch('');
+    setAppliedSearch('');
+    setStatus('all');
+    setEmailType('all');
+    setPage(1);
+  };
+
   const formatDateTime = (value: string | null) => formatVnDateTime(value);
 
   // Only a failed confirmation of an order can be sent again (the server checks that the order is paid)
@@ -226,7 +237,11 @@ export default function EmailLogsContent() {
             </span>
           </span>
           <span className="line-clamp-1 text-[11px] italic text-slate-500">{log.subject}</span>
-          {log.booking_code && <span className="font-mono text-[11px] text-blue-600">Mã đặt vé: {log.booking_code}</span>}
+          {log.booking_code && (
+            <span className="text-[11px] text-blue-600">
+              Mã đặt vé: <CodeText>{log.booking_code}</CodeText>
+            </span>
+          )}
           {log.status === 'failed' && log.error_message && (
             <span className="line-clamp-1 text-[11px] text-red-600" title={log.error_message}>
               Lỗi: {log.error_message}
@@ -277,7 +292,11 @@ export default function EmailLogsContent() {
     if (isLoading) return <TableSkeleton rows={6} />;
     if (data.length === 0) {
       const isFiltered = status !== 'all' || emailType !== 'all' || Boolean(appliedSearch);
-      return <EmptyState title={isFiltered ? 'Không tìm thấy email nào' : 'Chưa có email nào'} />;
+      return isFiltered ? (
+        <EmptyState title="Không có email khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
+      ) : (
+        <EmptyState title="Chưa có email nào" />
+      );
     }
     return (
       <Table>
@@ -340,7 +359,7 @@ export default function EmailLogsContent() {
               <span className="font-medium italic text-slate-400">Khách vãng lai</span>
             )}
           </InfoBox>
-          <InfoBox label="Mã đặt vé">{selectedLog.booking_code || '-'}</InfoBox>
+          <InfoBox label="Mã đặt vé">{selectedLog.booking_code ? <CodeText>{selectedLog.booking_code}</CodeText> : '-'}</InfoBox>
         </div>
 
         <InfoBox label="Tiêu đề">{selectedLog.subject}</InfoBox>
@@ -361,7 +380,7 @@ export default function EmailLogsContent() {
               </button>
             </div>
             <div className="overflow-x-auto rounded-lg border border-red-200 bg-white p-3 text-sm font-medium text-red-900">
-              <code className="whitespace-pre-wrap">{selectedLog.error_message}</code>
+              <p className="whitespace-pre-wrap">{selectedLog.error_message}</p>
             </div>
           </div>
         )}

@@ -531,7 +531,7 @@ export default function PostEditPage() {
                     <Input
                       disabled={!isEditMode}
                       id="fmi_post_slug"
-                      className={`${ADMIN_INPUT} flex-1 font-mono ${changedClass('slug')}`}
+                      className={`${ADMIN_INPUT} flex-1 ${changedClass('slug')}`}
                       value={editData.slug || ''}
                       onChange={(e) => setEditData({ ...editData, slug: e.target.value })}
                       placeholder="tu-dong-tao-tu-tieu-de"

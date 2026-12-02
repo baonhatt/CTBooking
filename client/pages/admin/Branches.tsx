@@ -48,6 +48,7 @@ import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
+import { CODE_TEXT, CodeText } from '@/components/admin/common/CodeText';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
 import { notify } from '@/components/admin/common/notify';
 import {
@@ -364,11 +365,7 @@ export default function BranchesPage() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => {
-                setLocalSearchQuery('');
-                setSearchQuery('');
-                handleRefresh();
-              }}
+              onClick={handleRefresh}
               className={`${ADMIN_BTN_OUTLINE} gap-2`}
             >
               <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} /> Làm mới
@@ -418,7 +415,7 @@ export default function BranchesPage() {
                         {branch.name}
                       </span>
                     </TableCell>
-                    <TableCell className="font-mono text-xs text-slate-500">{branch.code}</TableCell>
+                    <TableCell className="text-xs text-slate-500">{branch.code}</TableCell>
                     <TableCell className="text-sm text-slate-600">
                       {/* The limit is on the text, not on the cell: a table cell grows to fit text that does not wrap */}
                       <span className="block max-w-[200px] truncate" title={branch.address || ''}>
@@ -552,16 +549,20 @@ export default function BranchesPage() {
                   </span>
                   <span className="block rounded border border-amber-100 bg-white/50 p-2">
                     <span className="mb-1 block text-[11px] font-bold uppercase text-amber-600">Danh sách mã đặt vé (để sao chép):</span>
-                    <code className="break-all text-xs leading-relaxed text-slate-700">
-                      {unusedCodes === null
-                        ? 'Đang tải...'
-                        : unusedCodes.codes.length
-                          ? unusedCodes.codes.join(', ') +
-                            (unusedCodes.total > unusedCodes.codes.length
-                              ? ` (và ${unusedCodes.total - unusedCodes.codes.length} mã khác)`
-                              : '')
-                          : 'Không có mã nào'}
-                    </code>
+                    <span className="block break-all text-xs leading-relaxed text-slate-700">
+                      {unusedCodes === null ? (
+                        'Đang tải...'
+                      ) : unusedCodes.codes.length ? (
+                        <>
+                          <CodeText>{unusedCodes.codes.join(', ')}</CodeText>
+                          {unusedCodes.total > unusedCodes.codes.length
+                            ? ` (và ${unusedCodes.total - unusedCodes.codes.length} mã khác)`
+                            : ''}
+                        </>
+                      ) : (
+                        'Không có mã nào'
+                      )}
+                    </span>
                   </span>
                   <span className="block text-[11px] italic text-amber-600">
                     * Vui lòng liên hệ khách hàng hoặc đảm bảo có nhân viên trực trước khi đóng cửa.
@@ -628,7 +629,7 @@ export default function BranchesPage() {
                         </div>
                         <div className="space-y-1">
                           <Label className="text-[11px] font-medium text-slate-500 uppercase">Mã chi nhánh</Label>
-                          <div className="text-sm font-mono text-blue-600 font-bold">{selectedBranch.code}</div>
+                          <div className="text-sm text-blue-600 font-bold">{selectedBranch.code}</div>
                         </div>
                         <div className="space-y-2 col-span-2">
                           <Label className="text-[11px] font-medium text-slate-500 uppercase">
@@ -795,7 +796,7 @@ export default function BranchesPage() {
                                     <Label className="text-[11px] font-bold text-slate-500 uppercase">
                                       Link Google Maps
                                     </Label>
-                                    <p className="text-sm text-slate-700 font-mono">{s.map_coords || '-'}</p>
+                                    <p className="text-sm text-slate-700">{s.map_coords || '-'}</p>
                                   </div>
                                 </div>
                               </div>
@@ -1735,7 +1736,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                           account_number: e.target.value
                         })
                       }
-                      className={ADMIN_INPUT}
+                      className={`${ADMIN_INPUT} ${CODE_TEXT}`}
                       placeholder="0123456789"
                     />
                   </FormField>

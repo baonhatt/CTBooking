@@ -217,7 +217,7 @@ const AdminLoginView = () => {
             <Input
               type="text"
               placeholder="Nhập mã trong email"
-              className={`${AUTH_INPUT} text-center font-mono text-xl font-bold tracking-[0.5em]`}
+              className={`${AUTH_INPUT} text-center text-xl font-bold tabular-nums tracking-[0.5em]`}
               value={otpCode}
               onChange={(e) => setOtpCode(e.target.value)}
               maxLength={8}

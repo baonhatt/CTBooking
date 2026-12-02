@@ -15,6 +15,8 @@ import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton, InlineLoading } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
+import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
 import { ADMIN_BTN_PRIMARY, ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
 
@@ -205,6 +207,14 @@ export default function UsersContent({
 
   const hasFilter = Boolean(userQuery) || statusFilter !== 'all';
 
+  // "Bỏ lọc": the search and the status back to "show everything"
+  const clear_filters = () => {
+    setLocalUserQuery('');
+    setUserQuery('');
+    setStatusFilter?.('all');
+    setPage(1);
+  };
+
   // TOOLBAR
   const renderToolbar = () => (
     <div className={`${ADMIN_CARD} flex flex-col items-start justify-between gap-4 p-4 xl:flex-row xl:items-center`}>
@@ -241,11 +251,7 @@ export default function UsersContent({
       <div className="flex w-full flex-wrap items-center justify-start gap-2 xl:w-auto xl:justify-end">
         <button
           type="button"
-          onClick={() => {
-            setLocalUserQuery('');
-            setUserQuery('');
-            onRefresh();
-          }}
+          onClick={onRefresh}
           className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}
         >
           <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
@@ -289,7 +295,7 @@ export default function UsersContent({
       <TableCell>
         <div className="flex flex-col gap-0.5">
           <span className="text-sm font-medium text-slate-700">{u.email}</span>
-          <span className="font-mono text-[11px] text-slate-500">{u.phone}</span>
+          <span className="text-[11px] tabular-nums text-slate-500">{u.phone}</span>
         </div>
       </TableCell>
       <TableCell className="text-center">
@@ -314,11 +320,10 @@ export default function UsersContent({
   const renderTable = () => {
     if (isLoading) return <TableSkeleton rows={6} />;
     if (data.length === 0) {
-      return (
-        <EmptyState
-          title={hasFilter ? 'Không tìm thấy khách hàng' : 'Chưa có khách hàng'}
-          description={hasFilter ? 'Thử đổi từ khóa hoặc bỏ bộ lọc trạng thái.' : undefined}
-        />
+      return hasFilter ? (
+        <EmptyState title="Không có khách hàng khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
+      ) : (
+        <EmptyState title="Chưa có khách hàng nào" />
       );
     }
     return (
@@ -425,7 +430,7 @@ export default function UsersContent({
               <TableBody>
                 {bookings.map((booking: any, row_no: number) => (
                   <TableRow key={booking.booking_code || row_no} className="border-b border-slate-100">
-                    <TableCell className="font-mono text-xs text-slate-700">{booking.booking_code || '-'}</TableCell>
+                    <TableCell className="text-xs text-slate-700">{booking.booking_code ? <CodeText>{booking.booking_code}</CodeText> : '-'}</TableCell>
                     <TableCell className="text-sm font-medium text-slate-900">
                       <RecentBookingPackages booking={booking} />
                     </TableCell>

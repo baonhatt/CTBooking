@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { FormField } from '@/components/admin/common/FormField';
 import { VnDateInput } from '@/components/admin/common/VnDateInput';
 import { ADMIN_INPUT } from '@/components/admin/common/adminTokens';
+import { CODE_TEXT, CodeText } from '@/components/admin/common/CodeText';
 
 /*
   The refund a staff member records when closing a money row: "Đã xử lý" in Đơn cần xử lý and "Bỏ qua" in Chuyển
@@ -142,7 +143,7 @@ export function RefundFields(props: {
               id={`${idPrefix}_bank_ref`}
               value={value.bank_ref}
               onChange={(event) => set({ bank_ref: event.target.value })}
-              className={ADMIN_INPUT}
+              className={`${ADMIN_INPUT} ${CODE_TEXT}`}
               maxLength={REFUND_REF_MAX_LENGTH}
               placeholder="FT26335XXXXX"
             />
@@ -164,7 +165,14 @@ export function RefundSummary({ refund }: { refund: StoredRefund | null | undefi
     <p className="font-medium text-emerald-700">
       Đã hoàn {format_money(refund.amount)}
       {refund.at ? ` · ${format_day(refund.at)}` : ''}
-      {refund.bank_ref ? ` · mã ${refund.bank_ref}` : ''}
+      {refund.bank_ref ? (
+        <>
+          {' '}
+          · mã <CodeText>{refund.bank_ref}</CodeText>
+        </>
+      ) : (
+        ''
+      )}
     </p>
   );
 }

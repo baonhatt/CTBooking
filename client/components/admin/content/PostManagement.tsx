@@ -269,7 +269,7 @@ export const PostManagement = () => {
                             {post.title}
                           </div>
                           {post.slug && (
-                            <div className="max-w-[260px] truncate font-mono text-[11px] text-slate-400 2xl:max-w-[380px]" title={`/bai-viet/${post.slug}`}>
+                            <div className="max-w-[260px] truncate text-[11px] text-slate-400 2xl:max-w-[380px]" title={`/bai-viet/${post.slug}`}>
                               /{post.slug}
                             </div>
                           )}
@@ -306,7 +306,7 @@ export const PostManagement = () => {
                       )}
                     </TableCell>
                     <TableCell className="px-2 text-center">
-                      <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1 font-mono text-xs text-slate-600">
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1 text-xs tabular-nums text-slate-600">
                         <Eye className="h-3 w-3" />
                         {post.view_count || 0}
                       </span>

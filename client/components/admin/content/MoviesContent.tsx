@@ -318,11 +318,7 @@ export default function MoviesContent({
           <Button
             type="button"
             variant="outline"
-            onClick={() => {
-              setLocalSearch('');
-              onSearchChange('');
-              onRefresh();
-            }}
+            onClick={onRefresh}
             className={`${ADMIN_BTN_OUTLINE} w-10 shrink-0 px-0`}
             title={ADMIN_TEXT.refresh}
             aria-label="Làm mới danh sách"
@@ -684,7 +680,7 @@ export default function MoviesContent({
                       <span className="flex items-center gap-1.5 text-slate-400">
                         <Calendar size={12} /> Thêm vào lúc:
                       </span>
-                      <span className="font-mono text-slate-600">{formatVnDateTime(movieDetails.created_at)}</span>
+                      <span className="text-slate-600">{formatVnDateTime(movieDetails.created_at)}</span>
                     </div>
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="text-slate-400">Người thêm:</span>
@@ -694,7 +690,7 @@ export default function MoviesContent({
                       <span className="flex items-center gap-1.5 text-slate-400">
                         <History size={12} /> Sửa lần cuối:
                       </span>
-                      <span className="font-mono text-slate-600">{formatVnDateTime(movieDetails.updated_at)}</span>
+                      <span className="text-slate-600">{formatVnDateTime(movieDetails.updated_at)}</span>
                     </div>
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="text-slate-400">Người sửa cuối:</span>
@@ -711,7 +707,7 @@ export default function MoviesContent({
                     {movieDetails.deleted_at && (
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="text-slate-400">Đã xóa lúc:</span>
-                        <span className="font-mono text-red-600">{formatVnDateTime(movieDetails.deleted_at)}</span>
+                        <span className="text-red-600">{formatVnDateTime(movieDetails.deleted_at)}</span>
                       </div>
                     )}
                   </div>

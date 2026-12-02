@@ -42,6 +42,8 @@ import { PageHeader } from '@/components/admin/common/PageHeader';
 import { VnDateInput } from '@/components/admin/common/VnDateInput';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton, InlineLoading } from '@/components/admin/common/EmptyState';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
+import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
 import {
   ADMIN_BTN_PRIMARY,
@@ -123,7 +125,7 @@ const CountdownTimer = ({ targetDate }: { targetDate: string }) => {
 
   return (
     <div
-      className={`font-mono font-black text-[11px] px-2 py-0.5 rounded-full border -mb-[1px] tracking-tight ${
+      className={`font-black tabular-nums text-[11px] px-2 py-0.5 rounded-full border -mb-[1px] tracking-tight ${
         isDanger ? 'bg-red-50 text-red-600 border-red-200 animate-pulse' : 'bg-orange-50 text-orange-600 border-orange-200'
       }`}
     >
@@ -274,7 +276,14 @@ function OrderMoneyRows({ rows }: { rows: OrderMoneyRow[] }) {
                 <span className="font-bold">{row.amount === null ? 'Không rõ số tiền' : formatVnd(row.amount)}</span>
                 {' · '}
                 {MONEY_SOURCE_LABEL[row.source] || row.source}
-                {row.bank_ref ? ` · mã GD ${row.bank_ref}` : ''}
+                {row.bank_ref ? (
+                  <>
+                    {' '}
+                    · mã GD <CodeText>{row.bank_ref}</CodeText>
+                  </>
+                ) : (
+                  ''
+                )}
                 {row.transfer_at || row.created_at ? ` · ${formatVnDateTime(row.transfer_at || row.created_at)}` : ''}
               </span>
               <StatusBadge tone={state.tone}>{state.text}</StatusBadge>
@@ -392,7 +401,12 @@ export default function TransactionsContent({
       : 'Voucher chung';
     return (
       <div className="grid grid-cols-3 gap-3 border-t border-purple-200/40 pt-3">
-        <InfoRow label="Mã voucher" value={voucher.voucher_code || EMPTY_VALUE} bold color="text-purple-700" />
+        <InfoRow
+          label="Mã voucher"
+          value={voucher.voucher_code ? <CodeText>{voucher.voucher_code}</CodeText> : EMPTY_VALUE}
+          bold
+          color="text-purple-700"
+        />
         <InfoRow
           label={discountAmount > 0 ? voucherScopeLabel(discountKindOfItems(detailItems)) : 'Giảm giá'}
           value={discountAmount > 0 ? `-${formatVnd(discountAmount)}` : formatVnd(0)}
@@ -466,7 +480,7 @@ export default function TransactionsContent({
         onClick={handleCopy}
         className="group inline-flex cursor-pointer items-center gap-2 transition-all hover:opacity-80"
       >
-        <span className="font-mono">{text}</span>
+        <CodeText>{text}</CodeText>
         {copied ? (
           <CheckCheck size={14} className="text-emerald-500" />
         ) : (
@@ -561,7 +575,24 @@ export default function TransactionsContent({
     return badge;
   };
 
-  const hasListFilter = Boolean(txQuery || fromDate || toDate || paymentMethod || bookingTypeFilter !== 'all');
+  // The branch counts as a filter only for the siêu quản trị (other staff always see their own branch)
+  const hasBranchFilter = isSuperAdmin && selectedBranchId !== null && selectedBranchId !== 'all';
+  const hasListFilter = Boolean(txQuery || fromDate || toDate || paymentMethod || bookingTypeFilter !== 'all' || hasBranchFilter);
+
+  // "Xóa bộ lọc" in the toolbar and "Bỏ lọc" in the empty list: every filter back to its start value
+  const clear_filters = () => {
+    setTxQuery('');
+    setTxStatus?.('paid');
+    setSortKey?.('created_at');
+    setSortDir?.('desc');
+    setPaymentMethod?.('');
+    setFromDate?.('');
+    setToDate?.('');
+    setBookingTypeFilter?.('all');
+    if (isSuperAdmin) setSelectedBranchId('all');
+    setPage(1);
+    notify.info('Đã đặt lại bộ lọc');
+  };
 
   return (
     <div className="space-y-4">
@@ -751,18 +782,7 @@ export default function TransactionsContent({
               className={ICON_BUTTON_CLASS}
               title="Xóa bộ lọc"
               aria-label="Xóa bộ lọc"
-              onClick={() => {
-                setTxQuery('');
-                setTxStatus?.('paid');
-                setSortKey?.('created_at');
-                setSortDir?.('desc');
-                setPaymentMethod?.('');
-                setFromDate?.('');
-                setToDate?.('');
-                setBookingTypeFilter?.('all');
-                setPage(1);
-                notify.info('Đã đặt lại bộ lọc');
-              }}
+              onClick={clear_filters}
             >
               <FilterX className="h-4 w-4" />
             </button>
@@ -800,10 +820,11 @@ export default function TransactionsContent({
               ) : data.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={9} className="p-0">
-                    <EmptyState
-                      title={hasListFilter ? 'Không tìm thấy đơn' : 'Chưa có đơn'}
-                      description={hasListFilter ? 'Thử đổi từ khóa hoặc khoảng thời gian.' : undefined}
-                    />
+                    {hasListFilter ? (
+                      <EmptyState title="Không có đơn khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
+                    ) : (
+                      <EmptyState title="Chưa có đơn nào" />
+                    )}
                   </TableCell>
                 </TableRow>
               ) : (
@@ -814,8 +835,8 @@ export default function TransactionsContent({
                         key={t.id}
                         className="hover:bg-gray-50 transition-colors border-b border-gray-200 min-h-[52px]"
                       >
-                        <TableCell className="font-mono text-xs text-gray-600 text-center px-2" title={`Mã đặt vé: ${t.booking_code || t.id}`}>
-                          {t.booking_code || `#${t.id}`}
+                        <TableCell className="text-xs text-gray-600 text-center px-2" title={`Mã đặt vé: ${t.booking_code || t.id}`}>
+                          {t.booking_code ? <CodeText>{t.booking_code}</CodeText> : `#${t.id}`}
                         </TableCell>
                         <TableCell className="px-2.5 text-slate-600">
                           {branches.find((b) => b.id === t.branch_id)?.name ? (
@@ -838,9 +859,9 @@ export default function TransactionsContent({
                             )}
                             {t.voucher_code && (
                               <div className="flex items-center gap-1 mt-0.5 flex-wrap">
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-mono text-[11px] font-bold truncate max-w-[110px]" title={t.voucher_code}>
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[11px] max-w-[110px]" title={t.voucher_code}>
                                   <Tag size={10} className="mr-1 shrink-0" />
-                                  {t.voucher_code}
+                                  <CodeText className="min-w-0 truncate">{t.voucher_code}</CodeText>
                                 </span>
                                 {t.sale_name && (
                                   <span className="text-[11px] text-blue-600 font-semibold truncate max-w-[55px]" title={t.sale_name}>
@@ -1110,7 +1131,7 @@ export default function TransactionsContent({
                         <p className="text-[11px] text-slate-400 uppercase font-bold mb-2">
                           Nội dung chuyển khoản (Đối soát)
                         </p>
-                        <div className="bg-slate-100 text-slate-600 px-3 py-2 rounded border border-slate-200 text-[12px] font-mono">
+                        <div className="bg-slate-100 text-slate-600 px-3 py-2 rounded border border-slate-200 text-[12px]">
                           <CopyableText
                             text={
                               txDetails.booking_details?.pay_txt_code || txDetails.payment_info?.transaction_id || ''

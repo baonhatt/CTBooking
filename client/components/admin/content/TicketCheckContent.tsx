@@ -17,6 +17,7 @@ import { getAdminBranchOptions } from '@/lib/api/branches';
 import { formatVnDateTime, formatVnd, paymentMethodLabel } from '@/lib/format';
 import { voucherScopeLabel } from '@shared/booking-invoice';
 import { OrderItemsTable } from '@/components/admin/common/OrderItemsTable';
+import { CODE_TEXT, CodeText } from '@/components/admin/common/CodeText';
 import {
   type OrderItem,
   discountKindOfItems,
@@ -160,7 +161,14 @@ function WaitingPaymentChoice({
           <Checkbox checked={accepted.includes(row.id)} onCheckedChange={(on) => toggle(row.id, !!on)} className="mt-0.5" />
           <span>
             <span className="font-semibold">{formatMoney(row.amount)}</span> · {WAITING_ISSUE_LABEL[row.issue] || row.issue}
-            {row.bank_ref ? ` · mã GD ${row.bank_ref}` : ''}
+            {row.bank_ref ? (
+              <>
+                {' '}
+                · mã GD <CodeText>{row.bank_ref}</CodeText>
+              </>
+            ) : (
+              ''
+            )}
             {row.transfer_at ? ` · ${formatVnDateTime(row.transfer_at)}` : ''}
           </span>
         </label>
@@ -446,7 +454,7 @@ export default function TicketCheckContent() {
           <div className="relative flex-1 group">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
             <Input
-              className="pl-12 h-14 text-lg shadow-xl shadow-slate-100/50 border-slate-200 focus:ring-4 focus:ring-blue-100 rounded-2xl transition-all"
+              className={`${code ? CODE_TEXT : ''} pl-12 h-14 text-lg shadow-xl shadow-slate-100/50 border-slate-200 focus:ring-4 focus:ring-blue-100 rounded-2xl transition-all`}
               placeholder="Quét hoặc nhập mã đặt vé..."
               autoFocus
               value={code}
@@ -471,9 +479,9 @@ export default function TicketCheckContent() {
             <p className="font-medium mb-1">Cách tra cứu nhanh:</p>
             <p>
               Nhập mã đặt vé khách đưa (ví dụ{' '}
-              <span className="font-mono font-bold bg-amber-200 px-1 rounded text-orange-700">8XK64QA9</span>), hoặc nội dung chuyển
-              khoản bắt đầu bằng <span className="font-mono font-bold bg-amber-200 px-1 rounded text-orange-700">CS</span> (ví dụ
-              CS172543883901).
+              <CodeText className="rounded bg-amber-200 px-1 text-orange-700">8XK64QA9</CodeText>), hoặc nội dung chuyển
+              khoản bắt đầu bằng <CodeText className="rounded bg-amber-200 px-1 text-orange-700">CS</CodeText> (ví dụ{' '}
+              <CodeText>CS172543883901</CodeText>).
             </p>
           </div>
         </div>
@@ -567,7 +575,7 @@ export default function TicketCheckContent() {
                       {ticketInfo.voucher_code_snapshot ? (
                         <Badge className="bg-orange-500/10 text-orange-700 border border-orange-200 text-[11px] font-bold gap-1 px-2 py-0.5">
                           <Tag className="w-3 h-3" />
-                          Mã {ticketInfo.voucher_code_snapshot}
+                          Mã <CodeText>{ticketInfo.voucher_code_snapshot}</CodeText>
                           {discountAmount > 0 ? (
                             <span className="ml-0.5 text-orange-800">
                               (-{formatMoney(discountAmount)})
@@ -685,7 +693,9 @@ export default function TicketCheckContent() {
                           <span className="flex items-center gap-1 text-slate-500">
                             <Percent className="h-3 w-3" /> {voucherScopeLabel(discountKind)}
                             {ticketInfo.voucher_code_snapshot && (
-                              <span className="font-mono text-xs text-slate-600">{ticketInfo.voucher_code_snapshot}</span>
+                              <CodeText size="sm" className="text-slate-600">
+                                {ticketInfo.voucher_code_snapshot}
+                              </CodeText>
                             )}
                           </span>
                           <span className="text-slate-700">− {formatMoney(discountAmount)}</span>
@@ -768,13 +778,13 @@ export default function TicketCheckContent() {
                   <div className="flex flex-col items-center gap-1">
                     <span className="text-xs font-medium text-slate-500">Mã đặt vé</span>
                     <span
-                      className={`text-5xl font-mono font-black ${
+                      className={`text-5xl ${
                         ticketInfo.is_used || ticketInfo.expired
                           ? 'text-slate-300 line-through decoration-slate-400/50'
                           : 'text-blue-600'
                       }`}
                     >
-                      {ticketInfo.booking_code}
+                      <CodeText>{ticketInfo.booking_code}</CodeText>
                     </span>
                   </div>
                 </div>
@@ -787,7 +797,7 @@ export default function TicketCheckContent() {
                       <AlertTriangle size={18} className="mt-0.5 shrink-0" />
                       <p className="text-sm">
                         Ngân hàng đã ghi nhận khoản chuyển cho đơn này, mã{' '}
-                        <span className="font-bold break-all">{ticketInfo.transaction_id}</span>. Hãy đối chiếu với sao kê
+                        <CodeText className="break-all">{ticketInfo.transaction_id}</CodeText>. Hãy đối chiếu với sao kê
                         rồi xác nhận thanh toán.
                       </p>
                     </div>
@@ -888,7 +898,7 @@ export default function TicketCheckContent() {
                             <p className="text-xs tracking-wider font-medium opacity-70 flex items-center justify-center gap-1">
                               <Clock size={12} /> Thời gian vào:
                             </p>
-                            <p className="text-lg font-mono font-bold tracking-tight">
+                            <p className="text-lg font-bold">
                               {formatDate(ticketInfo.checked_in_at)}
                             </p>
                             {ticketInfo.checked_in_by_staff_name && (

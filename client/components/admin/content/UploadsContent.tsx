@@ -776,7 +776,7 @@ export default function UploadsContent() {
               {media_status_badge(m)}
               <span title="Thứ tự hiển thị">#{m.display_order ?? 0}</span>
             </span>
-            <span className="font-mono">{m.width && m.height ? `${m.width}x${m.height}` : m.format || '-'}</span>
+            <span className="tabular-nums">{m.width && m.height ? `${m.width}x${m.height}` : m.format || '-'}</span>
           </div>
           <div className="mt-1 truncate text-sm font-medium text-slate-800" title={media_display_name(m)}>
             {media_display_name(m)}
@@ -1198,10 +1198,10 @@ export default function UploadsContent() {
                   <div className="h-1.5 w-1.5 rounded-full bg-slate-400" />
                   Nhật ký tải lên
                 </h3>
-                <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-4 font-mono">
+                <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-4">
                   {statusLines.map((ln, idx) => (
                     <div key={idx} className="flex gap-2 border-b border-slate-200 py-1 text-xs text-slate-600 last:border-0">
-                      <span className="shrink-0 text-blue-500">[{ln.time}]</span>
+                      <span className="shrink-0 tabular-nums text-blue-500">[{ln.time}]</span>
                       <span className="leading-relaxed">{ln.text}</span>
                     </div>
                   ))}
@@ -1596,7 +1596,7 @@ export default function UploadsContent() {
 
                     <div>
                       <div className="text-[11px] font-bold uppercase text-slate-500">Đường dẫn trực tiếp (URL)</div>
-                      <div className="mt-1 select-all break-all rounded border border-slate-200 bg-white p-2 font-mono text-[11px] text-slate-600">
+                      <div className="mt-1 select-all break-all rounded border border-slate-200 bg-white p-2 text-[11px] text-slate-600">
                         {selectedMediaItem.url}
                       </div>
                     </div>

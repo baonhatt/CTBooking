@@ -249,12 +249,7 @@ export default function RolesPage() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => {
-                setLocalSearchQuery('');
-                setSearchQuery('');
-                setShowSystemOnly(false);
-                queryClient.invalidateQueries({ queryKey: ['roles'] });
-              }}
+              onClick={() => queryClient.invalidateQueries({ queryKey: ['roles'] })}
               className={`${ADMIN_BTN_OUTLINE} gap-2`}
             >
               <RefreshCw className="h-4 w-4" /> Làm mới
@@ -525,7 +520,7 @@ function RoleSeedPlanView({ plan }: { plan: RoleSeedPlan }) {
           <div key={role.name} className="rounded-xl border border-slate-200 p-4">
             <p className="font-semibold text-slate-800">
               {roleDisplayName(role.name)}{' '}
-              <span className="font-mono text-xs text-slate-400">({role.name})</span>
+              <span className="text-xs text-slate-400">({role.name})</span>
               {!role.exists && <span className="ml-2 text-xs font-semibold text-blue-600">Thêm vai trò</span>}
               {role.deleted && <span className="ml-2 text-xs font-semibold text-amber-600">Đang ở mục đã xóa</span>}
             </p>

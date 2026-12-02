@@ -125,7 +125,7 @@ export const SessionTimeoutModal: React.FC = () => {
         <div className="my-3 flex flex-col items-center justify-center p-4 rounded-xl bg-slate-50 border border-slate-200">
           <span className="text-xs uppercase tracking-wide font-bold text-slate-500 mb-1">Thời gian còn lại</span>
           <div
-            className={`text-4xl font-mono font-bold tracking-wider ${
+            className={`text-4xl font-bold tabular-nums tracking-wider ${
               isUrgent ? 'text-red-600 animate-pulse' : 'text-amber-600'
             }`}
           >

@@ -308,7 +308,7 @@ export default function EmailPreviewPage() {
           {renderMode === 'text' && (
             <Card className="w-full max-w-3xl mx-auto overflow-hidden bg-white border-slate-200 flex flex-col p-0">
               <ScrollArea className="flex-1">
-                <pre className="text-sm font-mono text-slate-700 p-6 whitespace-pre-wrap leading-relaxed">{currentTemplate.text}</pre>
+                <div className="text-sm text-slate-700 p-6 whitespace-pre-wrap leading-relaxed">{currentTemplate.text}</div>
               </ScrollArea>
             </Card>
           )}

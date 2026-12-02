@@ -118,9 +118,12 @@
         body {
                 @apply bg-background text-foreground;
                 background-color: #050915;
-                font-family: "Inter", -apple-system, BlinkMacSystemFont, "system-ui",
-                        "sans-serif", "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+                font-family: "Inter", -apple-system, BlinkMacSystemFont, system-ui,
+                        sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
                         "Noto Color Emoji";
+                /* The post editor (CKEditor) draws its toolbar and text in --ck-font-face, Helvetica by default: Inter
+                   too. Set on body, not :root, so it wins over CKEditor's :root value and reaches its pop-ups. */
+                --ck-font-face: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
                 -webkit-font-smoothing: antialiased;
                 -moz-osx-font-smoothing: grayscale;
                 text-rendering: optimizeLegibility;

@@ -368,7 +368,7 @@ export default function PostCreatePage() {
                     <span className="text-sm text-slate-400">/bai-viet/</span>
                     <Input
                       id="fmi_post_slug"
-                      className={`${ADMIN_INPUT} flex-1 font-mono`}
+                      className={`${ADMIN_INPUT} flex-1`}
                       value={editData.slug || ''}
                       onChange={(e) => setEditData({ ...editData, slug: e.target.value })}
                       placeholder="tu-dong-tao-tu-tieu-de"

@@ -823,7 +823,7 @@ export default function TicketsContent(props: Props) {
                             {t.name}
                           </span>
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-[11px] text-slate-400">Mã: {t.code || EMPTY_VALUE}</span>
+                            <span className="text-[11px] text-slate-400">Mã: {t.code || EMPTY_VALUE}</span>
                             {isVR && t.vr_genre && (
                               <span className="rounded bg-purple-50 px-1.5 py-0.5 text-[11px] font-medium text-purple-600">
                                 {t.vr_genre}
@@ -1542,7 +1542,7 @@ export default function TicketsContent(props: Props) {
                       </div>
                       <div className="space-y-1">
                         <Label className="text-[11px] font-bold uppercase text-gray-400 block">Mã gói</Label>
-                        <div className="text-xs font-mono bg-slate-100 px-2 py-1 rounded w-fit">
+                        <div className="text-xs bg-slate-100 px-2 py-1 rounded w-fit">
                           {selectedTicket.code || '-'}
                         </div>
                       </div>

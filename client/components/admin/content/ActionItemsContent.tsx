@@ -6,6 +6,7 @@ import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminD
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
+import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
 import { ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TEXT, ADMIN_TH } from '@/components/admin/common/adminTokens';
 import {
@@ -118,9 +119,10 @@ export default function ActionItemsContent() {
         ))}
       </div>
 
-      {tab === 'transfers' && <UnmatchedTransfersContent key={`transfers-${reload_key}`} />}
-      {tab === 'orders' && <OrdersPanel key={`orders-${reload_key}`} />}
-      {tab === 'emails' && <EmailsPanel key={`emails-${reload_key}`} />}
+      {/* "Làm mới" raises reload_key: the open tab reloads and keeps its status, search and page */}
+      {tab === 'transfers' && <UnmatchedTransfersContent reload_key={reload_key} />}
+      {tab === 'orders' && <OrdersPanel reload_key={reload_key} />}
+      {tab === 'emails' && <EmailsPanel reload_key={reload_key} />}
     </div>
   );
 }
@@ -148,7 +150,7 @@ function StatusFilter({ value, onChange }: { value: 'open' | 'done'; onChange: (
   );
 }
 
-function useIssueList<T>(kind: 'orders' | 'emails') {
+function useIssueList<T>(kind: 'orders' | 'emails', reload_key: number) {
   const [status, set_status] = useState<'open' | 'done'>('open');
   const [page, set_page] = useState(1);
   const [items, set_items] = useState<T[]>([]);
@@ -170,7 +172,7 @@ function useIssueList<T>(kind: 'orders' | 'emails') {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, reload_key]);
 
   const change_status = (value: 'open' | 'done') => {
     set_status(value);
@@ -198,9 +200,9 @@ function ResolvedCell({ resolved }: { resolved: OrderIssue['resolved'] }) {
 // ORDERS THE SYSTEM DID NOT CONFIRM
 // ============================================================
 
-function OrdersPanel() {
+function OrdersPanel({ reload_key }: { reload_key: number }) {
   const can_act = useStaffPermission('ticket_check', 'validate');
-  const list = useIssueList<OrderIssue>('orders');
+  const list = useIssueList<OrderIssue>('orders', reload_key);
   const [note_target, set_note_target] = useState<OrderIssue | null>(null);
   const [confirm_target, set_confirm_target] = useState<OrderIssue | null>(null);
 
@@ -233,7 +235,7 @@ function OrdersPanel() {
           <TableSkeleton rows={4} />
         ) : list.items.length === 0 ? (
           <EmptyState
-            title={list.status === 'open' ? 'Không có đơn nào cần xử lý' : 'Chưa có dữ liệu'}
+            title={list.status === 'open' ? 'Không có đơn nào cần xử lý' : 'Chưa có đơn đã xử lý'}
             description={list.status === 'open' ? 'Mọi khoản tiền về đều đã được xác nhận tự động.' : undefined}
           />
         ) : (
@@ -258,13 +260,23 @@ function OrdersPanel() {
                     <p className="mt-1 text-xs text-slate-500">{issue.details}</p>
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-700">
-                    <p className="font-mono font-semibold">{issue.pay_txt_code}</p>
+                    <p>
+                      <CodeText>{issue.pay_txt_code}</CodeText>
+                    </p>
                     <p>{issue.customer_name}</p>
                     <p className="text-slate-500">
                       {issue.customer_phone} · {issue.customer_email}
                     </p>
-                    {issue.bank_ref && <p className="text-slate-400">Mã GD: {issue.bank_ref}</p>}
-                    {issue.receiving_account && <p className="font-mono text-slate-400">TK nhận: {issue.receiving_account}</p>}
+                    {issue.bank_ref && (
+                      <p className="text-slate-400">
+                        Mã GD: <CodeText>{issue.bank_ref}</CodeText>
+                      </p>
+                    )}
+                    {issue.receiving_account && (
+                      <p className="text-slate-400">
+                        TK nhận: <CodeText>{issue.receiving_account}</CodeText>
+                      </p>
+                    )}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
                     <p className="font-bold text-slate-800">{format_money(issue.amount_received)}</p>
@@ -356,9 +368,9 @@ function OrdersPanel() {
 // EMAILS THAT FAILED
 // ============================================================
 
-function EmailsPanel() {
+function EmailsPanel({ reload_key }: { reload_key: number }) {
   const can_act = useStaffPermission('ticket_check', 'validate');
-  const list = useIssueList<EmailIssue>('emails');
+  const list = useIssueList<EmailIssue>('emails', reload_key);
   const [note_target, set_note_target] = useState<EmailIssue | null>(null);
   const [busy_id, set_busy_id] = useState<number | null>(null);
 
@@ -394,7 +406,7 @@ function EmailsPanel() {
         ) : list.items.length === 0 ? (
           <EmptyState
             icon={<MailWarning className="h-6 w-6" />}
-            title={list.status === 'open' ? 'Không có email gửi lỗi' : 'Chưa có dữ liệu'}
+            title={list.status === 'open' ? 'Không có email gửi lỗi' : 'Chưa có email đã xử lý'}
             description={list.status === 'open' ? 'Mọi email gần đây đều đã gửi thành công.' : undefined}
           />
         ) : (

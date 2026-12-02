@@ -6,6 +6,7 @@ import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminD
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
+import { CODE_TEXT, CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
 import {
   ADMIN_CARD,
@@ -70,8 +71,9 @@ function receiving_account(transfer: UnmatchedTransfer) {
 // PAGE
 // ============================================================
 
-// One tab of the "Việc cần xử lý" page (ActionItemsContent), which has the page title and the reload button
-export default function UnmatchedTransfersContent() {
+// One tab of the "Việc cần xử lý" page (ActionItemsContent), which has the page title and the reload button.
+// reload_key: raised by that "Làm mới" button; the list reloads with the status, search and page it has.
+export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_key?: number }) {
   const can_resolve = useStaffPermission('ticket_check', 'validate');
   const [status, set_status] = useState<UnmatchedTransfer['status']>('open');
   const [search_text, set_search_text] = useState('');
@@ -98,7 +100,7 @@ export default function UnmatchedTransfersContent() {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, reload_key]);
 
   const after_change = () => {
     window.dispatchEvent(new Event(UNMATCHED_TRANSFERS_CHANGED_EVENT));
@@ -175,13 +177,17 @@ export default function UnmatchedTransfersContent() {
                   <td className="whitespace-nowrap px-4 py-3 text-right">
                     <div className="font-bold text-slate-800">{format_money(item.amount)}</div>
                     {receiving_account(item) && (
-                      <div className="mt-0.5 font-mono text-[11px] text-slate-400" title="Tài khoản nhận tiền">
-                        TK nhận: {receiving_account(item)}
+                      <div className="mt-0.5 text-[11px] text-slate-400" title="Tài khoản nhận tiền">
+                        TK nhận: <CodeText>{receiving_account(item)}</CodeText>
                       </div>
                     )}
                   </td>
-                  <td className="max-w-[320px] break-words px-4 py-3 font-mono text-xs text-slate-700">{item.content || '—'}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-500">{item.bank_ref || item.sepay_id || '—'}</td>
+                  <td className="max-w-[320px] break-words px-4 py-3 text-xs text-slate-700">
+                    {item.content ? <CodeText>{item.content}</CodeText> : '—'}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-slate-500">
+                    {item.bank_ref || item.sepay_id ? <CodeText>{item.bank_ref || item.sepay_id}</CodeText> : '—'}
+                  </td>
                   <td className="px-4 py-3">
                     {item.status === 'open' ? (
                       can_resolve ? (
@@ -207,7 +213,9 @@ export default function UnmatchedTransfersContent() {
                     ) : (
                       <div className="space-y-1 text-xs text-slate-600">
                         {item.status === 'matched' ? (
-                          <StatusBadge tone="success">Đã gán đơn {item.pay_txt_code || ''}</StatusBadge>
+                          <StatusBadge tone="success">
+                            Đã gán đơn {item.pay_txt_code ? <CodeText>{item.pay_txt_code}</CodeText> : ''}
+                          </StatusBadge>
                         ) : (
                           <>
                             <StatusBadge tone="neutral">Đã bỏ qua</StatusBadge>
@@ -352,7 +360,7 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
           value={pay_code}
           onChange={(event) => set_pay_code(event.target.value.toUpperCase())}
           placeholder="Ví dụ: CS176382012345"
-          className={`${ADMIN_INPUT} font-mono`}
+          className={`${ADMIN_INPUT} ${CODE_TEXT}`}
           autoFocus
         />
         {lookup_error && <p className="text-xs text-red-600">{lookup_error}</p>}

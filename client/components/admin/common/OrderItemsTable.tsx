@@ -47,7 +47,7 @@ function LineNameCell({ item, size, moviesDefaultOpen }: { item: OrderItem; size
           {orderItemName(item)}
           {isOrderItemDiscounted(item) ? <DiscountBadge /> : null}
         </p>
-        {item.package_code ? <p className="text-[11px] font-mono text-slate-400">{item.package_code}</p> : null}
+        {item.package_code ? <p className="text-[11px] text-slate-400">{item.package_code}</p> : null}
         <OrderItemMovieList item={item} defaultOpen={moviesDefaultOpen} />
       </div>
     </div>

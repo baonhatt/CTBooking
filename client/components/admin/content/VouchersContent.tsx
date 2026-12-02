@@ -63,6 +63,7 @@ import { PageHeader } from '@/components/admin/common/PageHeader';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
+import { CODE_TEXT, CodeText } from '@/components/admin/common/CodeText';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
 import { VnDateTimeInput } from '@/components/admin/common/VnDateTimeInput';
 import { notify } from '@/components/admin/common/notify';
@@ -1106,10 +1107,10 @@ export default function VouchersContent(props: Props) {
                                             <div className="flex flex-col items-start gap-1.5">
                                                 <span
                                                     onClick={() => handleCopyCode(v.code)}
-                                                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50/50 px-2.5 py-1 font-mono text-xs font-bold tracking-wider text-purple-700 transition-all hover:bg-purple-100/80 active:scale-95"
+                                                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50/50 px-2.5 py-1 text-xs text-purple-700 transition-all hover:bg-purple-100/80 active:scale-95"
                                                     title="Bấm để sao chép mã"
                                                 >
-                                                    {v.code}
+                                                    <CodeText>{v.code}</CodeText>
                                                     <Copy className="h-3 w-3 text-purple-400 opacity-70" />
                                                 </span>
                                                 {/* Below 2xl the Branch column is hidden, so the branches sit under the code */}
@@ -1368,7 +1369,7 @@ export default function VouchersContent(props: Props) {
                                                 value={editData?.code || ''}
                                                 onChange={(e) => update_fields({ code: e.target.value.replace(/[^a-zA-Z0-9_\-]/g, '') })}
                                                 disabled={!isCodeEditable}
-                                                className={`${ADMIN_INPUT} flex-1 font-mono uppercase tracking-wider font-semibold ${!isCodeEditable ? 'bg-gray-100 text-gray-600' : ''}`}
+                                                className={`${ADMIN_INPUT} flex-1 uppercase ${CODE_TEXT} ${!isCodeEditable ? 'bg-gray-100 text-gray-600' : ''}`}
                                                 maxLength={30}
                                             />
                                             {editData?.code && (
@@ -1948,9 +1949,9 @@ export default function VouchersContent(props: Props) {
                 titleExtra={
                     selectedVoucher ? (
                         <>
-                            <span className="rounded-md border border-purple-200 bg-purple-100/70 px-2.5 py-0.5 font-mono text-sm font-bold text-purple-700">
+                            <CodeText size="base" className="rounded-md border border-purple-200 bg-purple-100/70 px-2.5 py-0.5 text-purple-700">
                                 {selectedVoucher.code}
-                            </span>
+                            </CodeText>
                             {selectedVoucher.scope === 'vr' && (
                                 <Badge variant="outline" className="gap-1 border-purple-200 bg-purple-50 text-[11px] font-bold uppercase text-purple-700">
                                     <Gamepad2 className="h-3 w-3" /> Chỉ VR
@@ -2209,7 +2210,7 @@ export default function VouchersContent(props: Props) {
                                                                                                     <span>{pkgName}</span>
                                                                                                 </div>
                                                                                                 {pkgPrice && (
-                                                                                                    <span className="text-[11px] font-mono text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
+                                                                                                    <span className="text-[11px] tabular-nums text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
                                                                                                         {pkgPrice}
                                                                                                     </span>
                                                                                                 )}
@@ -2227,7 +2228,7 @@ export default function VouchersContent(props: Props) {
                                                                                                 <span>{pkg.name}</span>
                                                                                             </div>
                                                                                             {pkg.price && (
-                                                                                                <span className="text-[11px] font-mono text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
+                                                                                                <span className="text-[11px] tabular-nums text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
                                                                                                     {formatMoney(pkg.price)}
                                                                                                 </span>
                                                                                             )}
@@ -2267,10 +2268,10 @@ export default function VouchersContent(props: Props) {
                                                             <TableBody>
                                                                 {recent.map((r: any, i: number) => (
                                                                     <TableRow key={`rd-${r.id || i}`} className="hover:bg-slate-50 border-t border-slate-100">
-                                                                        <TableCell className="text-xs font-mono font-semibold">
+                                                                        <TableCell className="text-xs">
                                                                             {r.booking_code ? (
                                                                                 <span className="inline-flex items-center gap-1.5">
-                                                                                    {r.booking_code}
+                                                                                    <CodeText>{r.booking_code}</CodeText>
                                                                                     <button
                                                                                         type="button"
                                                                                         onClick={() => handleCopyBookingCode(r.booking_code)}
@@ -2344,7 +2345,7 @@ export default function VouchersContent(props: Props) {
                 description={
                     <span className="block space-y-3">
                         <span className="block">
-                            Bạn đang thay đổi các thông số quan trọng của voucher <strong>{editData?.code}</strong>:
+                            Bạn đang thay đổi các thông số quan trọng của voucher <CodeText>{editData?.code}</CodeText>:
                         </span>
                         <span className="block space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-900">
                             {confirmSaveData?.changes.map((change) => (
@@ -2375,7 +2376,7 @@ export default function VouchersContent(props: Props) {
                     return (
                         <span className="block space-y-1">
                             <span className="block">
-                                Voucher <b className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{toggled?.code}</b>
+                                Voucher <CodeText className="rounded bg-slate-100 px-1.5 py-0.5">{toggled?.code}</CodeText>
                                 {toggled?.name ? ` — ${toggled.name}` : ''}
                             </span>
                             <span className="block">
@@ -2408,7 +2409,7 @@ export default function VouchersContent(props: Props) {
                 description={
                     <span className="block space-y-1">
                         <span className="block">
-                            Voucher <b className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{voucherToDelete?.code}</b> ({voucherToDelete?.name}) sẽ
+                            Voucher <CodeText className="rounded bg-slate-100 px-1.5 py-0.5">{voucherToDelete?.code}</CodeText> ({voucherToDelete?.name}) sẽ
                             được chuyển vào danh sách đã xóa.
                         </span>
                         <span className="block">Bạn có thể khôi phục lại từ mục "Xem đã xóa".</span>
@@ -2427,7 +2428,7 @@ export default function VouchersContent(props: Props) {
                 title="Khôi phục voucher?"
                 description={
                     <span className="block">
-                        Voucher <b className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{voucherToRestore?.code}</b> ({voucherToRestore?.name}) sẽ được đưa
+                        Voucher <CodeText className="rounded bg-slate-100 px-1.5 py-0.5">{voucherToRestore?.code}</CodeText> ({voucherToRestore?.name}) sẽ được đưa
                         trở lại danh sách đang dùng.
                     </span>
                 }

@@ -201,7 +201,7 @@ export default function DeletedTicketsPage() {
                           {t.type === 'vr' ? 'Gói VR' : t.type === 'movie' ? 'Vé Phim' : t.type || '-'}
                         </Badge>
                         {t.code && (
-                          <span className="max-w-[110px] truncate font-mono" title={t.code}>
+                          <span className="max-w-[110px] truncate" title={t.code}>
                             {t.code}
                           </span>
                         )}

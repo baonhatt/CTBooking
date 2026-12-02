@@ -19,6 +19,7 @@ import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
+import { CodeText } from '@/components/admin/common/CodeText';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
 import { notify } from '@/components/admin/common/notify';
 import {
@@ -596,13 +597,7 @@ export default function StaffPage() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => {
-                setLocalSearch('');
-                setSearch('');
-                setFilterRole('');
-                setFilterBranch(staff?.isSuperAdmin ? 'all' : '');
-                queryClient.invalidateQueries({ queryKey: ['staff'] });
-              }}
+              onClick={() => queryClient.invalidateQueries({ queryKey: ['staff'] })}
               className={`${ADMIN_BTN_OUTLINE} gap-2`}
             >
               <RefreshCw className="h-4 w-4" /> Làm mới
@@ -998,9 +993,9 @@ export default function StaffPage() {
               {credentialNotice?.email ? <> ({credentialNotice.email})</> : null}
             </p>
             <div className="flex items-center gap-2">
-              <code className="flex-1 select-all rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-base tracking-wide text-slate-900">
-                {credentialNotice?.password}
-              </code>
+              <span className="flex-1 select-all rounded-lg border border-slate-200 bg-white px-3 py-2 text-base text-slate-900">
+                <CodeText>{credentialNotice?.password}</CodeText>
+              </span>
               <Button type="button" variant="outline" className={ADMIN_BTN_OUTLINE} onClick={copyGeneratedPassword}>
                 Sao chép
               </Button>
