@@ -217,8 +217,7 @@ function booking_paid_line(data: BookingEmailData): string {
 }
 
 /**
- * The code box: the booking code, how staff read it (the ticket check screen has a box to type or scan it), what to do
- * with it, until when. A paid order always has a code (confirmation-email.ts makes one if it is missing); the note
+ * The code box: the booking code, what to do with it (one sentence, as on the web), until when. A paid order always has a code (confirmation-email.ts makes one if it is missing); the note
  * without a code only guards a call with incomplete data.
  */
 function booking_code_box(data: BookingEmailData): string {
@@ -228,7 +227,6 @@ function booking_code_box(data: BookingEmailData): string {
   return emailCodeBox({
     label: 'Mã đặt vé',
     value: bookingCode,
-    underCodeHtml: 'Nhân viên sẽ nhập hoặc quét mã này tại quầy.',
     linesHtml: [
       'Đưa mã đặt vé cho nhân viên tại quầy để nhận vé và vào xem.',
       expiry ? `Dùng được đến <strong>${escapeHtml(expiry)}</strong>` : ''

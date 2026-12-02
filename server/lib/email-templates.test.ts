@@ -307,9 +307,12 @@ describe('layout and brand settings', () => {
     expect(guest).toContain('href="https://cinesphere.com.vn/?register=1"');
   });
 
-  it('the code box says staff type or scan the code, and the transfer content never stands in for it', () => {
+  it('the code box says once what to do with the code, and the transfer content never stands in for it', () => {
     const html = getBookingEmailTemplate('https://cinesphere.com.vn', { bookingCode: 'A7K9M2B5', payTxtCode: 'CS260512345678' } as any);
-    expect(html).toContain('Nhân viên sẽ nhập hoặc quét mã này tại quầy.');
+    expect(html.split('Đưa mã đặt vé cho nhân viên tại quầy để nhận vé và vào xem.').length - 1).toBe(1);
+    expect(htmlToPlainText(html).split('Đưa mã đặt vé cho nhân viên tại quầy').length - 1).toBe(1);
+    expect(html).not.toContain('nhập hoặc quét');
+    expect(htmlToPlainText(html)).not.toContain('nhập hoặc quét');
     expect(html).not.toContain('CS260512345678');
   });
 
