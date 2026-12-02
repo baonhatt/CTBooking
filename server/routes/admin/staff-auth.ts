@@ -337,11 +337,19 @@ export async function staffGetMeImpl(db: any, tables: any, kv: any, staffId: num
 
   // Only what the profile page reads. The signed-in staff member, the permissions and the branch ids come with the
   // login reply and are kept by the staff store, so they are not sent again here.
+  // The profile's password form draws one box per OTP digit and counts down before the code can be sent again
+  const settings: any = await getGlobalSettingsImpl(kv, db);
+  const otp = {
+    length: staffOtpCodeOf(settings).length,
+    resendCooldownSeconds: Number(settings?.admin_otp_settings?.otp_resend_cooldown_seconds) || 30
+  };
+
   return {
     status: 'success',
     roleNames,
     branchNames,
-    staff: { createdAt: staff.createdAt }
+    staff: { createdAt: staff.createdAt },
+    otp
   };
 }
 
@@ -467,7 +475,8 @@ export async function staffChangePasswordWithOTP(
   tables: any,
   kv: any,
   staffId: number,
-  body: { oldPassword: string; newPassword: string; otp: string }
+  body: { oldPassword: string; newPassword: string; otp: string },
+  currentSessionToken?: string
 ) {
   const { staffs, staffTokens } = tables;
   const { oldPassword, newPassword, otp } = body;
@@ -515,11 +524,12 @@ export async function staffChangePasswordWithOTP(
   // Delete used OTP
   await deleteStaffOTP(db, { staffTokens }, staffId);
 
-  // Revoke all other sessions
+  // Sign out the other devices but keep the session that made the change, so the staff member stays signed in here
+  const keepCurrent = currentSessionToken ? ne(staffTokens.token, currentSessionToken) : undefined;
   await db
     .update(staffTokens)
     .set({ revokedAt: now, revokeReason: 'password_change' })
-    .where(and(eq(staffTokens.staffId, staffId), isNull(staffTokens.revokedAt)));
+    .where(and(eq(staffTokens.staffId, staffId), isNull(staffTokens.revokedAt), keepCurrent));
 
   // Invalidate permission cache
   await invalidateStaffPermissionCache(kv, staffId);
@@ -542,7 +552,7 @@ export async function staffChangePasswordWithOTP(
     auditNew
   );
 
-  return { status: 'success', message: 'Đổi mật khẩu thành công' };
+  return { status: 'success', message: 'Đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất.' };
 }
 
 export async function staffForceChangePasswordImpl(

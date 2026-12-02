@@ -209,14 +209,6 @@ export async function setupSuperAdmin(body: any) {
   });
 }
 
-// Old + new password, no OTP. The server keeps the calling session and signs out the other ones.
-export async function changeStaffPassword(body: { oldPassword: string; newPassword: string }) {
-  return request<{ status: string; message: string }>('/api/admin/auth/change-password', {
-    method: 'POST',
-    body: JSON.stringify(body)
-  });
-}
-
 export async function requestStaffPasswordChangeOTP(body: { oldPassword: string }) {
   return request<{ status: string; message: string }>('/api/admin/auth/request-password-change-otp', {
     method: 'POST',

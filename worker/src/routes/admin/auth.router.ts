@@ -452,6 +452,10 @@ authRouter.post('/api/admin/auth/request-password-change-otp', requireStaffAuth,
 authRouter.post('/api/admin/auth/change-password-with-otp', requireStaffAuth, async (c) => {
   try {
     const staffId = c.get('staffId');
+    // The session making the change stays signed in; the staff member's other sessions are revoked
+    const currentSessionToken =
+      c.req.header('cookie')?.match(/staff_session=([^;]+)/)?.[1] ||
+      c.req.header('Authorization')?.replace('Bearer ', '');
 
     const body = await c.req.json().catch(() => ({}));
 
@@ -462,7 +466,8 @@ authRouter.post('/api/admin/auth/change-password-with-otp', requireStaffAuth, as
       { staffs: schema.staffs, staffTokens: schema.staffTokens, auditLogs: schema.auditLogs },
       c.env.SETTINGS_KV,
       staffId,
-      body
+      body,
+      currentSessionToken
     );
 
     if (r.status === 'error') return c.json(r, 400);

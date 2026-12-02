@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -7,11 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_BTN_PRIMARY, ADMIN_CARD, ADMIN_INPUT, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
+import { ADMIN_BTN_OUTLINE, ADMIN_BTN_PRIMARY, ADMIN_CARD, ADMIN_INPUT, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
+import { OtpBoxes } from '@/components/admin/common/OtpBoxes';
 import { Skeleton } from '@/components/ui/skeleton';
 import AdminLayout from '@/admin/layouts/AdminLayout';
 import { useStaffStore } from '@/store/staffStore';
-import { changeStaffPassword } from '@/lib/api/admin';
+import { requestStaffPasswordChangeOTP, changeStaffPasswordWithOTP } from '@/lib/api/admin';
 import { request } from '@/lib/api/http';
 import { formatVnDateTime } from '@/lib/format';
 
@@ -28,25 +29,67 @@ export default function ProfilePage() {
   const { data: meData } = useQuery({
     queryKey: ['staff-me'],
     queryFn: () =>
-      request<{ roleNames?: string[]; branchNames?: string[]; staff?: { createdAt?: string } }>('/api/admin/auth/me')
+      request<{
+        roleNames?: string[];
+        branchNames?: string[];
+        staff?: { createdAt?: string };
+        otp?: { length?: number; resendCooldownSeconds?: number };
+      }>('/api/admin/auth/me')
   });
   const roleNames = meData?.roleNames || [];
   const branchNames = meData?.branchNames || [];
   const NOT_UPDATED = 'Chưa cập nhật';
+  // Staff OTP settings from the server (4-8 digits, default 6; wait between two sends, default 30 seconds)
+  const otpLength = Math.min(8, Math.max(4, meData?.otp?.length || 6));
+  const resendCooldownSeconds = meData?.otp?.resendCooldownSeconds || 30;
+
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [otpDigits, setOtpDigits] = useState<string[]>(() => Array(6).fill(''));
+  const [resendSecondsLeft, setResendSecondsLeft] = useState(0);
+  const otp = otpDigits.join('');
+  const otpComplete = otp.length === otpLength;
 
-  // Old + new password, no OTP: staff emails are placeholders, so a code sent by email would never arrive.
-  // The server keeps this session and signs out the staff member's other devices.
+  // The boxes follow the OTP length from the settings
+  useEffect(() => {
+    setOtpDigits(Array(otpLength).fill(''));
+  }, [otpLength]);
+
+  // Counts down until the code can be sent again
+  useEffect(() => {
+    if (resendSecondsLeft <= 0) return;
+    const timer = setTimeout(() => setResendSecondsLeft((seconds) => seconds - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendSecondsLeft]);
+
+  // "Gửi OTP": the server checks the old password, then emails the code to the staff member
+  const requestOTPMutation = useMutation({
+    mutationFn: requestStaffPasswordChangeOTP,
+    onSuccess: (data: any) => {
+      if (data.status === 'success') {
+        notify.success(data.message);
+        setResendSecondsLeft(resendCooldownSeconds);
+      } else {
+        notify.error(data.message);
+      }
+    },
+    onError: (error: any) => {
+      notify.error(error.message || 'Không thể gửi OTP');
+    }
+  });
+
+  // "Đổi mật khẩu": the server keeps this session and signs out the staff member's other devices
   const changePasswordMutation = useMutation({
-    mutationFn: changeStaffPassword,
+    mutationFn: changeStaffPasswordWithOTP,
     onSuccess: (data: any) => {
       if (data.status === 'success') {
         notify.success(data.message);
         setOldPassword('');
         setNewPassword('');
         setConfirmPassword('');
+        setOtpDigits(Array(otpLength).fill(''));
+        setResendSecondsLeft(0);
       } else {
         notify.error(data.message);
       }
@@ -56,8 +99,16 @@ export default function ProfilePage() {
     }
   });
 
+  const handleRequestOTP = () => {
+    if (!oldPassword) {
+      notify.error('Vui lòng nhập mật khẩu cũ');
+      return;
+    }
+    requestOTPMutation.mutate({ oldPassword });
+  };
+
   const handleChangePassword = () => {
-    if (!oldPassword || !newPassword || !confirmPassword) {
+    if (!oldPassword || !newPassword || !confirmPassword || !otpComplete) {
       notify.error('Vui lòng điền đầy đủ thông tin');
       return;
     }
@@ -77,8 +128,15 @@ export default function ProfilePage() {
       return;
     }
 
-    changePasswordMutation.mutate({ oldPassword, newPassword });
+    changePasswordMutation.mutate({ oldPassword, newPassword, otp });
   };
+
+  const formFilled = Boolean(oldPassword && newPassword && confirmPassword && otpComplete);
+  const sendOtpLabel = requestOTPMutation.isPending
+    ? 'Đang gửi...'
+    : resendSecondsLeft > 0
+      ? `Gửi lại sau ${resendSecondsLeft}s`
+      : 'Gửi OTP';
 
   if (!staff) {
     return (
@@ -195,10 +253,38 @@ export default function ProfilePage() {
                   placeholder="Nhập lại mật khẩu mới"
                   className={ADMIN_INPUT}
                 />
-                <p className="text-xs text-slate-500 mt-1">Đổi xong, các thiết bị khác đang đăng nhập tài khoản này sẽ bị đăng xuất.</p>
               </div>
 
-              <Button type="submit" disabled={changePasswordMutation.isPending} className={`${ADMIN_BTN_PRIMARY} w-full`}>
+              <div>
+                <Label htmlFor="otp-box-0">Mã OTP *</Label>
+                <div className="mt-1 flex flex-wrap items-center gap-3">
+                  <OtpBoxes
+                    digits={otpDigits}
+                    onChange={setOtpDigits}
+                    disabled={changePasswordMutation.isPending}
+                    firstBoxId="otp-box-0"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleRequestOTP}
+                    disabled={requestOTPMutation.isPending || resendSecondsLeft > 0}
+                    className={ADMIN_BTN_OUTLINE}
+                  >
+                    {sendOtpLabel}
+                  </Button>
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  Bấm "Gửi OTP" để nhận mã qua email nhân viên (kiểm tra mật khẩu cũ trước khi gửi). Đổi xong, các thiết bị
+                  khác đang đăng nhập tài khoản này sẽ bị đăng xuất.
+                </p>
+              </div>
+
+              <Button
+                type="submit"
+                disabled={!formFilled || changePasswordMutation.isPending}
+                className={`${ADMIN_BTN_PRIMARY} w-full`}
+              >
                 {changePasswordMutation.isPending ? ADMIN_TEXT.busy : 'Đổi mật khẩu'}
               </Button>
             </form>

@@ -305,17 +305,36 @@ describe('staff email without case and spaces', () => {
   });
 });
 
-describe('changing the password from the profile (old + new, no OTP)', () => {
+describe('changing the password from the profile (old + new + OTP)', () => {
   const NEW_PASSWORD = 'Staff-new-pass-456';
+
+  /** Asks for the OTP the way the "Gửi OTP" button does and reads the code from the database (it goes out by email) */
+  async function sendOtp(token: string, oldPassword = STAFF_PASSWORD) {
+    const result = await call('POST', '/api/admin/auth/request-password-change-otp', token, { oldPassword });
+    const row = raw.prepare("SELECT token FROM staff_tokens WHERE staff_id = 2 AND type = 'otp'").get();
+    return { result, code: row ? String(row.token).split(':')[2] : undefined };
+  }
+
+  it('the profile learns the OTP length and resend wait from the settings', async () => {
+    env.SETTINGS_KV = makeKv({ admin_otp_settings: { enable_2fa: false, otp_length: 4, otp_resend_cooldown_seconds: 45 } });
+    const thisDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
+    const me = await call('GET', '/api/admin/auth/me', thisDevice);
+    expect(me.body.otp).toEqual({ length: 4, resendCooldownSeconds: 45 });
+    const { code } = await sendOtp(thisDevice);
+    expect(code).toMatch(/^\d{4}$/);
+  });
 
   it('keeps the session that made the change and signs out the other devices', async () => {
     const thisDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
     const otherDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
     const rootToken = await signIn('root@example.com', ROOT_PASSWORD);
 
-    const result = await call('POST', '/api/admin/auth/change-password', thisDevice, {
+    const { result: sent, code } = await sendOtp(thisDevice);
+    expect(sent.status).toBe(200);
+    const result = await call('POST', '/api/admin/auth/change-password-with-otp', thisDevice, {
       oldPassword: STAFF_PASSWORD,
-      newPassword: NEW_PASSWORD
+      newPassword: NEW_PASSWORD,
+      otp: code
     });
     expect(result.status).toBe(200);
     expect(result.body.message).toBe('Đổi mật khẩu thành công. Các thiết bị khác đã được đăng xuất.');
@@ -332,17 +351,39 @@ describe('changing the password from the profile (old + new, no OTP)', () => {
     await signIn('staff.two@example.com', NEW_PASSWORD);
   });
 
-  it('a wrong old password: 400 and nothing changes', async () => {
+  it('a wrong old password: no OTP is sent, and the change is refused with 400', async () => {
     const thisDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
     const otherDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
 
-    const result = await call('POST', '/api/admin/auth/change-password', thisDevice, {
+    const { result: sent, code } = await sendOtp(thisDevice, 'Wrong-password-123');
+    expect(sent.status).toBe(400);
+    expect(sent.body.message).toBe('Mật khẩu cũ không đúng');
+    expect(code).toBeUndefined();
+
+    const { code: realCode } = await sendOtp(thisDevice);
+    const result = await call('POST', '/api/admin/auth/change-password-with-otp', thisDevice, {
       oldPassword: 'Wrong-password-123',
-      newPassword: NEW_PASSWORD
+      newPassword: NEW_PASSWORD,
+      otp: realCode
     });
     expect(result.status).toBe(400);
     expect(result.body.message).toBe('Mật khẩu cũ không đúng');
+    expect((await call('GET', '/api/admin/auth/me', otherDevice)).status).toBe(200);
+    await signIn('staff.two@example.com', STAFF_PASSWORD);
+  });
 
+  it('a wrong OTP: 400 and nothing changes', async () => {
+    const thisDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
+    const otherDevice = await signIn('staff.two@example.com', STAFF_PASSWORD);
+    const { code } = await sendOtp(thisDevice);
+    const wrongCode = code === '000000' ? '111111' : '000000';
+
+    const result = await call('POST', '/api/admin/auth/change-password-with-otp', thisDevice, {
+      oldPassword: STAFF_PASSWORD,
+      newPassword: NEW_PASSWORD,
+      otp: wrongCode
+    });
+    expect(result.status).toBe(400);
     expect((await call('GET', '/api/admin/auth/me', otherDevice)).status).toBe(200);
     await signIn('staff.two@example.com', STAFF_PASSWORD);
   });
