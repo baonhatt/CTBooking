@@ -136,4 +136,16 @@ describe('staff forgot-password and reset-password are switched off', () => {
     );
     expect(response.status).toBe(404);
   });
+
+  it('answers every email the same way, so it cannot tell which emails belong to staff', async () => {
+    const ask = async (email: string) => {
+      const response = await authRouter.request(
+        '/api/admin/auth/forgot-password',
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) },
+        makeEnv()
+      );
+      return { status: response.status, body: await response.json() };
+    };
+    expect(await ask('admin@example.com')).toEqual(await ask('no-such-staff@example.com'));
+  });
 });
