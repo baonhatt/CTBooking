@@ -381,7 +381,7 @@ export function exportTransactionsData(
         if (t.paymentStatus === 'failed' || t.paymentStatus === 'cancelled') return 'Đã hủy';
         if (t.paymentStatus === 'expired') return 'Hết hạn thanh toán';
         if (t.paymentStatus === 'pending') return 'Chờ thanh toán';
-        if (t.is_used) return 'Đã sử dụng';
+        if (t.is_used) return 'Đã dùng';
         if (t.expired) return 'Vé hết hạn';
         return 'Chưa dùng';
       },

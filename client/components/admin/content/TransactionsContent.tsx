@@ -162,18 +162,35 @@ const renderPackageCell = (tx: Tx) => {
   );
 };
 
-// Status shown in the list: payment status first, then the ticket use state of a paid order
-const getTxListStatus = (tx: Tx): { text: string; tone: StatusTone } => {
-  if (tx.paymentStatus === 'expired') return { text: 'Hết hạn thanh toán', tone: 'neutral' };
-  if (tx.paymentStatus === 'failed' || tx.paymentStatus === 'cancelled') return { text: 'Đã hủy', tone: 'danger' };
-  if (tx.paymentStatus === 'pending') return { text: 'Chờ thanh toán', tone: 'warning' };
-  if (tx.paymentStatus === 'paid') {
-    if (tx.is_used) return { text: 'Đã sử dụng', tone: 'info' };
-    if (tx.expired) return { text: 'Vé hết hạn', tone: 'warning' };
+/**
+ * The state of an order as one badge, the same words in the list and in the detail dialog:
+ * payment status first, then the ticket use state of a paid order ("Chưa dùng / Đã dùng"). Null for an unknown status.
+ */
+const orderStatusOf = (
+  paymentStatus: string | undefined,
+  isUsed: boolean,
+  isExpired: boolean
+): { text: string; tone: StatusTone } | null => {
+  if (paymentStatus === 'expired') return { text: 'Hết hạn thanh toán', tone: 'neutral' };
+  if (paymentStatus === 'failed' || paymentStatus === 'cancelled') return { text: 'Đã hủy', tone: 'danger' };
+  if (paymentStatus === 'pending') return { text: 'Chờ thanh toán', tone: 'warning' };
+  if (paymentStatus === 'paid') {
+    if (isUsed) return { text: 'Đã dùng', tone: 'info' };
+    if (isExpired) return { text: 'Vé hết hạn', tone: 'warning' };
     return { text: 'Chưa dùng', tone: 'success' };
   }
-  return { text: 'Không rõ', tone: 'neutral' };
+  return null;
 };
+
+/** Two email addresses are the same one when they match trimmed and in lower case; an empty one matches nothing */
+const isSameEmail = (first?: string | null, second?: string | null) => {
+  const firstEmail = String(first || '').trim().toLowerCase();
+  return firstEmail !== '' && firstEmail === String(second || '').trim().toLowerCase();
+};
+
+// Status shown in the list
+const getTxListStatus = (tx: Tx): { text: string; tone: StatusTone } =>
+  orderStatusOf(tx.paymentStatus, Boolean(tx.is_used), Boolean(tx.expired)) ?? { text: 'Không rõ', tone: 'neutral' };
 
 const FILTER_SELECT_CLASS =
   'h-10 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-600/20';
@@ -335,7 +352,6 @@ export default function TransactionsContent({
   const navigate = useNavigate();
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedTxId, setSelectedTxId] = useState<number | null>(null);
-  const [selectedTxSummary, setSelectedTxSummary] = useState<Tx | null>(null);
   const [txDetails, setTxDetails] = useState<any>(null);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [detailsError, setDetailsError] = useState<string | null>(null);
@@ -357,10 +373,6 @@ export default function TransactionsContent({
       })();
     }
   }, [isDetailsOpen, selectedTxId]);
-
-  // Header values come from the list row until the detail has loaded
-  const headerBookingCode = txDetails?.booking_details?.booking_code || selectedTxSummary?.booking_code || '';
-  const headerTotalPrice = txDetails?.booking_details?.total_price ?? selectedTxSummary?.totalPrice;
 
   // The lines of the opened order; an order kept without lines falls back to its stored ticket count
   const detailItems = orderItemsOf(txDetails);
@@ -394,7 +406,6 @@ export default function TransactionsContent({
 
   const handleViewDetails = (tx: Tx) => {
     setSelectedTxId(Number(tx.id));
-    setSelectedTxSummary(tx);
     setIsDetailsOpen(true);
   };
   const SectionHeader = ({ color, title, icon }) => (
@@ -410,25 +421,22 @@ export default function TransactionsContent({
     value,
     color = 'text-gray-800',
     bold,
-    large,
-    tooltip
+    large
   }: {
     label: string;
     value: any;
     color?: string;
     bold?: boolean;
     large?: boolean;
-    tooltip?: string;
   }) => (
     <div>
       <p className="text-xs text-gray-400 font-medium leading-tight">{label}</p>
       <p
         className={`
-      ${large ? 'text-2xl font-black' : 'text-sm'} 
-      ${bold ? 'font-bold' : 'font-medium'} 
-      ${color} mt-0.5 ${tooltip ? 'cursor-help' : ''}
+      ${large ? 'text-2xl font-black' : 'text-sm'}
+      ${bold ? 'font-bold' : 'font-medium'}
+      ${color} mt-0.5
     `}
-        title={tooltip || ''}
       >
         {value || '---'}
       </p>
@@ -532,27 +540,25 @@ export default function TransactionsContent({
     notify.success(`Đã xuất ${data.length} đơn của trang ${currentPage} ra file Excel`);
   };
 
-  // One badge for the state of the open transaction, used in the modal title and in its payment section
-  const renderTxStatusBadge = (showCountdown: boolean) => {
+  // The state of the open order, shown once: in the dialog title (with the payment countdown while it waits)
+  const renderTxStatusBadge = () => {
     const paymentStatus = txDetails?.payment_info?.payment_status;
-    const isUsed = txDetails?.booking_details?.is_used;
-    const isExpired = txDetails?.payment_info?.expired;
-    if (paymentStatus === 'paid') {
-      if (isUsed) return <StatusBadge tone="info">Đã sử dụng</StatusBadge>;
-      if (isExpired) return <StatusBadge tone="warning">Vé hết hạn</StatusBadge>;
-      return <StatusBadge tone="success">Chưa dùng</StatusBadge>;
-    }
-    if (paymentStatus === 'pending') {
+    const status = orderStatusOf(
+      paymentStatus,
+      Boolean(txDetails?.booking_details?.is_used),
+      Boolean(txDetails?.payment_info?.expired)
+    );
+    if (!status) return null;
+    const badge = <StatusBadge tone={status.tone}>{status.text}</StatusBadge>;
+    if (paymentStatus === 'pending' && txDetails?.payment_expires_at) {
       return (
         <span className="inline-flex items-center gap-2">
-          {showCountdown && txDetails?.payment_expires_at && <CountdownTimer targetDate={txDetails.payment_expires_at} />}
-          <StatusBadge status="pending" />
+          <CountdownTimer targetDate={txDetails.payment_expires_at} />
+          {badge}
         </span>
       );
     }
-    if (paymentStatus === 'expired') return <StatusBadge tone="neutral">Hết hạn thanh toán</StatusBadge>;
-    if (paymentStatus === 'failed' || paymentStatus === 'cancelled') return <StatusBadge tone="danger">Đã hủy</StatusBadge>;
-    return null;
+    return badge;
   };
 
   const hasListFilter = Boolean(txQuery || fromDate || toDate || paymentMethod || bookingTypeFilter !== 'all');
@@ -956,20 +962,7 @@ export default function TransactionsContent({
         mode="view"
         size="lg"
         title="Chi tiết đơn"
-        subtitle={
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span className="flex items-center gap-2">
-              Mã đặt vé:
-              <span className="font-bold text-slate-900">
-                <CopyableText text={headerBookingCode} label="mã đặt vé" />
-              </span>
-            </span>
-            <span>
-              Tổng tiền: <span className="font-bold text-emerald-700">{formatVnd(headerTotalPrice)}</span>
-            </span>
-          </span>
-        }
-        titleExtra={renderTxStatusBadge(true)}
+        titleExtra={renderTxStatusBadge()}
         footer={<AdminDialogFooter onCancel={() => setIsDetailsOpen(false)} cancelText={ADMIN_TEXT.close} />}
       >
         <div>
@@ -988,20 +981,19 @@ export default function TransactionsContent({
                     <div className="bg-slate-50 rounded-xl p-5 border border-slate-100 space-y-4 shadow-sm">
                       <InfoRow label="Họ và tên" value={txDetails.user?.fullname} bold />
                       <InfoRow label="Email" value={txDetails.user?.email} color="text-blue-600" />
-                      <InfoRow
-                        label="Email tài khoản"
-                        value={txDetails.user?.email_auth ? txDetails.user?.email_auth : 'Khách vãng lai'}
-                        color="text-red-600"
-                      />
-                      <div className="flex justify-between items-end border-t border-slate-200/60 pt-3 gap-2">
+                      {/* The sign-in email only when it is not the same address as the order email */}
+                      {isSameEmail(txDetails.user?.email_auth, txDetails.user?.email) ? null : (
+                        <InfoRow label="Email tài khoản" value={txDetails.user?.email_auth || 'Khách vãng lai'} />
+                      )}
+                      <div className="flex flex-wrap justify-between items-end border-t border-slate-200/60 pt-3 gap-2">
                         <InfoRow label="Số điện thoại" value={txDetails.user?.phone} />
                         <InfoRow
                           label="Chi nhánh"
-                          value={txDetails.branch?.name || 'Chưa có chi nhánh'}
-                          bold
+                          value={
+                            txDetails.branch?.name ? <BranchName name={txDetails.branch.name} /> : 'Chưa có chi nhánh'
+                          }
                           color="text-slate-900"
                         />
-                        <StatusBadge status={txDetails.user?.is_active ? 'active' : 'locked'} />
                       </div>
                     </div>
                   </div>
@@ -1012,10 +1004,7 @@ export default function TransactionsContent({
                       <>
                         <SectionHeader color="text-purple-600" title="Trải nghiệm VR" icon={<Gamepad2 size={16} />} />
                         <div className="bg-purple-50/40 rounded-xl p-5 border border-purple-100 space-y-4 shadow-sm">
-                          <div className="flex justify-between items-center">
-                            <InfoRow label="Tổng gói VR" value={`${detailVrLines.length} loại`} bold />
-                            <span className="text-[14px] font-bold text-slate-600">Tổng lượt chơi: {detailQuantity}</span>
-                          </div>
+                          <InfoRow label="Tổng gói VR" value={`${detailVrLines.length} loại`} bold />
                           <OrderItemsTable items={detailVrLines} kind="vr" />
                           {renderVoucherSummary()}
                           <div className="flex justify-between items-end border-t border-purple-200/30 pt-3">
@@ -1027,7 +1016,7 @@ export default function TransactionsContent({
                             />
                             <div className="text-right">
                               <p className="text-[11px] text-purple-600 uppercase font-bold">Tổng tiền</p>
-                              <p className="text-3xl font-black text-emerald-700">
+                              <p className="text-2xl font-bold text-slate-900">
                                 {formatVnd(txDetails.booking_details?.total_price)}
                               </p>
                             </div>
@@ -1066,7 +1055,7 @@ export default function TransactionsContent({
                                   {formatVnd(txDetails.booking_details?.original_total_price)}
                                 </p>
                               )}
-                              <p className="text-3xl font-black text-emerald-700 drop-shadow-sm">
+                              <p className="text-2xl font-bold text-slate-900">
                                 {formatVnd(txDetails.booking_details?.total_price)}
                               </p>
                             </div>
@@ -1077,11 +1066,11 @@ export default function TransactionsContent({
                   </div>
                 </div>
 
-                {/* Phần 3: Trạng thái & Đối soát */}
+                {/* Phần 3: Thanh toán & đối soát (the order state is in the dialog title only) */}
                 <div className="space-y-4">
                   <SectionHeader
                     color="text-emerald-600"
-                    title="Đối soát & trạng thái"
+                    title="Thanh toán & đối soát"
                     icon={<CheckIcon size={16} />}
                   />
                   <div
@@ -1089,18 +1078,7 @@ export default function TransactionsContent({
                       txDetails.payment_info?.expired ? 'border-red-200' : 'border-slate-200'
                     }`}
                   >
-                    {/* Hàng 1: Trạng thái và Check-in */}
-                    <div
-                      className={`flex justify-between p-5 items-center ${
-                        txDetails.payment_info?.expired ? 'bg-red-50/30' : 'bg-slate-50/50'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        {renderTxStatusBadge(false) ?? <StatusBadge tone="neutral">Không khả dụng</StatusBadge>}
-                      </div>
-                    </div>
-
-                    {/* Hàng 2: Mã đặt vé & Đối soát */}
+                    {/* Hàng 1: Mã đặt vé & Đối soát */}
                     <div className="grid grid-cols-1 md:grid-cols-3 p-6 gap-8">
                       <div>
                         <p className="text-[11px] text-slate-400 uppercase font-bold mb-2">Phương thức</p>
@@ -1110,7 +1088,7 @@ export default function TransactionsContent({
                       </div>
 
                       <div className="md:border-x md:px-8">
-                        <p className="text-[11px] text-blue-500 uppercase font-bold mb-2 italic whitespace-nowrap">
+                        <p className="text-[11px] text-slate-400 uppercase font-bold mb-2 whitespace-nowrap">
                           Mã đặt vé
                         </p>
                         <div
@@ -1143,7 +1121,7 @@ export default function TransactionsContent({
                       </div>
                     </div>
 
-                    {/* Hàng 2b: every money row of the order (reconciliation with the bank statement) */}
+                    {/* Hàng 2: every money row of the order (reconciliation with the bank statement) */}
                     {Array.isArray(txDetails.payment_rows) && txDetails.payment_rows.length > 0 && (
                       <OrderMoneyRows rows={txDetails.payment_rows} />
                     )}
@@ -1216,11 +1194,6 @@ export default function TransactionsContent({
                                       : 'text-emerald-600'
                                 }
                                 bold
-                                tooltip={
-                                  txDetails.payment_info?.expiry_date && !txDetails.payment_info?.expired
-                                    ? `Hết hạn: ${formatDate(txDetails.payment_info.expiry_date)}`
-                                    : ''
-                                }
                               />
                             </div>
                           )}
