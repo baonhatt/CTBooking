@@ -3,6 +3,7 @@ import { payFreeOrderNow } from './free-order';
 import { updatePaymentImpl } from './update';
 import { packageOfferedAtBranch } from '../../../lib/catalog-scope';
 import { makeSqliteDb, insertRows } from '../../../test-utils/sqlite-db';
+import { logAuditAction } from '../../../lib/audit-logger';
 import { isAssetReplaced } from '../../admin/site-media';
 
 vi.mock('./update', () => ({ updatePaymentImpl: vi.fn() }));
@@ -21,6 +22,16 @@ describe('0đ orders are paid at once', () => {
 
     expect(result).toEqual({ payment_status: 'paid', booking_code: 'A7K9M2B5' });
     expect((updatePaymentImpl as any).mock.calls[0][1]).toMatchObject({ payment_id: 8, payment_status: 'paid', only_open_pending: true });
+  });
+
+  it('the activity log names the order by its booking code, never its internal id', async () => {
+    (updatePaymentImpl as any).mockResolvedValue({ status: 200, booking: { payment_status: 'paid', booking_code: 'A7K9M2B5' } });
+
+    await payFreeOrderNow(dbWith({ id: 8, total_price: 0, voucher_id: 3, pay_txt_code: 'CS000000000008' }), { ...tables, auditLogs: {} }, 8);
+
+    const sentence = (logAuditAction as any).mock.calls[0][5];
+    expect(sentence).toBe('Đơn A7K9M2B5 0 đ (voucher 100%) được xác nhận ngay, không cần chuyển khoản.');
+    expect(sentence).not.toContain('#8');
   });
 
   it('an order that costs money, or 0đ without a voucher, keeps the normal QR payment', async () => {

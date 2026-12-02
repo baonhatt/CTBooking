@@ -39,6 +39,8 @@ export async function payFreeOrderNow(
   if (String(paidBooking?.payment_status || '').toLowerCase() !== 'paid') return null;
 
   if (tables?.auditLogs) {
+    // The order is named by its booking code (made when it is paid), else its transfer content; never its internal id
+    const orderCode = paidBooking.booking_code || booking.booking_code || booking.pay_txt_code || 'chưa có mã đặt vé';
     try {
       await logAuditAction(
         anyDb,
@@ -46,7 +48,7 @@ export async function payFreeOrderNow(
         'free_order_paid',
         'booking',
         booking.id,
-        `Đơn #${booking.id} 0đ (voucher 100%) được xác nhận ngay, không cần chuyển khoản.`,
+        `Đơn ${orderCode} 0 đ (voucher 100%) được xác nhận ngay, không cần chuyển khoản.`,
         null,
         'system',
         'Hệ thống'
