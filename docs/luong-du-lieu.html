@@ -355,7 +355,7 @@ const DB = /*DB-START*/{"takenAt":"2026-12-01T06:19:43.928Z","groups":[{"id":"ca
 // ==================== DOC ====================
 const DOC = {
   written: '01/12/2026',
-  commit: '67c89ce',
+  commit: '59a64c7',
   commitNote: 'nhánh main sau đợt sửa lỗi A + B ngày 01/12/2026 (đơn theo tài khoản, OTP khách, sổ tiền, chi nhánh, nhân viên); chưa lên live'
 };
 
@@ -4635,8 +4635,8 @@ const MODULES = [
     "where": "Admin › Chi nhánh",
     "intro": [
       "Trang “Quản lý chi nhánh” {{client/pages/admin/Branches.tsx:314}}. Bảng chính [[branches]] (tên, mã, liên hệ, cờ mặc định / hoạt động / mở cửa, JSON [[branches.settings]] cho hotline, bản đồ, hạn vé, pháp lý) cùng hai bảng riêng: [[branch_banners]] (ảnh carousel) và [[branch_payment_accounts]] (tài khoản ngân hàng, mỗi chi nhánh 1 dòng) {{server/lib/catalog-lists.ts:4-12}}. API vẫn trả banner dạng `banner_images` và tài khoản dạng `settings.payment_config` {{server/lib/catalog-lists.ts:292-304}}.",
-      "Quyền mặc định: **Nhân viên rạp** không có {{server/lib/rbac-seed.ts:131-137}} · **Quản lý rạp**: chỉ `branches:view` {{server/lib/rbac-seed.ts:167}} · **Quản trị chi nhánh**: thêm `branches:edit` {{server/lib/rbac-seed.ts:193}} — chỉ sửa **thông tin hiển thị** của chi nhánh mình {{server/lib/rbac-seed.ts:87-93}} · Thêm, ẩn / hiện, mở / đóng cửa, xóa, khôi phục: **chỉ Super Admin**, router chặn cả khi vai trò có quyền {{worker/src/routes/admin/branches.router.ts:30-31}}, {{worker/src/routes/admin/branches.router.ts:257-260}}.",
-      "Chi nhánh mặc định phục vụ khách chưa chọn chi nhánh {{server/lib/catalog-scope.ts:552-569}}; nó luôn phải hoạt động, không đóng cửa, không xóa được {{server/routes/admin/branches.ts:409-411}}, {{server/routes/admin/branches.ts:791}}, {{server/routes/admin/branches.ts:664-666}}."
+      "Quyền mặc định: **Nhân viên rạp** không có {{server/lib/rbac-seed.ts:131-137}} · **Quản lý rạp**: chỉ `branches:view` {{server/lib/rbac-seed.ts:167}} · **Quản trị chi nhánh**: thêm `branches:edit` {{server/lib/rbac-seed.ts:193}} — chỉ sửa **thông tin hiển thị** của chi nhánh mình {{server/lib/rbac-seed.ts:87-93}} · Thêm, ẩn / hiện, mở / đóng cửa, xóa, khôi phục: **chỉ Super Admin**, router chặn cả khi vai trò có quyền {{worker/src/routes/admin/branches.router.ts:30-31}}, {{worker/src/routes/admin/branches.router.ts:259-262}}.",
+      "Chi nhánh mặc định phục vụ khách chưa chọn chi nhánh {{server/lib/catalog-scope.ts:552-569}}; nó luôn phải hoạt động, không đóng cửa, không xóa được {{server/routes/admin/branches.ts:409-411}}, {{server/routes/admin/branches.ts:794}}, {{server/routes/admin/branches.ts:664-666}}."
     ],
     "files": [
       "client/pages/admin/Branches.tsx",
@@ -5288,8 +5288,8 @@ const MODULES = [
             "type": "—",
             "req": false,
             "form": "Mở trang `/deleted/branches` {{client/pages/admin/Branches.tsx:346}}; trang đó gọi `GET /api/admin/deleted/branches` {{client/pages/admin/DeletedBranches.tsx:69}}.",
-            "server": "Chỉ Super Admin {{worker/src/routes/admin/branches.router.ts:318}}.",
-            "role": "Đọc chi nhánh có [[branches.deleted_at]] + tên người xóa [[staffs.fullname]] {{server/routes/admin/branches.ts:883-904}}."
+            "server": "Chỉ Super Admin {{worker/src/routes/admin/branches.router.ts:320}}.",
+            "role": "Đọc chi nhánh có [[branches.deleted_at]] + tên người xóa [[staffs.fullname]] {{server/routes/admin/branches.ts:886-907}}."
           }
         ],
         "request": {
@@ -5316,7 +5316,7 @@ const MODULES = [
               "method": "GET",
               "path": "/api/admin/deleted/branches",
               "perm": "branches:view_deleted",
-              "note": "Chỉ Super Admin {{worker/src/routes/admin/branches.router.ts:313-343}}."
+              "note": "Chỉ Super Admin {{worker/src/routes/admin/branches.router.ts:315-345}}."
             }
           ],
           "body": "// Không có body; tham số trên URL client/lib/api/branches.ts:3-22",
@@ -5388,7 +5388,7 @@ const MODULES = [
             "type": "—",
             "req": false,
             "form": "Chi nhánh mặc định đang bật: công tắc bị khóa, tooltip “Không thể ẩn chi nhánh mặc định…” {{client/pages/admin/Branches.tsx:436-445}}, {{client/pages/admin/Branches.tsx:248-254}}.",
-            "server": "Không thấy → 404 “Không tìm thấy chi nhánh” {{server/routes/admin/branches.ts:824}}; tắt chi nhánh mặc định → 400 {{server/routes/admin/branches.ts:829}}, {{server/routes/admin/branches.ts:410-418}}; tắt khi có đơn `pending` tạo trong 15 phút → 400 “Không thể ẩn chi nhánh lúc này. Có N khách hàng đang thực hiện thanh toán…” {{server/routes/admin/branches.ts:830}}, {{server/routes/admin/branches.ts:434-447}}. Router giữ mã 400 / 404, còn lại 500 {{worker/src/routes/admin/branches.router.ts:241-244}}.",
+            "server": "Không thấy → 404 “Không tìm thấy chi nhánh” {{server/routes/admin/branches.ts:827}}; tắt chi nhánh mặc định → 400 {{server/routes/admin/branches.ts:832}}, {{server/routes/admin/branches.ts:410-418}}; tắt khi có đơn `pending` tạo trong 15 phút → 400 “Không thể ẩn chi nhánh lúc này. Có N khách hàng đang thực hiện thanh toán…” {{server/routes/admin/branches.ts:833}}, {{server/routes/admin/branches.ts:434-447}}. Router giữ mã 400 / 404, còn lại 500 {{worker/src/routes/admin/branches.router.ts:243-246}}.",
             "role": "Đảo [[branches.is_active]]."
           }
         ],
@@ -5398,40 +5398,40 @@ const MODULES = [
               "method": "POST",
               "path": "/api/admin/branches/:id/toggle-status",
               "perm": "branches:toggle_status",
-              "note": "Người không phải Super Admin → 403 {{worker/src/routes/admin/branches.router.ts:217}}. Trả { ok, is_active } {{worker/src/routes/admin/branches.router.ts:212-247}}."
+              "note": "Người không phải Super Admin → 403 {{worker/src/routes/admin/branches.router.ts:219}}. Trả { ok, is_active } {{worker/src/routes/admin/branches.router.ts:214-249}}."
             }
           ],
           "body": "// Không có body client/lib/api/branches.ts:108-112",
-          "who": "`branches:toggle_status` không có trong vai trò mặc định nào {{server/lib/rbac-seed.ts:131-194}} + router chặn {{worker/src/routes/admin/branches.router.ts:217}} → **chỉ Super Admin**.",
+          "who": "`branches:toggle_status` không có trong vai trò mặc định nào {{server/lib/rbac-seed.ts:131-194}} + router chặn {{worker/src/routes/admin/branches.router.ts:219}} → **chỉ Super Admin**.",
           "scope": "Không áp dụng (chỉ Super Admin)."
         },
         "writes": [
           {
             "from": "(không có ô nhập)",
             "to": "[[branches.is_active]]",
-            "how": "= NOT giá trị hiện tại {{server/routes/admin/branches.ts:826}}, {{server/routes/admin/branches.ts:833-836}}."
+            "how": "= NOT giá trị hiện tại {{server/routes/admin/branches.ts:829}}, {{server/routes/admin/branches.ts:836-839}}."
           }
         ],
         "auto": [
           {
             "col": "[[branches.updated_at]]",
             "kind": "now",
-            "how": "ISO UTC {{server/routes/admin/branches.ts:835}}."
+            "how": "ISO UTC {{server/routes/admin/branches.ts:838}}."
           }
         ],
         "extras": [
-          "[[audit_logs]]: `action` = `update`, `entity_type` = `branch`; [[audit_logs.old_values]] = câu “Kích hoạt / Ẩn chi nhánh: <tên>”, new_values trống {{server/routes/admin/branches.ts:838-850}}, {{server/lib/audit-logger.ts:67}}.",
+          "[[audit_logs]]: `action` = `update`, `entity_type` = `branch`; [[audit_logs.old_values]] = câu “Kích hoạt / Ẩn chi nhánh: <tên>”, new_values trống {{server/routes/admin/branches.ts:841-853}}, {{server/lib/audit-logger.ts:67}}.",
           "Email: không gửi."
         ],
-        "batch": "Một câu UPDATE rồi ghi [[audit_logs]] {{server/routes/admin/branches.ts:833-850}}.",
+        "batch": "Một câu UPDATE rồi ghi [[audit_logs]] {{server/routes/admin/branches.ts:836-853}}.",
         "life": {
           "change": [
             "Chỉ [[branches.is_active]] và updated_at."
           ],
           "locked": [
-            "Chi nhánh mặc định không tắt được {{server/routes/admin/branches.ts:829}}.",
-            "Đang có khách thanh toán (đơn `pending` tạo trong 15 phút) thì không tắt được {{server/routes/admin/branches.ts:830}}.",
-            "Theo vai trò: chỉ Super Admin {{worker/src/routes/admin/branches.router.ts:217}}."
+            "Chi nhánh mặc định không tắt được {{server/routes/admin/branches.ts:832}}.",
+            "Đang có khách thanh toán (đơn `pending` tạo trong 15 phút) thì không tắt được {{server/routes/admin/branches.ts:833}}.",
+            "Theo vai trò: chỉ Super Admin {{worker/src/routes/admin/branches.router.ts:219}}."
           ],
           "remove": [
             "Không xóa gì. Chi nhánh tắt: web khách không thấy (không vào danh sách, không lấy được dữ liệu) {{server/routes/user/public-catalog.ts:33}}, {{server/lib/catalog-scope.ts:567-575}}; đặt đơn bị từ chối “Chi nhánh hiện đang ngừng hoạt động.” {{server/lib/booking-branch.ts:42}}."
@@ -5441,7 +5441,7 @@ const MODULES = [
           ]
         },
         "notes": [
-          "Tắt hoạt động kiểm đơn đang thanh toán giống “đóng cửa”: cùng một hàm, đếm đơn `pending` của chi nhánh tạo trong 15 phút gần nhất {{server/routes/admin/branches.ts:830}}, {{server/routes/admin/branches.ts:434-447}}."
+          "Tắt hoạt động kiểm đơn đang thanh toán giống “đóng cửa”: cùng một hàm, đếm đơn `pending` của chi nhánh tạo trong 15 phút gần nhất {{server/routes/admin/branches.ts:833}}, {{server/routes/admin/branches.ts:434-447}}."
         ]
       },
       {
@@ -5465,7 +5465,7 @@ const MODULES = [
             "type": "—",
             "req": false,
             "form": "Đóng chi nhánh mặc định → “Không thể đóng cửa chi nhánh mặc định”; danh sách có đơn chờ thanh toán → báo lỗi, không gửi {{client/pages/admin/Branches.tsx:275-284}}.",
-            "server": "Đóng chi nhánh mặc định → 400 “Không thể đóng cửa chi nhánh mặc định.” {{server/routes/admin/branches.ts:791}}; có đơn `pending` tạo trong 15 phút → 400 “Không thể đóng cửa chi nhánh lúc này. Có N khách hàng đang thực hiện thanh toán…” {{server/routes/admin/branches.ts:792}}, {{server/routes/admin/branches.ts:434-447}}.",
+            "server": "Đóng chi nhánh mặc định → 400 “Không thể đóng cửa chi nhánh mặc định.” {{server/routes/admin/branches.ts:794}}; có đơn `pending` tạo trong 15 phút → 400 “Không thể đóng cửa chi nhánh lúc này. Có N khách hàng đang thực hiện thanh toán…” {{server/routes/admin/branches.ts:795}}, {{server/routes/admin/branches.ts:434-447}}.",
             "role": "Đảo [[branches.is_open]]."
           },
           {
@@ -5485,7 +5485,7 @@ const MODULES = [
               "method": "POST",
               "path": "/api/admin/branches/:id/toggle-open",
               "perm": "branches:edit",
-              "note": "Người không phải Super Admin → 403 “Chỉ Super Admin được đóng / mở cửa chi nhánh” {{worker/src/routes/admin/branches.router.ts:257-260}}. Lỗi có statusCode 400 / 404 (chi nhánh mặc định, có khách đang thanh toán, không thấy) giữ mã, còn lại 500 {{worker/src/routes/admin/branches.router.ts:279-281}}."
+              "note": "Người không phải Super Admin → 403 “Chỉ Super Admin được đóng / mở cửa chi nhánh” {{worker/src/routes/admin/branches.router.ts:259-262}}. Lỗi có statusCode 400 / 404 (chi nhánh mặc định, có khách đang thanh toán, không thấy) giữ mã, còn lại 500 {{worker/src/routes/admin/branches.router.ts:281-283}}."
             },
             {
               "method": "GET",
@@ -5495,35 +5495,35 @@ const MODULES = [
             }
           ],
           "body": "// Không có body client/lib/api/branches.ts:102-106",
-          "who": "Router cần `branches:edit` {{worker/src/routes/admin/branches.router.ts:252}} **và** Super Admin {{worker/src/routes/admin/branches.router.ts:258}} → chỉ Super Admin.",
+          "who": "Router cần `branches:edit` {{worker/src/routes/admin/branches.router.ts:254}} **và** Super Admin {{worker/src/routes/admin/branches.router.ts:260}} → chỉ Super Admin.",
           "scope": "Không áp dụng (chỉ Super Admin)."
         },
         "writes": [
           {
             "from": "(không có ô nhập)",
             "to": "[[branches.is_open]]",
-            "how": "= NOT giá trị hiện tại {{server/routes/admin/branches.ts:788}}, {{server/routes/admin/branches.ts:795-798}}."
+            "how": "= NOT giá trị hiện tại {{server/routes/admin/branches.ts:791}}, {{server/routes/admin/branches.ts:798-801}}."
           }
         ],
         "auto": [
           {
             "col": "[[branches.updated_at]]",
             "kind": "now",
-            "how": "{{server/routes/admin/branches.ts:797}}"
+            "how": "{{server/routes/admin/branches.ts:800}}"
           }
         ],
         "extras": [
-          "[[audit_logs]]: `action` = `update`, `entity_type` = `branch`; [[audit_logs.old_values]] = câu “Mở cửa / Đóng cửa chi nhánh: <tên>”, new_values trống {{server/routes/admin/branches.ts:800-812}}.",
+          "[[audit_logs]]: `action` = `update`, `entity_type` = `branch`; [[audit_logs.old_values]] = câu “Mở cửa / Đóng cửa chi nhánh: <tên>”, new_values trống {{server/routes/admin/branches.ts:803-815}}.",
           "Email: không gửi (kể cả cho khách có vé chưa dùng)."
         ],
-        "batch": "Một câu UPDATE rồi ghi [[audit_logs]] {{server/routes/admin/branches.ts:795-812}}.",
+        "batch": "Một câu UPDATE rồi ghi [[audit_logs]] {{server/routes/admin/branches.ts:798-815}}.",
         "life": {
           "change": [
             "Chỉ [[branches.is_open]] và updated_at."
           ],
           "locked": [
-            "Chi nhánh mặc định không đóng được {{server/routes/admin/branches.ts:791}}.",
-            "Theo vai trò: chỉ Super Admin {{worker/src/routes/admin/branches.router.ts:258-260}}."
+            "Chi nhánh mặc định không đóng được {{server/routes/admin/branches.ts:794}}.",
+            "Theo vai trò: chỉ Super Admin {{worker/src/routes/admin/branches.router.ts:260-262}}."
           ],
           "remove": [
             "Không xóa gì. Chi nhánh đóng: không có trong danh sách chi nhánh của web khách {{server/routes/user/public-catalog.ts:33}}; đặt đơn mới bị từ chối “Chi nhánh hiện đang đóng cửa. Vui lòng quay lại sau.” {{server/lib/booking-branch.ts:43}}. Vé đã bán vẫn còn."
@@ -5533,7 +5533,7 @@ const MODULES = [
           ]
         },
         "notes": [
-          "Server chặn đơn `pending` của chi nhánh tạo trong 15 phút gần nhất {{server/routes/admin/branches.ts:792}}, {{server/routes/admin/branches.ts:434-447}}; màn hình chặn theo `pending_bookings_count` của danh sách, cũng là 15 phút {{server/routes/admin/branches.ts:195}}."
+          "Server chặn đơn `pending` của chi nhánh tạo trong 15 phút gần nhất {{server/routes/admin/branches.ts:795}}, {{server/routes/admin/branches.ts:434-447}}; màn hình chặn theo `pending_bookings_count` của danh sách, cũng là 15 phút {{server/routes/admin/branches.ts:195}}."
         ]
       },
       {
@@ -5551,12 +5551,12 @@ const MODULES = [
         "fields": [
           {
             "label": "Nút Xóa + hộp xác nhận",
-            "sub": "“Hành động này không thể hoàn tác.” {{client/pages/admin/Branches.tsx:507-508}}",
+            "sub": "“Bạn có thể khôi phục lại từ mục \"Xem đã xóa\".” {{client/pages/admin/Branches.tsx:507-508}}",
             "code": "—",
             "type": "—",
             "req": false,
             "form": "Không kiểm trước; lỗi server hiện bằng thông báo {{client/pages/admin/Branches.tsx:232-245}}.",
-            "server": "Lần lượt: mặc định → “Không thể xóa chi nhánh mặc định” {{server/routes/admin/branches.ts:664-666}}; còn phim / gói vé / voucher / bài viết / ảnh-video **chưa xóa** gắn riêng với chi nhánh → “Không thể xóa chi nhánh vì còn … Hãy bỏ chi nhánh khỏi các mục đó trước.” {{server/routes/admin/branches.ts:668-680}}, {{server/lib/catalog-scope.ts:731-756}}; có **bất kỳ** đơn nào → “… có N giao dịch trong lịch sử” {{server/routes/admin/branches.ts:682-689}}; còn nhân viên được gán → “… có N nhân viên đang được gán” {{server/routes/admin/branches.ts:691-699}}.",
+            "server": "Lần lượt: mặc định → “Không thể xóa chi nhánh mặc định” {{server/routes/admin/branches.ts:664-666}}; còn phim / gói vé / voucher / bài viết / ảnh-video **chưa xóa** gắn riêng với chi nhánh → “Không thể xóa chi nhánh vì còn … Hãy bỏ chi nhánh khỏi các mục đó trước.” {{server/routes/admin/branches.ts:668-683}}, {{server/lib/catalog-scope.ts:731-756}}; có **bất kỳ** đơn nào → “… có N giao dịch trong lịch sử” {{server/routes/admin/branches.ts:685-692}}; còn nhân viên được gán → “… có N nhân viên đang được gán” {{server/routes/admin/branches.ts:694-702}}.",
             "role": "Xóa mềm: [[branches.deleted_at]], [[branches.deleted_by_staff_id]], [[branches.is_active]] = false."
           },
           {
@@ -5566,8 +5566,8 @@ const MODULES = [
             "type": "—",
             "req": false,
             "form": "Có hộp xác nhận {{client/pages/admin/DeletedBranches.tsx:234-242}}.",
-            "server": "Không thấy → 404 {{server/routes/admin/branches.ts:747-751}}.",
-            "role": "[[branches.is_active]] = true, [[branches.deleted_at]] = NULL {{server/routes/admin/branches.ts:754}}."
+            "server": "Không thấy → 404 {{server/routes/admin/branches.ts:750-754}}.",
+            "role": "[[branches.is_active]] = true, [[branches.deleted_at]] = NULL {{server/routes/admin/branches.ts:757}}."
           }
         ],
         "request": {
@@ -5576,45 +5576,45 @@ const MODULES = [
               "method": "DELETE",
               "path": "/api/admin/branches/:id",
               "perm": "branches:delete",
-              "note": "Người không phải Super Admin → 403 {{worker/src/routes/admin/branches.router.ts:179}}. Lỗi nghiệp vụ trả **500** {{worker/src/routes/admin/branches.router.ts:207-209}}."
+              "note": "Người không phải Super Admin → 403 {{worker/src/routes/admin/branches.router.ts:179}}. Từ chối (chi nhánh mặc định, còn mục gắn, có đơn) trả **400** kèm câu: hàm xóa ném lỗi mã 400 {{server/routes/admin/branches.ts:665}}, {{server/routes/admin/branches.ts:679-682}}, {{server/routes/admin/branches.ts:691}}, router giữ mã 400; lỗi khác 500 {{worker/src/routes/admin/branches.router.ts:207-211}}."
             },
             {
               "method": "POST",
               "path": "/api/admin/branches/:id/restore",
               "perm": "branches:restore",
-              "note": "Chỉ Super Admin {{worker/src/routes/admin/branches.router.ts:286-311}}."
+              "note": "Chỉ Super Admin {{worker/src/routes/admin/branches.router.ts:288-313}}."
             },
             {
               "method": "GET",
               "path": "/api/admin/deleted/branches",
               "perm": "branches:view_deleted",
-              "note": "Chỉ Super Admin {{worker/src/routes/admin/branches.router.ts:313-343}}."
+              "note": "Chỉ Super Admin {{worker/src/routes/admin/branches.router.ts:315-345}}."
             }
           ],
           "body": "// Không có body client/lib/api/branches.ts:96-100",
-          "who": "`branches:delete`, `branches:restore`, `branches:view_deleted` không có trong vai trò mặc định nào {{server/lib/rbac-seed.ts:131-194}} + router chặn {{worker/src/routes/admin/branches.router.ts:179}}, {{worker/src/routes/admin/branches.router.ts:291}}, {{worker/src/routes/admin/branches.router.ts:318}} → **chỉ Super Admin**.",
+          "who": "`branches:delete`, `branches:restore`, `branches:view_deleted` không có trong vai trò mặc định nào {{server/lib/rbac-seed.ts:131-194}} + router chặn {{worker/src/routes/admin/branches.router.ts:179}}, {{worker/src/routes/admin/branches.router.ts:293}}, {{worker/src/routes/admin/branches.router.ts:320}} → **chỉ Super Admin**.",
           "scope": "Không áp dụng (chỉ Super Admin)."
         },
         "writes": [
           {
             "from": "Xóa",
             "to": "[[branches.is_active]]",
-            "how": "= false {{server/routes/admin/branches.ts:706}}."
+            "how": "= false {{server/routes/admin/branches.ts:709}}."
           },
           {
             "from": "Xóa",
             "to": "[[branches.deleted_at]]",
-            "how": "= giờ hiện tại ISO {{server/routes/admin/branches.ts:701}}, {{server/routes/admin/branches.ts:706}}."
+            "how": "= giờ hiện tại ISO {{server/routes/admin/branches.ts:704}}, {{server/routes/admin/branches.ts:709}}."
           },
           {
             "from": "Xóa",
             "to": "[[branches.deleted_by_staff_id]]",
-            "how": "= id người xóa {{server/routes/admin/branches.ts:706}}."
+            "how": "= id người xóa {{server/routes/admin/branches.ts:709}}."
           },
           {
             "from": "Khôi phục",
             "to": "[[branches.is_active]], [[branches.deleted_at]]",
-            "how": "true, NULL {{server/routes/admin/branches.ts:754}}."
+            "how": "true, NULL {{server/routes/admin/branches.ts:757}}."
           }
         ],
         "auto": [
@@ -5626,27 +5626,27 @@ const MODULES = [
           {
             "col": "[[branches.updated_at]]",
             "kind": "other",
-            "how": "Không đổi khi xóa {{server/routes/admin/branches.ts:704-707}} và khi khôi phục {{server/routes/admin/branches.ts:754}}."
+            "how": "Không đổi khi xóa {{server/routes/admin/branches.ts:707-710}} và khi khôi phục {{server/routes/admin/branches.ts:757}}."
           }
         ],
         "extras": [
-          "[[audit_logs]] khi xóa: `action` = `delete`, old_values / new_values = JSON trước / sau {{server/routes/admin/branches.ts:709-732}}.",
-          "[[audit_logs]] khi khôi phục: `action` = `restore`, old_values / new_values = JSON {{server/routes/admin/branches.ts:756-774}}.",
+          "[[audit_logs]] khi xóa: `action` = `delete`, old_values / new_values = JSON trước / sau {{server/routes/admin/branches.ts:712-735}}.",
+          "[[audit_logs]] khi khôi phục: `action` = `restore`, old_values / new_values = JSON {{server/routes/admin/branches.ts:759-777}}.",
           "Email: không gửi."
         ],
-        "batch": "Các bước kiểm (đọc) → một câu UPDATE → [[audit_logs]] {{server/routes/admin/branches.ts:658-734}}.",
+        "batch": "Các bước kiểm (đọc) → một câu UPDATE → [[audit_logs]] {{server/routes/admin/branches.ts:658-737}}.",
         "life": {
           "change": [
             "Chỉ is_active, deleted_at, deleted_by_staff_id."
           ],
           "locked": [
             "Chi nhánh mặc định không xóa được {{server/routes/admin/branches.ts:664-666}}.",
-            "Chi nhánh đã có đơn **không bao giờ** xóa được (đếm mọi đơn, mọi trạng thái) {{server/routes/admin/branches.ts:682-689}}; chỉ tắt hoạt động.",
+            "Chi nhánh đã có đơn **không bao giờ** xóa được (đếm mọi đơn, mọi trạng thái) {{server/routes/admin/branches.ts:685-692}}; chỉ tắt hoạt động.",
             "Theo vai trò: chỉ Super Admin."
           ],
           "remove": [
-            "**Xóa mềm** (UPDATE) {{server/routes/admin/branches.ts:703-707}}. Không có xóa thật trong code.",
-            "`branchUsage` chỉ đếm bản ghi gắn **riêng** chi nhánh (dòng nối) và chưa xóa; bản ghi “tất cả chi nhánh” không tính; bài viết không có deleted_at nên bài `archived` vẫn tính {{server/lib/catalog-scope.ts:727-742}}. Suất chiếu ([[showtimes]]) không được kiểm {{server/routes/admin/branches.ts:668-699}}."
+            "**Xóa mềm** (UPDATE) {{server/routes/admin/branches.ts:706-710}}. Không có xóa thật trong code.",
+            "`branchUsage` chỉ đếm bản ghi gắn **riêng** chi nhánh (dòng nối) và chưa xóa; bản ghi “tất cả chi nhánh” không tính; bài viết không có deleted_at nên bài `archived` vẫn tính {{server/lib/catalog-scope.ts:727-742}}. Suất chiếu ([[showtimes]]) không được kiểm {{server/routes/admin/branches.ts:668-702}}."
           ],
           "cascade": [
             "Xóa mềm không đụng bảng con: dòng nối, banner, tài khoản ngân hàng, gán nhân viên giữ nguyên.",
@@ -5654,7 +5654,7 @@ const MODULES = [
           ]
         },
         "notes": [
-          "Khôi phục không xóa [[branches.deleted_by_staff_id]] và luôn bật lại is_active {{server/routes/admin/branches.ts:754}}.",
+          "Khôi phục không xóa [[branches.deleted_by_staff_id]] và luôn bật lại is_active {{server/routes/admin/branches.ts:757}}.",
           "Mã của chi nhánh đã xóa vẫn bị giữ: thêm chi nhánh mới cùng mã bị từ chối {{server/routes/admin/branches.ts:17-30}}."
         ]
       }
@@ -7173,7 +7173,7 @@ const MODULES = [
       {
         "id": "delete",
         "name": "Xóa (và Khôi phục)",
-        "summary": "Nút “Xóa” ở dòng {{client/pages/admin/Roles.tsx:340-352}} hoặc “Xóa vai trò” ở trang chi tiết {{client/pages/admin/RoleDetailPage.tsx:515-530}} (không có với vai trò hệ thống) → `DELETE /api/admin/roles/:id`. Trang “Vai trò đã xóa”, nút “Khôi phục” {{client/pages/admin/DeletedRoles.tsx:190-194}} → `POST /api/admin/roles/:id/restore` {{client/pages/admin/DeletedRoles.tsx:86-97}}.",
+        "summary": "Nút “Xóa” ở dòng {{client/pages/admin/Roles.tsx:340-352}} hoặc “Xóa vai trò” ở trang chi tiết {{client/pages/admin/RoleDetailPage.tsx:515-530}} (hộp xác nhận: “Bạn có thể khôi phục lại từ mục \"Xem đã xóa\".” {{client/pages/admin/RoleDetailPage.tsx:677}}) (không có với vai trò hệ thống) → `DELETE /api/admin/roles/:id`. Trang “Vai trò đã xóa”, nút “Khôi phục” {{client/pages/admin/DeletedRoles.tsx:190-194}} → `POST /api/admin/roles/:id/restore` {{client/pages/admin/DeletedRoles.tsx:86-97}}.",
         "flow": [
           "Nút “Xóa” / “Khôi phục”",
           "DELETE /api/admin/roles/:id · POST …/restore",
