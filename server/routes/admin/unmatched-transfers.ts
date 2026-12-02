@@ -1,17 +1,24 @@
-import { and, count, desc, eq, like, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, like, or, sql } from 'drizzle-orm';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { readRefund, readStaffNote, refundText, staffFields } from '../../lib/payment-ledger';
 import { vnTodayDate } from '../../lib/vn-time';
 import { confirmBookingImpl, type ConfirmStaff } from './confirm-booking';
-import { ACCOUNT_CHECK_FAILED, branchAccountNumber, receivingAccountMismatch } from '../webhook/sepay';
+import { ACCOUNT_CHECK_FAILED, accountKey, branchAccountNumber, receivingAccountMismatch } from '../webhook/sepay';
+import { loadBranchPaymentAccounts } from '../../lib/catalog-lists';
 
 /**
  * "Chuyển khoản chưa khớp": money that reached the bank account but matched no order. Read from the money ledger
  * (payments rows whose issue is 'unmatched', docs/thiet-ke-database-dat-ve.md D3). Staff either assign it to an order
  * (the order becomes paid, like a manual confirmation that accepts this money) or set it aside with a note.
  *
- * In this file, in order: list, count of open ones (the red alert in the admin sidebar), assign, set aside.
+ * Which transfers a staff member handles (B36): the Super Admin (restrictToBranchIds null) every one; staff of some
+ * branches only money that reached the bank account of one of their branches (branch_payment_accounts, compared like
+ * receivingAccountMismatch: letters and digits, upper case; the main or the sub account may match). Money into an
+ * account of no branch, or with no account number from SePay, is for the Super Admin only. Rows of other branches are
+ * answered "not found" (404), as if they did not exist.
+ *
+ * In this file, in order: branch scope, list, count of open ones (the red alert in the admin sidebar), assign, set aside.
  */
 
 const MAX_PAGE_SIZE = 50;
@@ -26,10 +33,43 @@ type Tables = { payments: any; bookings: any; auditLogs?: any } & Record<string,
 
 const unmatchedRows = (payments: any) => eq(payments.issue, 'unmatched');
 
+// ============================================================
+// BRANCH SCOPE
+// ============================================================
+
+/** The bank accounts of the staff member's branches as compare keys, or null for the Super Admin (every transfer) */
+async function staffAccountKeys(db: any, restrictToBranchIds: number[] | null): Promise<string[] | null> {
+  if (restrictToBranchIds === null) return null;
+  const accounts = await loadBranchPaymentAccounts(db, restrictToBranchIds);
+  const keys = [...accounts.values()].map((account) => accountKey(account.account_number)).filter(Boolean);
+  return [...new Set(keys)];
+}
+
+/**
+ * An account number column as a compare key in SQL: upper case without the separators bank systems use (space, dot,
+ * dash, underscore, slash). A number with any other sign does not match and stays with the Super Admin.
+ */
+const sqlAccountKey = (column: any) =>
+  sql`upper(replace(replace(replace(replace(replace(coalesce(${column}, ''), ' ', ''), '.', ''), '-', ''), '_', ''), '/', ''))`;
+
+/** The rows a staff member may handle (undefined = every row, for the Super Admin) */
+function scopeCondition(payments: any, keys: string[] | null) {
+  if (keys === null) return undefined;
+  if (!keys.length) return sql`0 = 1`;
+  return or(inArray(sqlAccountKey(payments.account_number), keys), inArray(sqlAccountKey(payments.sub_account), keys));
+}
+
+/** Whether one transfer row reached an account of the staff member's branches (the exact JS compare) */
+function transferInScope(row: any, keys: string[] | null): boolean {
+  if (keys === null) return true;
+  return [row?.account_number, row?.sub_account].map(accountKey).some((key) => key && keys.includes(key));
+}
+
 export async function listUnmatchedTransfersImpl(
   db: any,
   tables: Tables,
-  args: { status?: string; q?: string; page?: number; pageSize?: number }
+  args: { status?: string; q?: string; page?: number; pageSize?: number },
+  restrictToBranchIds: number[] | null = null
 ) {
   const payments = tables.payments;
   const status = STATUS_RESULT[String(args.status)] ? String(args.status) : 'open';
@@ -42,6 +82,8 @@ export async function listUnmatchedTransfersImpl(
     const pattern = `%${search}%`;
     conditions.push(or(like(payments.content, pattern), like(payments.bank_ref, pattern), sql`cast(${payments.amount} as text) = ${search}`));
   }
+  const scope = scopeCondition(payments, await staffAccountKeys(db, restrictToBranchIds));
+  if (scope) conditions.push(scope);
   const where = and(...conditions);
   const [totalRow] = await db.select({ total: count() }).from(payments).where(where);
   const rows = await db
@@ -76,24 +118,26 @@ export async function listUnmatchedTransfersImpl(
   return { status: 200, items, total: Number(totalRow?.total || 0), page, pageSize };
 }
 
-export async function countOpenUnmatchedTransfersImpl(db: any, tables: Tables) {
+export async function countOpenUnmatchedTransfersImpl(db: any, tables: Tables, restrictToBranchIds: number[] | null = null) {
   const payments = tables.payments;
+  const scope = scopeCondition(payments, await staffAccountKeys(db, restrictToBranchIds));
   const [row] = await db
     .select({ total: count() })
     .from(payments)
-    .where(and(unmatchedRows(payments), eq(payments.result, 'unmatched')));
+    .where(and(unmatchedRows(payments), eq(payments.result, 'unmatched'), scope));
   return { status: 200, open_count: Number(row?.total || 0) };
 }
 
-/** One transfer of this screen (any state), or null */
-async function readTransfer(db: any, tables: Tables, id: number) {
+/** One transfer of this screen (any state) the staff member may handle, or null (also for another branch's money) */
+async function readTransfer(db: any, tables: Tables, id: number, restrictToBranchIds: number[] | null) {
   const payments = tables.payments;
   const [row] = await db
     .select()
     .from(payments)
     .where(and(eq(payments.id, id), unmatchedRows(payments)))
     .limit(1);
-  return row || null;
+  if (!row) return null;
+  return transferInScope(row, await staffAccountKeys(db, restrictToBranchIds)) ? row : null;
 }
 
 /**
@@ -118,7 +162,9 @@ export async function assignUnmatchedTransferImpl(
     return { status: 400, message: 'Vui lòng nhập mã đơn dạng CS… (nội dung chuyển khoản của đơn).' };
   }
 
-  const transfer = await readTransfer(db, tables, args.id);
+  // Money of another branch's account (or of no branch) is not found for staff of some branches; the order must also be
+  // of one of their branches (checked by confirmBookingImpl, 403)
+  const transfer = await readTransfer(db, tables, args.id, restrictToBranchIds);
   if (!transfer) return { status: 404, message: 'Không tìm thấy giao dịch.' };
   if (transfer.result !== 'unmatched') return { status: 409, message: 'Giao dịch này đã được xử lý.' };
 
@@ -200,18 +246,17 @@ export async function ignoreUnmatchedTransferImpl(
   db: any,
   tables: Tables,
   args: { id: number; note?: unknown; refund?: unknown },
-  staff: ConfirmStaff
+  staff: ConfirmStaff,
+  restrictToBranchIds: number[] | null = null
 ) {
   const payments = tables.payments;
   const note = String(args.note || '').trim();
   if (note.length < NOTE_MIN_LENGTH) return { status: 400, message: 'Vui lòng ghi lý do (ít nhất 3 ký tự).' };
   if (note.length > NOTE_MAX_LENGTH) return { status: 400, message: 'Lý do tối đa 300 ký tự.' };
 
-  const [row] = await db
-    .select({ amount: payments.amount, transfer_at: payments.transfer_at, created_at: payments.created_at })
-    .from(payments)
-    .where(and(eq(payments.id, args.id), unmatchedRows(payments)))
-    .limit(1);
+  // Only money that reached an account of the staff member's branches (the Super Admin: every transfer)
+  const row = await readTransfer(db, tables, args.id, restrictToBranchIds);
+  if (!row) return { status: 404, message: 'Không tìm thấy giao dịch.' };
   const rowAmount = row && row.amount !== null && row.amount !== undefined ? Number(row.amount) : null;
   // never more than the money, never dated before the day it came in
   const refund = readRefund(args.refund, rowAmount, vnTodayDate(), row?.transfer_at || row?.created_at || null);

@@ -59,7 +59,7 @@ const D1_MAX_BOUND_VALUES = 100;
 let largestBinding = 0;
 
 beforeEach(() => {
-  ({ db, raw } = makeSqliteDb(['auditLogs', 'bookings', 'email_logs', 'payments']));
+  ({ db, raw } = makeSqliteDb(['auditLogs', 'bookings', 'email_logs', 'payments', 'branch_payment_accounts']));
   largestBinding = 0;
   const prepare = raw.prepare.bind(raw);
   raw.prepare = (sqlText: string) => {
@@ -98,8 +98,11 @@ describe('action items count', () => {
     insertRows(raw, 'payments', [
       moneyRow(11, 1),
       moneyRow(12, 2),
-      { ...moneyRow(13, 1), booking_id: null, issue: 'unmatched', result: 'unmatched' }
+      // money of no order: into the branch 1 account (counted for branch 1 staff) and into another account (not, B36)
+      { ...moneyRow(13, 1), booking_id: null, issue: 'unmatched', result: 'unmatched', account_number: '0071000123' },
+      { ...moneyRow(14, 1), booking_id: null, issue: 'unmatched', result: 'unmatched', account_number: '9999999999' }
     ]);
+    insertRows(raw, 'branch_payment_accounts', [{ branch_id: 1, bank_code: 'MB', account_number: '0071000123' }]);
     insertRows(raw, 'email_logs', [failedEmail(21, 1), failedEmail(22, null, 'staff_credentials')]);
 
     const count = await countActionItemsImpl(db, tables, [1]);

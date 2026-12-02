@@ -489,7 +489,8 @@ export async function listEmailIssuesImpl(
  * never the notes, the error texts or whole rows.
  */
 export async function countActionItemsImpl(db: any, tables: Tables, restrictToBranchIds: number[] | null) {
-  const unmatched = (await countOpenUnmatchedTransfersImpl(db, tables as any)).open_count;
+  // only the transfers into an account of the staff member's branches (B36)
+  const unmatched = (await countOpenUnmatchedTransfersImpl(db, tables as any, restrictToBranchIds)).open_count;
   const orders = await countOpenOrderIssues(db, tables, restrictToBranchIds);
   const emails = await countOpenEmailIssues(db, tables, restrictToBranchIds);
   return { status: 200, unmatched, orders, emails, total: unmatched + orders + emails };

@@ -54,7 +54,7 @@ export function receivingAccountOf(body: any): { gateway: string | null; account
  * An account number for comparing: letters and digits only, upper case ("0071 000 123" = "0071000123"). Letters are
  * kept: a virtual account such as "VRVPTH65408" is not the same as "65408".
  */
-function accountKey(value: unknown): string {
+export function accountKey(value: unknown): string {
   return String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 

@@ -274,12 +274,18 @@ const staffOf = (c: any) => ({ id: c.get('staffId'), email: c.get('staffEmail'),
 paymentsRouter.get('/api/admin/unmatched-transfers', requireStaffAuth, requirePermission('transactions', 'view'), async (c) => {
   try {
     const db = drizzle(c.env.cinema_db, { schema });
-    const r = await listUnmatchedTransfersImpl(db, getD1Tables(schema), {
-      status: c.req.query('status'),
-      q: c.req.query('q'),
-      page: Number(c.req.query('page')),
-      pageSize: Number(c.req.query('pageSize'))
-    });
+    // staff of some branches see only the money that reached their branches' accounts (B36)
+    const r = await listUnmatchedTransfersImpl(
+      db,
+      getD1Tables(schema),
+      {
+        status: c.req.query('status'),
+        q: c.req.query('q'),
+        page: Number(c.req.query('page')),
+        pageSize: Number(c.req.query('pageSize'))
+      },
+      getRestrictBranchIds(c)
+    );
     return c.json(r, 200);
   } catch (err: any) {
     logSystemError('unmatched-transfers-list', err);
@@ -328,7 +334,8 @@ paymentsRouter.post(
         db,
         getD1Tables(schema),
         { id: Number(c.req.param('id')), note: body?.note, refund: body?.refund },
-        staffOf(c)
+        staffOf(c),
+        getRestrictBranchIds(c)
       );
       return c.json({ ...r, status: r.status >= 400 ? 'error' : 'success' }, r.status);
     } catch (err: any) {

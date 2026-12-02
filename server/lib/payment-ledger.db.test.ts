@@ -11,7 +11,7 @@ import {
 import { confirmBookingImpl } from '../routes/admin/confirm-booking';
 import { expireStaleBookingsImpl } from '../routes/scheduled/booking-expiry';
 import { updatePaymentImpl } from '../routes/user/booking/update';
-import { listOrderIssuesImpl, resolveActionItemImpl } from '../routes/admin/action-items';
+import { countActionItemsImpl, listOrderIssuesImpl, resolveActionItemImpl } from '../routes/admin/action-items';
 import { hasWaitingMoney } from './payment-ledger';
 import { vnTodayDate } from './vn-time';
 
@@ -505,6 +505,91 @@ describe('"Đơn cần xử lý": receiving account and refund date (B32, B33)',
     );
     expect(done.status).toBe(200);
     expect(ledgerRows()[0]).toMatchObject({ refund_amount: 250000, refunded_at: REFUND_DAY });
+  });
+});
+
+describe('"Chuyển khoản chưa khớp" by branch account (B36)', () => {
+  const NOW = minutesFromNow(0);
+  const BRANCH_1_STAFF = [1];
+  const noOrder = { content: 'chuyen tien ve phim' };
+
+  /** Branch 1 (account 0071000123), branch 2 (virtual account VQR-222), branch 3 (no account); four transfers */
+  async function setUp() {
+    insertRows(raw, 'branches', [
+      { id: 1, name: 'CN1', code: 'CN1', created_at: NOW, updated_at: NOW },
+      { id: 2, name: 'CN2', code: 'CN2', created_at: NOW, updated_at: NOW },
+      { id: 3, name: 'CN3', code: 'CN3', created_at: NOW, updated_at: NOW }
+    ]);
+    insertRows(raw, 'branch_payment_accounts', [
+      { branch_id: 1, bank_code: 'MB', account_number: '0071000123', created_at: NOW, updated_at: NOW },
+      { branch_id: 2, bank_code: 'OCB', account_number: 'VQR-222', created_at: NOW, updated_at: NOW }
+    ]);
+    // written as SePay sends them: spaces in the number, the branch 2 account as the virtual (sub) account
+    await webhook(transfer({ ...noOrder, id: 9101, accountNumber: '0071 000 123' }));
+    await webhook(transfer({ ...noOrder, id: 9102, accountNumber: '1900555', subAccount: 'vqr222' }));
+    await webhook(transfer({ ...noOrder, id: 9103, accountNumber: '9999999999' }));
+    await webhook(transfer({ ...noOrder, id: 9104, accountNumber: undefined }));
+  }
+  const rowOf = (sepayId: number) => raw.prepare('SELECT id FROM payments WHERE sepay_id = ?').get(String(sepayId)).id;
+  const openIds = async (restrict: number[] | null) =>
+    (await listUnmatchedTransfersImpl(db, tables, { status: 'open' }, restrict)).items.map((item: any) => item.id).sort();
+  const openCount = async (restrict: number[] | null) => (await countActionItemsImpl(db, tables, restrict)).unmatched;
+
+  it('staff of branch 1 see and count only the money into the branch 1 account; the Super Admin sees all four', async () => {
+    await setUp();
+    expect(await openIds(BRANCH_1_STAFF)).toEqual([rowOf(9101)]);
+    expect(await openCount(BRANCH_1_STAFF)).toBe(1);
+    expect(await openIds([2])).toEqual([rowOf(9102)]);
+    // a branch with no account, or no branch at all: nothing
+    expect(await openIds([3])).toEqual([]);
+    expect(await openCount([3])).toBe(0);
+    expect(await openIds([])).toEqual([]);
+    // the Super Admin: also the unknown account and the transfer with no account number
+    expect(await openIds(null)).toEqual([rowOf(9101), rowOf(9102), rowOf(9103), rowOf(9104)].sort());
+    expect(await openCount(null)).toBe(4);
+  });
+
+  it('staff of branch 1 cannot set aside (with a refund) or assign another branch\'s money, or money of no branch', async () => {
+    await setUp();
+    addOrder({ branch_id: 1 });
+    for (const sepayId of [9102, 9103, 9104]) {
+      const ignored: any = await ignoreUnmatchedTransferImpl(
+        db,
+        tables,
+        { id: rowOf(sepayId), note: 'Không phải tiền vé', refund: { refund_amount: 200000, refunded_at: REFUND_DAY } },
+        STAFF,
+        BRANCH_1_STAFF
+      );
+      expect(ignored).toEqual({ status: 404, message: 'Không tìm thấy giao dịch.' });
+      const assigned: any = await assignUnmatchedTransferImpl(db, tables, { id: rowOf(sepayId), pay_code: PAY_CODE, note: 'Đã đối chiếu' }, STAFF, BRANCH_1_STAFF);
+      expect(assigned.status).toBe(404);
+    }
+    expect(raw.prepare("SELECT count(*) AS n FROM payments WHERE result = 'unmatched'").get().n).toBe(4);
+    expect(order().payment_status).toBe('pending');
+  });
+
+  it('money into the branch 1 account is assigned by branch 1 staff only to an order of branch 1', async () => {
+    await setUp();
+    addOrder({ branch_id: 2 });
+    const otherBranch: any = await assignUnmatchedTransferImpl(db, tables, { id: rowOf(9101), pay_code: PAY_CODE, note: 'Đã đối chiếu' }, STAFF, BRANCH_1_STAFF);
+    expect(otherBranch.status).toBe(403);
+    expect(order().payment_status).toBe('pending');
+
+    raw.exec('UPDATE bookings SET branch_id = 1');
+    const own: any = await assignUnmatchedTransferImpl(db, tables, { id: rowOf(9101), pay_code: PAY_CODE, note: 'Đã đối chiếu' }, STAFF, BRANCH_1_STAFF);
+    expect(own.status).toBe(200);
+    expect(order().payment_status).toBe('paid');
+    expect(await openCount(BRANCH_1_STAFF)).toBe(0);
+  });
+
+  it('the Super Admin sets aside money of no branch; branch staff set aside their own', async () => {
+    await setUp();
+    const superAdmin: any = await ignoreUnmatchedTransferImpl(db, tables, { id: rowOf(9104), note: 'Không rõ tài khoản' }, STAFF, null);
+    expect(superAdmin.status).toBe(200);
+    const own: any = await ignoreUnmatchedTransferImpl(db, tables, { id: rowOf(9101), note: 'Không phải tiền vé' }, STAFF, BRANCH_1_STAFF);
+    expect(own.status).toBe(200);
+    const ignored = await listUnmatchedTransfersImpl(db, tables, { status: 'ignored' }, BRANCH_1_STAFF);
+    expect(ignored.items.map((item: any) => item.id)).toEqual([rowOf(9101)]);
   });
 });
 
