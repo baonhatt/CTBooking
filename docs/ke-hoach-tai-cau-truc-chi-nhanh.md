@@ -665,7 +665,7 @@ User duyệt lên live sau khi preview đạt (nhánh `preview` = `9e97d50`); m�
 
 Khôi phục nếu cần (chỉ khi user đồng ý): deploy lại backend / admin của `3e7379b` (code cũ không đọc `app_settings`; bảng mới để nguyên, không cần quay DB); web khách: push lại không được (không force) — dùng "Rollback" bản `cinema-next` trên Cloudflare Pages. Time Travel về bookmark 08:47 chỉ khi dữ liệu sai. Còn theo dõi: giao dịch SePay thật đầu tiên sau đợt này (khoản chưa khớp hiện theo chi nhánh), lần lưu cài đặt đầu tiên trên màn Cài đặt (ghi D1).
 
-### 12.22 Lên LIVE: đợt C (C1–C25, L1–L11, U1–U14, V1–V71, A1–A80) + migration 0014 — KẾ HOẠCH (02/12/2026)
+### 12.22 Lên LIVE: đợt C (C1–C25, L1–L11, U1–U14, V1–V71, A1–A80) + migration 0014 — ĐÃ LÊN LIVE (02/12/2026, ~15:30–15:40)
 
 Preview đã lên lúc ~15:10 (sao lưu `db_backup/preview-20261202-1509-before-batchC.sql`, 0014 chạy trên preview, backend + admin preview, nhánh `preview` = `82a32eb`, 3 script kiểm dữ liệu preview đạt). User dặn: review preview đạt thì lên live luôn. Bất kỳ bước nào ra kết quả lạ → DỪNG, báo user.
 
@@ -681,3 +681,19 @@ Thứ tự (giống 12.21):
 
 Quay lại nếu lỗi: backend `wrangler rollback` về bản trước (bae68738…) hoặc deploy lại `9d2e0b9` từ cây sạch; admin: Pages rollback về `93e28ec0`; web khách: Pages rollback deployment trước; DB: cột 0014 để nguyên (vô hại), nếu cần thì Time Travel về bookmark.
 Sau khi live: theo dõi lần chuyển khoản SePay thật đầu tiên, email vé thật đầu tiên (giao diện mới), lần đầu bấm "Kiểm tra SePay".
+
+**Kết quả (phiên Bàn giao lên live, user duyệt trong phiên: "Yes, deploy live"):**
+
+| Giờ | Bước | Kết quả |
+|---|---|---|
+| 15:30 | 1. Sao lưu live | `db_backup/live-20261202-1530-before-batchC.sql` (1.970.177 byte); bookmark Time Travel `0000ae5e-00000000-00005135-7e30364c61c09306e16e1e81b9f6c1b6` (lưu ở `db_backup/live-20261202-1530-bookmark.txt`) |
+| 15:31 | 2. Migration live | chỉ còn `0014_audit_logs_description.sql` chờ → apply ✅; cột `audit_logs.description` TEXT có |
+| 15:32 | 3. Cây sạch | worktree ở `f7f8754` (= `82a32eb` đã lên preview + chỉ docs 12.22), chép `.env` / `.env.preview`, junction node_modules; `git status` sạch; `npx tsc` sạch; vitest 1615 đạt / 1 bỏ qua |
+| 15:33 | 4. Backend live | `npm run deploy:prod` → Version ID `0f1ad304-100f-490b-9f09-b240985be8b6`; `/api/maintenance` = `{"site":false,"admin":false}` (không MAINTENANCE_* bật); `/api/branches`, `/api/posts` 200; `/api/admin/auth/me` không phiên 401 |
+| 15:34 | 5. Admin live | `npm run pages:deploy:prod` → `https://d95b7c9e.cinema-admin-pages.pages.dev`; chunk `AdminGate-*.js` chứa cloud name Cloudinary và được `admin.cinesphere.com.vn` phục vụ (so bằng script) |
+| 15:35 | 6. Push main | `git push origin f7f8754:main` fast-forward `9d2e0b9..f7f8754` (không force); Pages `cinema-next` production `6b3cbfc9-420d-4b95-8940-d8f7b1af26b8` (nguồn `f7f8754`) phục vụ lúc 15:36 |
+| 15:37 | 7. Kiểm live (chỉ đọc) | `check-payments --remote` "không có lỗi"; `migrate-order-lines check --remote` 212 đơn khớp dòng; `migrate-branch-links check --remote` 0 đơn chưa gắn chi nhánh. Web khách: `/`, `/bai-viet` (nhãn "Tin tức"), `/booking`, `/vr`, `/vr-booking`, `/checkout`, `/qr-payment`, `/account` → 200. Admin live `/login`: 17/17 phần tử chữ dùng Inter, nhãn "Email đăng nhập". Không tạo đơn, không gửi email, không dữ liệu thử |
+| 15:40 | 8. Dọn | gỡ 2 junction rồi `git worktree remove`; `node_modules/.bin` checkout chính còn đủ |
+
+Không bước nào lỗi. Quay lại nếu cần: backend `wrangler rollback` về `bae68738…`; admin Pages rollback về `93e28ec0`; web Pages rollback về `bec49adf`; DB Time Travel về bookmark trên (cột 0014 để nguyên là vô hại).
+Ghi chú có sẵn từ trước (không đổi trong đợt này): `TURNSTILE_SECRET` đang là biến thường trong `worker/wrangler.toml` (nên chuyển thành Secret); wrangler cảnh báo `INDEXNOW_KEY` không có trong `env.preview.vars`; tiêu đề tab trang đăng nhập admin vẫn là tiêu đề cũ của index.html (tab "… - Quản trị Cinesphere" chỉ áp sau khi vào khung admin).
