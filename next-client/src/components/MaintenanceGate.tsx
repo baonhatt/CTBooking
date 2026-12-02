@@ -48,7 +48,7 @@ export function MaintenanceGate({ children }: React.PropsWithChildren) {
   }, [closed, recheck]);
 
   if (!closed) return <>{children}</>;
-  return (
-    <MaintenanceScreen onRetry={recheck} checking={checking} paymentInProgress={Boolean(pathname?.startsWith(PAYMENT_PAGE))} />
-  );
+  // The address bar, not the route: on a page rewritten to /maintenance (src/middleware.ts) it is still the customer's page
+  const openedPath = typeof window !== 'undefined' ? window.location.pathname : pathname || '';
+  return <MaintenanceScreen onRetry={recheck} checking={checking} paymentInProgress={openedPath.startsWith(PAYMENT_PAGE)} />;
 }
