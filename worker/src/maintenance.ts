@@ -40,9 +40,12 @@ export function closedByMaintenance(path: string, state: { site: boolean; admin:
   return path.startsWith('/api/admin/') || path === '/api/admin' ? state.admin : state.site;
 }
 
-/** Answers 503 for the API part under maintenance; every other request goes on */
+/**
+ * Answers 503 for the API part under maintenance; every other request goes on. The path is the decoded one the router
+ * matches (c.req.path): the raw URL would let "/api/%61dmin/..." or "/%61pi/..." pass the gate and still reach a route.
+ */
 export async function maintenanceGate(c: Context, next: Next) {
-  const path = new URL(c.req.url).pathname;
+  const path = c.req.path;
   if (!closedByMaintenance(path, maintenanceState(c.env))) return next();
   c.header('Retry-After', String(RETRY_AFTER_SECONDS));
   c.header('Cache-Control', 'no-store');

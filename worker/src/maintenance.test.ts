@@ -50,6 +50,12 @@ describe('maintenance gate', () => {
     expect((await call('/uploads/a.jpg', env('1', '1'))).status).toBe(200);
   });
 
+  it('a percent-encoded path is closed too (the router decodes it to the same route)', async () => {
+    expect((await call('/api/%61dmin/movies', env('0', '1'))).status).toBe(503);
+    expect((await call('/%61pi/posts', env('1', '0'))).status).toBe(503);
+    expect((await call('/api/%70osts', env('1', '0'))).status).toBe(503);
+  });
+
   it('admin on: admin API 503, customer API works', async () => {
     expect((await call('/api/admin/movies', env('0', '1'))).status).toBe(503);
     expect((await call('/api/posts', env('0', '1'))).status).toBe(200);
@@ -84,5 +90,10 @@ describe('the Worker entry (index.ts) uses the gate', () => {
 
   it('closes the admin API (also its sign-in) when MAINTENANCE_ADMIN is on', async () => {
     expect((await request('/api/admin/auth/me', env('0', '1'))).status).toBe(503);
+  });
+
+  it('a percent-encoded path cannot pass the gate of the real Worker', async () => {
+    expect((await request('/api/%61dmin/users', env('0', '1'))).status).toBe(503);
+    expect((await request('/%61pi/bookings/1', env('1', '0'))).status).toBe(503);
   });
 });

@@ -17,6 +17,13 @@ send_metrics = false
 workers_dev = false
 preview_urls = false
 
+# Variables set in the Cloudflare dashboard stay after a deploy (top-level setting: live and preview). It is how
+# maintenance mode is switched (C11): MAINTENANCE_SITE / MAINTENANCE_ADMIN = "1" on the Worker, in the dashboard
+# (Worker > Settings > Variables and Secrets), applies at once and a deploy leaves it as it is. They are not written
+# in this file: a value here would be written back by every deploy. No variable means off
+# (worker/src/maintenance.ts).
+keep_vars = true
+
 # -----------------------------------------------------------------------------
 # Cron Triggers
 # -----------------------------------------------------------------------------
@@ -56,13 +63,6 @@ SUPER_ADMIN_FULLNAME = "Super Admin"
 
 # --- Security ---
 TURNSTILE_SECRET = "0x4AAAAAAE1v1BW9DhZPu7hc76CmgkUo2II"
-
-# Maintenance mode (C11): "1" closes the customer API / the admin API with a 503 "maintenance" reply; the bank
-# webhooks, the cron job and GET /api/maintenance keep working (worker/src/maintenance.ts). Change it in the
-# Cloudflare dashboard (Worker > Settings > Variables) for an immediate effect; the next deploy sets it back to the
-# value written here.
-MAINTENANCE_SITE = "0"
-MAINTENANCE_ADMIN = "0"
 
 
 # --- SePay Webhook ---
@@ -129,13 +129,6 @@ CLOUDINARY_API_KEY = "818788716941232"
 
 # --- Security ---
 TURNSTILE_SECRET = "0x4AAAAAAE1v1BW9DhZPu7hc76CmgkUo2II"
-
-# Maintenance mode (C11): "1" closes the customer API / the admin API with a 503 "maintenance" reply; the bank
-# webhooks, the cron job and GET /api/maintenance keep working (worker/src/maintenance.ts). Change it in the
-# Cloudflare dashboard (Worker > Settings > Variables) for an immediate effect; the next deploy sets it back to the
-# value written here.
-MAINTENANCE_SITE = "0"
-MAINTENANCE_ADMIN = "0"
 
 
 # -----------------------------------------------------------------------------

@@ -14,7 +14,9 @@ export function MaintenancePageClient() {
     if (underMaintenance === false) window.location.assign('/');
   }, []);
 
+  // Ask at once (a site that is open goes straight to the home page), then every minute
   useEffect(() => {
+    void recheck();
     const timer = setInterval(recheck, MAINTENANCE_RECHECK_MS);
     return () => clearInterval(timer);
   }, [recheck]);
