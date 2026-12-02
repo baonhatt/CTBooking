@@ -27,7 +27,7 @@ import {
   ADMIN_TH,
   ADMIN_INPUT
 } from '@/components/admin/common/adminTokens';
-import { DEFAULT_ROLE_LABELS, permissionLabel, roleLevelLabel, TOTAL_APPLICABLE_PERMISSIONS } from './roleConstants';
+import { roleDisplayName, permissionLabel, roleLevelLabel, TOTAL_APPLICABLE_PERMISSIONS } from './roleConstants';
 
 interface Role {
   id: number;
@@ -306,8 +306,8 @@ export default function RolesPage() {
                 {roles.map((role: Role) => (
                   <TableRow key={role.id} className="cursor-pointer" onClick={() => navigate(`/roles/${role.id}`)}>
                     <TableCell className="font-medium">
-                      <span className="block truncate" title={role.name}>
-                        {role.name}
+                      <span className="block truncate" title={roleDisplayName(role.name)}>
+                        {roleDisplayName(role.name)}
                       </span>
                     </TableCell>
                     <TableCell>
@@ -509,7 +509,7 @@ function RoleSeedPlanView({ plan }: { plan: RoleSeedPlan }) {
         return (
           <div key={role.name} className="rounded-xl border border-slate-200 p-4">
             <p className="font-semibold text-slate-800">
-              {DEFAULT_ROLE_LABELS[role.name] || role.name}{' '}
+              {roleDisplayName(role.name)}{' '}
               <span className="font-mono text-xs text-slate-400">({role.name})</span>
               {!role.exists && <span className="ml-2 text-xs font-semibold text-blue-600">Tạo mới</span>}
               {role.deleted && <span className="ml-2 text-xs font-semibold text-amber-600">Đang ở mục đã xóa</span>}

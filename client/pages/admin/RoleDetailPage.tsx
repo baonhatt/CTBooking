@@ -19,7 +19,8 @@ import {
   ACTION_LABELS,
   APPLICABLE_ACTIONS,
   SHARED_MATRIX_ACTIONS,
-  roleLevelLabel
+  roleLevelLabel,
+  roleDisplayName
 } from './roleConstants';
 import { addRequiredPermissions, removePermissionWithDependents } from '@shared/permission-rules';
 import { formatVnDateTime } from '@/lib/format';
@@ -416,7 +417,8 @@ export default function RoleDetailPage() {
                     <Label htmlFor="fmi_role_name" className="text-xs text-slate-500">Tên vai trò *</Label>
                     <Input
                       id="fmi_role_name"
-                      value={roleInfo.name}
+                      // A default role keeps its stored name (sent unchanged); staff read its Vietnamese name
+                      value={role.isSystem ? roleDisplayName(roleInfo.name) : roleInfo.name}
                       onChange={(e) => {
                         setRoleInfo({ ...roleInfo, name: e.target.value });
                         setDirty(true);
@@ -471,7 +473,7 @@ export default function RoleDetailPage() {
               ) : (
                 <div>
                   <h3 className="font-bold text-slate-800 text-lg flex items-center gap-2">
-                    {role.name}
+                    {roleDisplayName(role.name)}
                     {role.isSystem && (
                       <StatusBadge tone="warning">Vai trò mặc định</StatusBadge>
                     )}
@@ -674,7 +676,7 @@ export default function RoleDetailPage() {
           onOpenChange={setIsDeleteDialogOpen}
           variant="danger"
           title="Xóa vai trò"
-          description={<>Bạn có chắc chắn muốn xóa vai trò "{role.name}"? Bạn có thể khôi phục lại từ mục "Xem đã xóa".</>}
+          description={<>Bạn có chắc chắn muốn xóa vai trò "{roleDisplayName(role.name)}"? Bạn có thể khôi phục lại từ mục "Xem đã xóa".</>}
           onConfirm={handleDelete}
           busy={deleteMutation.isPending}
         />
@@ -685,7 +687,7 @@ export default function RoleDetailPage() {
           onOpenChange={setIsSaveDialogOpen}
           variant="info"
           title="Xác nhận lưu thay đổi"
-          description={<>Bạn có chắc chắn muốn lưu thay đổi quyền cho vai trò "{role.name}"?</>}
+          description={<>Bạn có chắc chắn muốn lưu thay đổi quyền cho vai trò "{roleDisplayName(role.name)}"?</>}
           confirmText={ADMIN_TEXT.save}
           onConfirm={confirmUpdate}
           busy={updateMutation.isPending}

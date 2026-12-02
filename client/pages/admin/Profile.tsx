@@ -16,7 +16,7 @@ import { useStaffStore } from '@/store/staffStore';
 import { requestStaffPasswordChangeOTP, changeStaffPasswordWithOTP } from '@/lib/api/admin';
 import { request } from '@/lib/api/http';
 import { formatVnDateTime } from '@/lib/format';
-import { DEFAULT_ROLE_LABELS } from './roleConstants';
+import { roleDisplayName } from './roleConstants';
 import { EditProfileDialog } from '@/components/admin/profile/EditProfileDialog';
 
 export default function ProfilePage() {
@@ -46,7 +46,7 @@ export default function ProfilePage() {
       }>('/api/admin/auth/me')
   });
   // The three default roles are stored as staff / manager / admin: show them as the Roles screen does
-  const roleNames = (meData?.roleNames || []).map((roleName) => DEFAULT_ROLE_LABELS[roleName] || roleName);
+  const roleNames = (meData?.roleNames || []).map(roleDisplayName);
   const lastLoginAt = meData?.staff?.lastLoginAt || staff?.lastLoginAt;
   const branchNames = meData?.branchNames || [];
   // Name / email / phone come fresh from the server; the stored sign-in copy only fills in while it loads

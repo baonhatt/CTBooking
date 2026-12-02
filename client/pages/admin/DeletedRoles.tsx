@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { roleDisplayName } from './roleConstants';
 import AdminLayout from '@/admin/layouts/AdminLayout';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -180,7 +181,7 @@ export default function DeletedRolesPage() {
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
                         <Shield className="w-4 h-4 text-gray-500" />
-                        {r.name}
+                        {roleDisplayName(r.name)}
                       </div>
                     </TableCell>
                     <TableCell className="text-gray-600">{r.description || '-'}</TableCell>

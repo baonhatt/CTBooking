@@ -117,6 +117,12 @@ export const DEFAULT_ROLE_LABELS: Record<string, string> = {
   admin: 'Quản trị chi nhánh'
 };
 
+/** The name staff read for a role: the Vietnamese name of a default role, a role made by hand as it was named */
+export function roleDisplayName(name: string | null | undefined): string {
+  const stored = String(name || '');
+  return DEFAULT_ROLE_LABELS[stored] || stored;
+}
+
 /** "movies:delete" -> "Phim: Xóa" */
 export function permissionLabel(key: string): string {
   const [moduleName, actionName] = key.split(':');

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { roleDisplayName } from './roleConstants';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { isValidStaffPhone, STAFF_PHONE_INVALID_MESSAGE } from '@shared/staff-profile';
 import { Input } from '@/components/ui/input';
@@ -487,7 +488,7 @@ export default function StaffPage() {
               disabled={!isSuperAdmin}
             />
             <Label htmlFor={`${idPrefix}-role-${role.id}`} className="text-sm">
-              {role.name}
+              {roleDisplayName(role.name)}
             </Label>
           </div>
         ))}
@@ -550,7 +551,7 @@ export default function StaffPage() {
               <option value="all">Tất cả vai trò</option>
               {roles.map((role: Role) => (
                 <option key={role.id} value={String(role.id)}>
-                  {role.name}
+                  {roleDisplayName(role.name)}
                 </option>
               ))}
             </select>
@@ -645,8 +646,11 @@ export default function StaffPage() {
                       {staff.isSuperAdmin ? (
                         <span className="whitespace-nowrap font-semibold text-purple-700">Siêu quản trị</span>
                       ) : (
-                        <span className="block max-w-[150px] truncate" title={staff.roles?.join(', ') || ''}>
-                          {staff.roles?.join(', ') || '-'}
+                        <span
+                          className="block max-w-[150px] truncate"
+                          title={staff.roles?.map(roleDisplayName).join(', ') || ''}
+                        >
+                          {staff.roles?.map(roleDisplayName).join(', ') || '-'}
                         </span>
                       )}
                     </TableCell>
@@ -1068,7 +1072,7 @@ export default function StaffPage() {
                             variant="outline"
                             className="border-slate-200 bg-white px-2 py-0 text-[11px] font-medium text-slate-700"
                           >
-                            {role}
+                            {roleDisplayName(role)}
                           </Badge>
                         ))
                       ) : (
