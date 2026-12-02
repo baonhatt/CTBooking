@@ -5,6 +5,7 @@ import * as schema from '../../../shared/schema';
 import { startRegistrationImpl, verifyRegistrationImpl, resendRegistrationImpl } from './register-otp';
 import { registerImpl, checkEmailAvailableImpl } from './auth';
 import { makeRegisterChallenge, readRegisterChallenge, makeOtpChallenge, readOtpChallenge } from '../../lib/otp-challenge';
+import { sendOTPEmail } from '../../lib/otp-utils';
 
 // The code that is mailed is captured here, so a test can "read the email"
 let lastCode = '';
@@ -72,6 +73,8 @@ describe('registration with an email code', () => {
     const saved = JSON.stringify(pendingRow(sqlite));
     expect(saved).not.toContain('abc12345');
     expect(saved).not.toContain(`"${lastCode}"`);
+    // The mail is the sign-up one (its own subject and wording), not the sign-in one (C25)
+    expect(vi.mocked(sendOTPEmail).mock.calls[0][8]).toBe('register');
   });
 
   it('a taken email is refused before any code is sent', async () => {

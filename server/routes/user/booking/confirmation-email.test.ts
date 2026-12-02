@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as schema from '../../../../shared/schema';
-import { queueBookingConfirmationEmail } from './confirmation-email';
+import { queueBookingConfirmationEmail, missingBookingCodeMessage } from './confirmation-email';
 import { validateBookingInput } from './validate';
 import { getBookingByCodeImpl } from './query';
 import { mailQueue } from '../../../lib/mail-queue';
@@ -39,7 +39,7 @@ beforeEach(() => {
 });
 
 /** Runs the queued email task and returns the data the template received. */
-async function runQueuedTask(booking: any, source: any = {}, anyDb: any = orderDb(EVIL)) {
+async function runQueuedTask(booking: any, source: any = {}, anyDb: any = orderDb(EVIL), bookingCode: string | null = 'ABCD2345') {
   const sent: any[] = [];
   let templateData: any = null;
   queueBookingConfirmationEmail({
@@ -47,7 +47,7 @@ async function runQueuedTask(booking: any, source: any = {}, anyDb: any = orderD
     tables,
     source: { booking, ...source },
     updatedBooking: booking,
-    bookingCode: 'ABCD2345',
+    bookingCode,
     sendMailFn: async (to, subject, html) => {
       sent.push({ to, subject, html });
     },
@@ -93,13 +93,14 @@ describe('queueBookingConfirmationEmail', () => {
     expect(sent[0].subject).toContain('ABCD2345');
   });
 
-  it('hands the order lines to the template at their price before the discount, marking the discounted ones', async () => {
+  it('hands the order lines to the template at their price before the discount, each package with its movies', async () => {
     const { templateData } = await runQueuedTask(booking, {}, orderDb('Vé đôi'));
 
-    expect(templateData.packageLines).toEqual([{ name: 'Vé đôi', quantity: 2, unitPrice: 50000, lineTotal: 100000, discounted: false }]);
-    expect(templateData.vrLines).toEqual([{ name: 'VR 15 phút', quantity: 1, unitPrice: 30000, lineTotal: 30000, discounted: true }]);
+    expect(templateData.packageLines).toEqual([
+      { name: 'Vé đôi', quantity: 2, unitPrice: 50000, lineTotal: 100000, detail: 'Phim: Phim A (90 phút), Phim B (100 phút)' }
+    ]);
+    expect(templateData.vrLines).toEqual([{ name: 'VR 15 phút', quantity: 1, unitPrice: 30000, lineTotal: 30000, detail: '' }]);
     expect(templateData.vrEmptyNotice).toBe(false);
-    expect(templateData.ticketPackageName).toBe('Vé đôi x2, VR 15 phút x1');
     expect(JSON.parse(templateData.movieTitle)).toEqual(['Phim A', 'Phim B']);
     expect(JSON.parse(templateData.durationMin)).toEqual([90, 100]);
     // The rows add up to the subtotal; subtotal - discount = the order total
@@ -115,7 +116,56 @@ describe('queueBookingConfirmationEmail', () => {
     expect(templateData.packageLines).toEqual([]);
     expect(templateData.vrLines).toEqual([]);
     expect(templateData.vrEmptyNotice).toBe(true);
-    expect(templateData.ticketPackageName).toBe('Vé đơn');
+  });
+
+  it('hands over when the order was made, how it was paid, the transfer content and amounts as numbers', async () => {
+    const { templateData } = await runQueuedTask({ ...booking, created_at: '2026-12-02T07:14:00.000Z', payment_method: 'vietqr' });
+
+    expect(templateData).toMatchObject({
+      bookedAt: '2026-12-02T07:14:00.000Z',
+      paymentMethod: 'vietqr',
+      payTxtCode: 'CS123456789012',
+      totalPrice: 120000,
+      originalTotal: 130000,
+      discountAmt: 10000,
+      voucherCode: 'SALE'
+    });
+  });
+
+  it('an order without a booking code: the mail names the transfer content (never the internal id), and the log says why', async () => {
+    let thrown: any = null;
+    const sent: any[] = [];
+    queueBookingConfirmationEmail({
+      anyDb: orderDb('Vé đôi'),
+      tables,
+      source: { booking },
+      updatedBooking: booking,
+      bookingCode: null,
+      sendMailFn: async (to, subject, html) => {
+        sent.push({ to, subject, html });
+      }
+    });
+    const [task, metadata] = (mailQueue.add as any).mock.calls[0];
+    try {
+      await task();
+    } catch (error) {
+      thrown = error;
+    }
+
+    // Sent all the same, named by the transfer content
+    expect(sent).toHaveLength(1);
+    expect(sent[0].subject).toContain('CS123456789012');
+    expect(sent[0].html).toContain('CS123456789012');
+    expect(metadata.subject).toContain('CS123456789012');
+    for (const text of [sent[0].subject, metadata.subject]) expect(text).not.toMatch(/\b55\b/);
+    // ...and the queue marks the log row failed with this reason (shown under "Email gửi lỗi")
+    expect(thrown?.message).toBe(missingBookingCodeMessage('CS123456789012'));
+    expect(thrown.message).toContain('chưa có mã đặt vé');
+  });
+
+  it('an order with a booking code is not marked failed', async () => {
+    const { sent } = await runQueuedTask(booking);
+    expect(sent).toHaveLength(1);
   });
 
   it('hands the package lines to the template, and the template escapes the name', async () => {

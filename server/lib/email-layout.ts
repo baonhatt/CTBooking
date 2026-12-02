@@ -3,14 +3,17 @@
 //
 // In this file, in order:
 //   1. ESCAPING          escapeHtml / escapeAttr (every outside value goes through these)
-//   2. BRAND CONFIG      support email, hotline, address, site URL (set once per request from the worker env)
-//   3. THEMES            colours for the customer mails and the staff mails
-//   4. SHELL             renderEmailShell: the one page frame every mail uses (table layout, inline styles)
-//   5. COMPONENTS        greeting, paragraph, code box, info table, callout, button, item table, price summary
+//   2. BRAND CONFIG      support email, hotline, address, customer site and admin site (set once per request from the env)
+//   3. LOOK              the colours and fonts every mail uses (one accent colour, C25)
+//   4. FORMATTING        money ("300.000 ₫"), date and time ("05/12/2026 14:14", Vietnam time), tel: links
+//   5. SHELL             renderEmailShell: the one page frame every mail uses (logo, title, body, footer)
+//   6. COMPONENTS        greeting, paragraph, code box, info table, note, button, link fallback, order summary
 //
 // HOW TO ADD A MAIL: build the body with the components below and wrap it with renderEmailShell().
 // Never write a new <html> page by hand, and never rely on <style> classes for anything that matters:
-// Gmail app and Outlook strip or ignore them, so every important rule is written inline.
+// Gmail app and Outlook strip or ignore them, so every rule is written inline and the default sizes already fit a phone.
+// The look (C25, email review of 02/12/2026): white card, black and grey text, ONE accent colour (#0369a1) for buttons
+// and links, no gradient, no emoji, no red / green / yellow boxes, amounts in black.
 // ============================================================
 
 // ---- ESCAPING ----
@@ -37,16 +40,22 @@ export function escapeAttr(url: unknown): string {
 export interface EmailBrand {
   /** Shown in the footer and used as the Reply-To address */
   supportEmail: string;
-  /** Empty means "not configured": the footer then leaves the hotline out instead of printing a placeholder */
+  /** The hotline of customer mails without a branch; never empty (falls back to the site-wide number, as on the web) */
   hotline: string;
   /** Empty means "not configured": the footer then leaves the address out */
   companyAddress: string;
-  /** Public website, used for buttons such as "Xem vé của tôi" */
+  /** Public website, used for buttons such as "Xem vé của tôi" and for the logo picture */
   clientBaseUrl: string;
+  /** The admin site, where the sign-in link of staff mails points when the request gives no admin address */
+  adminBaseUrl: string;
 }
 
 const DEFAULT_SUPPORT_EMAIL = 'cinesphere0629@gmail.com';
 const DEFAULT_CLIENT_BASE_URL = 'https://cinesphere.com.vn';
+const DEFAULT_ADMIN_BASE_URL = 'https://admin.cinesphere.com.vn';
+
+/** The site-wide hotline, the last fallback (the same number as DEFAULT_HOTLINE of next-client/src/lib/branch-hotline.ts) */
+export const DEFAULT_HOTLINE = '036 643 1179';
 
 function read_process_env(key: string): string {
   if (typeof process === 'undefined' || !process.env) return '';
@@ -68,9 +77,10 @@ function read_brand(env?: any): EmailBrand {
   const pick = (key: string) => String(env?.[key] || '').trim() || read_process_env(key);
   return {
     supportEmail: pick('SUPPORT_EMAIL') || branch_fallback.supportEmail || DEFAULT_SUPPORT_EMAIL,
-    hotline: pick('SUPPORT_HOTLINE') || branch_fallback.hotline || '',
+    hotline: pick('SUPPORT_HOTLINE') || branch_fallback.hotline || DEFAULT_HOTLINE,
     companyAddress: pick('COMPANY_ADDRESS') || branch_fallback.companyAddress || '',
-    clientBaseUrl: (pick('VITE_CLIENT_BASE_URL') || DEFAULT_CLIENT_BASE_URL).replace(/\/+$/, '')
+    clientBaseUrl: (pick('VITE_CLIENT_BASE_URL') || DEFAULT_CLIENT_BASE_URL).replace(/\/+$/, ''),
+    adminBaseUrl: (pick('ADMIN_BASE_URL') || DEFAULT_ADMIN_BASE_URL).replace(/\/+$/, '')
   };
 }
 
@@ -89,73 +99,102 @@ export function getEmailBrand(): EmailBrand {
   return current_brand;
 }
 
-// ---- THEMES ----
+// ---- LOOK ----
 
-export type EmailTheme = 'customer' | 'staff';
-
-interface ThemeColors {
-  headerSolid: string;
-  headerGradient: string;
-  headerTitle: string;
-  headerSubtitle: string;
-  accent: string;
-  accentDark: string;
-  accentSoft: string;
-  pageBackground: string;
-}
-
-const THEMES: Record<EmailTheme, ThemeColors> = {
-  customer: {
-    headerSolid: '#667eea',
-    headerGradient: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-    headerTitle: '#ffffff',
-    headerSubtitle: '#e0e7ff',
-    accent: '#667eea',
-    accentDark: '#4338ca',
-    accentSoft: '#eef2ff',
-    pageBackground: '#f4f6fb'
-  },
-  staff: {
-    headerSolid: '#1e293b',
-    headerGradient: 'linear-gradient(135deg, #1e293b 0%, #334155 100%)',
-    headerTitle: '#ffffff',
-    headerSubtitle: '#cbd5e1',
-    accent: '#3b82f6',
-    accentDark: '#1d4ed8',
-    accentSoft: '#eff6ff',
-    pageBackground: '#f1f5f9'
-  }
+/** The colours of every mail: one accent colour, the rest black and greys */
+export const EMAIL_COLORS = {
+  // the grey around the card
+  page: '#f4f4f5',
+  // the card, and the light box of a code or a note
+  card: '#ffffff',
+  soft: '#fafafa',
+  // every border and dividing line
+  border: '#e4e4e7',
+  // headings, amounts and codes
+  strong: '#18181b',
+  // body text
+  text: '#3f3f46',
+  // labels, notes, the footer
+  muted: '#71717a',
+  // buttons and links (white text on it reads at about 5.9:1)
+  accent: '#0369a1'
 };
 
 const FONT_STACK = "'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
-const MONO_STACK = "'Courier New', Consolas, monospace";
 
-type CalloutTone = 'info' | 'warning' | 'danger' | 'neutral';
+/**
+ * Codes read character by character (booking code, OTP, temporary password): the same font as the customer site's
+ * code-text (Roboto Mono) where the reader has it, then the usual monospace fonts; Courier only as the very last one.
+ */
+const CODE_FONT_STACK = "'Roboto Mono', Consolas, 'SF Mono', Menlo, 'Courier New', monospace";
 
-const CALLOUT_COLORS: Record<CalloutTone, { background: string; border: string; text: string }> = {
-  info: { background: '#eff6ff', border: '#3b82f6', text: '#1e3a8a' },
-  warning: { background: '#fffbeb', border: '#f59e0b', text: '#92400e' },
-  danger: { background: '#fef2f2', border: '#ef4444', text: '#991b1b' },
-  neutral: { background: '#f8fafc', border: '#cbd5e1', text: '#475569' }
-};
+/**
+ * The logo picture (next-client/public/email/logo.png: logo.svg drawn at 170 x 88, twice the size it is shown at, on a
+ * transparent background; Gmail does not show SVG). The logo has the mark above the name, so it is shown 44px high:
+ * at 28px the name under the mark would be about 5px high and could not be read.
+ */
+const LOGO_PATH = '/email/logo.png';
+const LOGO_HEIGHT = 44;
+const LOGO_WIDTH = 85;
 
-export function getThemeColors(theme: EmailTheme): ThemeColors {
-  return THEMES[theme];
+export type EmailTheme = 'customer' | 'staff';
+
+// ---- FORMATTING ----
+
+/** 300000 -> "300.000 ₫" (as on the customer site). Text that is already a number ("300.000") is read too. */
+export function formatMoney(amount: unknown): string {
+  return `${Math.round(read_amount(amount)).toLocaleString('vi-VN')} ₫`;
+}
+
+/** A number out of 300000, "300000" or "300.000" (Vietnamese thousands dots); anything else is 0 */
+function read_amount(amount: unknown): number {
+  if (typeof amount === 'number') return Number.isFinite(amount) ? amount : 0;
+  const text = String(amount ?? '').trim().replace(/[.\s₫đ]/g, '').replace(',', '.');
+  const value = Number(text);
+  return Number.isFinite(value) ? value : 0;
+}
+
+/** A date and time as "05/12/2026 14:14", Vietnam time; '' when the value is not a date */
+export function formatDateTimeVn(value: unknown): string {
+  if (value === undefined || value === null || value === '') return '';
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(date);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value || '';
+  return `${part('day')}/${part('month')}/${part('year')} ${part('hour')}:${part('minute')}`;
+}
+
+/** A hotline as a tel: link target (digits and a leading +) */
+export function telHref(hotline: string): string {
+  return `tel:${String(hotline || '').replace(/[^0-9+]/g, '')}`;
+}
+
+/** A hotline as a link the reader can tap to call */
+export function emailTelLink(hotline: string): string {
+  return `<a href="${escapeHtml(telHref(hotline))}" style="color:${EMAIL_COLORS.accent};text-decoration:none;white-space:nowrap;">${escapeHtml(hotline)}</a>`;
 }
 
 // ---- SHELL ----
 
 export interface EmailShellOptions {
   theme: EmailTheme;
-  /** The <title> of the page and the small line under the brand name in the header */
+  /** The heading at the top of the body ("Đặt vé thành công"), also the page <title> */
   title: string;
   /** Hidden text that mail apps show next to the subject in the inbox list */
   preheader?: string;
   bodyHtml: string;
-  /** The address line is useful on a receipt; short mails (codes, links) leave it out */
+  /** The company address line; useful on a receipt, left out of short mails (codes, links) */
   showAddress?: boolean;
-  /** A hotline for the branch the booking was made at; falls back to the company hotline */
-  hotlineOverride?: string;
+  /** The hotline of the branch the booking was made at; the footer then says "hotline chi nhánh" */
+  branchHotline?: string;
 }
 
 function render_preheader(text: string): string {
@@ -165,35 +204,39 @@ function render_preheader(text: string): string {
   return `<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;">${escapeHtml(text)}${padding}</div>`;
 }
 
-function render_footer(theme: EmailTheme, options: EmailShellOptions): string {
+/** The logo at the top left; staff mails add a small grey "Trang quản trị" next to it */
+function render_logo(theme: EmailTheme): string {
+  const brand = getEmailBrand();
+  const logo = `<img src="${escapeAttr(`${brand.clientBaseUrl}${LOGO_PATH}`)}" width="${LOGO_WIDTH}" height="${LOGO_HEIGHT}" alt="Cinesphere" style="display:block;width:${LOGO_WIDTH}px;height:${LOGO_HEIGHT}px;border:0;outline:none;text-decoration:none;font-family:${FONT_STACK};font-size:16px;font-weight:700;color:${EMAIL_COLORS.strong};">`;
+  if (theme !== 'staff') return logo;
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td valign="middle">${logo}</td>
+      <td valign="middle" style="padding-left:12px;font-family:${FONT_STACK};font-size:13px;color:${EMAIL_COLORS.muted};">Trang quản trị</td>
+    </tr></table>`;
+}
+
+function render_footer(options: EmailShellOptions): string {
   const brand = getEmailBrand();
   const lines: string[] = [];
 
-  if (theme === 'staff') {
-    lines.push(`<strong style="color:#475569;">CINESPHERE Admin Portal</strong> &bull; Hệ thống quản trị nội bộ`);
-    lines.push(`Cần hỗ trợ? Liên hệ đội ngũ IT: ${escapeHtml(brand.supportEmail)}`);
-    lines.push('Email tự động từ hệ thống quản trị.');
+  if (options.theme === 'staff') {
+    lines.push('Cần hỗ trợ, liên hệ quản trị viên của bạn.');
+    lines.push('Cinesphere &middot; Trang quản trị');
   } else {
-    lines.push(`<strong style="color:#475569;">CINESPHERE</strong> &bull; Trải nghiệm điện ảnh vũ trụ`);
-    if (options.showAddress && brand.companyAddress) {
-      lines.push(`Trụ sở: ${escapeHtml(brand.companyAddress)}`);
-    }
-    const hotline = String(options.hotlineOverride || brand.hotline || '').trim();
-    const contact = [`Email: ${escapeHtml(brand.supportEmail)}`];
-    if (hotline) contact.push(`Hotline: ${escapeHtml(hotline)}`);
-    lines.push(contact.join(' &nbsp;|&nbsp; '));
-    lines.push('Đây là email tự động. Cần hỗ trợ, hãy trả lời email này hoặc liên hệ theo thông tin trên.');
+    const branchHotline = String(options.branchHotline || '').trim();
+    const hotline = branchHotline || brand.hotline || DEFAULT_HOTLINE;
+    lines.push(
+      `Cần hỗ trợ? Gọi hotline${branchHotline ? ' chi nhánh' : ''} ${emailTelLink(hotline)} trong giờ mở cửa, hoặc trả lời email này.`
+    );
+    lines.push(`Cinesphere &middot; ${escapeHtml(brand.supportEmail)}`);
+    if (options.showAddress && brand.companyAddress) lines.push(escapeHtml(brand.companyAddress));
   }
 
-  const rows = lines.map((line) => `<div style="margin:0 0 6px;">${line}</div>`).join('');
-  return `<td style="padding:22px 28px;background-color:#f8fafc;border-top:1px solid #e2e8f0;text-align:center;font-family:${FONT_STACK};font-size:12px;line-height:1.6;color:#94a3b8;">${rows}</td>`;
+  return `<td style="padding:20px 28px 24px;border-top:1px solid ${EMAIL_COLORS.border};font-family:${FONT_STACK};font-size:12px;line-height:1.6;color:${EMAIL_COLORS.muted};">${lines.join('<br>')}</td>`;
 }
 
 /** The one page frame for every email. Table layout and inline styles, so it holds up in Gmail, Outlook and Apple Mail. */
 export function renderEmailShell(options: EmailShellOptions): string {
-  const colors = getThemeColors(options.theme);
-  const brandName = options.theme === 'staff' ? 'CINESPHERE ADMIN' : 'CINESPHERE';
-
   return `<!DOCTYPE html>
 <html lang="vi" xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -202,35 +245,29 @@ export function renderEmailShell(options: EmailShellOptions): string {
   <meta name="x-apple-disable-message-reformatting">
   <meta name="color-scheme" content="light">
   <meta name="supported-color-schemes" content="light">
-  <title>${escapeHtml(options.title)} - CINESPHERE</title>
+  <title>${escapeHtml(options.title)} - Cinesphere</title>
   <style>
     body { margin: 0; padding: 0; width: 100% !important; -webkit-text-size-adjust: 100%; }
     table { border-collapse: collapse; }
-    @media only screen and (max-width: 620px) {
-      .cs-pad { padding-left: 18px !important; padding-right: 18px !important; }
-      .cs-code { font-size: 32px !important; letter-spacing: 6px !important; }
-    }
   </style>
 </head>
-<body style="margin:0;padding:0;background-color:${colors.pageBackground};">
+<body style="margin:0;padding:0;background-color:${EMAIL_COLORS.page};">
   ${render_preheader(options.preheader || '')}
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${colors.pageBackground};">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:${EMAIL_COLORS.page};">
     <tr>
       <td align="center" style="padding:24px 12px;">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background-color:${EMAIL_COLORS.card};border:1px solid ${EMAIL_COLORS.border};border-radius:8px;">
           <tr>
-            <td align="center" style="padding:30px 24px;background-color:${colors.headerSolid};background-image:${colors.headerGradient};font-family:${FONT_STACK};">
-              <div style="font-size:26px;font-weight:800;letter-spacing:3px;color:${colors.headerTitle};line-height:1.2;">&#127916; ${brandName}</div>
-              <div style="margin-top:8px;font-size:13px;letter-spacing:1px;text-transform:uppercase;color:${colors.headerSubtitle};">${escapeHtml(options.title)}</div>
-            </td>
+            <td style="padding:24px 28px 0;">${render_logo(options.theme)}</td>
           </tr>
           <tr>
-            <td class="cs-pad" style="padding:32px 28px;font-family:${FONT_STACK};font-size:15px;line-height:1.65;color:#334155;">
+            <td style="padding:24px 28px 28px;font-family:${FONT_STACK};font-size:15px;line-height:1.6;color:${EMAIL_COLORS.text};">
+              <h1 style="margin:0 0 12px;font-family:${FONT_STACK};font-size:22px;font-weight:700;line-height:1.3;color:${EMAIL_COLORS.strong};">${escapeHtml(options.title)}</h1>
               ${options.bodyHtml}
             </td>
           </tr>
           <tr>
-            ${render_footer(options.theme, options)}
+            ${render_footer(options)}
           </tr>
         </table>
       </td>
@@ -242,9 +279,9 @@ export function renderEmailShell(options: EmailShellOptions): string {
 
 // ---- COMPONENTS ----
 
-/** "Xin chào <name>," */
-export function emailGreeting(name: string): string {
-  return `<p style="margin:0 0 16px;font-size:16px;color:#1e293b;">Xin chào <strong>${escapeHtml(name)}</strong>,</p>`;
+/** "Chào <name>," — "Chào bạn," when the name is missing (the customer site calls the reader "bạn") */
+export function emailGreeting(name?: string | null): string {
+  return emailParagraph(`Chào ${String(name || '').trim() || 'bạn'},`);
 }
 
 /** A paragraph. The text is plain: it is escaped here. Use emailParagraphHtml when it holds markup you wrote yourself. */
@@ -253,35 +290,48 @@ export function emailParagraph(text: string): string {
 }
 
 export function emailParagraphHtml(html: string): string {
-  return `<p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:#334155;">${html}</p>`;
+  return `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:${EMAIL_COLORS.text};">${html}</p>`;
 }
 
-export function emailSectionTitle(text: string, theme: EmailTheme = 'customer'): string {
-  const colors = getThemeColors(theme);
-  return `<div style="margin:28px 0 12px;padding-bottom:8px;border-bottom:2px solid ${colors.accentSoft};font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#475569;">${escapeHtml(text)}</div>`;
+/** A section heading in the body ("Chi tiết đơn"): bold, normal case, a thin line under it */
+export function emailSectionTitle(text: string): string {
+  return `<div style="margin:24px 0 0;padding-bottom:8px;border-bottom:1px solid ${EMAIL_COLORS.border};font-size:15px;font-weight:700;color:${EMAIL_COLORS.strong};">${escapeHtml(text)}</div>`;
 }
 
 export interface CodeBoxOptions {
   label: string;
   value: string;
-  theme?: EmailTheme;
-  /** A booking code is read letter by letter, an OTP digit by digit, a password is shown as written */
+  /** A booking code or an OTP is big and spaced; a password (longer, any characters) is smaller and may wrap */
   kind?: 'code' | 'password';
+  /** Lines under the code (already-safe HTML), e.g. what to do with it and until when it works */
+  linesHtml?: string[];
+  /** One short grey line at the very bottom (already-safe HTML) */
+  footnoteHtml?: string;
 }
 
-/** The big framed code: booking code, OTP or a password. */
-export function emailCodeBox(options: CodeBoxOptions): string {
-  const colors = getThemeColors(options.theme || 'customer');
-  const isPassword = options.kind === 'password';
-  const valueStyle = isPassword
-    ? `font-family:${MONO_STACK};font-size:24px;font-weight:700;letter-spacing:1px;word-break:break-all;`
-    : `font-family:${MONO_STACK};font-size:38px;font-weight:800;letter-spacing:8px;padding-left:8px;`;
+/** Font size and spacing of a code: big for a booking code or an OTP; smaller for a long one so it fits a 375px phone */
+function code_value_style(value: string, kind: CodeBoxOptions['kind']): string {
+  if (kind === 'password') return 'font-size:20px;letter-spacing:0.5px;word-break:break-all;';
+  if (value.length > 10) return 'font-size:22px;letter-spacing:2px;word-break:break-all;';
+  return 'font-size:32px;letter-spacing:4px;';
+}
 
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0;">
+/** The framed code: booking code, OTP or a temporary password. A solid grey border, the code in black. */
+export function emailCodeBox(options: CodeBoxOptions): string {
+  const value = String(options.value || '');
+  const lines = (options.linesHtml || [])
+    .map((line, index) => `<div style="margin-top:${index === 0 ? 12 : 4}px;font-size:14px;line-height:1.5;color:${EMAIL_COLORS.text};">${line}</div>`)
+    .join('');
+  const footnote = options.footnoteHtml
+    ? `<div style="margin-top:8px;font-size:13px;line-height:1.5;color:${EMAIL_COLORS.muted};">${options.footnoteHtml}</div>`
+    : '';
+
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 20px;border:1px solid ${EMAIL_COLORS.border};border-radius:8px;background-color:${EMAIL_COLORS.soft};">
   <tr>
-    <td align="center" style="padding:22px 16px;background-color:${colors.accentSoft};border:2px dashed ${colors.accent};border-radius:10px;">
-      <div style="margin-bottom:10px;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#64748b;">${escapeHtml(options.label)}</div>
-      <div class="cs-code" style="${valueStyle}line-height:1.1;color:${colors.accentDark};">${escapeHtml(options.value)}</div>
+    <td align="center" style="padding:20px 16px;font-family:${FONT_STACK};">
+      <div style="font-size:13px;color:${EMAIL_COLORS.muted};">${escapeHtml(options.label)}</div>
+      <div style="margin-top:6px;font-family:${CODE_FONT_STACK};${code_value_style(value, options.kind)}font-weight:700;line-height:1.25;color:${EMAIL_COLORS.strong};">${escapeHtml(value)}</div>
+      ${lines}${footnote}
     </td>
   </tr>
 </table>`;
@@ -293,55 +343,34 @@ export interface InfoRow {
   valueHtml: string;
 }
 
-/** Label / value rows, right-aligned values, as a table. */
+/** Label / value rows, values on the right, as a table. */
 export function emailInfoTable(rows: InfoRow[]): string {
   const body = rows
     .map(
       (row, index) => `<tr>
-    <td style="padding:11px 0;${index < rows.length - 1 ? 'border-bottom:1px solid #f1f5f9;' : ''}font-size:14px;color:#64748b;">${escapeHtml(row.label)}</td>
-    <td align="right" style="padding:11px 0 11px 12px;${index < rows.length - 1 ? 'border-bottom:1px solid #f1f5f9;' : ''}font-size:14px;font-weight:700;color:#1e293b;">${row.valueHtml}</td>
+    <td style="padding:10px 0;${index < rows.length - 1 ? `border-bottom:1px solid ${EMAIL_COLORS.border};` : ''}font-size:14px;color:${EMAIL_COLORS.muted};">${escapeHtml(row.label)}</td>
+    <td align="right" style="padding:10px 0 10px 12px;${index < rows.length - 1 ? `border-bottom:1px solid ${EMAIL_COLORS.border};` : ''}font-size:14px;font-weight:600;color:${EMAIL_COLORS.strong};word-break:break-all;">${row.valueHtml}</td>
   </tr>`
     )
     .join('');
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;">${body}</table>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;">${body}</table>`;
 }
 
-export interface CalloutOptions {
-  tone: CalloutTone;
-  /** Plain text, bold, first line */
-  title?: string;
-  /** Plain-text bullet points */
-  items?: string[];
-  /** Or a free paragraph of safe HTML */
-  bodyHtml?: string;
-}
-
-/** A coloured note with a left bar: warnings, tips, security notes. */
-export function emailCallout(options: CalloutOptions): string {
-  const colors = CALLOUT_COLORS[options.tone];
-  const title = options.title ? `<div style="margin:0 0 6px;font-weight:700;">${escapeHtml(options.title)}</div>` : '';
-  const items =
-    options.items && options.items.length > 0
-      ? `<ul style="margin:0;padding-left:18px;">${options.items.map((item) => `<li style="margin:3px 0;">${item}</li>`).join('')}</ul>`
-      : '';
-  const body = options.bodyHtml ? `<div>${options.bodyHtml}</div>` : '';
-
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:20px 0;">
+/** A light grey box for a note (security notes too): one style, no warning colours. The text is already-safe HTML. */
+export function emailNote(html: string): string {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:20px 0 0;">
   <tr>
-    <td style="padding:14px 16px;background-color:${colors.background};border-left:4px solid ${colors.border};border-radius:6px;font-size:13px;line-height:1.6;color:${colors.text};">
-      ${title}${items}${body}
-    </td>
+    <td style="padding:12px 16px;background-color:${EMAIL_COLORS.soft};border:1px solid ${EMAIL_COLORS.border};border-radius:8px;font-size:14px;line-height:1.6;color:${EMAIL_COLORS.text};">${html}</td>
   </tr>
 </table>`;
 }
 
 /** A button that stays a button in Outlook (the colour is on the cell, not only on the link). */
-export function emailButton(label: string, url: string, theme: EmailTheme = 'customer'): string {
-  const colors = getThemeColors(theme);
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:26px auto;">
+export function emailButton(label: string, url: string): string {
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:24px auto 8px;">
   <tr>
-    <td align="center" bgcolor="${colors.accent}" style="border-radius:8px;background-color:${colors.accent};">
-      <a href="${escapeAttr(url)}" target="_blank" style="display:inline-block;padding:14px 34px;font-family:${FONT_STACK};font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:8px;">${escapeHtml(label)}</a>
+    <td align="center" bgcolor="${EMAIL_COLORS.accent}" style="border-radius:6px;background-color:${EMAIL_COLORS.accent};">
+      <a href="${escapeAttr(url)}" target="_blank" style="display:inline-block;padding:12px 28px;font-family:${FONT_STACK};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">${escapeHtml(label)}</a>
     </td>
   </tr>
 </table>`;
@@ -351,103 +380,85 @@ export function emailButton(label: string, url: string, theme: EmailTheme = 'cus
 export function emailLinkFallback(url: string): string {
   // A link that would not be accepted as a button target (not https) is not shown as text either
   if (escapeAttr(url) === '#') return '';
-  return `<p style="margin:0 0 16px;font-size:12px;line-height:1.5;color:#94a3b8;word-break:break-all;">Nếu nút không bấm được, hãy sao chép liên kết này vào trình duyệt:<br><a href="${escapeAttr(url)}" style="color:#667eea;">${escapeHtml(url)}</a></p>`;
+  // Only the link may break anywhere (a long address); the sentence breaks between words
+  return `<p style="margin:16px 0 0;font-size:12px;line-height:1.5;color:${EMAIL_COLORS.muted};">Nếu nút không bấm được, hãy sao chép liên kết này vào trình duyệt:<br><a href="${escapeAttr(url)}" style="color:${EMAIL_COLORS.accent};word-break:break-all;">${escapeHtml(url)}</a></p>`;
 }
 
+/** A small grey line (already-safe HTML) */
 export function emailMutedNote(html: string): string {
-  return `<p style="margin:20px 0 0;font-size:13px;line-height:1.6;color:#64748b;">${html}</p>`;
+  return `<p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:${EMAIL_COLORS.muted};">${html}</p>`;
 }
 
+/** One line of an order: a package or a VR experience, how many, what it cost before the discount */
 export interface ItemLine {
   name: string;
   quantity: number;
-  unitPrice: number;
+  unitPrice?: number;
   lineTotal: number;
-  /** Shows the small "ĐƯỢC GIẢM" tag */
-  discounted?: boolean;
+  /** Plain text in grey under the line, e.g. "Phim: Dune: Part Two (166 phút), Blade Runner 2049 (164 phút)" */
+  detail?: string;
 }
 
-function format_money(amount: number): string {
-  return amount > 0 ? `${amount.toLocaleString('vi-VN')}đ` : '--';
+export interface OrderSummaryOptions {
+  lines: ItemLine[];
+  /** Shown in grey when there is no line to show (an order whose lines are missing) */
+  emptyText?: string;
+  /** The amounts as numbers (or number text); the discount rows show only when the discount is above 0 */
+  subtotal: unknown;
+  discount: unknown;
+  /** "Mã giảm giá FILM-50K", or "Giảm giá" when the code is not known */
+  discountLabel: string;
+  total: unknown;
 }
 
-/** Package / VR rows: name, quantity, unit price, line total. */
-export function emailItemTable(title: string, lines: ItemLine[], emptyText = ''): string {
-  const tag = `<span style="display:inline-block;margin-left:6px;padding:1px 5px;border:1px solid #fda4af;border-radius:3px;background-color:#fff1f2;font-size:10px;font-weight:700;color:#e11d48;">ĐƯỢC GIẢM</span>`;
-  const headCell = (label: string, align: string) =>
-    `<th align="${align}" style="padding:9px 10px;background-color:#f1f5f9;font-size:12px;font-weight:700;color:#475569;text-align:${align};">${label}</th>`;
-  const cell = (html: string, align: string) =>
-    `<td align="${align}" style="padding:10px;border-bottom:1px solid #f1f5f9;font-size:13px;color:#334155;text-align:${align};">${html}</td>`;
-
-  const rows =
-    lines.length > 0
-      ? lines
-          .map(
-            (line) => `<tr>
-    ${cell(`${escapeHtml(line.name)}${line.discounted ? tag : ''}`, 'left')}
-    ${cell(escapeHtml(line.quantity), 'center')}
-    ${cell(format_money(line.unitPrice), 'right')}
-    ${cell(format_money(line.lineTotal), 'right')}
-  </tr>`
-          )
-          .join('')
-      : `<tr><td colspan="4" align="center" style="padding:12px;font-size:13px;font-style:italic;color:#94a3b8;">${escapeHtml(emptyText)}</td></tr>`;
-
-  return `${emailSectionTitle(title)}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;">
-  <tr>${headCell('Gói', 'left')}${headCell('SL', 'center')}${headCell('Đơn giá', 'right')}${headCell('Thành tiền', 'right')}</tr>
-  ${rows}
-</table>`;
+/** A table row with a text on the left and an amount on the right */
+function summary_row(label: string, amount: string, style: { size?: number; bold?: boolean; color?: string; topLine?: boolean; padding: string }): string {
+  const look = `${style.topLine ? `border-top:1px solid ${EMAIL_COLORS.border};` : ''}font-size:${style.size || 14}px;${style.bold ? 'font-weight:700;' : ''}color:${style.color || EMAIL_COLORS.strong};`;
+  return `<tr>
+    <td style="padding:${style.padding};${look}">${label}</td>
+    <td align="right" style="padding:${style.padding};${look}white-space:nowrap;">${amount}</td>
+  </tr>`;
 }
 
-/** A plain list with a right-hand note per row (used for the movies included in a package). */
-export function emailListTable(title: string, rows: { text: string; note?: string }[]): string {
-  const body = rows
-    .map(
-      (row, index) => `<tr>
-    <td style="padding:9px 0;${index < rows.length - 1 ? 'border-bottom:1px dashed #e2e8f0;' : ''}font-size:14px;font-weight:600;color:#334155;">&#127916;&nbsp;${escapeHtml(row.text)}</td>
-    <td align="right" style="padding:9px 0 9px 12px;${index < rows.length - 1 ? 'border-bottom:1px dashed #e2e8f0;' : ''}font-size:12px;color:#94a3b8;white-space:nowrap;">${escapeHtml(row.note || '')}</td>
-  </tr>`
-    )
-    .join('');
-  return `${emailSectionTitle(title)}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;">${body}</table>`;
-}
-
-export interface PriceSummaryOptions {
-  originalText: string;
-  discountText?: string;
-  discountLabel?: string;
-  totalText: string;
-}
-
-/** "Tạm tính / Giảm giá / Tổng thanh toán". Amounts arrive formatted ("250.000"). */
-export function emailPriceSummary(options: PriceSummaryOptions): string {
-  const discountRow = options.discountText
-    ? `<tr>
-    <td style="padding:8px 0;font-size:14px;color:#64748b;">${escapeHtml(options.discountLabel || 'Giảm giá')}</td>
-    <td align="right" style="padding:8px 0;font-size:14px;font-weight:700;color:#16a34a;">-${escapeHtml(options.discountText)}đ</td>
-  </tr>`
-    : '';
-  const originalRow = options.discountText
-    ? `<tr>
-    <td style="padding:8px 0;font-size:14px;color:#64748b;">Tạm tính</td>
-    <td align="right" style="padding:8px 0;font-size:14px;font-weight:700;color:#1e293b;">${escapeHtml(options.originalText)}đ</td>
-  </tr>`
-    : '';
-
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0;">
-  ${originalRow}
-  ${discountRow}
-  <tr>
-    <td colspan="2" style="padding:0;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:6px;background-color:#eef2ff;border-left:4px solid #4f46e5;border-radius:6px;">
-        <tr>
-          <td style="padding:13px 14px;font-size:14px;font-weight:600;color:#475569;">Tổng thanh toán</td>
-          <td align="right" style="padding:13px 14px;font-size:20px;font-weight:800;color:#4338ca;">${escapeHtml(options.totalText)}đ</td>
-        </tr>
-      </table>
-    </td>
+/**
+ * The lines of an order and what it came to: one row per line ("Gói VIP × 2 ........ 300.000 ₫") with an optional grey
+ * detail under it, then "Tạm tính" and the discount in grey when there is a discount, then "Tổng cộng" in bold black.
+ */
+export function emailOrderSummary(options: OrderSummaryOptions): string {
+  const divider = `border-bottom:1px solid ${EMAIL_COLORS.border};`;
+  const lineRows = options.lines.length
+    ? options.lines
+        .map((line) => {
+          const name = `${escapeHtml(line.name)} &times; ${escapeHtml(line.quantity)}`;
+          if (!line.detail) {
+            return `<tr>
+    <td style="padding:12px 0;${divider}font-size:14px;color:${EMAIL_COLORS.strong};">${name}</td>
+    <td align="right" style="padding:12px 0 12px 12px;${divider}font-size:14px;color:${EMAIL_COLORS.strong};white-space:nowrap;">${formatMoney(line.lineTotal)}</td>
+  </tr>`;
+          }
+          return `<tr>
+    <td style="padding:12px 0 2px;font-size:14px;color:${EMAIL_COLORS.strong};">${name}</td>
+    <td align="right" style="padding:12px 0 2px 12px;font-size:14px;color:${EMAIL_COLORS.strong};white-space:nowrap;">${formatMoney(line.lineTotal)}</td>
   </tr>
+  <tr><td colspan="2" style="padding:0 0 12px;${divider}font-size:13px;line-height:1.5;color:${EMAIL_COLORS.muted};">${escapeHtml(line.detail)}</td></tr>`;
+        })
+        .join('')
+    : `<tr><td colspan="2" style="padding:12px 0;${divider}font-size:13px;color:${EMAIL_COLORS.muted};">${escapeHtml(options.emptyText || '')}</td></tr>`;
+
+  const discount = read_amount(options.discount);
+  const discountRows =
+    discount > 0
+      ? summary_row('Tạm tính', formatMoney(options.subtotal), { color: EMAIL_COLORS.muted, padding: '12px 0 4px' }) +
+        summary_row(escapeHtml(options.discountLabel), `&minus;${formatMoney(discount)}`, {
+          color: EMAIL_COLORS.muted,
+          padding: '4px 0 12px'
+        })
+      : '';
+  const totalRow = summary_row('Tổng cộng', formatMoney(options.total), { size: 16, bold: true, topLine: discount > 0, padding: '12px 0' });
+
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0;line-height:1.5;">
+  ${lineRows}
+  ${discountRows}
+  ${totalRow}
 </table>`;
 }

@@ -113,7 +113,7 @@ export async function startRegistrationImpl(
     .values(row)
     .onConflictDoUpdate({ target: tables.register_pending.email, set: { ...row, email: undefined } });
 
-  await sendOTPEmail(db, tables, email, row.name, code, expiryMinutes, sendMailFn, context);
+  await sendOTPEmail(db, tables, email, row.name, code, expiryMinutes, sendMailFn, context, 'register');
   return { status: 200, requires_otp: true, email, registration_id: registrationId, message: 'Mã xác minh đã được gửi tới email của bạn' };
 }
 
@@ -232,6 +232,6 @@ export async function resendRegistrationImpl(
       fails: 0
     })
     .where(and(eq(tables.register_pending.email, email), eq(tables.register_pending.registration_id, pending.registration_id)));
-  await sendOTPEmail(db, tables, email, pending.name, code, expiryMinutes, sendMailFn, context);
+  await sendOTPEmail(db, tables, email, pending.name, code, expiryMinutes, sendMailFn, context, 'register');
   return { status: 200, message: 'Mã mới đã được gửi tới email của bạn' };
 }

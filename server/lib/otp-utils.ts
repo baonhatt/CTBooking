@@ -4,7 +4,9 @@ import {
   EMAIL_SUBJECTS,
   getOTPEmailTemplate,
   getStaffPasswordChangeOTPTemplate,
-  getStaffLoginOTPTemplate
+  getStaffLoginOTPTemplate,
+  otpSubjectOf,
+  type OtpPurpose
 } from './email-templates';
 import { formatDateForDb } from './date-utils';
 
@@ -59,6 +61,10 @@ export function staffOtpCodeOf(settings: any): StaffOtpCode {
 /** Why an OTP email failed when no mail sender was passed (shown in the email log) */
 const NO_MAILER_MESSAGE = 'Chưa có cấu hình gửi email cho mã OTP.';
 
+/**
+ * Puts a customer OTP mail in the mail queue. purpose says what the code is for: 'login' (two-step sign-in, the
+ * default) or 'register' (confirming a new account); the subject and the wording differ (C25).
+ */
 export async function sendOTPEmail(
   anyDb: any,
   tables: { email_logs?: any },
@@ -67,21 +73,24 @@ export async function sendOTPEmail(
   otp: string,
   expiryMinutes: number,
   sendMailFn?: (to: string, subject: string, html: string) => Promise<any>,
-  context?: { waitUntil: (promise: Promise<any>) => void }
+  context?: { waitUntil: (promise: Promise<any>) => void },
+  purpose: OtpPurpose = 'login'
 ) {
   const html = getOTPEmailTemplate({
     customerName,
     email: to,
     otp,
-    expiryMinutes
+    expiryMinutes,
+    purpose
   });
+  const subject = otpSubjectOf(purpose);
 
   try {
     await mailQueue.add(
       async () => {
         try {
           if (!sendMailFn) throw new Error(NO_MAILER_MESSAGE);
-          await sendMailFn(to, EMAIL_SUBJECTS.otp, html);
+          await sendMailFn(to, subject, html);
           console.log(`[OTP] Sent OTP to ${to}`);
         } catch (e) {
           console.error(`[OTP] Failed to send OTP to ${to}`, e);
@@ -91,7 +100,7 @@ export async function sendOTPEmail(
       {
         db: anyDb,
         recipient: to,
-        subject: EMAIL_SUBJECTS.otp,
+        subject,
         emailType: 'otp',
         emailLogsTable: tables.email_logs
       },

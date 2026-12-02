@@ -2,17 +2,19 @@
 // CINESPHERE - Email templates
 //
 // In this file, in order:
-//   1. SUBJECTS          one place for every subject line
-//   2. SMALL HELPERS     list parsing, money and date formatting
-//   3. CUSTOMER MAILS    booking confirmation, reset password, welcome, OTP
+//   1. SUBJECTS          one place for every subject line (no emoji, normal case, "Cinesphere")
+//   2. SMALL HELPERS     list parsing, branch hotline, movie list text, payment method words
+//   3. CUSTOMER MAILS    booking confirmation, reset password, welcome, OTP (sign-in or sign-up)
 //   4. STAFF MAILS       account created, password reset, password-change OTP, login OTP
 //
 // The page frame, colours and building blocks live in email-layout.ts. A template here only decides
 // WHAT it says: build the body from the components and hand it to renderEmailShell().
+// Wording follows the customer site: the reader is "bạn", the code is "mã đặt vé", amounts read "300.000 ₫".
 // HOW TO ADD A MAIL: add its subject below, write get<Name>Template(), add a sample in admin/email-preview.ts,
 // and add its email_type to mail-queue.ts and EmailLogsContent.tsx.
 // ============================================================
 
+import { formatDurationMinutes } from '../../shared/duration';
 import {
   escapeHtml,
   escapeAttr,
@@ -24,12 +26,15 @@ import {
   emailCodeBox,
   emailInfoTable,
   emailSectionTitle,
-  emailCallout,
+  emailNote,
   emailButton,
   emailLinkFallback,
-  emailItemTable,
-  emailListTable,
-  emailPriceSummary,
+  emailMutedNote,
+  emailOrderSummary,
+  emailTelLink,
+  formatDateTimeVn,
+  DEFAULT_HOTLINE,
+  EMAIL_COLORS,
   type ItemLine,
   type EmailTheme
 } from './email-layout';
@@ -39,15 +44,34 @@ export { escapeHtml, escapeAttr };
 // ---- SUBJECTS ----
 
 export const EMAIL_SUBJECTS = {
-  welcome: '🎉 Chào mừng bạn đến CINESPHERE',
-  resetPassword: 'Đặt lại mật khẩu - CINESPHERE',
-  otp: '🔐 Mã Xác Thực - CINESPHERE',
-  staffLoginOtp: '🔐 Mã Xác Thực Đăng Nhập (2FA) - CINESPHERE',
-  staffPasswordChangeOtp: '🔐 Mã Xác Thực Thay Đổi Mật Khẩu - CINESPHERE',
-  staffAccountCreated: '👤 Tài khoản CINESPHERE Admin của bạn đã được tạo',
-  staffPasswordReset: '🔑 Mật khẩu CINESPHERE Admin đã được đặt lại',
-  bookingConfirmation: (orderCode: string | number) => `Xác nhận đặt vé thành công cho đơn #${orderCode}`
+  welcome: 'Chào mừng bạn đến với Cinesphere',
+  resetPassword: 'Đặt lại mật khẩu Cinesphere',
+  // The code itself is not in the subject (it would show on a locked phone screen)
+  otpLogin: 'Mã đăng nhập Cinesphere',
+  otpRegister: 'Mã xác nhận đăng ký Cinesphere',
+  staffLoginOtp: 'Mã đăng nhập trang quản trị Cinesphere',
+  staffPasswordChangeOtp: 'Mã xác nhận đổi mật khẩu – quản trị Cinesphere',
+  staffAccountCreated: 'Tài khoản quản trị Cinesphere của bạn đã được tạo',
+  staffPasswordReset: 'Mật khẩu quản trị Cinesphere của bạn đã được đặt lại',
+  /**
+   * The booking code; an order without one (should not happen) is named by its transfer content CS…, never by its
+   * internal id.
+   */
+  bookingConfirmation: (bookingCode?: string | null, payTxtCode?: string | null) => {
+    const code = String(bookingCode || '').trim();
+    if (code) return `Đặt vé Cinesphere thành công – mã đặt vé ${code}`;
+    const payCode = String(payTxtCode || '').trim();
+    if (payCode) return `Đặt vé Cinesphere thành công – mã đơn ${payCode}`;
+    return 'Đặt vé Cinesphere thành công';
+  }
 };
+
+/** What a customer OTP is for: signing in (two-step sign-in) or confirming a new account */
+export type OtpPurpose = 'login' | 'register';
+
+export function otpSubjectOf(purpose: OtpPurpose): string {
+  return purpose === 'register' ? EMAIL_SUBJECTS.otpRegister : EMAIL_SUBJECTS.otpLogin;
+}
 
 // ---- SMALL HELPERS ----
 
@@ -65,70 +89,132 @@ function parse_list(value: unknown): string[] {
   }
 }
 
-/** 250000 -> "250.000"; text such as "250.000" is kept; missing -> "0" */
-function format_amount(value: unknown): string {
-  if (typeof value === 'number') return value.toLocaleString('vi-VN');
-  const text = String(value ?? '').trim();
-  return text || '0';
-}
-
-function format_expiry(value: unknown): string {
+/**
+ * The hotline of a branch, in the customer site's order: the "Hotline hỗ trợ" of its settings, then its phone
+ * ('' when it has neither; the caller then falls back to the site-wide number).
+ */
+export function branchHotlineOf(phone: unknown, settings: unknown): string {
+  let hotline = '';
   try {
-    const date = new Date(String(value));
-    if (Number.isNaN(date.getTime())) return String(value);
-    const day = date.toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
-    const time = date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
-    return `${time} ${day}`;
+    const parsed = typeof settings === 'string' ? (settings.trim() ? JSON.parse(settings) : null) : settings;
+    const value = (parsed as { hotline?: unknown } | null)?.hotline;
+    if (typeof value === 'string' || typeof value === 'number') hotline = String(value).trim();
   } catch {
-    return String(value);
+    // Broken settings text means "no hotline here"
   }
+  if (hotline) return hotline;
+  return typeof phone === 'string' || typeof phone === 'number' ? String(phone).trim() : '';
 }
 
-function booking_type_label(bookingType: unknown): string {
-  if (bookingType === 'combo_vr') return 'Gói Combo Phim + VR';
-  if (bookingType === 'vr') return 'Gói Giải trí VR';
-  return 'Gói Vé Phim';
+/** "Phim: Dune: Part Two (166 phút), Blade Runner 2049 (164 phút)" — '' when there is no movie */
+export function movieListText(movies: Array<{ title?: string | null; duration_min?: unknown }>): string {
+  const parts = movies
+    .filter((movie) => String(movie.title || '').trim())
+    .map((movie) => {
+      const length = formatDurationMinutes(movie.duration_min as any);
+      return length ? `${String(movie.title).trim()} (${length})` : String(movie.title).trim();
+    });
+  return parts.length ? `Phim: ${parts.join(', ')}` : '';
 }
+
+/** The words for a payment method ("Thanh toán qua VietQR"); '' for a method the mail does not name */
+const PAYMENT_METHOD_WORDS: Record<string, string> = {
+  vietqr: 'VietQR',
+  cash: 'tiền mặt tại quầy',
+  card: 'thẻ ngân hàng'
+};
 
 // ---- CUSTOMER MAILS ----
 
-/** Package / VR lines the confirmation mail shows as tables. The caller builds them from the booking. */
+/** What the booking confirmation shows. The caller builds it from the order (confirmation-email.ts). */
 export interface BookingEmailData {
-  bookingCode?: string;
+  bookingCode?: string | null;
+  /** The transfer content (CS…), shown instead when the order has no booking code yet */
+  payTxtCode?: string | null;
   customerName?: string;
-  /** JSON array text, a plain title, or nothing */
+  /** Older data: the movies of the order as a JSON array text (or one title), shown when no line carries its movies */
   movieTitle?: string;
   /** JSON array text in the same order as movieTitle */
   durationMin?: unknown;
-  ticketCount?: number;
   totalPrice?: number | string;
   originalTotal?: number | string;
   discountAmt?: number;
   voucherCode?: string | null;
   expiryDate?: string | null;
-  bookingType?: string;
+  /** When the order was made (bookings.created_at) and how it was paid (bookings.payment_method) */
+  bookedAt?: string | null;
+  paymentMethod?: string | null;
   branchName?: string | null;
   branchAddress?: string | null;
   branchPhone?: string | null;
   branchSettings?: string | null;
+  /** The branch's opening hours from its schedule ("10:00", "22:00"), as on the booking page */
+  branchOpensAt?: string | null;
+  branchClosesAt?: string | null;
   packageLines?: ItemLine[];
   vrLines?: ItemLine[];
-  /** Shown instead of the VR table when a combo has no VR detail rows */
+  /** A combo whose VR lines are missing: says so instead of showing nothing */
   vrEmptyNotice?: boolean;
-  /** Older callers pass ready-made HTML; it is still accepted */
-  moviePackagesTableHtml?: string;
-  vrTableHtml?: string;
 }
 
-function resolve_hotline(data: BookingEmailData): string {
-  let hotline = String(data.branchPhone || '').trim();
-  if (data.branchSettings) {
-    try {
-      const settings = JSON.parse(data.branchSettings);
-      if (settings.hotline) hotline = String(settings.hotline);
-    } catch {}
+/**
+ * The order lines, with the older flat movie list put under the one package line when no line carries its movies.
+ * looseNotes: grey lines shown above the lines (the movie list when it fits no single line, missing VR detail).
+ */
+function booking_lines(data: BookingEmailData): { lines: ItemLine[]; looseNotes: string[] } {
+  const packageLines = [...(data.packageLines || [])];
+  const vrLines = [...(data.vrLines || [])];
+  const titles = parse_list(data.movieTitle);
+  const durations = parse_list(data.durationMin);
+  const flatMovies = movieListText(titles.map((title, index) => ({ title, duration_min: durations[index] })));
+
+  const looseNotes: string[] = [];
+  if (flatMovies && !packageLines.some((line) => line.detail)) {
+    if (packageLines.length === 1) packageLines[0] = { ...packageLines[0], detail: flatMovies };
+    else looseNotes.push(flatMovies);
   }
-  return hotline;
+  if (data.vrEmptyNotice && vrLines.length === 0) looseNotes.push('Không có chi tiết gói VR.');
+  return { lines: [...packageLines, ...vrLines], looseNotes };
+}
+
+/** The branch block: name, address, opening hours and a hotline to tap */
+function booking_branch_block(data: BookingEmailData, hotline: string): string {
+  const name = String(data.branchName || '').trim();
+  if (!name) return '';
+  const address = String(data.branchAddress || '').trim();
+  const hours = data.branchOpensAt && data.branchClosesAt ? `Mở cửa ${escapeHtml(data.branchOpensAt)} – ${escapeHtml(data.branchClosesAt)} &middot; ` : '';
+  const lines = [address ? escapeHtml(address) : '', `${hours}Hotline ${emailTelLink(hotline)}`].filter(Boolean);
+  return `<div style="margin:0 0 8px;">
+  <div style="font-size:15px;font-weight:700;color:${EMAIL_COLORS.strong};">${escapeHtml(name)}</div>
+  <div style="margin-top:4px;font-size:14px;line-height:1.6;color:${EMAIL_COLORS.text};">${lines.join('<br>')}</div>
+</div>`;
+}
+
+/** "Đặt lúc 02/12/2026 14:14 · Thanh toán qua VietQR" (each half only when known; no payment words for a 0 ₫ order) */
+function booking_paid_line(data: BookingEmailData): string {
+  const parts: string[] = [];
+  const bookedAt = formatDateTimeVn(data.bookedAt);
+  if (bookedAt) parts.push(`Đặt lúc ${bookedAt}`);
+  const method = PAYMENT_METHOD_WORDS[String(data.paymentMethod || '').trim().toLowerCase()];
+  const total = Number(String(data.totalPrice ?? '').replace(/[.\s₫đ]/g, ''));
+  if (method && total > 0) parts.push(`Thanh toán qua ${method}`);
+  return parts.length ? emailMutedNote(parts.map(escapeHtml).join(' &middot; ')) : '';
+}
+
+/** The code box: the booking code (or the transfer content when there is none), what to do with it, until when */
+function booking_code_box(data: BookingEmailData): string {
+  const bookingCode = String(data.bookingCode || '').trim();
+  const payCode = String(data.payTxtCode || '').trim();
+  const expiry = formatDateTimeVn(data.expiryDate);
+  const lines = [
+    `Đưa ${bookingCode ? 'mã đặt vé' : 'mã này'} cho nhân viên tại quầy để nhận vé và vào xem.`,
+    expiry ? `Dùng được đến <strong>${escapeHtml(expiry)}</strong>` : ''
+  ].filter(Boolean);
+  const footnoteHtml = 'Vé đã thanh toán không hủy được và không hoàn tiền.';
+
+  if (bookingCode) return emailCodeBox({ label: 'Mã đặt vé', value: bookingCode, linesHtml: lines, footnoteHtml });
+  if (payCode) return emailCodeBox({ label: 'Mã đơn (nội dung chuyển khoản)', value: payCode, linesHtml: lines, footnoteHtml });
+  return emailNote('Đơn của bạn đã được thanh toán. Gọi hotline chi nhánh để được hỗ trợ nhận vé.');
 }
 
 export function getBookingEmailTemplate(baseUrlOrData: any, maybeData?: any): string {
@@ -136,90 +222,46 @@ export function getBookingEmailTemplate(baseUrlOrData: any, maybeData?: any): st
     typeof baseUrlOrData === 'object' && baseUrlOrData !== null ? baseUrlOrData : maybeData || {};
   const baseUrl = (typeof baseUrlOrData === 'string' ? baseUrlOrData : getEmailBrand().clientBaseUrl).replace(/\/+$/, '');
 
-  const movieTitles = parse_list(data.movieTitle);
-  const durations = parse_list(data.durationMin);
-  const code = data.bookingCode || 'KHÔNG RÕ';
-
-  // Package / VR sections
-  const packageSection = data.packageLines?.length
-    ? emailItemTable('Danh sách gói vé đã chọn', data.packageLines)
-    : data.moviePackagesTableHtml || '';
-  const vrSection = data.vrLines?.length
-    ? emailItemTable('🎮 Trải nghiệm VR kèm theo', data.vrLines)
-    : data.vrEmptyNotice
-      ? emailItemTable('🎮 Trải nghiệm VR kèm theo', [], 'Không có chi tiết gói VR')
-      : data.vrTableHtml || '';
-  const moviesSection =
-    movieTitles.length > 0
-      ? emailListTable(
-          'Phim tự chọn trong gói',
-          movieTitles.map((title, index) => ({ text: title, note: `${durations[index] || '--'} phút` }))
-        )
-      : '';
-
-  // Order details
-  const detailRows = [];
-  if (data.branchName) {
-    detailRows.push({ label: 'Chi nhánh', valueHtml: escapeHtml(data.branchName) });
-    if (data.branchAddress) {
-      detailRows.push({
-        label: 'Địa chỉ',
-        valueHtml: `<span style="font-size:13px;font-weight:600;color:#475569;">${escapeHtml(data.branchAddress)}</span>`
-      });
-    }
-  }
-  detailRows.push({
-    label: 'Số lượng vé',
-    valueHtml: `<span style="display:inline-block;padding:2px 10px;border-radius:4px;background-color:#e0e7ff;font-size:13px;font-weight:700;color:#4338ca;">${escapeHtml(data.ticketCount || 0)} VÉ</span>`
-  });
-  detailRows.push({ label: 'Loại vé', valueHtml: escapeHtml(booking_type_label(data.bookingType)) });
-  if (data.expiryDate) {
-    detailRows.push({
-      label: 'Hạn sử dụng',
-      valueHtml: `<span style="color:#dc2626;">${escapeHtml(format_expiry(data.expiryDate))}</span>`
-    });
-  }
-
-  const totalText = format_amount(data.totalPrice);
-  const originalText = format_amount(data.originalTotal ?? data.totalPrice);
+  const branchName = String(data.branchName || '').trim();
+  const ownHotline = branchHotlineOf(data.branchPhone, data.branchSettings);
+  const hotline = ownHotline || DEFAULT_HOTLINE;
+  const { lines, looseNotes } = booking_lines(data);
   const discount = Number(data.discountAmt || 0);
-  const discountLabel = data.voucherCode ? `Giảm giá (${data.voucherCode})` : 'Giảm giá';
-
-  const expiryNotice = data.expiryDate
-    ? emailCallout({
-        tone: 'danger',
-        title: 'Lưu ý về hạn sử dụng',
-        bodyHtml: `Vé có hạn sử dụng đến <strong>${escapeHtml(format_expiry(data.expiryDate))}</strong>. Quá hạn, mã vé sẽ không còn hiệu lực và không được hoàn tiền.`
-      })
-    : '';
+  const code = String(data.bookingCode || data.payTxtCode || '').trim();
+  const expiry = formatDateTimeVn(data.expiryDate);
 
   const bodyHtml = [
-    emailGreeting(data.customerName || 'Quý khách'),
-    emailParagraph('Đơn hàng của bạn đã được xác nhận. Vui lòng xuất trình mã đặt vé dưới đây cho nhân viên Cinesphere tại quầy.'),
-    emailCodeBox({ label: 'Mã đặt vé của bạn', value: code }),
-    packageSection,
-    vrSection,
-    moviesSection,
-    emailSectionTitle('Chi tiết đơn hàng'),
-    emailInfoTable(detailRows),
-    emailPriceSummary({
-      originalText,
-      discountText: discount > 0 ? discount.toLocaleString('vi-VN') : '',
-      discountLabel,
-      totalText
+    emailParagraph(`Chào ${String(data.customerName || '').trim() || 'bạn'}, cảm ơn bạn đã đặt vé tại ${branchName || 'Cinesphere'}.`),
+    booking_code_box(data),
+    booking_branch_block(data, hotline),
+    emailSectionTitle('Chi tiết đơn'),
+    looseNotes.length ? emailMutedNote(looseNotes.map(escapeHtml).join('<br>')) : '',
+    emailOrderSummary({
+      lines,
+      emptyText: 'Không có chi tiết gói',
+      subtotal: data.originalTotal ?? data.totalPrice,
+      discount,
+      discountLabel: data.voucherCode ? `Mã giảm giá ${data.voucherCode}` : 'Giảm giá',
+      total: data.totalPrice
     }),
-    expiryNotice,
+    booking_paid_line(data),
     emailButton('Xem vé của tôi', `${baseUrl}/account`)
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const preheader = code
+    ? `Mã ${data.bookingCode ? 'đặt vé' : 'đơn'} ${code}${expiry ? `, dùng được đến ${expiry}` : ''}. Đưa mã cho nhân viên tại quầy.`
+    : 'Đơn của bạn đã được thanh toán.';
 
   return renderEmailShell({
     theme: 'customer',
-    title: 'Xác nhận đặt vé',
-    preheader: `Mã đặt vé của bạn: ${code}. Xuất trình mã này tại quầy.`,
+    title: 'Đặt vé thành công',
+    preheader,
     bodyHtml,
-    // The order details already show the branch address, so the company address is only a fallback
+    // The branch block already shows the branch address, so the company address is only a fallback
     showAddress: !String(data.branchAddress || '').trim(),
-    hotlineOverride: resolve_hotline(data)
+    branchHotline: branchName ? hotline : ''
   });
 }
 
@@ -227,19 +269,15 @@ export function getResetPasswordEmailTemplate(link: string): string;
 export function getResetPasswordEmailTemplate(baseUrl: string, link: string): string;
 export function getResetPasswordEmailTemplate(arg1: string, arg2?: string): string {
   const link = arg2 || arg1;
-  const brand = getEmailBrand();
 
   const bodyHtml = [
-    emailGreeting('bạn'),
+    emailGreeting(),
     emailParagraphHtml(
-      'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn. Bấm nút bên dưới để tạo mật khẩu mới. Liên kết hết hạn sau <strong>60 phút</strong>.'
+      'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn. Bấm nút bên dưới để tạo mật khẩu mới. Liên kết hết hạn sau <strong>60 phút</strong> và chỉ dùng được một lần.'
     ),
     emailButton('Đặt lại mật khẩu', link),
     emailLinkFallback(link),
-    emailCallout({
-      tone: 'neutral',
-      bodyHtml: `Không phải bạn yêu cầu? Hãy bỏ qua email này, mật khẩu của bạn vẫn giữ nguyên. Cần giúp đỡ, liên hệ ${escapeHtml(brand.supportEmail)}.`
-    })
+    emailMutedNote('Không phải bạn yêu cầu? Bỏ qua email này, mật khẩu của bạn vẫn giữ nguyên.')
   ].join('\n');
 
   return renderEmailShell({
@@ -256,68 +294,72 @@ export function getWelcomeEmailTemplate(arg1: any, arg2?: any): string {
   const data: { customerName: string; email: string } = typeof arg1 === 'string' ? arg2 : arg1;
   const baseUrl = String((typeof arg1 === 'string' ? arg1 : arg2) || getEmailBrand().clientBaseUrl).replace(/\/+$/, '');
 
-  const benefits = [
-    'Đặt vé để trải nghiệm các bộ phim vũ trụ đa chiều',
-    'Nhận những ưu đãi mới mỗi ngày',
-    'Dễ dàng theo dõi các vé đã đặt của bạn'
+  // What the customer can do with the account (no promise the site does not keep)
+  const things = [
+    'Đặt gói vé phim và gói trải nghiệm VR ngay trên web.',
+    'Xem lại các đơn và mã đặt vé trong mục Đơn hàng của tôi.'
   ];
-  const benefitRows = benefits
-    .map(
-      (text, index) => `<tr>
-    <td width="40" valign="middle" style="padding:8px 0;${index < benefits.length - 1 ? 'border-bottom:1px dashed #e2e8f0;' : ''}">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td align="center" valign="middle" width="28" height="28" bgcolor="#667eea" style="width:28px;height:28px;border-radius:8px;background-color:#667eea;font-size:14px;font-weight:700;color:#ffffff;">${index + 1}</td>
-      </tr></table>
-    </td>
-    <td valign="middle" style="padding:8px 0 8px 12px;${index < benefits.length - 1 ? 'border-bottom:1px dashed #e2e8f0;' : ''}font-size:14px;color:#1e293b;">${escapeHtml(text)}</td>
-  </tr>`
-    )
-    .join('');
 
   const bodyHtml = [
-    emailGreeting(data.customerName || 'Quý khách'),
-    emailParagraphHtml(`Tài khoản của bạn đã được tạo thành công với email <strong>${escapeHtml(data.email || 'của bạn')}</strong>.`),
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0;"><tr><td style="padding:10px 16px;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${benefitRows}</table>
-    </td></tr></table>`,
-    emailButton('Đến trang chủ đặt vé', `${baseUrl}/`)
+    emailGreeting(data?.customerName),
+    emailParagraphHtml(
+      `Tài khoản của bạn đã được tạo với email <strong>${escapeHtml(data?.email || '')}</strong>. Từ giờ bạn có thể:`
+    ),
+    `<ul style="margin:0 0 8px;padding-left:20px;font-size:15px;line-height:1.6;color:${EMAIL_COLORS.text};">${things
+      .map((text) => `<li style="margin:0 0 4px;">${escapeHtml(text)}</li>`)
+      .join('')}</ul>`,
+    emailButton('Đặt vé ngay', `${baseUrl}/`)
   ].join('\n');
 
   return renderEmailShell({
     theme: 'customer',
-    title: 'Chào mừng thành viên mới',
-    preheader: 'Tài khoản CINESPHERE của bạn đã sẵn sàng. Đặt vé ngay hôm nay.',
+    title: 'Chào mừng bạn đến với Cinesphere',
+    preheader: 'Tài khoản Cinesphere của bạn đã sẵn sàng.',
     bodyHtml
   });
 }
+
+/** The words of a customer OTP mail, by what the code is for */
+const OTP_WORDING: Record<OtpPurpose, { title: string; label: string; action: string; notYou: string }> = {
+  login: {
+    title: 'Mã đăng nhập của bạn',
+    label: 'Mã đăng nhập',
+    action: 'Nhập mã này để đăng nhập.',
+    notYou: 'Không phải bạn? Bỏ qua email này.'
+  },
+  register: {
+    title: 'Mã xác nhận đăng ký',
+    label: 'Mã xác nhận',
+    action: 'Nhập mã này để hoàn tất đăng ký tài khoản.',
+    notYou: 'Không phải bạn đăng ký? Bỏ qua email này.'
+  }
+};
 
 export function getOTPEmailTemplate(data: {
   customerName: string;
   email: string;
   otp: string;
   expiryMinutes: number;
+  /** Sign-in (default) or sign-up: the two mails say different things */
+  purpose?: OtpPurpose;
 }): string {
+  const wording = OTP_WORDING[data.purpose === 'register' ? 'register' : 'login'];
+
   const bodyHtml = [
-    emailGreeting(data.customerName || 'Quý khách'),
-    emailParagraphHtml(
-      `Chúng tôi nhận được yêu cầu đăng nhập vào tài khoản <strong>${escapeHtml(data.email)}</strong>. Nhập mã xác thực (OTP) sau để tiếp tục:`
-    ),
-    emailCodeBox({ label: 'Mã xác thực (OTP)', value: data.otp }),
-    emailCallout({
-      tone: 'warning',
-      title: 'Lưu ý quan trọng',
-      items: [
-        `Mã hết hạn sau <strong>${escapeHtml(data.expiryMinutes)} phút</strong>.`,
-        'Không chia sẻ mã này với bất kỳ ai, kể cả nhân viên CINESPHERE.',
-        'Nếu không phải bạn đăng nhập, hãy bỏ qua email này.'
-      ]
-    })
+    emailGreeting(data.customerName),
+    emailParagraphHtml(`${escapeHtml(wording.action)} Tài khoản: <strong>${escapeHtml(data.email)}</strong>.`),
+    emailCodeBox({
+      label: wording.label,
+      value: data.otp,
+      linesHtml: [`Mã dùng được trong ${escapeHtml(data.expiryMinutes)} phút. Không đưa mã cho ai, kể cả nhân viên Cinesphere.`]
+    }),
+    emailMutedNote(escapeHtml(wording.notYou))
   ].join('\n');
 
   return renderEmailShell({
     theme: 'customer',
-    title: 'Mã xác thực 2 lớp',
-    preheader: `Mã của bạn là ${data.otp}. Hết hạn sau ${data.expiryMinutes} phút.`,
+    title: wording.title,
+    preheader: `Mã dùng được trong ${data.expiryMinutes} phút. Không đưa mã cho ai.`,
     bodyHtml
   });
 }
@@ -326,16 +368,29 @@ export function getOTPEmailTemplate(data: {
 
 const STAFF_THEME: EmailTheme = 'staff';
 
+/** The sign-in page of the admin site (never the customer site) */
 function default_staff_login_url(): string {
-  return `${getEmailBrand().clientBaseUrl}/login`;
+  return `${getEmailBrand().adminBaseUrl}/`;
 }
 
 function staff_account_block(email: string): string {
-  return emailInfoTable([{ label: 'Email', valueHtml: escapeHtml(email || '') }]);
+  return emailInfoTable([{ label: 'Email đăng nhập', valueHtml: escapeHtml(email || '') }]);
 }
 
-function staff_login_link_item(loginUrl: string): string {
-  return `Truy cập <a href="${escapeAttr(loginUrl)}" style="color:#d97706;font-weight:600;">Trang đăng nhập hệ thống</a>.`;
+const STAFF_NOT_YOU = '<strong>Không phải bạn? Đổi mật khẩu ngay và báo quản trị viên.</strong>';
+
+/** The temporary password, what happens at the first sign-in, and a button to the admin sign-in page */
+function staff_password_parts(password: string, loginUrl: string, firstSignInWords: string): string[] {
+  return [
+    emailCodeBox({
+      label: 'Mật khẩu tạm',
+      value: password,
+      kind: 'password',
+      linesHtml: [`${escapeHtml(firstSignInWords)} Không đưa mật khẩu này cho ai.`]
+    }),
+    emailButton('Đăng nhập', loginUrl),
+    emailLinkFallback(loginUrl)
+  ];
 }
 
 export function getStaffAccountCreatedTemplate(data: {
@@ -347,21 +402,16 @@ export function getStaffAccountCreatedTemplate(data: {
   const loginUrl = data.loginUrl || default_staff_login_url();
 
   const bodyHtml = [
-    emailGreeting(data.staffName || 'Nhân viên'),
-    emailParagraph('Tài khoản nhân viên của bạn đã được tạo. Dưới đây là thông tin đăng nhập:'),
+    emailGreeting(data.staffName),
+    emailParagraph('Tài khoản quản trị của bạn đã được tạo. Đăng nhập trang quản trị bằng email và mật khẩu tạm dưới đây.'),
     staff_account_block(data.email),
-    emailCodeBox({ label: 'Mật khẩu của bạn', value: data.password, theme: STAFF_THEME, kind: 'password' }),
-    emailCallout({
-      tone: 'warning',
-      title: 'Lưu ý quan trọng',
-      items: ['Đổi mật khẩu ngay sau lần đăng nhập đầu tiên.', 'Không chia sẻ mật khẩu này với bất kỳ ai.', staff_login_link_item(loginUrl)]
-    })
+    ...staff_password_parts(data.password, loginUrl, 'Lần đăng nhập đầu, hệ thống sẽ yêu cầu bạn đặt mật khẩu mới.')
   ].join('\n');
 
   return renderEmailShell({
     theme: STAFF_THEME,
-    title: 'Tài khoản nhân viên mới',
-    preheader: 'Tài khoản quản trị của bạn đã được tạo.',
+    title: 'Tài khoản quản trị của bạn đã được tạo',
+    preheader: 'Đăng nhập trang quản trị Cinesphere bằng mật khẩu tạm trong thư.',
     bodyHtml
   });
 }
@@ -375,23 +425,32 @@ export function getStaffPasswordResetTemplate(data: {
   const loginUrl = data.loginUrl || default_staff_login_url();
 
   const bodyHtml = [
-    emailGreeting(data.staffName || 'Nhân viên'),
-    emailParagraph('Mật khẩu của bạn đã được đặt lại. Dưới đây là thông tin đăng nhập mới:'),
+    emailGreeting(data.staffName),
+    emailParagraph('Mật khẩu tài khoản quản trị của bạn đã được đặt lại. Đăng nhập bằng mật khẩu tạm dưới đây.'),
     staff_account_block(data.email),
-    emailCodeBox({ label: 'Mật khẩu mới của bạn', value: data.newPassword, theme: STAFF_THEME, kind: 'password' }),
-    emailCallout({
-      tone: 'warning',
-      title: 'Lưu ý quan trọng',
-      items: ['Đổi mật khẩu ngay sau lần đăng nhập tiếp theo.', 'Không chia sẻ mật khẩu này với bất kỳ ai.', staff_login_link_item(loginUrl)]
-    })
+    ...staff_password_parts(data.newPassword, loginUrl, 'Lần đăng nhập tới, hệ thống sẽ yêu cầu bạn đặt mật khẩu mới.')
   ].join('\n');
 
   return renderEmailShell({
     theme: STAFF_THEME,
-    title: 'Đặt lại mật khẩu nhân viên',
-    preheader: 'Mật khẩu quản trị của bạn đã được đặt lại.',
+    title: 'Mật khẩu của bạn đã được đặt lại',
+    preheader: 'Đăng nhập trang quản trị Cinesphere bằng mật khẩu tạm trong thư.',
     bodyHtml
   });
+}
+
+/** A staff OTP mail: what the code is for, the code with its lifetime, and what to do if it was not you */
+function staff_otp_body(staffName: string | undefined, actionHtml: string, label: string, otp: string, expiryMinutes: number): string {
+  return [
+    emailGreeting(staffName),
+    emailParagraphHtml(actionHtml),
+    emailCodeBox({
+      label,
+      value: otp,
+      linesHtml: [`Mã dùng được trong ${escapeHtml(expiryMinutes)} phút. Không đưa mã cho ai.`]
+    }),
+    emailNote(STAFF_NOT_YOU)
+  ].join('\n');
 }
 
 export function getStaffPasswordChangeOTPTemplate(data: {
@@ -400,28 +459,17 @@ export function getStaffPasswordChangeOTPTemplate(data: {
   otp: string;
   expiryMinutes: number;
 }): string {
-  const bodyHtml = [
-    emailGreeting(data.staffName || 'Nhân viên'),
-    emailParagraphHtml(
-      `Để tiếp tục đổi mật khẩu cho tài khoản <strong>${escapeHtml(data.email)}</strong>, nhập mã xác thực (OTP) sau trên hệ thống:`
-    ),
-    emailCodeBox({ label: 'Mã xác thực (OTP)', value: data.otp, theme: STAFF_THEME }),
-    emailCallout({
-      tone: 'warning',
-      title: 'Lưu ý quan trọng',
-      items: [
-        `Mã hết hạn sau <strong>${escapeHtml(data.expiryMinutes)} phút</strong>.`,
-        'Mã OTP là thông tin bảo mật, tuyệt đối không chia sẻ.',
-        'Nếu bạn không đổi mật khẩu, tài khoản có thể đang gặp rủi ro. Hãy báo ngay cho quản trị viên.'
-      ]
-    })
-  ].join('\n');
-
   return renderEmailShell({
     theme: STAFF_THEME,
-    title: 'Xác thực đổi mật khẩu',
-    preheader: `Mã của bạn là ${data.otp}. Hết hạn sau ${data.expiryMinutes} phút.`,
-    bodyHtml
+    title: 'Mã xác nhận đổi mật khẩu',
+    preheader: `Mã dùng được trong ${data.expiryMinutes} phút. Không đưa mã cho ai.`,
+    bodyHtml: staff_otp_body(
+      data.staffName,
+      `Nhập mã này để đổi mật khẩu cho tài khoản quản trị <strong>${escapeHtml(data.email)}</strong>.`,
+      'Mã xác nhận',
+      data.otp,
+      data.expiryMinutes
+    )
   });
 }
 
@@ -431,27 +479,16 @@ export function getStaffLoginOTPTemplate(data: {
   otp: string;
   expiryMinutes: number;
 }): string {
-  const bodyHtml = [
-    emailGreeting(data.staffName || data.email),
-    emailParagraphHtml(
-      `Một thiết bị đang đăng nhập vào tài khoản quản trị <strong>${escapeHtml(data.email)}</strong>. Bảo mật 2 lớp (2FA) đang bật, hãy dùng mã dưới đây để hoàn tất đăng nhập:`
-    ),
-    emailCodeBox({ label: 'Mã đăng nhập (OTP)', value: data.otp, theme: STAFF_THEME }),
-    emailCallout({
-      tone: 'danger',
-      title: 'Lưu ý quan trọng',
-      items: [
-        `Mã hết hạn sau <strong>${escapeHtml(data.expiryMinutes)} phút</strong>.`,
-        'Tuyệt đối không chia sẻ mã này cho bất kỳ ai.',
-        'Nếu không phải bạn đăng nhập, <strong>mật khẩu có thể đã bị lộ</strong>. Hãy đổi mật khẩu ngay và báo cho quản trị viên.'
-      ]
-    })
-  ].join('\n');
-
   return renderEmailShell({
     theme: STAFF_THEME,
-    title: 'Mã xác thực bảo mật 2FA',
-    preheader: `Mã đăng nhập của bạn là ${data.otp}. Hết hạn sau ${data.expiryMinutes} phút.`,
-    bodyHtml
+    title: 'Mã đăng nhập trang quản trị',
+    preheader: `Mã dùng được trong ${data.expiryMinutes} phút. Không đưa mã cho ai.`,
+    bodyHtml: staff_otp_body(
+      data.staffName,
+      `Tài khoản quản trị <strong>${escapeHtml(data.email)}</strong> vừa đăng nhập. Nhập mã này để hoàn tất đăng nhập.`,
+      'Mã đăng nhập',
+      data.otp,
+      data.expiryMinutes
+    )
   });
 }

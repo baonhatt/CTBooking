@@ -331,8 +331,8 @@ describe('staffLoginImpl with 2FA on', () => {
     await Promise.all(background);
 
     const html = String((mailer as any).mock.calls[0][2]);
-    // the email preheader names the code: 'Mã đăng nhập của bạn là 12345678.'
-    expect(html.match(/Mã đăng nhập của bạn là (\d+)\./)?.[1]).toHaveLength(8);
+    // the code box of the email holds the code: '>12345678</div>'
+    expect(html.match(/>(\d+)<\/div>/)?.[1]).toHaveLength(8);
   });
 
   it('emails the login OTP with the mailer it is given (before, the code was stored but never sent)', async () => {

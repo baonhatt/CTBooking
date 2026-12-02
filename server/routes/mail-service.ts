@@ -13,8 +13,22 @@ const HTML_ENTITIES: Record<string, string> = {
   '&quot;': '"',
   '&#39;': "'",
   '&bull;': '•',
+  '&middot;': '·',
+  '&times;': '×',
+  '&minus;': '−',
+  '&ndash;': '–',
   '&zwnj;': ''
 };
+
+/** One entity as its character: a named one from HTML_ENTITIES, or a numeric one (&#127916; / &#x1F3AC;) */
+function decode_entity(entity: string): string {
+  const numeric = /^&#(x[0-9a-f]+|\d+);$/i.exec(entity);
+  if (numeric) {
+    const code = numeric[1][0].toLowerCase() === 'x' ? parseInt(numeric[1].slice(1), 16) : parseInt(numeric[1], 10);
+    return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+  }
+  return HTML_ENTITIES[entity.toLowerCase()] ?? entity;
+}
 
 /**
  * Makes the plain-text twin of an HTML mail. Mail apps and spam filters like a mail that has both,
@@ -39,7 +53,7 @@ export function htmlToPlainText(html: string): string {
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/t[dh]>/gi, '  ')
     .replace(/<[^>]+>/g, '')
-    .replace(/&[a-z#0-9]+;/gi, (entity) => HTML_ENTITIES[entity.toLowerCase()] ?? entity)
+    .replace(/&[a-z#0-9]+;/gi, decode_entity)
     .replace(/[ \t]+\n/g, '\n')
     .replace(/[ \t]{2,}/g, '  ')
     .replace(/\n{3,}/g, '\n\n')

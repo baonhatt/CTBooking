@@ -7,12 +7,15 @@ import {
   getStaffAccountCreatedTemplate,
   getStaffPasswordResetTemplate,
   getStaffPasswordChangeOTPTemplate,
-  getStaffLoginOTPTemplate
+  getStaffLoginOTPTemplate,
+  movieListText,
+  otpSubjectOf
 } from '../../lib/email-templates';
 import { htmlToPlainText } from '../mail-service';
 import { getEmailBrand } from '../../lib/email-layout';
 
 const SAMPLE_SITE = 'https://cinesphere.com.vn';
+const SAMPLE_ADMIN_SITE = 'https://admin.cinesphere.com.vn';
 
 interface PreviewTemplate {
   id: string;
@@ -30,87 +33,146 @@ function with_text(template: PreviewTemplate) {
   return { ...template, text: htmlToPlainText(template.html) };
 }
 
+/** A booking sample's branch: name, address, phone, opening hours (sample data) */
+const SAMPLE_BRANCH = {
+  branchName: 'Cinesphere Quận 1',
+  branchAddress: '123 Đường Điện Ảnh, Phường 1, Quận 1',
+  branchPhone: '1900 1234',
+  branchOpensAt: '10:00',
+  branchClosesAt: '22:00'
+};
+
 function build_samples(): PreviewTemplate[] {
-  const tomorrow = new Date(Date.now() + 86400000).toISOString();
-  const in_three_days = new Date(Date.now() + 86400000 * 3).toISOString();
+  const now = Date.now();
+  const booked_at = new Date(now).toISOString();
+  const tomorrow = new Date(now + 86400000).toISOString();
+  const in_three_days = new Date(now + 86400000 * 3).toISOString();
 
   const samples: PreviewTemplate[] = [
     {
       id: 'booking_movie',
       name: 'Đặt vé (chỉ gói phim)',
       audience: 'user',
-      subject: EMAIL_SUBJECTS.bookingConfirmation('CS12345M'),
+      subject: EMAIL_SUBJECTS.bookingConfirmation('A7K9M2B5'),
       sent: true,
       html: getBookingEmailTemplate(SAMPLE_SITE, {
         customerName: 'Nguyễn Văn Phim',
-        bookingCode: 'CS12345M',
-        movieTitle: JSON.stringify(['Interstellar (IMAX)']),
-        durationMin: JSON.stringify([169]),
-        packageLines: [{ name: 'Gói VIP', quantity: 2, unitPrice: 150000, lineTotal: 300000, discounted: true }],
-        branchName: 'Cinesphere Quận 1',
-        branchAddress: '123 Đường Điện Ảnh, Phường 1, Quận 1',
-        branchPhone: '1900 1234',
-        ticketCount: 2,
-        bookingType: 'movie',
+        bookingCode: 'A7K9M2B5',
+        packageLines: [
+          {
+            name: 'Gói VIP',
+            quantity: 2,
+            unitPrice: 150000,
+            lineTotal: 300000,
+            detail: movieListText([{ title: 'Interstellar (IMAX)', duration_min: 169 }])
+          }
+        ],
+        ...SAMPLE_BRANCH,
         originalTotal: 300000,
         totalPrice: 250000,
         discountAmt: 50000,
         voucherCode: 'FILM-50K',
-        expiryDate: tomorrow
+        expiryDate: tomorrow,
+        bookedAt: booked_at,
+        paymentMethod: 'vietqr'
       })
     },
     {
       id: 'booking_vr',
       name: 'Đặt vé (chỉ gói VR)',
       audience: 'user',
-      subject: EMAIL_SUBJECTS.bookingConfirmation('VR881239'),
+      subject: EMAIL_SUBJECTS.bookingConfirmation('VR8K3M2T'),
       sent: true,
       html: getBookingEmailTemplate(SAMPLE_SITE, {
         customerName: 'Lê Thế Giới Ảo',
-        bookingCode: 'VR881239',
-        vrLines: [{ name: 'VR Chém BeatSaber (30 phút)', quantity: 1, unitPrice: 150000, lineTotal: 150000 }],
+        bookingCode: 'VR8K3M2T',
+        vrLines: [{ name: 'VR Đua xe tốc độ (30 phút)', quantity: 1, unitPrice: 150000, lineTotal: 150000 }],
         branchName: 'Cinesphere Gò Vấp',
         branchAddress: '456 Quang Trung, Phường 10, Gò Vấp',
         branchPhone: '1900 4567',
-        ticketCount: 1,
-        bookingType: 'vr',
         originalTotal: 150000,
         totalPrice: 150000,
-        expiryDate: tomorrow
+        expiryDate: tomorrow,
+        bookedAt: booked_at,
+        paymentMethod: 'vietqr'
       })
     },
     {
       id: 'booking_combo',
       name: 'Đặt vé (gói phim + gói VR)',
       audience: 'user',
-      subject: EMAIL_SUBJECTS.bookingConfirmation('CB998122'),
+      subject: EMAIL_SUBJECTS.bookingConfirmation('CB9R8T2Z'),
       sent: true,
       html: getBookingEmailTemplate(SAMPLE_SITE, {
         customerName: 'Trần Đại Gia',
-        bookingCode: 'CB998122',
-        movieTitle: JSON.stringify(['Dune: Part Two', 'Blade Runner 2049']),
-        durationMin: JSON.stringify([166, 164]),
-        packageLines: [{ name: 'Gói VIP', quantity: 2, unitPrice: 150000, lineTotal: 300000, discounted: true }],
-        vrLines: [{ name: 'VR Khám phá vũ trụ (1 giờ)', quantity: 1, unitPrice: 250000, lineTotal: 250000, discounted: true }],
-        branchName: 'Cinesphere Quận 1',
-        branchAddress: '123 Đường Điện Ảnh, Phường 1, Quận 1',
-        ticketCount: 4,
-        bookingType: 'combo_vr',
+        bookingCode: 'CB9R8T2Z',
+        packageLines: [
+          {
+            name: 'Gói VIP',
+            quantity: 2,
+            unitPrice: 150000,
+            lineTotal: 300000,
+            detail: movieListText([
+              { title: 'Dune: Part Two', duration_min: 166 },
+              { title: 'Blade Runner 2049', duration_min: 164 }
+            ])
+          }
+        ],
+        vrLines: [{ name: 'VR Khám phá vũ trụ (1 giờ)', quantity: 1, unitPrice: 250000, lineTotal: 250000 }],
+        ...SAMPLE_BRANCH,
         originalTotal: 550000,
         totalPrice: 500000,
         discountAmt: 50000,
         voucherCode: 'COMBO_DEAL',
-        expiryDate: in_three_days
+        expiryDate: in_three_days,
+        bookedAt: booked_at,
+        paymentMethod: 'vietqr'
       })
     },
     {
-      id: 'booking_edge_case',
-      name: 'Đặt vé (thiếu dữ liệu, không thời hạn)',
+      id: 'booking_movie_novoucher',
+      name: 'Đặt vé (không mã giảm giá, không có tên)',
       audience: 'user',
-      subject: EMAIL_SUBJECTS.bookingConfirmation('(không rõ)'),
+      subject: EMAIL_SUBJECTS.bookingConfirmation('H4N8Q2WX'),
       sent: true,
-      // Missing fields on purpose: shows the fallbacks
-      html: getBookingEmailTemplate(SAMPLE_SITE, {})
+      html: getBookingEmailTemplate(SAMPLE_SITE, {
+        customerName: '',
+        bookingCode: 'H4N8Q2WX',
+        packageLines: [
+          {
+            name: 'Gói Tiêu chuẩn',
+            quantity: 1,
+            unitPrice: 80000,
+            lineTotal: 80000,
+            detail: movieListText([{ title: 'Interstellar (IMAX)', duration_min: 169 }])
+          }
+        ],
+        ...SAMPLE_BRANCH,
+        originalTotal: 80000,
+        totalPrice: 80000,
+        expiryDate: tomorrow,
+        bookedAt: booked_at,
+        paymentMethod: 'vietqr'
+      })
+    },
+    {
+      id: 'booking_no_code',
+      name: 'Đặt vé (đơn chưa có mã đặt vé)',
+      audience: 'user',
+      // Should not happen: the mail then carries the transfer content, and its log row is marked failed for staff
+      subject: EMAIL_SUBJECTS.bookingConfirmation('', 'CS260512345678'),
+      sent: true,
+      html: getBookingEmailTemplate(SAMPLE_SITE, {
+        customerName: 'Phạm Khách Hàng',
+        payTxtCode: 'CS260512345678',
+        packageLines: [{ name: 'Gói VIP', quantity: 1, unitPrice: 150000, lineTotal: 150000 }],
+        ...SAMPLE_BRANCH,
+        originalTotal: 150000,
+        totalPrice: 150000,
+        expiryDate: tomorrow,
+        bookedAt: booked_at,
+        paymentMethod: 'vietqr'
+      })
     },
     {
       id: 'forgot_password_user',
@@ -132,9 +194,23 @@ function build_samples(): PreviewTemplate[] {
       id: 'otp_login',
       name: 'Mã OTP đăng nhập',
       audience: 'user',
-      subject: EMAIL_SUBJECTS.otp,
+      subject: otpSubjectOf('login'),
       sent: true,
-      html: getOTPEmailTemplate({ customerName: 'Lê Văn C', email: 'levanc@example.com', otp: '829471', expiryMinutes: 10 })
+      html: getOTPEmailTemplate({ customerName: 'Lê Văn C', email: 'levanc@example.com', otp: '829471', expiryMinutes: 5 })
+    },
+    {
+      id: 'otp_register',
+      name: 'Mã OTP đăng ký',
+      audience: 'user',
+      subject: otpSubjectOf('register'),
+      sent: true,
+      html: getOTPEmailTemplate({
+        customerName: 'Đỗ Thị D',
+        email: 'dothid@example.com',
+        otp: '417305',
+        expiryMinutes: 5,
+        purpose: 'register'
+      })
     },
     {
       id: 'staff_login_otp',
@@ -144,7 +220,7 @@ function build_samples(): PreviewTemplate[] {
       sent: true,
       html: getStaffLoginOTPTemplate({
         staffName: 'Nguyễn Quản Trị',
-        email: 'nguyenqt@cinesphere.com.vn',
+        email: 'nguyenqt@example.com',
         otp: '604218',
         expiryMinutes: 5
       })
@@ -157,7 +233,7 @@ function build_samples(): PreviewTemplate[] {
       sent: true,
       html: getStaffPasswordChangeOTPTemplate({
         staffName: 'Phạm Trưởng Ca',
-        email: 'pham_admin@cinesphere.com.vn',
+        email: 'phamtc@example.com',
         otp: '381942',
         expiryMinutes: 5
       })
@@ -170,9 +246,9 @@ function build_samples(): PreviewTemplate[] {
       sent: true,
       html: getStaffAccountCreatedTemplate({
         staffName: 'Hoàng Nhân Viên',
-        email: 'hoangnv@cinesphere.com.vn',
+        email: 'hoangnv@example.com',
         password: 'RandomPassword123!',
-        loginUrl: `${SAMPLE_SITE}/login`
+        loginUrl: `${SAMPLE_ADMIN_SITE}/`
       })
     },
     {
@@ -183,9 +259,9 @@ function build_samples(): PreviewTemplate[] {
       sent: true,
       html: getStaffPasswordResetTemplate({
         staffName: 'Nguyễn Quản Trị',
-        email: 'nguyenqt@cinesphere.com.vn',
+        email: 'nguyenqt@example.com',
         newPassword: 'NewSecurePassword456@',
-        loginUrl: `${SAMPLE_SITE}/login`
+        loginUrl: `${SAMPLE_ADMIN_SITE}/`
       })
     }
   ];
