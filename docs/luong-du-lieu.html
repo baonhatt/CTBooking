@@ -355,7 +355,7 @@ const DB = /*DB-START*/{"takenAt":"2026-12-01T06:19:43.928Z","groups":[{"id":"ca
 // ==================== DOC ====================
 const DOC = {
   written: '01/12/2026',
-  commit: '54f0f65',
+  commit: '9e97d50',
   commitNote: 'nhánh main sau đợt sửa lỗi A + B ngày 01/12/2026 (đơn theo tài khoản, OTP khách, sổ tiền, chi nhánh, nhân viên); chưa lên live'
 };
 
@@ -928,7 +928,7 @@ const MODULES = [
             "req": false,
             "form": "Ảnh ≤ 15MB, nếu không báo “Ảnh phải nhỏ hơn 15MB” {{client/components/admin/dialogs/MovieEditModal.tsx:130}} và khóa nút lưu {{client/components/admin/dialogs/MovieEditModal.tsx:148}}, {{client/components/admin/dialogs/MovieEditModal.tsx:294}}. Khi bấm lưu, trình duyệt thu nhỏ về tối đa 1280×1280, đổi sang WebP {{client/components/admin/dialogs/MovieEditModal.tsx:213-222}}, gửi trong `cover_image_base64`; `cover_image` gửi URL đang hiện (URL tạm `blob:` nếu vừa chọn ảnh) {{client/components/admin/dialogs/MovieEditModal.tsx:248-249}}.",
             "server": "Có base64 → tải lên Cloudinary thư mục `ctbooking/movies` {{server/routes/admin/movies.ts:198-201}}; không có base64 thì ghi `cover_image` gửi lên {{server/routes/admin/movies.ts:207-208}}. Tải lỗi thì dừng, không lưu gì: chưa cấu hình Cloudinary → 503, tải lỗi → 502 {{worker/src/routes/admin/admin-helpers.ts:32-47}}, {{server/routes/admin/movies.ts:202-206}}.",
-            "role": "Lưu URL ảnh vào [[movies.cover_image]] {{server/routes/admin/movies.ts:201}}. Đổi ảnh thì ảnh cũ bị xóa trên Cloudinary (không chờ, lỗi chỉ ghi log) {{server/routes/admin/movies.ts:246-254}}."
+            "role": "Lưu URL ảnh vào [[movies.cover_image]] {{server/routes/admin/movies.ts:201}}. Đổi ảnh thì ảnh cũ bị xóa trên Cloudinary (không chờ, lỗi chỉ ghi log; vẫn chạy hết sau khi trả lời nhờ `waitUntil` {{worker/src/routes/admin/admin-helpers.ts:48-75}}) {{server/routes/admin/movies.ts:246-254}}."
           },
           {
             "label": "Tên phim",
@@ -1079,7 +1079,7 @@ const MODULES = [
         ],
         "extras": [
           "[[audit_logs]]: `action` = `update`, `entity_type` = `movie`; [[audit_logs.old_values]] = JSON dòng phim cũ + chi nhánh cũ, [[audit_logs.new_values]] = JSON dòng phim mới + genres + chi nhánh {{server/routes/admin/movies.ts:256-274}}. Màn chi tiết lấy “Người sửa cuối” từ dòng `update` mới nhất {{server/routes/admin/movies.ts:689-700}}.",
-          "Cloudinary: đổi ảnh thì tải ảnh mới vào `ctbooking/movies` {{server/routes/admin/movies.ts:200}} và xóa ảnh cũ (không chờ kết quả) {{server/routes/admin/movies.ts:246-254}}; ảnh cũ không phải URL Cloudinary thì bỏ qua {{worker/src/utils.ts:210-211}}.",
+          "Cloudinary: đổi ảnh thì tải ảnh mới vào `ctbooking/movies` {{server/routes/admin/movies.ts:200}} và xóa ảnh cũ (không chờ kết quả; vẫn chạy hết sau khi trả lời nhờ `waitUntil` {{worker/src/routes/admin/admin-helpers.ts:48-75}}) {{server/routes/admin/movies.ts:246-254}}; ảnh cũ không phải URL Cloudinary thì bỏ qua {{worker/src/utils.ts:210-211}}.",
           "Email: không gửi."
         ],
         "batch": "Kiểm trước (đọc): quyền chi nhánh, chi nhánh mới, suất chiếu còn lại, gói vé đang chọn {{server/routes/admin/movies.ts:187-233}}. Rồi UPDATE [[movies]] + thay [[movie_branches]] + thêm [[genres]] mới + thay [[movie_genres]] trong **một** batch {{server/routes/admin/movies.ts:236-240}}: cùng thành công hoặc cùng không. Sau đó xóa ảnh cũ và ghi [[audit_logs]] {{server/routes/admin/movies.ts:245-274}}.",
@@ -3669,7 +3669,7 @@ const MODULES = [
             "req": false,
             "form": "Tệp mới được tải thẳng từ trình duyệt lên Cloudinary (thư mục `posts`) lúc bấm lưu; lỗi thì dừng, không gửi {{client/pages/admin/PostEdit.tsx:315-325}}. Tải lên cần chữ ký từ `POST /api/admin/cloudinary/sign` {{client/lib/api/uploads.ts:115-133}}.",
             "server": "Không kiểm URL. (Server còn nhận `image_base64` để tự tải lên {{server/routes/admin/posts.ts:500-509}} nhưng form không gửi khóa này {{client/pages/admin/PostEdit.tsx:341-358}}.)",
-            "role": "Lưu vào [[posts.featured_image]] giữ nguyên chuỗi gửi lên {{server/routes/admin/posts.ts:476}} (bấm “Gỡ” → chuỗi rỗng, không phải NULL). Đổi sang URL khác hoặc bấm “Gỡ” → ảnh cũ bị xóa trên Cloudinary (chạy nền, lỗi chỉ ghi log), trừ khi ô ảnh chia sẻ vẫn dùng đúng tệp đó {{server/routes/admin/posts.ts:528-534}}, {{server/routes/admin/posts.ts:45-50}}."
+            "role": "Lưu vào [[posts.featured_image]] giữ nguyên chuỗi gửi lên {{server/routes/admin/posts.ts:476}} (bấm “Gỡ” → chuỗi rỗng, không phải NULL). Đổi sang URL khác hoặc bấm “Gỡ” → ảnh cũ bị xóa trên Cloudinary (chạy nền, lỗi chỉ ghi log; vẫn chạy hết sau khi trả lời nhờ `waitUntil` {{worker/src/routes/admin/admin-helpers.ts:48-75}}), trừ khi ô ảnh chia sẻ vẫn dùng đúng tệp đó {{server/routes/admin/posts.ts:528-534}}, {{server/routes/admin/posts.ts:45-50}}."
           },
           {
             "label": "Tóm tắt",
@@ -3717,7 +3717,7 @@ const MODULES = [
             "req": false,
             "form": "Tải thẳng lên Cloudinary thư mục `posts` lúc bấm lưu {{client/pages/admin/PostEdit.tsx:327-337}}.",
             "server": "Không kiểm.",
-            "role": "Lưu vào [[posts.og_image]] {{server/routes/admin/posts.ts:496}}; đổi URL → ảnh cũ bị xóa trên Cloudinary (chạy nền), trừ khi ảnh đại diện vẫn dùng đúng tệp đó {{server/routes/admin/posts.ts:529-537}}. Web khách dùng làm ảnh chia sẻ, trống thì lấy ảnh đại diện {{next-client/src/app/bai-viet/[slug]/page.tsx:71}}."
+            "role": "Lưu vào [[posts.og_image]] {{server/routes/admin/posts.ts:496}}; đổi URL → ảnh cũ bị xóa trên Cloudinary (chạy nền, vẫn chạy hết sau khi trả lời nhờ `waitUntil` {{worker/src/routes/admin/admin-helpers.ts:48-75}}), trừ khi ảnh đại diện vẫn dùng đúng tệp đó {{server/routes/admin/posts.ts:529-537}}. Web khách dùng làm ảnh chia sẻ, trống thì lấy ảnh đại diện {{next-client/src/app/bai-viet/[slug]/page.tsx:71}}."
           },
           {
             "label": "URL chuẩn",
@@ -3820,7 +3820,7 @@ const MODULES = [
         ],
         "extras": [
           "[[audit_logs]]: `action` = `update`, `entity_type` = `post`; [[audit_logs.old_values]] = JSON bài trước (kèm chi nhánh), [[audit_logs.new_values]] = JSON sau {{server/routes/admin/posts.ts:540-558}}. Danh sách / trang sửa lấy “người sửa gần nhất” từ dòng `update` mới nhất {{server/routes/admin/posts.ts:252-269}}.",
-          "Cloudinary: ảnh đại diện / ảnh chia sẻ đổi sang URL khác → xóa ảnh cũ (chạy nền, lỗi chỉ in log) {{server/routes/admin/posts.ts:526-538}}, qua `deleter` lấy public_id từ URL {{worker/src/routes/admin/admin-helpers.ts:48-57}}.",
+          "Cloudinary: ảnh đại diện / ảnh chia sẻ đổi sang URL khác → xóa ảnh cũ (chạy nền, lỗi chỉ in log) {{server/routes/admin/posts.ts:526-538}}, qua `deleter` lấy public_id từ URL; `deleter` giao việc xóa cho `waitUntil` nên việc xóa chạy hết cả sau khi đã trả lời (trước 9e97d50 Worker có thể dừng giữa chừng, ảnh còn lại trên Cloudinary), không bao giờ báo lỗi {{worker/src/routes/admin/admin-helpers.ts:48-75}}.",
           "IndexNow: bài sau khi lưu có trạng thái `published` → báo URL bài và sitemap (chạy nền) {{worker/src/routes/admin/posts.router.ts:186-193}}.",
           "Email: không gửi."
         ],
@@ -3841,7 +3841,7 @@ const MODULES = [
           ]
         },
         "notes": [
-          "Bấm “Gỡ” ảnh đại diện rồi lưu: cột thành chuỗi rỗng {{server/routes/admin/posts.ts:476}} và ảnh cũ bị xóa trên Cloudinary (chạy nền), trừ khi ảnh chia sẻ vẫn dùng đúng tệp đó {{server/routes/admin/posts.ts:528-534}}.",
+          "Bấm “Gỡ” ảnh đại diện rồi lưu: cột thành chuỗi rỗng {{server/routes/admin/posts.ts:476}} và ảnh cũ bị xóa trên Cloudinary (chạy nền, vẫn chạy hết sau khi trả lời nhờ `waitUntil` {{worker/src/routes/admin/admin-helpers.ts:48-75}}), trừ khi ảnh chia sẻ vẫn dùng đúng tệp đó {{server/routes/admin/posts.ts:528-534}}.",
           "Mỗi lần tải ảnh là một tệp mới với public_id riêng: server ký và trả `upload_params` (`unique_filename = true`, `overwrite = false`) {{worker/src/routes/admin/site-media.router.ts:82-101}}, {{worker/src/utils.ts:245-249}}, trình duyệt gửi đúng các tham số đó {{client/lib/api/uploads.ts:169-171}}; nên xóa ảnh cũ theo public_id lấy từ URL cũ {{worker/src/utils.ts:210-224}} không đụng tới ảnh mới."
         ]
       },
@@ -4056,7 +4056,7 @@ const MODULES = [
         ],
         "extras": [
           "[[audit_logs]]: `action` = `archive` (lưu trữ) hoặc `delete` (xóa vĩnh viễn), `entity_type` = `post`; [[audit_logs.old_values]] = JSON bài trước khi xóa, [[audit_logs.new_values]] trống {{server/routes/admin/posts.ts:609-626}}. Khôi phục ghi `update` như Sửa {{server/routes/admin/posts.ts:544-558}}.",
-          "Cloudinary: xóa vĩnh viễn xóa ảnh đại diện (chạy nền) {{server/routes/admin/posts.ts:588-590}}; ảnh chia sẻ và ảnh trong nội dung không bị xóa (không có lời gọi trong {{server/routes/admin/posts.ts:586-596}}).",
+          "Cloudinary: xóa vĩnh viễn xóa ảnh đại diện (chạy nền, vẫn chạy hết sau khi trả lời nhờ `waitUntil` {{worker/src/routes/admin/admin-helpers.ts:48-75}}) {{server/routes/admin/posts.ts:588-590}}; ảnh chia sẻ và ảnh trong nội dung không bị xóa (không có lời gọi trong {{server/routes/admin/posts.ts:586-596}}).",
           "Email: không gửi."
         ],
         "batch": "Lưu trữ: một câu UPDATE {{server/routes/admin/posts.ts:599-606}}. Xóa vĩnh viễn: một batch xóa [[post_branches]] + [[posts]] {{server/routes/admin/posts.ts:593-596}}. [[audit_logs]] ghi sau.",
@@ -4437,7 +4437,7 @@ const MODULES = [
         ],
         "extras": [
           "[[audit_logs]]: `action` = `update`, `entity_type` = `site_media`, old_values / new_values = JSON trước / sau {{server/routes/admin/site-media.ts:335-353}}.",
-          "Cloudinary: tệp cũ bị xóa (chạy nền) **chỉ khi** public_id đổi; cùng public_id là cùng tệp nên không xóa {{server/routes/admin/site-media.ts:250-259}}, {{server/routes/admin/site-media.ts:330-333}}.",
+          "Cloudinary: tệp cũ bị xóa (chạy nền, vẫn chạy hết sau khi trả lời nhờ `waitUntil` {{worker/src/routes/admin/admin-helpers.ts:48-75}}) **chỉ khi** public_id đổi; cùng public_id là cùng tệp nên không xóa {{server/routes/admin/site-media.ts:250-259}}, {{server/routes/admin/site-media.ts:330-333}}.",
           "Email: không gửi."
         ],
         "batch": "UPDATE [[site_media]] (+ thay chi nhánh nếu có gửi) trong một batch {{server/routes/admin/site-media.ts:319-323}}; xóa tệp cũ và [[audit_logs]] chạy sau.",
@@ -4603,7 +4603,7 @@ const MODULES = [
         ],
         "extras": [
           "[[audit_logs]]: `action` = `delete`, `entity_type` = `site_media`, [[audit_logs.old_values]] = JSON dòng trước khi xóa, new_values trống {{server/routes/admin/site-media.ts:376-393}}.",
-          "Cloudinary / R2: ① `deleter` xóa theo URL (chạy nền) {{server/routes/admin/site-media.ts:368-372}}; ② router xóa tiếp theo public_id: thử R2 rồi gọi `destroy` của Cloudinary, lỗi bị bỏ qua {{worker/src/routes/admin/site-media.router.ts:378-420}}.",
+          "Cloudinary / R2: ① `deleter` xóa theo URL (chạy nền, vẫn chạy hết sau khi trả lời nhờ `waitUntil` {{worker/src/routes/admin/admin-helpers.ts:48-75}}) {{server/routes/admin/site-media.ts:368-372}}; ② router xóa tiếp theo public_id: thử R2 rồi gọi `destroy` của Cloudinary, lỗi bị bỏ qua {{worker/src/routes/admin/site-media.router.ts:378-420}}.",
           "Email: không gửi."
         ],
         "batch": "Một câu DELETE rồi ghi [[audit_logs]] {{server/routes/admin/site-media.ts:374-393}}; xóa tệp trên mây sau đó {{worker/src/routes/admin/site-media.router.ts:378-420}}.",
