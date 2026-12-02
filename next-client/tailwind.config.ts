@@ -54,7 +54,8 @@ export default {
         sm: 'calc(var(--radius) - 4px)'
       },
       fontFamily: {
-        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif']
+        // The Inter that next/font loads, through its CSS variable (src/lib/fonts.ts); the name "Inter" found nothing
+        sans: ['var(--font-inter)', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif']
       },
       keyframes: {
         'accordion-down': {

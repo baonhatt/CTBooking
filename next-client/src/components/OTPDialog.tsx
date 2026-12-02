@@ -313,7 +313,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
       <form onSubmit={handleSubmit} className="space-y-5">
         {/* Timer */}
         <div className="text-center md:text-left">
-          <div className={cn('font-mono text-2xl font-bold', timeLeft <= 60 ? 'text-red-400' : 'text-cyan-400')}>
+          <div className={cn('text-2xl font-bold tabular-nums', timeLeft <= 60 ? 'text-red-400' : 'text-cyan-400')}>
             {formatTime(timeLeft)}
           </div>
           <div className="mt-1 text-xs text-gray-400">

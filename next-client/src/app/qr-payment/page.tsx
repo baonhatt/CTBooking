@@ -555,7 +555,7 @@ export default function QRPaymentPage() {
                                 >
                                     <span className="text-xs text-gray-400">Còn</span>
                                     <span
-                                        className={`font-mono text-lg font-black tabular-nums ${isLowTime ? 'text-red-400 animate-pulse' : 'text-white'}`}
+                                        className={`text-lg font-black tabular-nums ${isLowTime ? 'text-red-400 animate-pulse' : 'text-white'}`}
                                     >
                                         {formatTime(timeLeft)}
                                     </span>
@@ -627,7 +627,7 @@ export default function QRPaymentPage() {
                                     { label: 'Ngân hàng', value: bankInfo.bankName || '—', copy: bankInfo.bankName },
                                     { label: 'Số tài khoản', value: bankInfo.accountNumber || '—', copy: bankInfo.accountNumber, mono: true },
                                     { label: 'Chủ tài khoản', value: bankInfo.accountName || '—', copy: bankInfo.accountName },
-                                    { label: 'Số tiền', value: amountText, copy: String(amountNumber), mono: true, bold: true },
+                                    { label: 'Số tiền', value: amountText, copy: String(amountNumber), bold: true },
                                     {
                                         label: 'Nội dung chuyển khoản',
                                         value: `${paymentData?.pay_txt_code || ''}`,
@@ -645,7 +645,8 @@ export default function QRPaymentPage() {
                                                 {item.label}
                                             </div>
                                             <div
-                                                className={`text-sm break-all ${item.mono ? 'font-mono tracking-wider' : ''} font-bold ${item.bold ? 'text-blue-200' : 'text-white'}`}
+                                                // Mono only for what is typed character by character (account number, transfer content)
+                                                className={`text-sm break-all ${item.mono ? 'font-mono tracking-wider' : 'tabular-nums'} font-bold ${item.bold ? 'text-blue-200' : 'text-white'}`}
                                             >
                                                 {item.value}
                                             </div>

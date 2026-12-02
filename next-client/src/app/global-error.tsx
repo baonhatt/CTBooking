@@ -2,9 +2,10 @@
 
 import { useEffect } from 'react';
 import './globals.css';
+import { inter } from '@/lib/fonts';
 
-// Shown when the root layout itself fails, so it brings its own <html> and <body> and cannot use the site layout or
-// fonts. The inline colours keep it readable even if the stylesheet does not load.
+// Shown when the root layout itself fails, so it brings its own <html> and <body> and cannot use the site layout; it
+// sets the site font itself (lib/fonts.ts). The inline colours keep it readable even if the stylesheet does not load.
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     // Keeps the real cause in the browser console for support; the customer only sees the short sentence
@@ -12,8 +13,8 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
   }, [error]);
 
   return (
-    <html lang="vi">
-      <body className="bg-[#050915] text-white" style={{ backgroundColor: '#050915', color: '#ffffff' }}>
+    <html lang="vi" className={inter.variable}>
+      <body className="bg-[#050915] font-sans text-white" style={{ backgroundColor: '#050915', color: '#ffffff' }}>
         <section className="flex min-h-screen items-center justify-center px-4 py-16">
           <div className="w-full max-w-lg text-center">
             <h1 className="text-4xl font-extrabold sm:text-5xl">Đã có lỗi xảy ra</h1>

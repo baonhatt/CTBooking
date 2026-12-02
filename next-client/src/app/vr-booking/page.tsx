@@ -13,7 +13,7 @@ export default function VRBookingPage() {
 
   return (
     <div className="min-h-screen bg-[#090d16] flex items-center justify-center text-white">
-      <div className="animate-pulse text-sm font-mono">Đang chuyển hướng đến trang đặt vé...</div>
+      <div className="animate-pulse text-sm">Đang chuyển hướng đến trang đặt vé...</div>
     </div>
   );
 }

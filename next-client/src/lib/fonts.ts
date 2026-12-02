@@ -1,0 +1,14 @@
+import { Inter } from 'next/font/google';
+
+/*
+ * The one font of the customer site (C24). next/font serves Inter under an internal name ("__Inter_…"), so the name
+ * "Inter" written in CSS found nothing and fell back to the system font (Segoe UI on Windows) wherever a class asked
+ * for it. The font is exposed as the CSS variable --font-inter on <html>; Tailwind's font-sans and the body use that
+ * variable, so every text (pages, dialogs, toasts, portals, the error and maintenance pages) gets the same font.
+ * Used by app/layout.tsx and app/global-error.tsx (which draws its own <html>).
+ */
+export const inter = Inter({
+  subsets: ['latin', 'vietnamese'],
+  display: 'swap',
+  variable: '--font-inter'
+});

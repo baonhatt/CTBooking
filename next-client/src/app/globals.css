@@ -40,7 +40,8 @@
         body {
                 @apply bg-background text-foreground;
                 background-color: #050915;
-                font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'system-ui', 'sans-serif';
+                /* The Inter of next/font (src/lib/fonts.ts), not the name "Inter" (not installed on most computers) */
+                font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
                 -webkit-font-smoothing: antialiased;
                 -moz-osx-font-smoothing: grayscale;
                 text-rendering: optimizeLegibility;

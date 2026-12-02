@@ -1,14 +1,10 @@
 import { jsonLdString } from '@/lib/safe-html';
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
 import './globals.css';
+import { inter } from '@/lib/fonts';
 import Providers from '@/app/providers';
 import NextTopLoader from 'nextjs-toploader';
 
-const inter = Inter({
-  subsets: ['latin', 'vietnamese'],
-  display: 'swap'
-});
 
 import { siteConfig } from '@/config/site';
 
@@ -101,8 +97,9 @@ const websiteSchema = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi">
-      <body className={`${inter.className} bg-[#050915] text-white`}>
+    // The site font as a CSS variable on <html> (lib/fonts.ts): font-sans and the body use it, also in portals
+    <html lang="vi" className={inter.variable}>
+      <body className="bg-[#050915] font-sans text-white">
         <NextTopLoader color="#22d3ee" height={3} showSpinner={false} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(organizationSchema) }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(websiteSchema) }} />

@@ -394,7 +394,7 @@ export default function MovieScheduleSection() {
                       fill={num.val % 3 === 0 ? '#38bdf8' : '#94a3b8'}
                       fontSize={num.val % 3 === 0 ? '11' : '9.5'}
                       fontWeight="bold"
-                      fontFamily="sans-serif"
+                      fontFamily="inherit"
                       letterSpacing="-0.5px"
                       className="transition-colors duration-300"
                     >
@@ -420,7 +420,8 @@ export default function MovieScheduleSection() {
                       fill="#22d3ee"
                       fontSize="9.5"
                       fontWeight="900"
-                      fontFamily="monospace"
+                      fontFamily="inherit"
+                      style={{ fontVariantNumeric: 'tabular-nums' }}
                     >
                       {activeSlot?.start_time || '--:--'}
                     </text>
