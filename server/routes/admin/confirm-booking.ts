@@ -183,13 +183,15 @@ export async function confirmBookingImpl(
     const warnings = result.voucher_slot_unavailable
       ? ' Voucher đã hết lượt nên không giữ lại được lượt dùng.'
       : '';
+    // The booking code is only made when the order becomes paid, so read it from the updated order
+    const orderCode = result.booking?.booking_code || booking.booking_code || booking.pay_txt_code;
     await logAuditAction(
       db,
       tables.auditLogs,
       requestedStatus === 'paid' ? 'confirm_payment' : 'cancel_payment',
       'booking',
       paymentId,
-      `Nhân viên ${requestedStatus === 'paid' ? 'xác nhận thanh toán' : 'hủy thanh toán'} đơn ${booking.booking_code || booking.pay_txt_code || 'chưa có mã đặt vé'} (trước đó: ${PAYMENT_STATUS_WORDS[previousStatus] || previousStatus || 'chưa có trạng thái'}). Ghi chú: ${note.text}${refundLine ? '; ' + refundLine : ''}.${warnings}`,
+      `Nhân viên ${requestedStatus === 'paid' ? 'xác nhận thanh toán' : 'hủy thanh toán'} đơn ${orderCode || 'chưa có mã đặt vé'} (trước đó: ${PAYMENT_STATUS_WORDS[previousStatus] || previousStatus || 'chưa có trạng thái'}). Ghi chú: ${note.text}${refundLine ? '; ' + refundLine : ''}.${warnings}`,
       staff.id || null,
       staff.email,
       staff.fullname,

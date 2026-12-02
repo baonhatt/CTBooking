@@ -107,6 +107,7 @@ export default function TransactionsPage() {
         items.map((t: any) => ({
           id: String(t.id),
           booking_code: t.booking_code,
+          real_booking_code: t.real_booking_code || null,
           email: t.email,
           userName: t.userName,
           phone: t.phone,

@@ -126,7 +126,7 @@ logsRouter.get('/api/admin/users/:id', requireStaffAuth, requirePermission('user
 logsRouter.patch('/api/admin/users/:id/active', requireStaffAuth, requirePermission('users', 'lock'), async (c) => {
   try {
     const id = Number(c.req.param('id'));
-    if (!Number.isFinite(id) || id <= 0) return c.json({ status: 'error', message: 'Không tìm thấy khách hàng' }, 400);
+    if (!Number.isFinite(id) || id <= 0) return c.json({ status: 'error', message: 'Mã khách hàng không hợp lệ' }, 400);
 
     const body: any = await c.req.json().catch(() => ({}));
     if (typeof body?.is_active !== 'boolean') {

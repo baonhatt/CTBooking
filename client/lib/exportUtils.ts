@@ -273,9 +273,9 @@ export function exportTransactionsData(
 ) {
   const columns: ExportColumn<any>[] = [
     {
-      // The code the customer gives at the counter
+      // The code the customer gives at the counter: only a real one (an unpaid order has none, the cell stays empty)
       header: 'Mã đặt vé',
-      formatter: (t) => t.booking_code || '---',
+      formatter: (t) => t.real_booking_code || '',
       align: 'center'
     },
     {

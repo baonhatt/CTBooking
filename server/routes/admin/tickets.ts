@@ -373,7 +373,12 @@ export async function createTicketPackageImpl(
     updated_at: formattedNow
   });
   const item = Array.isArray(inserted) ? inserted[0] : inserted;
-  if (!item) throw new Error('Không tạo được gói vé');
+  if (!item) {
+    // The status is set here: the router no longer guesses it from the wording (403, as before)
+    const err: any = new Error('Không tạo được gói vé');
+    err.statusCode = 403;
+    throw err;
+  }
 
   // Branch links, movies and feature lines in one batch (a failure leaves the package sold nowhere, never at a wrong branch)
   await runBatch(anyDb, [

@@ -511,7 +511,7 @@ function RoleSeedPlanView({ plan }: { plan: RoleSeedPlan }) {
             <p className="font-semibold text-slate-800">
               {roleDisplayName(role.name)}{' '}
               <span className="font-mono text-xs text-slate-400">({role.name})</span>
-              {!role.exists && <span className="ml-2 text-xs font-semibold text-blue-600">Tạo mới</span>}
+              {!role.exists && <span className="ml-2 text-xs font-semibold text-blue-600">Thêm vai trò</span>}
               {role.deleted && <span className="ml-2 text-xs font-semibold text-amber-600">Đang ở mục đã xóa</span>}
             </p>
             {nothing ? (

@@ -167,6 +167,22 @@ describe('Super Admin accounts (B24)', () => {
     expect(result.status).toBe('success');
   });
 
+  it('an empty or missing email is no change for a Super Admin account (the same as for other staff)', async () => {
+    for (const email of ['', '   ', null, undefined]) {
+      const result: any = await updateStaffImpl(db, tables, null, 1, { email: email as any, fullname: 'Root C' }, ROOT);
+      expect(result.status).toBe('success');
+    }
+    expect(staffRow(1)).toMatchObject({ fullname: 'Root C', email: ROOT.email });
+  });
+
+  it('an empty or missing email is no change for an ordinary staff member either', async () => {
+    for (const email of ['', '   ', null, undefined]) {
+      const result: any = await updateStaffImpl(db, tables, null, 30, { email: email as any, fullname: 'Staff C' }, ROOT);
+      expect(result.status).toBe('success');
+    }
+    expect(staffRow(30)).toMatchObject({ fullname: 'Staff C', email: 'staff30@example.com' });
+  });
+
   it('a non-Super Admin cannot edit a Super Admin, and a Super Admin cannot edit another one\'s details', async () => {
     const manager = { id: 30, email: 'staff30@example.com', fullname: 'Staff 30', isSuperAdmin: false, branchIds: [1] };
     const byManager: any = await updateStaffImpl(db, tables, null, 1, { fullname: 'Hacked' }, manager);

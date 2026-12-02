@@ -149,6 +149,30 @@ describe('confirmBookingImpl: audit', () => {
     expect(call[5]).toContain(`Ghi chú: ${NOTE}`);
   });
 
+  it('names the booking code made by the payment, not the transfer code, when a pending order is confirmed', async () => {
+    // updatePaymentImpl answers with the updated order: the booking code exists only from this moment
+    (updatePaymentImpl as any).mockResolvedValueOnce({
+      status: 200,
+      message: 'ok',
+      booking: { id: 55, payment_status: 'paid', booking_code: 'BK260001', pay_txt_code: 'CS12345' },
+      voucher_slot_unavailable: false
+    });
+    await confirm(pendingBooking({ booking_code: null, pay_txt_code: 'CS12345' }), { payment_id: 55, payment_status: 'paid' });
+    const text = (logAuditAction as any).mock.calls[0][5];
+    expect(text).toContain('đơn BK260001');
+    expect(text).not.toContain('CS12345');
+  });
+
+  it('falls back to the transfer code when no booking code exists (a cancellation)', async () => {
+    (updatePaymentImpl as any).mockResolvedValueOnce({
+      status: 200,
+      message: 'ok',
+      booking: { id: 55, payment_status: 'failed', booking_code: null, pay_txt_code: 'CS12345' }
+    });
+    await confirm(pendingBooking({ booking_code: null, pay_txt_code: 'CS12345' }), { payment_id: 55, payment_status: 'failed' });
+    expect((logAuditAction as any).mock.calls[0][5]).toContain('đơn CS12345');
+  });
+
   it('mentions in the audit entry when the voucher had no slot left', async () => {
     (updatePaymentImpl as any).mockResolvedValueOnce({ status: 200, message: 'ok', voucher_slot_unavailable: true });
     await confirm(pendingBooking({ payment_status: 'expired' }), { payment_id: 55, payment_status: 'paid' });

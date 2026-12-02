@@ -402,6 +402,15 @@ function isBranchIdList(value: unknown): value is number[] {
 /** The refusal of any staff email change (A70): the email is the login, nobody changes it, the Super Admin included. */
 export const STAFF_EMAIL_LOCKED_MESSAGE = 'Email đăng nhập không đổi được. Cần email khác thì tạo tài khoản nhân viên mới.';
 
+/**
+ * True when an edit asks for a different login email. Emails are compared trimmed and in lower case, as they are
+ * stored; a missing, null or empty email means "no change" (the same rule for a Super Admin and for other staff).
+ */
+function asksEmailChange(bodyEmail: unknown, existingEmail: unknown): boolean {
+  const email = normalizeStaffEmail(bodyEmail);
+  return email !== '' && email !== normalizeStaffEmail(existingEmail);
+}
+
 const OUT_OF_SCOPE_MESSAGE =
   'Bạn chỉ được thao tác trên nhân viên làm việc duy nhất tại chi nhánh của mình. Nhân viên thuộc nhiều chi nhánh chỉ siêu quản trị được thao tác.';
 
@@ -444,8 +453,7 @@ async function checkSuperAdminTargetEdit(
     return { status: 'error', message: 'Không sửa được thông tin của siêu quản trị khác' };
   }
 
-  // Emails are compared trimmed and in lower case, as they are stored
-  const changesEmail = body.email !== undefined && normalizeStaffEmail(body.email) !== normalizeStaffEmail(existing.email);
+  const changesEmail = asksEmailChange(body.email, existing.email);
   const changesActive = body.isActive !== undefined && Boolean(body.isActive) !== Boolean(existing.isActive);
   if (changesEmail) {
     return { status: 'error', message: STAFF_EMAIL_LOCKED_MESSAGE };
@@ -493,9 +501,6 @@ export async function updateStaffImpl(
 ) {
   const { staffs, staffRoles, staffBranches, staffTokens } = tables;
   const { fullname, phone, isActive, roleIds, branchIds, forcePasswordChange } = body;
-  // Stored trimmed and in lower case. The edit form always sends the email, so only a different address is a change,
-  // and a change is refused (A70).
-  const email = body.email === undefined ? undefined : normalizeStaffEmail(body.email);
   const callerBranchIds = caller?.branchIds || [];
   const callerIsSuperAdmin = !!caller?.isSuperAdmin;
   const now = new Date().toISOString();
@@ -518,7 +523,8 @@ export async function updateStaffImpl(
   }
 
   const oldBranchIds = await loadStaffBranchIds(db, staffBranches, id);
-  const emailChanged = Boolean(email) && email !== normalizeStaffEmail(existing.email);
+  // The edit form always sends the email, so only a different address is a change, and a change is refused (A70)
+  const emailChanged = asksEmailChange(body.email, existing.email);
 
   if (!callerIsSuperAdmin) {
     if (!canManageStaffTarget({ isSuperAdmin: false, branchIds: callerBranchIds }, existing, oldBranchIds, 'modify')) {

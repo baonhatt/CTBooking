@@ -53,7 +53,8 @@ ticketsRouter.post('/api/admin/tickets', requireStaffAuth, requirePermission('ti
     return c.json(r, 201);
   } catch (err: any) {
     const msg = err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.';
-    const statusCode = err?.statusCode || (msg.includes('Không thể') || msg.includes('Không có quyền') ? 403 : 500);
+    // The impl sets the status of every refusal (statusCode); anything else is a server error
+    const statusCode = err?.statusCode || 500;
     return c.json({ status: 'error', message: msg }, statusCode as any);
   }
 });
@@ -96,7 +97,8 @@ ticketsRouter.put('/api/admin/tickets/:id', requireStaffAuth, requirePermission(
   } catch (err: any) {
     console.error('Error updating ticket package:', err?.message || err);
     const msg = err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.';
-    const statusCode = err?.statusCode || (msg.includes('Không thể') || msg.includes('Không có quyền') ? 403 : 500);
+    // The impl sets the status of every refusal (statusCode); anything else is a server error
+    const statusCode = err?.statusCode || 500;
     return c.json({ status: 'error', message: msg }, statusCode as any);
   }
 });
@@ -134,7 +136,8 @@ ticketsRouter.delete('/api/admin/tickets/:id', requireStaffAuth, requirePermissi
     return c.json(r, 200);
   } catch (err: any) {
     const msg = err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.';
-    const statusCode = err?.statusCode || (msg.includes('Không thể') || msg.includes('Không có quyền') ? 403 : 500);
+    // The impl sets the status of every refusal (statusCode); anything else is a server error
+    const statusCode = err?.statusCode || 500;
     return c.json({ status: 'error', message: msg }, statusCode as any);
   }
 });

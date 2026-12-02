@@ -202,6 +202,8 @@ export async function listTransactionsImpl(
     return {
       id: tx.id,
       booking_code: tx.booking_code || tx.pay_txt_code || `BK${tx.id}`,
+      // Read-only: the real booking code, null until the order is paid (booking_code above falls back to other codes)
+      real_booking_code: tx.booking_code || null,
       branch_id: tx.branch_id,
       email: tx.email || '',
       phone: tx.phone || '',

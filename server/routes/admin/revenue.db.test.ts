@@ -503,6 +503,24 @@ describe('transaction list rows', () => {
   });
 });
 
+describe('transaction list: the real booking code', () => {
+  const args: any = { page: 1, pageSize: 100, searchText: '', status: 'all', sort: 'created_at', dir: 'asc', payment_method: '' };
+
+  it('real_booking_code is the booking code only, and booking_code keeps its fallbacks', async () => {
+    insertRows(raw, 'bookings', [
+      booking({ id: 801, booking_code: 'BK260801', pay_txt_code: 'CS801' }),
+      booking({ id: 802, booking_code: null, pay_txt_code: 'CS802', payment_status: 'pending', paid_at: null }),
+      booking({ id: 803, booking_code: null, pay_txt_code: null, payment_status: 'pending', paid_at: null })
+    ]);
+
+    const rows = Object.fromEntries((await listTransactionsImpl(db, tables, args)).items.map((item: any) => [item.id, item]));
+
+    expect(rows[801]).toMatchObject({ booking_code: 'BK260801', real_booking_code: 'BK260801' });
+    expect(rows[802]).toMatchObject({ booking_code: 'CS802', real_booking_code: null });
+    expect(rows[803]).toMatchObject({ booking_code: 'BK803', real_booking_code: null });
+  });
+});
+
 describe('transaction detail', () => {
   it('sends no raw voucher description or combo, the packages from the lines, and reads the audit names', async () => {
     const detailDb = makeSqliteDb([...TABLES, 'auditLogs', 'staffs', 'payments']);

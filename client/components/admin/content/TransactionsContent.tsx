@@ -67,6 +67,8 @@ import {
 interface Tx {
   id: string;
   booking_code?: string;
+  /** The real booking code only (null until the order is paid); the Excel "Mã đặt vé" column reads it */
+  real_booking_code?: string | null;
   email: string;
   phone?: string;
   userName: string;
