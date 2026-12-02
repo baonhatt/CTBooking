@@ -112,10 +112,12 @@ describe('where the check looks (SePay has no text search)', () => {
     expect(sepayVnDateTime(new Date('2026-12-31T18:00:00.000Z'))).toBe('2027-01-01 01:00:00');
   });
 
-  it('asks for the branch account from an hour before to a day after the order, the maximum page, and no keyword', () => {
-    const url = new URL(sepayTransactionsUrl({ accountNumber: ' 0071000123456 ', orderCreatedAt: '2026-12-02T03:15:00.000Z' }));
+  it('asks from an hour before to a day after the order, the maximum page; no keyword, account or amount filter', () => {
+    const url = new URL(sepayTransactionsUrl({ orderCreatedAt: '2026-12-02T03:15:00.000Z' }));
     expect(url.origin + url.pathname).toBe('https://my.sepay.vn/userapi/transactions/list');
-    expect(url.searchParams.get('account_number')).toBe('0071000123456');
+    // No account: a transfer into another branch's account (B33) is still found; no amount: "đã nhận X, cần Y" stays
+    expect(url.searchParams.has('account_number')).toBe(false);
+    expect(url.searchParams.has('amount_in')).toBe(false);
     // 03:15Z = 10:15 Vietnam time; one hour earlier
     expect(url.searchParams.get('transaction_date_min')).toBe('2026-12-02 09:15:00');
     expect(url.searchParams.get('transaction_date_max')).toBe('2026-12-03 10:15:00');
@@ -123,10 +125,9 @@ describe('where the check looks (SePay has no text search)', () => {
     expect(url.searchParams.has('keyword')).toBe(false);
   });
 
-  it('an order whose branch has no account: only the date window', () => {
-    const url = new URL(sepayTransactionsUrl({ accountNumber: null, orderCreatedAt: '2026-12-02T03:15:00.000Z' }));
-    expect(url.searchParams.has('account_number')).toBe(false);
-    expect(url.searchParams.get('transaction_date_min')).toBe('2026-12-02 09:15:00');
+  it('an order that cannot be found: no date window, only the page size', () => {
+    const url = new URL(sepayTransactionsUrl({}));
+    expect([...url.searchParams.keys()]).toEqual(['limit']);
   });
 
   it('sends the built URL and still matches the content and the amount itself', async () => {
@@ -138,13 +139,13 @@ describe('where the check looks (SePay has no text search)', () => {
       ]
     });
     const result = await checkSepayTransactionImpl('CS12345', 100000, 'token-value', {
-      accountNumber: '0071000123456',
       orderCreatedAt: '2026-12-02T03:15:00.000Z'
     });
     expect(result).toEqual({ success: true, message: 'Đã nhận đủ tiền.' });
     const calledUrl = new URL(String((fetchMock.mock.calls[0] as any[])[0]));
     expect(calledUrl.searchParams.has('keyword')).toBe(false);
-    expect(calledUrl.searchParams.get('account_number')).toBe('0071000123456');
+    expect(calledUrl.searchParams.has('account_number')).toBe(false);
+    expect(calledUrl.searchParams.get('transaction_date_min')).toBe('2026-12-02 09:15:00');
   });
 
   it('an order older than the latest 5000 transactions is still found thanks to the date window', async () => {

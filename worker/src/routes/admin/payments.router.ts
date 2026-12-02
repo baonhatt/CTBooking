@@ -50,7 +50,7 @@ paymentsRouter.get('/api/admin/sepay/check', requireStaffAuth, requirePermission
     const amount = Number(c.req.query('amount') || 0);
 
     const sepayToken = c.env.SEPAY_API_TOKEN;
-    // Look only in the order's branch account, around the order's time (SePay has no text search)
+    // Look around the order's time, read from the order itself (SePay has no text search)
     const db = drizzle(c.env.cinema_db, { schema });
     const window = await sepayCheckWindowImpl(db, code);
 

@@ -1,6 +1,5 @@
 import { eq, or } from 'drizzle-orm';
 import * as schema from '../../../shared/schema';
-import { branchAccountNumber } from '../webhook/sepay';
 
 /** What staff read when SePay refuses the connection key (wrong or expired token) */
 const SEPAY_KEY_REFUSED = 'SePay từ chối kiểm tra (khóa kết nối sai hoặc hết hạn), báo bộ phận kỹ thuật.';
@@ -37,9 +36,11 @@ function staffMessageForBodyError(data: any): string {
 // ==================== WHERE TO LOOK ====================
 // SePay's transaction list (GET /userapi/transactions/list) has no text search: its filters are account_number,
 // transaction_date_min / _max, since_id, limit, reference_number, amount_in / _out, and without them it returns only
-// the latest 5000 transactions of the whole SePay account. So the check asks for the order's own branch account in a
-// window around the order (an hour before it, a day after it), and the transfer content is still matched here.
+// the latest 5000 transactions of the whole SePay account. So the check asks for a window around the order (an hour
+// before it, a day after it) and the transfer content and amount are still matched here.
 // The window has an end too: checked weeks later, "everything since the order" could again pass 5000 transactions.
+// No account_number: a customer who paid into another branch's account (case B33) must still be found, and the
+// staff then see it as paid; no amount_in either: SePay matches it to the đồng, which would lose "đã nhận X, cần Y".
 
 /** How far before the order the window starts (a transfer is never older than its order; margin for clock drift) */
 const WINDOW_BEFORE_ORDER_MS = 60 * 60 * 1000;
@@ -59,13 +60,11 @@ export function sepayVnDateTime(instant: Date): string {
   );
 }
 
-export type SepayCheckWindow = { accountNumber?: string | null; orderCreatedAt?: string | null };
+export type SepayCheckWindow = { orderCreatedAt?: string | null };
 
-/** The list URL for one order: its branch account (when known), from an hour before to a day after the order */
+/** The list URL for one order: transactions from an hour before to a day after the order (all accounts) */
 export function sepayTransactionsUrl(window: SepayCheckWindow = {}): string {
   const params = new URLSearchParams();
-  const account = String(window.accountNumber || '').trim();
-  if (account) params.set('account_number', account);
   const created = window.orderCreatedAt ? new Date(window.orderCreatedAt) : null;
   if (created && !Number.isNaN(created.getTime())) {
     params.set('transaction_date_min', sepayVnDateTime(new Date(created.getTime() - WINDOW_BEFORE_ORDER_MS)));
@@ -75,17 +74,17 @@ export function sepayTransactionsUrl(window: SepayCheckWindow = {}): string {
   return `https://my.sepay.vn/userapi/transactions/list?${params.toString()}`;
 }
 
-/** The window of the order whose transfer content (or booking code) is this code: its branch account and creation time */
+/** The window of the order whose transfer content (or booking code) is this code: its creation time, read here */
 export async function sepayCheckWindowImpl(db: any, code: string): Promise<SepayCheckWindow> {
   const trimmed = String(code || '').trim();
   if (!trimmed) return {};
   const [order] = await db
-    .select({ branch_id: schema.bookings.branch_id, created_at: schema.bookings.created_at })
+    .select({ created_at: schema.bookings.created_at })
     .from(schema.bookings)
     .where(or(eq(schema.bookings.pay_txt_code, trimmed), eq(schema.bookings.booking_code, trimmed)))
     .limit(1);
   if (!order) return {};
-  return { accountNumber: await branchAccountNumber(db, order.branch_id), orderCreatedAt: order.created_at };
+  return { orderCreatedAt: order.created_at };
 }
 
 // ==================== THE CHECK ====================

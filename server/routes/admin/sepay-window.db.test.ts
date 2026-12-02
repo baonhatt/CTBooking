@@ -2,13 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
 import { sepayCheckWindowImpl } from './sepay';
 
-// The SePay check looks in the order's branch account from the order's time: both read from the database.
+// The SePay check looks around the order's time, read from the database (never from the browser).
 
 function setup() {
-  const { db, raw } = makeSqliteDb(['bookings', 'branch_payment_accounts']);
-  insertRows(raw, 'branch_payment_accounts', [
-    { branch_id: 1, bank_code: 'VCB', bank_name: 'Vietcombank', account_number: '0071000123456', account_name: 'CN 1', created_at: 'x', updated_at: 'x' }
-  ]);
+  const { db, raw } = makeSqliteDb(['bookings']);
   const order = (id: number, branch_id: number | null, pay_txt_code: string, booking_code: string | null) => ({
     id,
     branch_id,
@@ -27,15 +24,12 @@ function setup() {
 }
 
 describe('sepayCheckWindowImpl', () => {
-  it('finds the order by its transfer content and gives its branch account and creation time', async () => {
-    expect(await sepayCheckWindowImpl(setup(), 'CS111')).toEqual({
-      accountNumber: '0071000123456',
-      orderCreatedAt: '2026-12-02T03:15:00.000Z'
-    });
+  it('finds the order by its transfer content and gives its creation time', async () => {
+    expect(await sepayCheckWindowImpl(setup(), 'CS111')).toEqual({ orderCreatedAt: '2026-12-02T03:15:00.000Z' });
   });
 
-  it('also by booking code; a branch without an account gives only the time', async () => {
-    expect(await sepayCheckWindowImpl(setup(), 'BK222')).toEqual({ accountNumber: null, orderCreatedAt: '2026-12-02T03:15:00.000Z' });
+  it('also by booking code', async () => {
+    expect(await sepayCheckWindowImpl(setup(), 'BK222')).toEqual({ orderCreatedAt: '2026-12-02T03:15:00.000Z' });
   });
 
   it('an unknown or empty code gives no window', async () => {
