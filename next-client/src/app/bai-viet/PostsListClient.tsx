@@ -143,7 +143,7 @@ function StackedPostCard({ post }: { post: PostItem }) {
           />
         </div>
         <div className="flex items-center gap-2 text-xs text-slate-400 mb-2">
-          <span className="text-[#00D2FF] font-semibold">Tin Tức</span>
+          <span className="text-[#00D2FF] font-semibold">Tin tức</span>
           <span>•</span>
           <span>{formatDate(post.published_at ?? post.created_at)}</span>
         </div>
@@ -233,7 +233,7 @@ export default function PostsListClient({ initialPosts, initialTotal }: { initia
       {(otherPosts.length > 0 || hasMore) && (
         <section className="container mx-auto px-4 md:px-6 lg:px-8 mt-16 md:mt-24 pt-10 border-t border-white/10">
           <div className="mb-10">
-            <h2 className="text-white text-2xl md:text-3xl font-bold tracking-tight">Góc Điện Ảnh Mới</h2>
+            <h2 className="text-white text-2xl md:text-3xl font-bold tracking-tight">Góc điện ảnh mới</h2>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 lg:gap-8">
             {otherPosts.map((post) => (

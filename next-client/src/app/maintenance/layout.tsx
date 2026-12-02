@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Bảo Trì Hệ Thống',
+  title: 'Cinesphere đang bảo trì',
   robots: { index: false, follow: false }
 };
 

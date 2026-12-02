@@ -182,7 +182,7 @@ export default function MovieSchedulePanel({ isOpen, onClose, branchId, branchNa
               <div>
                 <div className="flex items-center gap-2 mb-0.5">
                   <Calendar className="w-4 h-4 text-cyan-400" />
-                  <h2 className="text-base lg:text-lg font-extrabold text-white tracking-tight">Lịch Chiếu Phim</h2>
+                  <h2 className="text-base lg:text-lg font-extrabold text-white tracking-tight">Lịch chiếu phim</h2>
                 </div>
                 <p className="text-xs text-slate-400 flex items-center gap-1">
                   <Clock className="w-3 h-3 shrink-0" />

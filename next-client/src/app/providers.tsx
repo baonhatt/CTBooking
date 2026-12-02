@@ -59,7 +59,7 @@ export default function Providers({ children }: React.PropsWithChildren) {
             unstyled: true,
             classNames: {
               toast:
-                'flex items-center gap-3 w-full max-w-[350px] p-4 rounded-xl border shadow-2xl backdrop-blur-md font-sans',
+                'flex items-center gap-3 w-full max-w-[350px] p-4 rounded-xl border shadow-2xl backdrop-blur-md',
               title: 'text-sm font-bold',
               description: 'text-xs text-slate-300',
               success: 'bg-[#050915]/95 border-emerald-500/50 text-emerald-400',

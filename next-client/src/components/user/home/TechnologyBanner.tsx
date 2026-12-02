@@ -260,10 +260,10 @@ export default function TechnologyBanner({
           </div>
           <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-tight">
             <span className="bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">
-              Chạm tới Vô Cực
+              Chạm tới vô cực
             </span>{' '}
             <span className="bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">
-              cùng Vũ Trụ Đa Chiều 8K
+              cùng vũ trụ đa chiều 8K
             </span>
           </h2>
           <p
@@ -271,7 +271,7 @@ export default function TechnologyBanner({
               isIntroOpen ? '' : 'line-clamp-3'
             }`}
           >
-            Chào mừng bạn đến với Huyễn Cảnh Không Gian, nơi những giới hạn về vật lý bị xóa nhòa để nhường chỗ cho
+            Chào mừng bạn đến với huyễn cảnh không gian, nơi những giới hạn về vật lý bị xóa nhòa để nhường chỗ cho
             những trải nghiệm thị giác đỉnh cao. Không đơn thuần là một phòng chiếu phim, đây là "cánh cửa thần kỳ" đưa
             bạn bước vào những chiều không gian mà thực tại chưa bao giờ chạm tới.
           </p>

@@ -27,7 +27,7 @@ export default function NotFound() {
                 href="/"
                 className="inline-flex h-11 items-center justify-center rounded-lg bg-gradient-to-r from-blue-500 to-purple-500 px-6 font-semibold text-white transition-colors hover:from-blue-600 hover:to-purple-600"
               >
-                Về Trang Chủ
+                Về trang chủ
               </Link>
               <Link
                 href="/booking"

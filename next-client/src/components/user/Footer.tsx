@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { MapPin, Phone, Mail, Facebook, Building2, Navigation, ChevronDown } from 'lucide-react';
 import { useBranch } from '@/hooks/useBranch';
-import { getVNYear } from '@/lib/utils';
+import { cn, getVNYear } from '@/lib/utils';
 
 export default function Footer() {
   const [loadMap, setLoadMap] = useState(false);
@@ -13,6 +14,9 @@ export default function Footer() {
   const [isCompanyOpen, setIsCompanyOpen] = useState(false);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const { selectedBranch } = useBranch();
+  // The home page has the phone "Đặt vé ngay" bar fixed at the bottom (MobileBookBar: 3rem high, 1rem above the edge):
+  // on a phone the footer ends 4rem lower there, so the bar does not cover the copyright line
+  const hasMobileBookBar = usePathname() === '/';
 
   // Parse branch settings
   const branchSettings = useMemo(() => {
@@ -91,7 +95,12 @@ export default function Footer() {
   }, []);
 
   return (
-    <footer className="relative bg-gradient-to-b from-[#060915] to-black border-t border-white/10 py-10 md:py-16 overflow-hidden">
+    <footer
+      className={cn(
+        'relative bg-gradient-to-b from-[#060915] to-black border-t border-white/10 py-10 md:py-16 overflow-hidden',
+        hasMobileBookBar && 'pb-[6.5rem] sm:pb-10'
+      )}
+    >
       <div className="absolute inset-0 neon-noise opacity-30 pointer-events-none" />
       <div className="hidden sm:block absolute left-0 top-0 w-96 h-96 bg-purple-500/10 blur-[120px]" />
       <div className="hidden sm:block absolute right-0 bottom-0 w-96 h-96 bg-cyan-500/10 blur-[120px]" />

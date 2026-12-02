@@ -12,12 +12,12 @@ import { siteConfig } from '@/config/site';
 const SITE_URL = siteConfig.domain;
 
 export const metadata: Metadata = {
-  title: 'Tin Tức Điện Ảnh',
+  title: 'Tin tức điện ảnh',
   description:
     'Cập nhật tin tức phim ảnh, review đánh giá các siêu phẩm phòng vé và xu hướng công nghệ chiếu rạp mới nhất tại Cinesphere.',
   alternates: { canonical: `${SITE_URL}/bai-viet` },
   openGraph: {
-    title: 'Tin Tức Điện Ảnh | Cinesphere Blog',
+    title: 'Tin tức điện ảnh | Cinesphere Blog',
     description: 'Khám phá các tin tức điện ảnh độc quyền và review khách quan từ đội ngũ chuyên gia Cinesphere.',
     type: 'website',
     url: `${SITE_URL}/bai-viet`,
@@ -28,13 +28,13 @@ export const metadata: Metadata = {
         url: '/og-default.jpg',
         width: 1200,
         height: 630,
-        alt: 'Cinesphere Blog - Tin Tức Điện Ảnh'
+        alt: 'Cinesphere Blog - Tin tức điện ảnh'
       }
     ]
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Tin Tức Điện Ảnh | Cinesphere Blog',
+    title: 'Tin tức điện ảnh | Cinesphere Blog',
     description: 'Khám phá các tin tức điện ảnh độc quyền và review khách quan từ đội ngũ chuyên gia Cinesphere.',
     images: ['/og-default.jpg']
   }
@@ -73,7 +73,7 @@ export default async function PostsPage() {
 
   return (
     <UserLayout className="bg-[#050915]">
-      <main className="pt-28 md:pt-36 pb-12 md:pb-24 bg-[#050915] min-h-screen font-sans">
+      <main className="pt-28 md:pt-36 pb-12 md:pb-24 bg-[#050915] min-h-screen">
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(listSchema) }} />
         <section className="container mt-6 mx-auto px-4 md:px-6 lg:px-8">
           {/* Header + Search */}
@@ -83,7 +83,7 @@ export default async function PostsPage() {
                 Cinesphere Editorial
               </p>
               <h1 className="text-3xl md:text-4xl lg:text-5xl font-extrabold text-white tracking-tight">
-                Tin Tức Nổi Bật
+                Tin tức nổi bật
               </h1>
             </div>
             {/* Search: tách "use client" riêng để giữ phần còn lại là Server */}

@@ -30,12 +30,12 @@ import { siteConfig } from '@/config/site';
 const SITE_URL = siteConfig.domain;
 
 export const metadata: Metadata = {
-  title: 'Cinesphere | Trải Nghiệm Điện Ảnh & VR Đỉnh Cao',
+  title: 'Cinesphere | Trải nghiệm điện ảnh & VR đỉnh cao',
   description:
     'Đặt vé xem phim & trải nghiệm thực tế ảo VR 8K/9D trực tuyến tại Cinesphere. Khám phá các siêu phẩm bom tấn với công nghệ chiếu rạp hiện đại nhất.',
   alternates: { canonical: SITE_URL },
   openGraph: {
-    title: 'Cinesphere | Trải Nghiệm Điện Ảnh & VR Đỉnh Cao',
+    title: 'Cinesphere | Trải nghiệm điện ảnh & VR đỉnh cao',
     description:
       'Đặt vé xem phim trực tuyến nhanh chóng, tiện lợi. Hệ thống rạp chiếu phim hiện đại với âm thanh hình ảnh sống động và phòng chơi VR 8K/9D siêu thực.',
     type: 'website',
@@ -47,13 +47,13 @@ export const metadata: Metadata = {
         url: '/og-default.jpg',
         width: 1200,
         height: 630,
-        alt: 'Cinesphere - Trải Nghiệm Điện Ảnh & VR Đỉnh Cao'
+        alt: 'Cinesphere - Trải nghiệm điện ảnh & VR đỉnh cao'
       }
     ]
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Cinesphere | Trải Nghiệm Điện Ảnh & VR Đỉnh Cao',
+    title: 'Cinesphere | Trải nghiệm điện ảnh & VR đỉnh cao',
     description:
       'Đặt vé xem phim trực tuyến nhanh chóng, tiện lợi. Hệ thống rạp chiếu phim hiện đại với âm thanh hình ảnh sống động và phòng chơi VR 8K/9D siêu thực.',
     images: ['/og-default.jpg']

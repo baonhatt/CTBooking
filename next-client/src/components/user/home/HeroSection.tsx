@@ -556,7 +556,7 @@ export default function HeroSection({
           <DialogContent className="max-w-4xl bg-slate-950/95 border-white/10 text-white p-2 sm:p-4 rounded-2xl overflow-hidden">
             <DialogHeader className="p-2 pb-0">
               <DialogTitle className="text-lg font-bold text-white flex items-center gap-2">
-                <Play className="w-4 h-4 text-cyan-400" /> Video Giới Thiệu Cinesphere 8K
+                <Play className="w-4 h-4 text-cyan-400" /> Video giới thiệu Cinesphere 8K
               </DialogTitle>
               <DialogDescription className="text-xs text-slate-400">
                 Không gian điện ảnh siêu thực & thế giới thực tế ảo nhập vai

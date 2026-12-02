@@ -180,11 +180,11 @@ export default function VRShowcase({
           </div>
 
           <h2 className="text-2xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-tight">
-            Khám Phá{' '}
+            Khám phá{' '}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-fuchsia-400 to-pink-400">
-              Đa Vũ Trụ VR
+              đa vũ trụ VR
             </span>{' '}
-            Đỉnh Cao
+            đỉnh cao
           </h2>
 
           <p className="text-slate-300 text-xs sm:text-base leading-relaxed max-w-2xl">
@@ -280,11 +280,12 @@ export default function VRShowcase({
 
                     {/* Price & Action Buttons */}
                     <div className="pt-2 sm:pt-4 border-t border-white/10 space-y-2 sm:space-y-3">
-                      <div className="flex items-baseline justify-between">
-                        <span className="text-xs sm:text-xs font-bold text-slate-400 uppercase tracking-wider">
+                      {/* Phone: the label above the price (the card is too narrow for both on one line) */}
+                      <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2">
+                        <span className="text-xs font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap">
                           Giá 1 lượt
                         </span>
-                        <span className="text-sm sm:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-pink-300 to-white">
+                        <span className="text-base sm:text-2xl font-black whitespace-nowrap text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-pink-300 to-white">
                           {formatMoney(Number(pkg.price || 0))}
                         </span>
                       </div>
@@ -306,9 +307,10 @@ export default function VRShowcase({
                           type="button"
                           size="sm"
                           onClick={() => handleBookNow(pkg, 1)}
-                          className="flex-1 bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-pink-600 hover:to-purple-600 text-white text-xs sm:text-sm font-bold rounded-lg sm:rounded-xl h-11 shadow-[0_0_15px_rgba(168,85,247,0.3)] hover:scale-[1.02] active:scale-95 transition-all"
+                          className="flex-1 min-w-0 px-2 sm:px-3 bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-pink-600 hover:to-purple-600 text-white text-xs sm:text-sm font-bold rounded-lg sm:rounded-xl h-11 shadow-[0_0_15px_rgba(168,85,247,0.3)] hover:scale-[1.02] active:scale-95 transition-all"
                         >
-                          <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5" />
+                          {/* No icon on a phone: icon + text did not fit next to the cart button */}
+                          <Zap className="hidden sm:block w-4 h-4 mr-1.5" />
                           ĐẶT NGAY
                         </Button>
                       </div>
@@ -375,7 +377,7 @@ export default function VRShowcase({
                   <div>
                     <span className="text-xs uppercase font-bold text-slate-400 block">Thời lượng</span>
                     <span className="text-sm font-bold text-purple-300 flex items-center justify-center gap-1 mt-0.5">
-                      <Clock className="w-3.5 h-3.5 text-purple-400" /> {selectedDetailPkg.duration_min || 30} Phút
+                      <Clock className="w-3.5 h-3.5 text-purple-400" /> {selectedDetailPkg.duration_min || 30} phút
                     </span>
                   </div>
 
@@ -384,8 +386,8 @@ export default function VRShowcase({
                     <span className="text-sm font-bold text-cyan-300 flex items-center justify-center gap-1 mt-0.5">
                       <Users className="w-3.5 h-3.5 text-cyan-400" />{' '}
                       {selectedDetailPkg.min_players === selectedDetailPkg.max_players
-                        ? `${selectedDetailPkg.min_players || 1} Người`
-                        : `${selectedDetailPkg.min_players || 1}-${selectedDetailPkg.max_players || 1} Người`}
+                        ? `${selectedDetailPkg.min_players || 1} người`
+                        : `${selectedDetailPkg.min_players || 1}-${selectedDetailPkg.max_players || 1} người`}
                     </span>
                   </div>
 

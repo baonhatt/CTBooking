@@ -16,7 +16,7 @@ const SITE_URL = siteConfig.domain;
 
 export const metadata: Metadata = {
   title: {
-    default: 'Cinesphere | Trải Nghiệm Điện Ảnh Đỉnh Cao',
+    default: 'Cinesphere | Trải nghiệm điện ảnh đỉnh cao',
     template: '%s | Cinesphere'
   },
   description:
@@ -46,13 +46,13 @@ export const metadata: Metadata = {
         url: '/og-default.jpg',
         width: 1200,
         height: 630,
-        alt: 'Cinesphere - Trải Nghiệm Điện Ảnh Đỉnh Cao'
+        alt: 'Cinesphere - Trải nghiệm điện ảnh đỉnh cao'
       }
     ]
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Cinesphere | Trải Nghiệm Điện Ảnh Đỉnh Cao',
+    title: 'Cinesphere | Trải nghiệm điện ảnh đỉnh cao',
     description:
       'Đặt vé xem phim trực tuyến tại Cinesphere. Khám phá các siêu phẩm bom tấn với công nghệ chiếu rạp hiện đại nhất.',
     images: ['/og-default.jpg']

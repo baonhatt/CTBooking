@@ -148,7 +148,7 @@ export default function FloatingActions() {
                       whileHover={{ scale: 1.1 }}
                       whileTap={{ scale: 0.9 }}
                       className="w-12 h-12 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-lg border border-white/20"
-                      title="Gọi Hotline"
+                      title="Gọi hotline"
                       aria-label="Gọi hotline"
                     >
                       <Phone className="w-6 h-6" />

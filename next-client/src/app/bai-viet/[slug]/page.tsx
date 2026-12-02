@@ -57,7 +57,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 
   if (!post || post.status !== 'published' || !isPostAssigned(post)) {
     return {
-      title: 'Bài Viết Không Tồn Tại',
+      title: 'Bài viết không tồn tại',
       robots: { index: false, follow: false }
     };
   }
@@ -197,8 +197,9 @@ export default async function PostDetailPage({ params }: { params: { slug: strin
             className="relative z-10 container mx-auto flex h-full min-h-[420px] flex-col justify-end px-4 pb-10 md:min-h-[500px] md:px-6 lg:px-8"
           >
             <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+              {/* Posts have no category of their own: the same label as the news list's main card */}
               <span className="rounded-sm bg-yellow-400 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-black">
-                Bài Viết
+                Cinesphere News
               </span>
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
                 <CalendarDays className="h-4 w-4 text-cyan-400" />
