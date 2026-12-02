@@ -627,8 +627,8 @@ export default function TicketCheckContent() {
                       <p className="text-sm font-semibold text-slate-600">{formatDate(ticketInfo.created_at)}</p>
                     </div>
                     <div className="space-y-1">
-                      <p className="text-xs font-medium text-green-600">Thanh toán</p>
-                      <p className="text-sm font-semibold text-green-600">{formatDate(ticketInfo.paid_at)}</p>
+                      <p className="text-xs font-medium text-gray-500">Thanh toán</p>
+                      <p className="text-sm font-semibold text-slate-600">{formatDate(ticketInfo.paid_at)}</p>
                     </div>
                     {showVr && isVrOnly ? (
                       <div className="space-y-1">
@@ -638,55 +638,67 @@ export default function TicketCheckContent() {
                         </p>
                       </div>
                     ) : (
-                      <div className="space-y-1">
-                        <p className="text-xs font-medium text-red-500">
-                          Hết hạn
-                          {(() => {
-                            if (!ticketInfo.expiry_date) return '';
-                            const days = differenceInDays(new Date(ticketInfo.expiry_date), new Date());
-                            if (Number.isNaN(days)) return '';
-                            return days < 0 ? ' (Đã hết hạn)' : ` (${days} ngày nữa)`;
-                          })()}
-                        </p>
-                        <p className="text-sm font-semibold text-red-500">
-                          {ticketInfo.expiry_date ? formatDate(ticketInfo.expiry_date) : 'Không thời hạn'}
-                        </p>
-                      </div>
+                      (() => {
+                        // Normal colour while the ticket is valid; orange in its last day, red once it has expired
+                        const expiresAt = ticketInfo.expiry_date ? new Date(ticketInfo.expiry_date) : null;
+                        const msLeft = expiresAt ? expiresAt.getTime() - Date.now() : NaN;
+                        const days = expiresAt ? differenceInDays(expiresAt, new Date()) : NaN;
+                        const tone = Number.isNaN(msLeft)
+                          ? 'text-slate-600'
+                          : msLeft < 0
+                            ? 'text-red-600'
+                            : msLeft < 24 * 60 * 60 * 1000
+                              ? 'text-orange-600'
+                              : 'text-slate-600';
+                        const note = Number.isNaN(msLeft)
+                          ? ''
+                          : msLeft < 0
+                            ? ' (Đã hết hạn)'
+                            : days < 1
+                              ? ' (còn dưới 1 ngày)'
+                              : ` (${days} ngày nữa)`;
+                        return (
+                          <div className="space-y-1">
+                            <p className="text-xs font-medium text-gray-500">
+                              Hết hạn<span className={tone}>{note}</span>
+                            </p>
+                            <p className={`text-sm font-semibold ${tone}`}>
+                              {ticketInfo.expiry_date ? formatDate(ticketInfo.expiry_date) : 'Không thời hạn'}
+                            </p>
+                          </div>
+                        );
+                      })()
                     )}
                   </div>
 
-                  {/* Discount breakdown row if voucher applied */}
-                  {(Number(ticketInfo.original_total_price) > 0 || discountAmount > 0) && (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-4 border-t border-dashed border-orange-200">
-                      {Number(ticketInfo.original_total_price) > 0 && (
-                        <div className="bg-orange-50/60 border border-orange-100 rounded-xl p-3">
-                          <p className="text-[11px] font-bold uppercase text-orange-500">Giá gốc</p>
-                          <p className="text-sm font-semibold text-orange-700 line-through opacity-80">
-                            {formatMoney(ticketInfo.original_total_price)}
-                          </p>
+                  {/* Price: one "Thành tiền" line; with a discount, the original price struck through and the discount above it */}
+                  <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+                    {discountAmount > 0 && (
+                      <>
+                        {Number(ticketInfo.original_total_price) > 0 && (
+                          <div className="flex items-baseline justify-between gap-3 text-sm">
+                            <span className="text-slate-500">Giá gốc</span>
+                            <span className="text-slate-500 line-through">{formatMoney(ticketInfo.original_total_price)}</span>
+                          </div>
+                        )}
+                        <div className="flex items-baseline justify-between gap-3 text-sm">
+                          <span className="flex items-center gap-1 text-slate-500">
+                            <Percent className="h-3 w-3" /> {voucherScopeLabel(discountKind)}
+                            {ticketInfo.voucher_code_snapshot && (
+                              <span className="font-mono text-xs text-slate-600">{ticketInfo.voucher_code_snapshot}</span>
+                            )}
+                          </span>
+                          <span className="text-slate-700">− {formatMoney(discountAmount)}</span>
                         </div>
-                      )}
-                      {discountAmount > 0 && (
-                        <div className="bg-red-50/60 border border-red-100 rounded-xl p-3">
-                          <p className="text-[11px] font-bold uppercase text-red-500 flex items-center gap-1">
-                            <Percent className="w-3 h-3" /> {voucherScopeLabel(discountKind)}
-                          </p>
-                          <p className="text-sm font-semibold text-red-700">
-                            − {formatMoney(discountAmount)}
-                          </p>
-                          {ticketInfo.voucher_code_snapshot && (
-                            <p className="text-[11px] text-red-500 mt-0.5 font-mono">
-                              {ticketInfo.voucher_code_snapshot}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                      <div className="bg-green-50/60 border border-green-100 rounded-xl p-3">
-                        <p className="text-[11px] font-bold uppercase text-green-600">Thành tiền</p>
-                        <p className="text-sm font-black text-green-700">{formatMoney(ticketInfo.total_price)}</p>
-                      </div>
+                      </>
+                    )}
+                    <div
+                      className={`flex items-baseline justify-between gap-3 ${discountAmount > 0 ? 'border-t border-slate-200 pt-2' : ''}`}
+                    >
+                      <span className="text-sm font-semibold text-slate-600">Thành tiền</span>
+                      <span className="text-base font-bold text-slate-900">{formatMoney(ticketInfo.total_price)}</span>
                     </div>
-                  )}
+                  </div>
                 </div>
               </CardContent>
             </Card>
