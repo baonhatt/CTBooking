@@ -79,6 +79,7 @@ export function ForgetPasswordDialog({ isOpen, onOpenChange, onBackToLogin, auth
           : 'Nếu email này đã đăng ký tài khoản, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu.'
       }
       asideTitle="Lấy lại mật khẩu"
+      showBenefits={false}
       asideText="Liên kết đặt lại mật khẩu được gửi qua email và chỉ dùng được một lần."
     >
       {isFormStep ? (

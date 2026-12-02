@@ -338,7 +338,12 @@ export default function CartDrawer() {
                           {/* Price & Quantity Controls */}
                           <div className="flex items-center justify-between gap-2 mt-3 pt-2 border-t border-white/5">
                             <div>
-                              <span className="text-xs text-slate-400">{formatMoney(item.price)} ₫</span>
+                              {/* The unit price only when it differs from the line total (more than one) */}
+                              {item.quantity > 1 && (
+                                <span className="text-xs text-slate-400">
+                                  {formatMoney(item.price)} ₫ × {item.quantity}
+                                </span>
+                              )}
                               <div className="text-sm font-extrabold text-white">{formatMoney(itemTotal)} ₫</div>
                             </div>
 
@@ -372,12 +377,10 @@ export default function CartDrawer() {
             {/* Shopee-style Sticky Checkout Footer */}
             {items.length > 0 && (
               <div className="p-4 sm:p-5 border-t border-white/10 bg-gradient-to-t from-black via-slate-950 to-slate-900/95 space-y-3">
-                <div className="flex items-center justify-between text-xs text-slate-400">
-                  <div className="flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                    <span>Thanh toán chuyển khoản, mã đặt vé gửi qua email</span>
-                  </div>
-                  <span>{selectedCount} gói đã chọn</span>
+                {/* The number chosen is at the top ("Đã chọn: N gói"): not repeated here */}
+                <div className="flex items-center gap-1.5 text-xs text-slate-400">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  <span>Thanh toán chuyển khoản, mã đặt vé gửi qua email</span>
                 </div>
 
                 <div className="flex items-center justify-between pt-1">

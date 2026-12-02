@@ -135,7 +135,7 @@ export function LoginDialog({
         isOpen={isOpen}
         onOpenChange={onOpenChange}
         title="Đăng nhập tài khoản"
-        description="Đăng nhập để đặt vé nhanh hơn và xem lại vé đã mua."
+        description="Nhập email và mật khẩu của bạn."
         asideTitle="Chào mừng trở lại"
         asideText="Đăng nhập để đặt vé nhanh hơn và quản lý vé của bạn ở một nơi."
       >

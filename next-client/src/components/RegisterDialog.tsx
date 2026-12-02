@@ -189,7 +189,7 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
       isOpen={isOpen && !otpChallenge}
       onOpenChange={onOpenChange}
       title="Đăng ký tài khoản"
-      description="Tạo tài khoản để đặt vé nhanh hơn và xem lại vé đã mua."
+      description="Điền thông tin bên dưới để tạo tài khoản."
       asideTitle="Tạo tài khoản Cinesphere"
       asideText="Chỉ mất một phút để có tài khoản và đặt vé nhanh hơn ở những lần sau."
     >
