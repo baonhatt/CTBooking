@@ -17,7 +17,7 @@ import { isUniqueViolation } from '../../lib/db-errors';
 
 /** A slug another post has: 409, as the check before saving always answered. */
 function takenSlugError() {
-  return Object.assign(new Error('Slug này đang được bài viết khác sử dụng, hãy đổi slug.'), { statusCode: 409 });
+  return Object.assign(new Error('Đường dẫn này đã có bài khác dùng, hãy sửa ô Đường dẫn URL.'), { statusCode: 409 });
 }
 
 // Turns text into a url slug (no accents, lowercase, dashes)

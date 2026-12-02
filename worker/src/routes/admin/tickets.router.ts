@@ -52,7 +52,7 @@ ticketsRouter.post('/api/admin/tickets', requireStaffAuth, requirePermission('ti
 
     return c.json(r, 201);
   } catch (err: any) {
-    const msg = err?.message || 'Lỗi máy chủ nội bộ';
+    const msg = err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.';
     const statusCode = err?.statusCode || (msg.includes('Không thể') || msg.includes('Không có quyền') ? 403 : 500);
     return c.json({ status: 'error', message: msg }, statusCode as any);
   }
@@ -88,14 +88,14 @@ ticketsRouter.put('/api/admin/tickets/:id', requireStaffAuth, requirePermission(
       restrictBranchIds
     );
 
-    if (!r) return c.json({ status: 'error', message: 'Không tìm thấy' }, 404);
+    if (!r) return c.json({ status: 'error', message: 'Không tìm thấy gói vé' }, 404);
 
     // Không cần xóa cache: KV cache cho vé đã bị vô hiệu hóa hoàn toàn
 
     return c.json(r, 200);
   } catch (err: any) {
     console.error('Error updating ticket package:', err?.message || err);
-    const msg = err?.message || 'Lỗi máy chủ nội bộ';
+    const msg = err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.';
     const statusCode = err?.statusCode || (msg.includes('Không thể') || msg.includes('Không có quyền') ? 403 : 500);
     return c.json({ status: 'error', message: msg }, statusCode as any);
   }
@@ -127,13 +127,13 @@ ticketsRouter.delete('/api/admin/tickets/:id', requireStaffAuth, requirePermissi
       restrictBranchIds
     );
 
-    if (!r) return c.json({ status: 'error', message: 'Không tìm thấy' }, 404);
+    if (!r) return c.json({ status: 'error', message: 'Không tìm thấy gói vé' }, 404);
 
     // Không cần xóa cache: KV cache cho vé đã bị vô hiệu hóa hoàn toàn
 
     return c.json(r, 200);
   } catch (err: any) {
-    const msg = err?.message || 'Lỗi máy chủ nội bộ';
+    const msg = err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.';
     const statusCode = err?.statusCode || (msg.includes('Không thể') || msg.includes('Không có quyền') ? 403 : 500);
     return c.json({ status: 'error', message: msg }, statusCode as any);
   }
@@ -162,7 +162,7 @@ ticketsRouter.post(
 
       return c.json(r, 200);
     } catch (err: any) {
-      return c.json({ status: 'error', message: err.message || 'Lỗi máy chủ nội bộ' }, err.statusCode || 500);
+      return c.json({ status: 'error', message: err.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, err.statusCode || 500);
     }
   }
 );
@@ -188,7 +188,7 @@ ticketsRouter.get(
 
       return c.json(r, 200);
     } catch (err) {
-      return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+      return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
     }
   }
 );
@@ -217,7 +217,7 @@ ticketsRouter.post(
 
       return c.json(r, 200);
     } catch (err: any) {
-      return c.json({ status: 'error', message: err.message || 'Lỗi máy chủ nội bộ' }, err.statusCode || 500);
+      return c.json({ status: 'error', message: err.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, err.statusCode || 500);
     }
   }
 );
@@ -236,7 +236,7 @@ ticketsRouter.post(
       return c.json(await previewHiddenAtBranchesImpl(db, body), 200);
     } catch (e: any) {
       const status = e?.statusCode === 400 ? 400 : 500;
-      return c.json({ status: 'error', message: status === 400 ? e.message : 'Lỗi máy chủ nội bộ' }, status);
+      return c.json({ status: 'error', message: status === 400 ? e.message : 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, status);
     }
   }
 );
@@ -279,7 +279,7 @@ ticketsRouter.get('/api/admin/tickets/:id', requireStaffAuth, requirePermission(
       id,
       restrictBranchIds
     );
-    if (!r) return c.json({ message: 'Không tìm thấy' }, 404);
+    if (!r) return c.json({ message: 'Không tìm thấy gói vé' }, 404);
     return c.json(r, 200);
   } catch (err: any) {
     return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);

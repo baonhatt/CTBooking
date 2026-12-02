@@ -75,7 +75,7 @@ moviesRouter.get('/api/admin/movies', requireStaffAuth, requireMovieListPermissi
     );
     return c.json(r, 200);
   } catch {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 
@@ -131,7 +131,7 @@ moviesRouter.post('/api/admin/movies', requireStaffAuth, requirePermission('movi
 
     return c.json(payload, status);
   } catch (err: any) {
-    return c.json({ status: 'error', message: err?.message || 'Lỗi máy chủ nội bộ' }, err?.statusCode || 500);
+    return c.json({ status: 'error', message: err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, err?.statusCode || 500);
   }
 });
 
@@ -181,7 +181,7 @@ moviesRouter.put('/api/admin/movies/:id', requireStaffAuth, requirePermission('m
       restrictBranchIds
     );
 
-    if (!r) return c.json({ status: 'error', message: 'Không tìm thấy' }, 404);
+    if (!r) return c.json({ status: 'error', message: 'Không tìm thấy phim' }, 404);
 
     // Không cần xóa cache: KV cache cho phim đã bị vô hiệu hóa hoàn toàn
 
@@ -189,7 +189,7 @@ moviesRouter.put('/api/admin/movies/:id', requireStaffAuth, requirePermission('m
   } catch (err: any) {
     console.error('[PUT /api/admin/movies/:id] Error:', err?.message || err, err?.stack);
 
-    const msg = err?.message || 'Lỗi máy chủ nội bộ';
+    const msg = err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.';
 
     // Ưu tiên dùng statusCode từ error object nếu có (ví dụ conflict packages = 400)
 
@@ -241,7 +241,7 @@ moviesRouter.post(
     } catch (err: any) {
       // A refusal (403: another branch's movie) keeps its code and message
       if (err?.statusCode) return c.json({ status: 'error', message: err.message }, err.statusCode);
-      return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+      return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
     }
   }
 );
@@ -271,7 +271,7 @@ moviesRouter.delete('/api/admin/movies/:id', requireStaffAuth, requirePermission
       restrictBranchIds
     );
 
-    if (!r) return c.json({ status: 'error', message: 'Không tìm thấy' }, 404);
+    if (!r) return c.json({ status: 'error', message: 'Không tìm thấy phim' }, 404);
 
     // Không cần xóa cache: KV cache cho phim đã bị vô hiệu hóa hoàn toàn
 
@@ -282,7 +282,7 @@ moviesRouter.delete('/api/admin/movies/:id', requireStaffAuth, requirePermission
     if (err?.statusCode === 400 || err?.statusCode === 403 || err?.statusCode === 404) {
       return c.json({ status: 'error', message: String(err.message) }, err.statusCode);
     }
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 
@@ -313,7 +313,7 @@ moviesRouter.post(
 
       return c.json(r, 200);
     } catch (err: any) {
-      return c.json({ status: 'error', message: err.message || 'Lỗi máy chủ nội bộ' }, err.statusCode || 500);
+      return c.json({ status: 'error', message: err.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, err.statusCode || 500);
     }
   }
 );
@@ -339,7 +339,7 @@ moviesRouter.get(
 
       return c.json(r, 200);
     } catch (err) {
-      return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+      return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
     }
   }
 );

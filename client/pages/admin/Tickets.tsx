@@ -220,7 +220,7 @@ export default function TicketsPage() {
       setTicketToDelete(null);
       handleRefresh();
     } catch (err: any) {
-      notify.error(err, 'Xóa gói vé thất bại');
+      notify.error(err, 'Không xóa được gói vé');
     }
   };
 
@@ -284,8 +284,8 @@ export default function TicketsPage() {
             )}
             {ticketBookingCount !== null && ticketBookingCount > 0 && (
               <span className="block rounded-lg border border-red-200 bg-red-50 p-3 font-medium text-red-700">
-                Gói này đang có {ticketBookingCount} đơn đặt nên không thể xóa. Hãy tắt gói (chuyển sang "Ngừng hoạt động")
-                để khách không mua được nữa.
+                Gói này đang có {ticketBookingCount} đơn đặt nên không xóa được. Hãy chuyển gói sang "Ngừng hoạt động" để
+                khách không mua được nữa.
               </span>
             )}
             {ticketBookingCount === 0 && (

@@ -199,8 +199,9 @@ export default function DashboardContent({
     );
   };
 
+  // Only VietQR is shown (the user's decision of 02/12/2026): cash is left out of the chart and its total
   const DonutChart = ({ data }: { data: { cash: number; vietqr: number } }) => {
-    const total = (data.cash || 0) + (data.vietqr || 0);
+    const total = data.vietqr || 0;
     if (total === 0)
       return (
         <div className="flex flex-col items-center justify-center h-24 w-24 rounded-full border-2 border-dashed border-slate-100 italic text-[11px] text-slate-300">
@@ -209,9 +210,7 @@ export default function DashboardContent({
       );
 
     const segments = [
-      { key: 'VietQR', color: colors.teal, val: data.vietqr || 0 },
-
-      { key: 'Tiền mặt', color: colors.primary, val: data.cash || 0 }
+      { key: 'VietQR', color: colors.teal, val: data.vietqr || 0 }
     ].filter((s) => s.val > 0);
 
     const circumference = 2 * Math.PI * 40;
@@ -265,10 +264,9 @@ export default function DashboardContent({
     );
   };
 
-  // The year figures of the payment method in use (VietQR). The server sorts paymentStats by revenue, so with
-  // equal revenue an unused method could come first: the VietQR row is picked by name, the first row otherwise.
-  const yearPayment =
-    metrics.paymentStats?.find((item) => item.method?.toLowerCase() === 'vietqr') ?? metrics.paymentStats?.[0];
+  // The year figures of VietQR, the only payment method shown (the user's decision of 02/12/2026: cash is not shown,
+  // although the server still counts it). The VietQR row is picked by name; without one the figures are 0.
+  const yearPayment = metrics.paymentStats?.find((item) => item.method?.toLowerCase() === 'vietqr');
 
   const monthNames = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12'];
 
@@ -329,8 +327,8 @@ export default function DashboardContent({
       {/* Header section standardized */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-800">Thống kê hệ thống</h1>
-          <p className="mt-0.5 text-sm text-slate-500">Dữ liệu đã thanh toán • Cập nhật trực tiếp</p>
+          <h1 className="text-xl font-bold text-slate-800">Bảng điều khiển</h1>
+          <p className="mt-0.5 text-sm text-slate-500">Dữ liệu đã thanh toán • Số liệu lúc mở trang (bấm Làm mới để cập nhật)</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* Branch Selector */}
@@ -373,10 +371,6 @@ export default function DashboardContent({
             <RefreshCcw size={16} className={isPageLoading ? 'animate-spin text-blue-600' : ''} />
             {ADMIN_TEXT.refresh}
           </button>
-          <div className="flex h-10 items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700">
-            <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></div>
-            Dữ liệu trực tiếp
-          </div>
         </div>
       </div>
 
@@ -387,7 +381,7 @@ export default function DashboardContent({
           value={metrics.totalMovies}
           icon={Film}
           color={colors.primary}
-          tooltip="Tổng phim mới ra mắt, giúp đánh giá độ phong phú của nội dung."
+          tooltip="Số phim được thêm vào trong năm (đang hoạt động)."
         />
         {/* TẠM ẨN ĐỒ CHƠI (20261110): khách chưa dùng module đồ chơi nên ẩn khỏi giao diện. API, DB và các file Toys* vẫn giữ nguyên. Tìm "TẠM ẨN ĐỒ CHƠI" để mở lại. */}
         {/*
@@ -404,14 +398,14 @@ export default function DashboardContent({
           value={metrics.totalUsers}
           icon={Users}
           color={colors.accent}
-          tooltip="Lượng người dùng mới đăng ký, cho biết tốc độ tăng trưởng khách tiềm năng."
+          tooltip="Số khách hàng đăng ký tài khoản trong năm."
         />
         <StatCard
-          title={`Giao dịch (${selectedYear})`}
+          title={`Đơn đã thanh toán (${selectedYear})`}
           value={metrics.totalTransactions}
           icon={CreditCard}
           color={colors.teal}
-          tooltip="Tổng đơn hàng hoặc giao dịch thanh toán thành công trong hệ thống."
+          tooltip="Số đơn đã thanh toán trong năm."
         />
       </div>
 
@@ -426,14 +420,14 @@ export default function DashboardContent({
                   <TrendingUp size={18} />
                 </div>
                 <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                  Phân tích thu chi
+                  Phân tích doanh thu
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Info className="w-4 h-4 text-slate-400 hover:text-blue-500 cursor-help transition-colors" />
                       </TooltipTrigger>
                       <TooltipContent side="top" className="max-w-[250px] text-center font-normal normal-case tracking-normal">
-                        <p className="text-xs text-slate-700">Theo dõi chi tiết luồng tiền, doanh thu theo phương thức thanh toán và xem sự biến động qua các thời điểm để quản lý dòng tiền hiệu quả.</p>
+                        <p className="text-xs text-slate-700">Doanh thu theo ngày, tháng hoặc năm đã chọn.</p>
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
@@ -501,8 +495,8 @@ export default function DashboardContent({
                   <div>
                     <div className="flex items-center gap-1">
                       <p className="text-[11px] font-bold text-slate-400 uppercase">Doanh thu</p>
-                      <span className="text-[11px] font-medium text-slate-400">· {paymentMethodLabel(yearPayment?.method)}</span>
-                      <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3 h-3 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Doanh thu thanh toán qua {paymentMethodLabel(yearPayment?.method)} trong năm {selectedYear}.</p></TooltipContent></Tooltip></TooltipProvider>
+                      <span className="text-[11px] font-medium text-slate-400">· {paymentMethodLabel('vietqr')}</span>
+                      <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3 h-3 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Doanh thu thanh toán qua {paymentMethodLabel('vietqr')} trong năm {selectedYear}.</p></TooltipContent></Tooltip></TooltipProvider>
                     </div>
                     <p className="text-sm font-bold text-slate-900">
                       {metrics.revenue_hidden ? '—' : (yearPayment?.revenue ?? 0).toLocaleString('vi-VN') + ' đ'}
@@ -517,8 +511,8 @@ export default function DashboardContent({
                   <div>
                     <div className="flex items-center gap-1">
                       <p className="text-[11px] font-bold text-slate-400 uppercase">Số đơn</p>
-                      <span className="text-[11px] font-medium text-slate-400">· {paymentMethodLabel(yearPayment?.method)}</span>
-                      <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3 h-3 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Số đơn thanh toán qua {paymentMethodLabel(yearPayment?.method)} trong năm {selectedYear}.</p></TooltipContent></Tooltip></TooltipProvider>
+                      <span className="text-[11px] font-medium text-slate-400">· {paymentMethodLabel('vietqr')}</span>
+                      <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3 h-3 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Số đơn thanh toán qua {paymentMethodLabel('vietqr')} trong năm {selectedYear}.</p></TooltipContent></Tooltip></TooltipProvider>
                     </div>
                     <p className="text-sm font-bold text-slate-900">
                       {(yearPayment?.count || 0).toLocaleString('vi-VN')} <span className="text-[11px] text-slate-400">đơn</span>
@@ -540,7 +534,7 @@ export default function DashboardContent({
                           ? 'tháng ' + formatMonthLabel(selectedDate)
                           : 'năm ' + selectedYear}
                     </p>
-                    <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3.5 h-3.5 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Tổng doanh thu hệ thống ghi nhận trong khoảng thời gian phân tích đã chọn ở trên.</p></TooltipContent></Tooltip></TooltipProvider>
+                    <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3.5 h-3.5 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Tổng doanh thu trong khoảng thời gian đã chọn.</p></TooltipContent></Tooltip></TooltipProvider>
                   </div>
                   <div className="text-4xl font-bold text-slate-900">
                     {metrics.revenue_hidden ? (
@@ -554,11 +548,11 @@ export default function DashboardContent({
                   <div className="flex gap-2 justify-center md:justify-start">
                     {!metrics.revenue_hidden && (
                       <p className="text-xs font-bold text-blue-600 bg-blue-50 inline-flex px-3 py-1 rounded-full">
-                        {dateRevenue.count} Giao dịch đã xác thực
+                        {dateRevenue.count} đơn đã thanh toán
                       </p>
                     )}
                     {dateFilterType === 'year' && metrics.voucherImpact !== undefined && metrics.voucherImpact > 0 && (
-                      <p className="text-xs font-bold text-rose-600 bg-rose-50 inline-flex px-3 py-1 rounded-full" title="Tiết kiệm của khách hàng">
+                      <p className="text-xs font-bold text-rose-600 bg-rose-50 inline-flex px-3 py-1 rounded-full" title="Tổng tiền đã giảm cho khách">
                         Giảm giá {metrics.voucherImpact.toLocaleString('vi-VN')} đ
                       </p>
                     )}
@@ -570,14 +564,14 @@ export default function DashboardContent({
                     <div>
                       <div className="flex items-center gap-1">
                         <p className="text-[11px] font-bold text-slate-400 uppercase">Vé phim</p>
-                        <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3 h-3 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Doanh thu từ vé phim 2D/3D thông thường.</p></TooltipContent></Tooltip></TooltipProvider>
+                        <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3 h-3 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Doanh thu từ gói vé xem phim.</p></TooltipContent></Tooltip></TooltipProvider>
                       </div>
                       <p className="text-sm font-bold text-slate-800">{metrics.revenueBreakdown.movie.toLocaleString('vi-VN')} đ</p>
                     </div>
                     <div>
                       <div className="flex items-center gap-1">
                         <p className="text-[11px] font-bold text-slate-400 uppercase">Vé VR</p>
-                        <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3 h-3 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Doanh thu vé trải nghiệm thực tế ảo VR.</p></TooltipContent></Tooltip></TooltipProvider>
+                        <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3 h-3 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Doanh thu từ gói VR.</p></TooltipContent></Tooltip></TooltipProvider>
                       </div>
                       <p className="text-sm font-bold text-slate-800">{metrics.revenueBreakdown.vr.toLocaleString('vi-VN')} đ</p>
                     </div>
@@ -610,7 +604,7 @@ export default function DashboardContent({
                       <Info className="w-4 h-4 text-slate-400 hover:text-amber-500 cursor-help transition-colors" />
                     </TooltipTrigger>
                     <TooltipContent side="top" className="max-w-[250px] text-center font-normal capitalize-none normal-case tracking-normal">
-                      <p className="text-xs text-slate-700">Hiển thị 5 sản phẩm/chuỗi dịch vụ được mua nhiều nhất, giúp nhận biết xu hướng tiêu dùng và tối ưu chiến lược bán hàng.</p>
+                      <p className="text-xs text-slate-700">5 gói được mua nhiều nhất trong kỳ đã chọn.</p>
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
@@ -700,7 +694,7 @@ export default function DashboardContent({
                             <span className="text-[11px] font-bold text-emerald-500">TOP {idx + 1}</span>
                           </>
                         ) : (
-                          <span className="text-[11px] font-bold text-slate-300">Ổn định</span>
+                          <span className="text-[11px] font-bold text-slate-300">TOP {idx + 1}</span>
                         )}
                       </div>
                     </div>
@@ -719,20 +713,20 @@ export default function DashboardContent({
           <div className="p-6 bg-blue-600 text-white flex justify-between items-center">
             <div>
               <h3 className="text-sm font-bold flex items-center gap-2">
-                Khách hàng VIP {selectedYear}
+                Khách chi nhiều nhất {selectedYear}
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Info className="w-4 h-4 text-blue-200 hover:text-white cursor-help transition-colors" />
                     </TooltipTrigger>
                     <TooltipContent side="top" className="max-w-[250px] text-center font-normal normal-case tracking-normal">
-                      <p className="text-xs text-slate-700">Danh sách các khách hàng có tổng chi tiêu cao nhất, hỗ trợ định hướng các chính sách ưu đãi và chăm sóc khách hàng thân thiết.</p>
+                      <p className="text-xs text-slate-700">Khách có tổng chi tiêu cao nhất trong năm.</p>
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
               </h3>
               <p className="text-[11px] text-blue-100 font-bold">
-                Dựa trên doanh thu thực tế
+                Theo tổng tiền đã thanh toán
               </p>
             </div>
             <div className="p-2 bg-blue-500 rounded-lg">
@@ -777,7 +771,7 @@ export default function DashboardContent({
                       </p>
                       <div className="flex items-center gap-2">
                         <span className="text-[11px] font-bold text-slate-400 ">
-                          {user.bookingCount} Giao dịch
+                          {user.bookingCount} đơn
                         </span>
                       </div>
                     </div>
@@ -786,7 +780,7 @@ export default function DashboardContent({
                     <p className="text-xs font-bold text-slate-900">{user.totalSpent.toLocaleString('vi-VN')} đ</p>
                     <div className="flex items-center justify-end gap-1 mt-0.5">
                       <span className="text-[11px] font-bold text-blue-500 ">
-                        Doanh thu đạt
+                        Đã chi
                       </span>
                     </div>
                   </div>
@@ -809,13 +803,13 @@ export default function DashboardContent({
                       <Info className="w-4 h-4 text-slate-500 hover:text-emerald-400 cursor-help transition-colors" />
                     </TooltipTrigger>
                     <TooltipContent side="top" className="max-w-[250px] text-center font-normal normal-case tracking-normal">
-                      <p className="text-xs text-slate-700">Theo dõi thời gian thực các chỉ số quan trọng của hệ thống: tỷ lệ quét vé, thanh toán lỗi/thành công, và mức độ giữ chân khách hàng.</p>
+                      <p className="text-xs text-slate-700">Các chỉ số vận hành chính: tỷ lệ soát vé, tình trạng thanh toán và tỷ lệ khách quay lại.</p>
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
               </h3>
               <p className="text-[11px] text-slate-400 font-bold">
-                Chỉ số hiệu suất thời gian thực
+                Chỉ số vận hành
               </p>
             </div>
             <div className="p-2 bg-slate-800 rounded-lg">
@@ -838,14 +832,14 @@ export default function DashboardContent({
                           <Info className="w-3.5 h-3.5 text-slate-300 hover:text-emerald-500 cursor-help transition-colors mb-1" />
                         </TooltipTrigger>
                         <TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal">
-                          <p className="text-[11px] text-slate-700">Tỷ lệ vé đã được quét sử dụng so với tổng số vé đã bán. Giúp đánh giá tỷ lệ khách hàng thực tế đến rạp.</p>
+                          <p className="text-[11px] text-slate-700">Số vé đã soát so với tổng số vé đã bán, cho biết bao nhiêu khách thực sự đến rạp.</p>
                         </TooltipContent>
                       </Tooltip>
                     </TooltipProvider>
                   </div>
                   <h4 className="text-lg font-bold text-slate-900">
                     {metrics.ticketUsage.used} / {metrics.ticketUsage.total}{' '}
-                    <span className="text-[11px] text-slate-400 font-bold uppercase">Vé đã quét</span>
+                    <span className="text-[11px] text-slate-400 font-bold uppercase">Vé đã soát</span>
                   </h4>
                 </div>
                 <span className="text-2xl font-bold text-blue-600">
@@ -868,14 +862,14 @@ export default function DashboardContent({
             {/* 2. Payment Success Rate */}
             <div className="space-y-4">
               <div className="flex items-center gap-1">
-                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">Sức khỏe thanh toán</p>
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">Tình trạng thanh toán</p>
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Info className="w-3.5 h-3.5 text-slate-300 hover:text-emerald-500 cursor-help transition-colors" />
                     </TooltipTrigger>
                     <TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal">
-                      <p className="text-[11px] text-slate-700">Tình trạng các giao dịch thanh toán: Đã thanh toán, Chờ thanh toán, Hủy (gồm cả giao dịch hết hạn thanh toán). Giúp phát hiện sớm khi thanh toán gặp sự cố.</p>
+                      <p className="text-[11px] text-slate-700">Số đơn theo tình trạng thanh toán: Đã thanh toán, Chờ thanh toán, Hủy hoặc hết hạn. Giúp phát hiện sớm khi thanh toán gặp sự cố.</p>
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
@@ -890,17 +884,17 @@ export default function DashboardContent({
                       <div
                         className="bg-emerald-500 transition-all duration-500"
                         style={{ width: `${(metrics.paymentHealth.paid / total) * 100}%` }}
-                        title="Thành công"
+                        title="Đã thanh toán"
                       />
                       <div
                         className="bg-amber-400 transition-all duration-500"
                         style={{ width: `${(metrics.paymentHealth.pending / total) * 100}%` }}
-                        title="Chờ xử lý"
+                        title="Chờ thanh toán"
                       />
                       <div
                         className="bg-rose-500 transition-all duration-500"
                         style={{ width: `${(metrics.paymentHealth.failed / total) * 100}%` }}
-                        title="Thất bại"
+                        title="Hủy hoặc hết hạn"
                       />
                     </>
                   );
@@ -916,16 +910,13 @@ export default function DashboardContent({
                 <div className="flex items-center gap-1.5">
                   <div className="w-2 h-2 rounded-full bg-amber-400" />
                   <span className="text-[11px] font-bold text-slate-600 uppercase">
-                    Chờ: {metrics.paymentHealth.pending}
+                    Chờ thanh toán: {metrics.paymentHealth.pending}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <div className="w-2 h-2 rounded-full bg-rose-500" />
-                  <span
-                    className="text-[11px] font-bold text-slate-600 uppercase"
-                    title="Hủy hoặc hết hạn thanh toán"
-                  >
-                    Hủy: {metrics.paymentHealth.failed}
+                  <span className="text-[11px] font-bold text-slate-600 uppercase">
+                    Hủy hoặc hết hạn: {metrics.paymentHealth.failed}
                   </span>
                 </div>
               </div>
@@ -935,33 +926,33 @@ export default function DashboardContent({
             <div className="grid grid-cols-2 gap-4 pb-2 border-b border-white/5">
               <div className="space-y-2">
                 <div className="flex items-center gap-1">
-                  <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">Tốc độ tiêu thụ vé</p>
+                  <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">Thời gian từ lúc trả tiền đến lúc soát vé</p>
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Info className="w-3.5 h-3.5 text-slate-300 hover:text-emerald-500 cursor-help transition-colors" />
                       </TooltipTrigger>
                       <TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal">
-                        <p className="text-[11px] text-slate-700">Thời gian trung bình (bằng giờ) từ lúc khách mua hoặc nhận vé đến khi vé được quét mã sử dụng thực tế.</p>
+                        <p className="text-[11px] text-slate-700">Số giờ trung bình từ lúc khách trả tiền đến lúc vé được soát.</p>
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
                 </div>
                 <p className="text-lg font-bold text-slate-900">
-                  {metrics.ticketBurnRate !== undefined ? metrics.ticketBurnRate.toFixed(1) : 0} <span className="text-[11px] font-bold text-slate-400">giờ (TB)</span>
+                  {metrics.ticketBurnRate !== undefined ? metrics.ticketBurnRate.toFixed(1) : 0} <span className="text-[11px] font-bold text-slate-400">giờ (trung bình)</span>
                 </p>
-                <p className="text-[11px] text-slate-500 font-bold">Thời gian khách giữ vé trước khi xem</p>
+                <p className="text-[11px] text-slate-500 font-bold">Tính trên các vé đã soát</p>
               </div>
               <div className="space-y-2">
                 <div className="flex items-center gap-1">
-                  <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">Giữ chân khách hàng</p>
+                  <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">Khách quay lại</p>
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Info className="w-3.5 h-3.5 text-slate-300 hover:text-emerald-500 cursor-help transition-colors" />
                       </TooltipTrigger>
                       <TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal">
-                        <p className="text-[11px] text-slate-700">Tỷ lệ khách hàng cũ quay lại giao dịch trên hệ thống so với lượng khách hàng mới, giúp đánh giá mức độ trung thành.</p>
+                        <p className="text-[11px] text-slate-700">Trong số khách đã mua trong năm: tỷ lệ khách có tài khoản từ những năm trước (khách cũ) so với khách mới đăng ký trong năm.</p>
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
@@ -999,7 +990,7 @@ export default function DashboardContent({
                         <Info className="w-3.5 h-3.5 text-slate-300 hover:text-emerald-500 cursor-help transition-colors" />
                       </TooltipTrigger>
                       <TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal">
-                        <p className="text-[11px] text-slate-700">Biểu đồ thể hiện lượng giao dịch đặt vé được thực hiện tại mỗi khung giờ trong ngày, giúp xác định giờ cao điểm.</p>
+                        <p className="text-[11px] text-slate-700">Số đơn đặt vé theo từng giờ trong ngày, giúp xác định giờ cao điểm.</p>
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
@@ -1035,7 +1026,7 @@ export default function DashboardContent({
                 <div className="pt-2 mt-4 border-t border-slate-50">
                   <div className="flex items-center gap-1 mb-3">
                     <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
-                      Lưu lượng khách check-in (Theo Thứ)
+                      Lượt soát vé theo thứ trong tuần
                     </p>
                     <TooltipProvider>
                       <Tooltip>
@@ -1043,7 +1034,7 @@ export default function DashboardContent({
                           <Info className="w-3.5 h-3.5 text-slate-300 hover:text-emerald-500 cursor-help transition-colors" />
                         </TooltipTrigger>
                         <TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal">
-                          <p className="text-[11px] text-slate-700">Mức độ tập trung của khách hàng check-in thực tế tại rạp chia theo từng thứ trong tuần (Chủ Nhật đến Thứ 7).</p>
+                          <p className="text-[11px] text-slate-700">Số lượt soát vé tại rạp theo từng thứ trong tuần (Chủ nhật đến Thứ 7).</p>
                         </TooltipContent>
                       </Tooltip>
                     </TooltipProvider>
@@ -1060,7 +1051,7 @@ export default function DashboardContent({
                             style={{ height: `${Math.max(height, 8)}%` }}
                           >
                              <div className="opacity-0 group-hover:opacity-100 absolute -top-8 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[11px] py-1 px-1.5 rounded whitespace-nowrap z-50 pointer-events-none transition-all shadow-lg">
-                               <span className="font-bold">{days[i]}:</span> {count} quét
+                               <span className="font-bold">{days[i]}:</span> {count} lượt soát
                              </div>
                           </div>
                           <span className="text-[11px] font-bold text-slate-400">{days[i]}</span>
@@ -1081,14 +1072,11 @@ export default function DashboardContent({
             <div>
               <h3 className="text-xl font-bold text-slate-900 flex items-center gap-2">
                 Doanh thu 7 ngày gần nhất
-                <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-4 h-4 text-slate-400 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[250px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Biểu đồ thể hiện biến động và đà tăng trưởng của doanh thu trong 7 ngày gần nhất, giúp bắt mạch kịp thời sức bật của rạp chiếu.</p></TooltipContent></Tooltip></TooltipProvider>
+                <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-4 h-4 text-slate-400 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[250px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Doanh thu từng ngày trong 7 ngày gần nhất.</p></TooltipContent></Tooltip></TooltipProvider>
               </h3>
-              <p className="text-xs text-slate-400 font-bold pl-1">
-                Phân tích hiệu suất doanh thu ngắn hạn
-              </p>
             </div>
             <Badge className="bg-emerald-100 text-emerald-700 border-none shadow-none text-[11px] font-bold rounded-lg px-3 py-1">
-              Theo dõi trực tiếp
+              Số liệu lúc mở trang
             </Badge>
           </div>
           <BarChart data={revenue7DaysData} dataKey="revenue" colorScheme="gradient" />
@@ -1099,11 +1087,11 @@ export default function DashboardContent({
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div className="space-y-1">
               <h3 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-                Thống kê tăng trưởng năm {selectedYear}
-                <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-4 h-4 text-slate-400 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[250px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Biểu đồ so sánh doanh thu từng tháng trong năm kinh doanh, theo dõi quy luật cao điểm/thấp điểm để điều chỉnh kế hoạch bán cho đợt tiếp.</p></TooltipContent></Tooltip></TooltipProvider>
+                Doanh thu năm {selectedYear}
+                <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-4 h-4 text-slate-400 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[250px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Doanh thu từng tháng trong năm, để thấy tháng cao điểm và thấp điểm.</p></TooltipContent></Tooltip></TooltipProvider>
               </h3>
               <p className="text-xs text-slate-400 font-bold pl-1">
-                Phân tích dòng tiền theo tháng
+                Doanh thu theo tháng
               </p>
             </div>
           </div>

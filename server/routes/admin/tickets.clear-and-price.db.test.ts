@@ -8,7 +8,7 @@ import { createTicketPackageImpl, updateTicketPackageImpl } from './tickets';
 
 const S: any = schema;
 const tables = { ticket_packages: S.ticket_packages, movies: S.movies, auditLogs: S.auditLogs };
-const PRICE_MESSAGE = 'Giá niêm yết của gói phải lớn hơn 0đ';
+const PRICE_MESSAGE = 'Giá niêm yết của gói phải lớn hơn 0 đ';
 let db: any;
 let raw: any;
 

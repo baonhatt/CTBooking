@@ -181,7 +181,7 @@ postsRouter.put('/api/admin/posts/:id', requireStaffAuth, requirePermission('pos
       { id: staffId, email: staffEmail, fullname: staffFullname }
     );
 
-    if (!r) return c.json({ message: 'Không tìm thấy' }, 404);
+    if (!r) return c.json({ message: 'Không tìm thấy bài viết' }, 404);
 
     if (r.status === 'published') {
       const base = String(c.env.VITE_CLIENT_BASE_URL || 'https://cinesphere.com.vn').replace(/\/$/, '');
@@ -226,7 +226,7 @@ postsRouter.delete('/api/admin/posts/:id', requireStaffAuth, requirePermission('
       hardDelete
     );
 
-    if (!r) return c.json({ message: 'Không tìm thấy' }, 404);
+    if (!r) return c.json({ message: 'Không tìm thấy bài viết' }, 404);
 
     const permanent = isSuperAdmin === true && hardDelete;
     return c.json({ status: 'success', message: permanent ? 'Đã xóa vĩnh viễn' : 'Đã lưu trữ bài viết' });

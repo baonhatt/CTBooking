@@ -308,7 +308,7 @@ export default function ShowtimesContent({
       setFormErrors({});
       setForm({ movie_id: 0, start_time: end, end_time: '' });
     } catch (err: any) {
-      notify.error(err, 'Lưu suất chiếu thất bại');
+      notify.error(err, 'Không lưu được suất chiếu');
     } finally {
       setIsSaving(false);
     }
@@ -323,7 +323,7 @@ export default function ShowtimesContent({
       setDeleteTarget(null);
       await onRefreshBranch(editorBranch.id);
     } catch (err: any) {
-      notify.error(err, 'Xóa suất chiếu thất bại');
+      notify.error(err, 'Không xóa được suất chiếu');
     } finally {
       setIsSaving(false);
     }
@@ -354,7 +354,7 @@ export default function ShowtimesContent({
       setCopyFromBranchId('');
       await onRefreshBranch(editorBranch.id);
     } catch (err: any) {
-      notify.error(err, 'Sao chép lịch chiếu thất bại');
+      notify.error(err, 'Không sao chép được lịch chiếu');
     } finally {
       setIsSaving(false);
     }
@@ -480,7 +480,7 @@ export default function ShowtimesContent({
         <EmptyState
           icon={<MapPin className="h-6 w-6" />}
           title="Chưa có chi nhánh nào để đặt lịch chiếu"
-          description="Tài khoản này chưa được gán chi nhánh. Liên hệ quản trị viên để được phân quyền chi nhánh."
+          description="Tài khoản này chưa được gán chi nhánh. Hãy nhờ quản lý hoặc siêu quản trị gán chi nhánh."
         />
       );
     }
@@ -500,7 +500,7 @@ export default function ShowtimesContent({
         </p>
       );
     }
-    if (movies.length === 0) return <p className="text-xs text-amber-600">Chi nhánh này chưa có phim đang chiếu.</p>;
+    if (movies.length === 0) return <p className="text-xs text-amber-600">Chi nhánh này chưa có phim đang hoạt động.</p>;
     return null;
   };
 
@@ -509,7 +509,7 @@ export default function ShowtimesContent({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Lịch chiếu"
+        title="Lịch chiếu phim"
         description="Chọn chi nhánh để xếp lịch chiếu. Lịch này giống nhau mọi ngày, mỗi suất chiếu một phim. Lịch chỉ để khách xem giờ chiếu; khách không đặt vé theo suất."
         actions={
           <Button variant="outline" onClick={onRefresh} aria-label="Làm mới lịch chiếu" title={ADMIN_TEXT.refresh} className={ADMIN_BTN_OUTLINE}>
@@ -759,11 +759,11 @@ export default function ShowtimesContent({
                       className={ADMIN_BTN_PRIMARY}
                     >
                       <Plus className="w-4 h-4 mr-1" />
-                      {isSaving ? 'Đang lưu...' : editing ? 'Cập nhật suất' : 'Thêm suất'}
+                      {isSaving ? 'Đang lưu...' : editing ? 'Lưu suất' : 'Thêm suất'}
                     </Button>
                     {!editing && items.length > 0 && (
                       <Button variant="outline" onClick={() => resetForm(true)} className={ADMIN_BTN_OUTLINE}>
-                        Điền giờ suất tiếp
+                        Thêm suất tiếp theo (tự điền giờ)
                       </Button>
                     )}
                   </div>
@@ -831,8 +831,8 @@ export default function ShowtimesContent({
         description={
           <>
             <span className="block">
-              Lịch hiện tại của {editorBranch?.name} ({items.length} suất) sẽ bị XÓA và thay bằng lịch của chi nhánh nguồn
-              ({copySourceSlots.length} suất). Không thể hoàn tác.
+              Lịch hiện tại của {editorBranch?.name} ({items.length} suất) sẽ bị <strong>xóa</strong> và thay bằng lịch của chi nhánh nguồn
+              ({copySourceSlots.length} suất). Không hoàn tác được.
             </span>
             {items.length > 0 && (
               <span className="block mt-2 max-h-40 overflow-y-auto rounded-lg border border-red-100 bg-red-50/60 px-3 py-2 text-xs text-red-800">
@@ -860,7 +860,7 @@ export default function ShowtimesContent({
         description={
           <>
             Xóa suất {deleteTarget?.start_time} – {deleteTarget?.end_time}
-            {deleteTarget?.movie_title ? ` (${deleteTarget.movie_title})` : ''}? Không thể hoàn tác.
+            {deleteTarget?.movie_title ? ` (${deleteTarget.movie_title})` : ''}? Không hoàn tác được.
           </>
         }
         onConfirm={handleDelete}

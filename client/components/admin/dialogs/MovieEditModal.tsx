@@ -236,7 +236,7 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
           };
         }
         if (branchScope.branch_ids.length === 0) {
-          notify.error('Vui lòng chọn ít nhất một chi nhánh thuộc quyền quản lý');
+          notify.error('Vui lòng chọn ít nhất một chi nhánh bạn phụ trách');
           return;
         }
       }
@@ -270,7 +270,7 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
       setIsEditOpen(false);
       setIsDirty(false);
     } catch (err: any) {
-      notify.error(err, 'Không thể lưu dữ liệu');
+      notify.error(err, 'Không lưu được phim');
     } finally {
       setIsSaving(false);
     }
@@ -284,7 +284,7 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
       size="xl"
       dirty={isDirty}
       busy={isSaving}
-      title={editData?.id ? 'Chỉnh sửa thông tin phim' : 'Khởi tạo phim chiếu rạp mới'}
+      title={editData?.id ? 'Chỉnh sửa thông tin phim' : 'Thêm phim mới'}
       footer={
         <AdminDialogFooter
           onCancel={() => handleClose()}
@@ -425,7 +425,7 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
                   label="Thời lượng (phút)"
                   required
                   error={fieldErrors.duration}
-                  helper="Tính bằng phút, được nhập số lẻ: 8.5 = 8 phút 30 giây"
+                  helper="Tính bằng phút, nhập được số thập phân: 8.5 = 8 phút 30 giây"
                   className="col-span-12 lg:col-span-3"
                 >
                   <Input

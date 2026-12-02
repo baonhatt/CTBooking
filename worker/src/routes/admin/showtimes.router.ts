@@ -35,7 +35,7 @@ showtimesRouter.get('/api/admin/showtimes', requireStaffAuth, requirePermission(
     const status = (r as any).statusCode || 200;
     return c.json(r, status >= 400 ? status : 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: err.message || 'Lỗi máy chủ nội bộ' }, err.statusCode || 500);
+    return c.json({ status: 'error', message: err.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, err.statusCode || 500);
   }
 });
 
@@ -61,7 +61,7 @@ showtimesRouter.post('/api/admin/showtimes', requireStaffAuth, requirePermission
     const status = (r as any).statusCode || 200;
     return c.json(r, status >= 400 ? status : 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: err.message || 'Lỗi máy chủ nội bộ' }, err.statusCode || 500);
+    return c.json({ status: 'error', message: err.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, err.statusCode || 500);
   }
 });
 
@@ -88,7 +88,7 @@ showtimesRouter.post(
     const status = (r as any).statusCode || 200;
     return c.json(r, status >= 400 ? status : 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: err.message || 'Lỗi máy chủ nội bộ' }, err.statusCode || 500);
+    return c.json({ status: 'error', message: err.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, err.statusCode || 500);
   }
 });
 
@@ -111,7 +111,7 @@ showtimesRouter.put('/api/admin/showtimes/:id', requireStaffAuth, requirePermiss
     const status = (r as any).statusCode || 200;
     return c.json(r, status >= 400 ? status : 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: err.message || 'Lỗi máy chủ nội bộ' }, err.statusCode || 500);
+    return c.json({ status: 'error', message: err.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, err.statusCode || 500);
   }
 });
 
@@ -132,7 +132,7 @@ showtimesRouter.delete('/api/admin/showtimes/:id', requireStaffAuth, requirePerm
     const status = (r as any).statusCode || 200;
     return c.json(r, status >= 400 ? status : 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: err.message || 'Lỗi máy chủ nội bộ' }, err.statusCode || 500);
+    return c.json({ status: 'error', message: err.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, err.statusCode || 500);
   }
 });
 

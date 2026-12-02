@@ -35,7 +35,7 @@ describe('updateTicketPackageImpl: package type is immutable', () => {
     const { db, saved } = makeDb({ id: 3, name: 'Vé đôi', type: 'movie' });
     await expect(updateTicketPackageImpl(db, tables, 3, { type: 'vr' }, {})).rejects.toMatchObject({
       statusCode: 400,
-      message: 'Không thể đổi loại gói vé sau khi tạo'
+      message: 'Không đổi được loại gói vé sau khi tạo'
     });
     expect(saved()).toMatchObject({ name: 'Vé đôi', type: 'movie', updated_at: 'x' });
   });

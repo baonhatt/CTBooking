@@ -42,7 +42,7 @@ function duplicatePackageCodeError(code: unknown) {
 function assertPositivePrice(price: unknown) {
   const value = Number(price);
   if (price === null || price === undefined || price === '' || Number.isNaN(value) || value <= 0) {
-    throw badRequest('Giá niêm yết của gói phải lớn hơn 0đ');
+    throw badRequest('Giá niêm yết của gói phải lớn hơn 0 đ');
   }
 }
 
@@ -373,7 +373,7 @@ export async function createTicketPackageImpl(
     updated_at: formattedNow
   });
   const item = Array.isArray(inserted) ? inserted[0] : inserted;
-  if (!item) throw new Error('Không thể tạo gói vé');
+  if (!item) throw new Error('Không tạo được gói vé');
 
   // Branch links, movies and feature lines in one batch (a failure leaves the package sold nowhere, never at a wrong branch)
   await runBatch(anyDb, [
@@ -461,7 +461,7 @@ export async function updateTicketPackageImpl(
     const existingType = existing.type === 'vr' ? 'vr' : 'movie';
     const requestedType = type === 'vr' ? 'vr' : 'movie';
     if (requestedType !== existingType) {
-      const err: any = new Error('Không thể đổi loại gói vé sau khi tạo');
+      const err: any = new Error('Không đổi được loại gói vé sau khi tạo');
       err.statusCode = 400;
       throw err;
     }
@@ -574,7 +574,7 @@ export async function deleteTicketPackageImpl(
     const bookingCount = await ordersOfPackage(anyDb, id);
 
     if (bookingCount > 0) {
-      const err: any = new Error(`Không thể xóa gói vé vì có ${bookingCount} booking đang sử dụng`);
+      const err: any = new Error(`Không xóa được gói vì đã có ${bookingCount} đơn đặt gói này.`);
       err.statusCode = 400;
       throw err;
     }
@@ -609,7 +609,7 @@ export async function deleteTicketPackageImpl(
 
     return {
       status: 200,
-      message: 'Gói vé đã được chuyển sang trạng thái Ngừng hoạt động thành công'
+      message: 'Đã xóa gói vé'
     };
   } catch (err: any) {
     // Bắt và ném lại lỗi nếu có
@@ -662,7 +662,7 @@ export async function restoreTicketPackageImpl(
         'restore',
         'ticket_package',
         id,
-        `Restore gói vé: ${existing.name}`,
+        `Khôi phục gói vé: ${existing.name}`,
         staffInfo.id,
         staffInfo.email,
         staffInfo.fullname,
@@ -797,7 +797,7 @@ export async function toggleTicketStatusImpl(
       'update',
       'ticket_package',
       id,
-      `${newStatus ? 'Kích hoạt' : 'Ẩn'} gói vé: ${existing.name}`,
+      `${newStatus ? 'Kích hoạt' : 'Ngừng hoạt động'} gói vé: ${existing.name}`,
       staffInfo.id,
       staffInfo.email,
       staffInfo.fullname,

@@ -434,7 +434,7 @@ export default function TicketsContent(props: Props) {
       errors.price = 'Vui lòng nhập giá';
     } else if (Number.isNaN(Number(editData.price)) || Number(editData.price) <= 0) {
       // Same rule as the server: a package of 0đ could not be booked
-      errors.price = 'Giá niêm yết của gói phải lớn hơn 0đ';
+      errors.price = 'Giá niêm yết của gói phải lớn hơn 0 đ';
     }
     const displayOrder = parse_optional_number(editData?.display_order);
     if (displayOrder !== undefined && (displayOrder < 0 || !Number.isInteger(displayOrder))) {
@@ -442,7 +442,7 @@ export default function TicketsContent(props: Props) {
     }
     const packageBranches = branch_scope_of(editData);
     if (!isSuperAdmin && (packageBranches.all_branches || packageBranches.branch_ids.length === 0)) {
-      errors.branch_ids = 'Vui lòng chọn ít nhất một chi nhánh bạn quản lý';
+      errors.branch_ids = 'Vui lòng chọn ít nhất một chi nhánh bạn phụ trách';
     }
     if (!isVr) {
       if (movie_scope_of(editData) === 'selected' && sorted_id_list(editData?.movie_ids).length === 0) {
@@ -469,12 +469,12 @@ export default function TicketsContent(props: Props) {
     try {
       setIsTogglingStatus(true);
       await toggleTicketStatusApi(id);
-      notify.success(currentStatus ? 'Đã ẩn gói vé' : 'Đã kích hoạt gói vé');
+      notify.success(currentStatus ? 'Đã ngừng hoạt động gói vé' : 'Đã kích hoạt gói vé');
       setToggleDialogOpen(false);
       // Reload the list
       await onRefresh();
     } catch (err: any) {
-      notify.error(err, 'Lỗi khi thay đổi trạng thái');
+      notify.error(err, 'Không đổi được trạng thái gói vé');
     } finally {
       setIsTogglingStatus(false);
     }
@@ -537,7 +537,7 @@ export default function TicketsContent(props: Props) {
           setConfirmSaveData(null);
           setIsEditOpen(false);
         } catch (err: any) {
-          notify.error(err, 'Lưu thất bại');
+          notify.error(err, 'Không lưu được gói vé');
         } finally {
           setIsSaving(false);
         }
@@ -561,7 +561,7 @@ export default function TicketsContent(props: Props) {
 
       await executeSaveTicket(payload);
     } catch (err: any) {
-      notify.error(err, 'Lưu thất bại');
+      notify.error(err, 'Không lưu được gói vé');
     } finally {
       setIsSaving(false);
     }
@@ -596,8 +596,8 @@ export default function TicketsContent(props: Props) {
     <div className="space-y-6">
       {/* PAGE HEADER */}
       <PageHeader
-        title="Quản lý gói vé & trải nghiệm VR"
-        description={`Đang hiển thị ${data.length} gói dịch vụ`}
+        title="Gói vé & bảng giá"
+        description={`Đang hiển thị ${data.length} gói`}
       />
 
       {/* TOOLBAR */}
@@ -644,7 +644,7 @@ export default function TicketsContent(props: Props) {
           </div>
 
           <div className="flex h-10 items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
-            <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Chỉ hiện khả dụng</span>
+            <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Chỉ hiện đang hoạt động</span>
             <Switch
               checked={showActiveOnly}
               onCheckedChange={setShowActiveOnly}
@@ -712,7 +712,7 @@ export default function TicketsContent(props: Props) {
           )}
           {hasPermission('tickets', 'create') && (
             <Button onClick={onCreate} className={`${ADMIN_BTN_PRIMARY} gap-2`}>
-              <Plus className="w-4 h-4" /> Thêm mới
+              <Plus className="w-4 h-4" /> Thêm gói
             </Button>
           )}
           <Button
@@ -774,7 +774,7 @@ export default function TicketsContent(props: Props) {
                 const isVR = t.type === 'vr';
                 const can_modify = canModifyTicket(t);
                 const no_permission_text =
-                  'Chỉ siêu quản trị sửa được gói này (gói dùng cho tất cả chi nhánh hoặc có chi nhánh bạn không quản lý)';
+                  'Chỉ siêu quản trị sửa được gói này (gói dùng cho tất cả chi nhánh hoặc có chi nhánh bạn không phụ trách)';
                 return (
                   <TableRow key={t.id} className="group h-[52px] border-b border-slate-200 transition-colors hover:bg-slate-50">
                     <TableCell className="py-3">
@@ -932,8 +932,8 @@ export default function TicketsContent(props: Props) {
         }
         subtitle={
           editData?.type === 'vr'
-            ? 'Cấu hình gói dịch vụ thực tế ảo VR dành cho khách hàng'
-            : 'Cấu hình gói vé xem phim cho các cụm rạp'
+            ? 'Thông tin gói VR'
+            : 'Thông tin gói vé xem phim'
         }
         footer={
           <AdminDialogFooter
@@ -957,7 +957,7 @@ export default function TicketsContent(props: Props) {
               Loại gói: {editData?.type === 'vr' ? 'Trải nghiệm VR' : 'Vé xem phim'}
             </div>
             <p className="mt-1 text-[11px] text-slate-500">
-              Không thể đổi loại gói sau khi tạo. Muốn dùng loại khác, hãy tạo gói mới.
+              Không đổi được loại gói sau khi tạo. Muốn dùng loại khác, hãy tạo gói mới.
             </p>
           </div>
         ) : (
@@ -998,7 +998,7 @@ export default function TicketsContent(props: Props) {
                     <FormField label="Tên gói" htmlFor="fmi_ticket_name" required error={ticketErrors.name}>
                       <Input
                         id="fmi_ticket_name"
-                        placeholder={editData?.type === 'vr' ? 'Vd: VR Escape Room Phiêu lưu' : 'Vd: Vé đôi VIP'}
+                        placeholder={editData?.type === 'vr' ? 'Ví dụ: VR Escape Room Phiêu lưu' : 'Ví dụ: Vé đôi VIP'}
                         value={editData?.name || ''}
                         onChange={(e) => {
                           setEditData({ ...editData, name: e.target.value });
@@ -1011,7 +1011,7 @@ export default function TicketsContent(props: Props) {
                       <div className="flex gap-1.5">
                         <Input
                           id="fmi_ticket_code"
-                          placeholder="Vd: VR01"
+                          placeholder="Ví dụ: VR01"
                           value={editData?.code || ''}
                           onChange={(e) => setEditData({ ...editData, code: e.target.value })}
                           disabled={!isCodeEditable}
@@ -1034,7 +1034,7 @@ export default function TicketsContent(props: Props) {
                     </FormField>
                   </div>
 
-                  <FormField label="Giá niêm yết (VNĐ)" htmlFor="fmi_ticket_price" required error={ticketErrors.price}>
+                  <FormField label="Giá niêm yết (đ)" htmlFor="fmi_ticket_price" required error={ticketErrors.price}>
                     <Input
                       id="fmi_ticket_price"
                       type="text"
@@ -1060,7 +1060,7 @@ export default function TicketsContent(props: Props) {
                         <Input
                           id="fmi_ticket_duration_min"
                           type="number"
-                          placeholder="Vd: 30"
+                          placeholder="Ví dụ: 30"
                           value={editData?.duration_min ?? ''}
                           onChange={(e) => {
                             setEditData({
@@ -1075,7 +1075,7 @@ export default function TicketsContent(props: Props) {
                       <FormField label="Thể loại VR" htmlFor="fmi_ticket_vr_genre">
                         <Input
                           id="fmi_ticket_vr_genre"
-                          placeholder="Vd: Phiêu lưu, Kinh dị"
+                          placeholder="Ví dụ: Phiêu lưu, Kinh dị"
                           value={editData?.vr_genre || ''}
                           onChange={(e) => setEditData({ ...editData, vr_genre: e.target.value })}
                           className={ADMIN_INPUT}
@@ -1156,7 +1156,7 @@ export default function TicketsContent(props: Props) {
                                 setEditData({ ...editData, cover_image: result.url });
                                 notify.success('Đã tải ảnh lên');
                               } catch (err: any) {
-                                notify.error(err, 'Tải ảnh thất bại');
+                                notify.error(err, 'Không tải ảnh lên được');
                               } finally {
                                 setIsUploadingImage(false);
                               }
@@ -1640,7 +1640,7 @@ export default function TicketsContent(props: Props) {
                     <CardContent className="px-4 pb-4">
                       <div className="flex flex-wrap gap-1.5">
                         {selectedTicket.movie_scope === 'all_at_branch' ? (
-                          <span className="text-xs font-medium text-slate-600">Mọi phim chiếu ở chi nhánh của đơn</span>
+                          <span className="text-xs font-medium text-slate-600">Mọi phim chiếu ở chi nhánh bán gói (gồm cả phim thêm sau này)</span>
                         ) : selectedTicket.movies && selectedTicket.movies.length > 0 ? (
                           selectedTicket.movies.map((movie) => (
                             <Badge
@@ -1727,15 +1727,15 @@ export default function TicketsContent(props: Props) {
         description={
           ticketToToggle?.currentStatus ? (
             <span>
-              Bạn có chắc muốn <strong>ẩn</strong> gói này khỏi danh sách công khai không?
+              Bạn có chắc muốn <strong>ngừng hoạt động</strong> gói này? Khách sẽ không thấy gói này trên website.
             </span>
           ) : (
             <span>
-              Bạn có chắc muốn <strong>kích hoạt</strong> gói này để khách hàng có thể đặt không?
+              Bạn có chắc muốn <strong>kích hoạt</strong> gói này để khách đặt được không?
             </span>
           )
         }
-        confirmText={ticketToToggle?.currentStatus ? 'Đồng ý ẩn' : 'Đồng ý kích hoạt'}
+        confirmText={ticketToToggle?.currentStatus ? 'Ngừng hoạt động' : 'Kích hoạt'}
         busy={isTogglingStatus}
         onConfirm={() => {
           if (ticketToToggle) handleToggleStatus(ticketToToggle.id, ticketToToggle.currentStatus);
@@ -1751,7 +1751,7 @@ export default function TicketsContent(props: Props) {
         description={
           <span className="block space-y-3">
             <span className="block">
-              Bạn đang điều chỉnh thông tin giá niêm yết của gói <strong>{editData?.name}</strong>:
+              Bạn đang đổi giá niêm yết của gói <strong>{editData?.name}</strong>:
             </span>
             <span className="block space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-900">
               {confirmSaveData?.changes.map((change) => (
@@ -1762,11 +1762,11 @@ export default function TicketsContent(props: Props) {
               ))}
             </span>
             <span className="block text-xs italic text-slate-500">
-              Giá mới sẽ có hiệu lực ngay lập tức khi khách hàng xem và chọn mua gói vé này trên giao diện đặt vé.
+              Giá mới áp dụng ngay cho các đơn đặt sau khi lưu.
             </span>
           </span>
         }
-        confirmText="Xác nhận lưu"
+        confirmText="Lưu"
         busy={isSaving}
         onConfirm={async () => {
           if (!confirmSaveData) return;
@@ -1778,7 +1778,7 @@ export default function TicketsContent(props: Props) {
             setConfirmSaveData(null);
             setIsEditOpen(false);
           } catch (err: any) {
-            notify.error(err, 'Lưu thất bại');
+            notify.error(err, 'Không lưu được gói vé');
           } finally {
             setIsSaving(false);
           }

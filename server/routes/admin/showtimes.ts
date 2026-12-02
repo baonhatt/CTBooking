@@ -150,7 +150,7 @@ export async function createShowtimeImpl(
   // A deleted branch takes no new showtimes. A hidden branch (is_active = false) still does: the Showtimes screen lists
   // hidden branches so their schedule can be prepared before they are shown again.
   if (branch.deleted_at) {
-    return { status: 'error', message: 'Chi nhánh đã bị xóa, không thể thêm suất chiếu', statusCode: 400 };
+    return { status: 'error', message: 'Chi nhánh đã bị xóa, không thêm suất chiếu được', statusCode: 400 };
   }
 
   const [movie] = await db
@@ -161,7 +161,7 @@ export async function createShowtimeImpl(
   if (!movie || movie.deleted_at) return { status: 'error', message: 'Không tìm thấy phim', statusCode: 404 };
   // A showtime only for a movie that is active and shown at that branch
   if (!(await movieServesBranch(db, movieId, branchId))) {
-    return { status: 'error', message: 'Phim không chiếu ở chi nhánh này hoặc đang ẩn', statusCode: 400 };
+    return { status: 'error', message: 'Phim không chiếu ở chi nhánh này hoặc đang ngừng hoạt động', statusCode: 400 };
   }
 
   const overlap = await findOverlappingShowtime(db, tables, branchId, startTime, endTime);
@@ -237,7 +237,7 @@ export async function updateShowtimeImpl(
   if (!movie || movie.deleted_at) return { status: 'error', message: 'Không tìm thấy phim', statusCode: 404 };
   // A showtime only for a movie that is active and shown at that branch
   if (Number(movieId) !== Number(existing.movie_id) && !(await movieServesBranch(db, movieId, existing.branch_id))) {
-    return { status: 'error', message: 'Phim không chiếu ở chi nhánh này hoặc đang ẩn', statusCode: 400 };
+    return { status: 'error', message: 'Phim không chiếu ở chi nhánh này hoặc đang ngừng hoạt động', statusCode: 400 };
   }
 
   const overlap = await findOverlappingShowtime(db, tables, existing.branch_id, startTime, endTime, id);
@@ -358,7 +358,7 @@ export async function copyShowtimesImpl(
   if (!copyable.length) {
     return {
       status: 'error',
-      message: 'Không có suất nào có thể sao chép: các phim của lịch nguồn không chiếu ở chi nhánh đích hoặc đã bị ẩn',
+      message: 'Không có suất nào sao chép được: các phim của lịch nguồn không chiếu ở chi nhánh đích hoặc đang ngừng hoạt động',
       statusCode: 400
     };
   }
@@ -386,7 +386,7 @@ export async function copyShowtimesImpl(
     )
   ];
   if (typeof db.batch !== 'function') {
-    return { status: 'error', message: 'Cơ sở dữ liệu không hỗ trợ ghi gộp, chưa thể sao chép an toàn', statusCode: 500 };
+    return { status: 'error', message: 'Chưa sao chép được lịch chiếu, vui lòng báo bộ phận kỹ thuật.', statusCode: 500 };
   }
   await db.batch(statements);
 

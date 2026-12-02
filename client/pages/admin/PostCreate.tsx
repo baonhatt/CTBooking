@@ -230,7 +230,7 @@ export default function PostCreatePage() {
     // A branch staff member picks at least one of their branches; a Super Admin may leave the post without a branch
     const postBranches = branch_scope_of(editData);
     if (!isSuperAdmin && (postBranches.all_branches || postBranches.branch_ids.length === 0)) {
-      notify.error('Vui lòng chọn ít nhất một chi nhánh bạn quản lý');
+      notify.error('Vui lòng chọn ít nhất một chi nhánh bạn phụ trách');
       return;
     }
 
@@ -242,7 +242,7 @@ export default function PostCreatePage() {
           const result = await uploadDirectToCloudinary(editData.imageFile, 'posts');
           featuredImageUrl = result.url;
         } catch (uploadErr: any) {
-          notify.error(uploadErr, 'Không thể tải ảnh lên');
+          notify.error(uploadErr, 'Không tải ảnh lên được');
           setIsSaving(false);
           return;
         }
@@ -291,7 +291,7 @@ export default function PostCreatePage() {
         navigate('/posts');
       }
     } catch (error: any) {
-      notify.error(error, 'Có lỗi xảy ra');
+      notify.error(error, 'Không lưu được bài viết');
     } finally {
       setIsSaving(false);
     }
@@ -316,7 +316,7 @@ export default function PostCreatePage() {
           <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8 [&>div]:mb-0 [&>div]:pb-4">
             <PageHeader
               title={editData.title || 'Bài viết mới'}
-              description={<StatusBadge status="draft">Nháp mới</StatusBadge>}
+              description={<StatusBadge status="draft">Bản nháp</StatusBadge>}
               leading={
                 <Button
                   variant="ghost"
@@ -338,7 +338,7 @@ export default function PostCreatePage() {
                     Xuất bản
                   </Button>
                   <Button onClick={() => handleSave('draft')} disabled={isSaving} className={ADMIN_BTN_PRIMARY}>
-                    {isSaving ? ADMIN_TEXT.busy : 'Tạo nháp'}
+                    {isSaving ? ADMIN_TEXT.busy : 'Lưu nháp'}
                   </Button>
                 </>
               }
@@ -507,7 +507,7 @@ export default function PostCreatePage() {
                   </div>
                   <div className="mt-1 flex items-center justify-between">
                     <p className="text-xs text-amber-600">{editData.seo_title?.length || 0}/60 ký tự</p>
-                    <p className={POST_HINT_CLASS}>Ấn biểu tượng để sao chép từ tiêu đề bài viết</p>
+                    <p className={POST_HINT_CLASS}>Bấm biểu tượng để sao chép từ tiêu đề bài viết</p>
                   </div>
                 </FormField>
                 <FormField label="Mô tả trên Google" htmlFor="fmi_post_meta_description">
@@ -541,7 +541,7 @@ export default function PostCreatePage() {
                   </div>
                   <div className="mt-1 flex items-center justify-between">
                     <p className={`text-xs ${getMetaDescriptionColor()}`}>{editData.meta_description?.length || 0}/160 ký tự</p>
-                    <p className={POST_HINT_CLASS}>Ấn biểu tượng để sao chép từ tóm tắt bài viết</p>
+                    <p className={POST_HINT_CLASS}>Bấm biểu tượng để sao chép từ tóm tắt bài viết</p>
                   </div>
                 </FormField>
                 <FormField label="Từ khóa" htmlFor="fmi_post_meta_keywords">
@@ -578,7 +578,7 @@ export default function PostCreatePage() {
                 <FormField
                   label="URL chuẩn"
                   htmlFor="fmi_post_canonical_url"
-                  helper="Thường để trống (trang dùng địa chỉ của chính bài này). Chỉ điền khi bài đã đăng gốc ở trang khác. Ấn biểu tượng để điền địa chỉ bài này."
+                  helper="Thường để trống (trang dùng địa chỉ của chính bài này). Chỉ điền khi bài đã đăng gốc ở trang khác. Bấm biểu tượng để điền địa chỉ bài này."
                 >
                   <div className="flex items-center gap-2">
                     <Input
@@ -593,7 +593,7 @@ export default function PostCreatePage() {
                       variant="outline"
                       size="icon"
                       onClick={() => setEditData({ ...editData, canonical_url: getPublicPostUrl(editData.slug) })}
-                      title="Sao chép URL bài viết"
+                      title="Điền địa chỉ bài này"
                       className={POST_ICON_BUTTON_CLASS}
                     >
                       <Copy className="h-4 w-4" />

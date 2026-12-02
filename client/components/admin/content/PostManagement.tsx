@@ -87,7 +87,7 @@ export const PostManagement = () => {
       setPosts(items);
       setTotalPosts(total);
     } catch (error: any) {
-      notify.error(error, 'Không thể tải bài viết');
+      notify.error(error, 'Không tải được danh sách bài viết');
     } finally {
       setIsLoading(false);
     }
@@ -136,7 +136,7 @@ export const PostManagement = () => {
       notify.success('Đã khôi phục bài viết về bản nháp');
       fetchPosts();
     } catch (error: any) {
-      notify.error(error, 'Không thể khôi phục bài viết');
+      notify.error(error, 'Không khôi phục được bài viết');
     }
   };
 
@@ -149,7 +149,7 @@ export const PostManagement = () => {
       setPostToDelete(null);
       fetchPosts();
     } catch (error: any) {
-      notify.error(error, hardDelete ? 'Không thể xóa bài viết' : 'Không thể lưu trữ bài viết');
+      notify.error(error, hardDelete ? 'Không xóa được bài viết' : 'Không lưu trữ được bài viết');
     }
   };
 
@@ -160,12 +160,12 @@ export const PostManagement = () => {
   return (
     <div>
       <PageHeader
-        title="Quản lý bài viết"
+        title="Bài viết & bảng tin"
         description={`Tổng cộng ${totalPosts} bài viết trong hệ thống`}
         actions={
           hasPermission('posts', 'create') && (
             <Button onClick={handleCreate} className={`${ADMIN_BTN_PRIMARY} gap-2`}>
-              <Plus className="h-4 w-4" /> Tạo bài viết
+              <Plus className="h-4 w-4" /> Thêm bài viết
             </Button>
           )
         }
@@ -354,7 +354,7 @@ export const PostManagement = () => {
         }
       >
         <p className="text-sm text-slate-600">
-          Bạn có chắc chắn muốn lưu trữ bài viết "{postToDelete?.title}"? Bài viết vẫn còn trong hệ thống (mục Lưu trữ) và có thể khôi phục.
+          Bạn có chắc chắn muốn lưu trữ bài viết "{postToDelete?.title}"? Bài viết vẫn còn trong hệ thống (mục Lưu trữ) và khôi phục được.
           {isSuperAdmin ? ' Muốn xóa hẳn, không khôi phục được nữa, hãy bấm "Xóa vĩnh viễn".' : ''}
         </p>
       </AdminDialog>

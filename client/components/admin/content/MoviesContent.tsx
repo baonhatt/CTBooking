@@ -204,7 +204,7 @@ export default function MoviesContent({
 
   return (
     <div className="space-y-4 font-sans">
-      <PageHeader title="Quản lý phim" description={`Tổng cộng ${moviesLength} phim trong hệ thống`} />
+      <PageHeader title="Danh sách phim" description={`Tổng cộng ${moviesLength} phim trong hệ thống`} />
 
       {/* TOOLBAR: filters on the left, actions on the right. When both do not fit on one row the actions
           move down together (never one button alone); on narrow screens each group wraps inside itself. */}
@@ -228,7 +228,7 @@ export default function MoviesContent({
           </form>
 
           <div className="flex h-10 items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
-            <span className="whitespace-nowrap text-xs font-medium text-slate-500">Chỉ hiện đang chiếu</span>
+            <span className="whitespace-nowrap text-xs font-medium text-slate-500">Chỉ hiện phim đang hoạt động</span>
             <Switch
               checked={showActiveOnly}
               onCheckedChange={setShowActiveOnly}
@@ -297,7 +297,7 @@ export default function MoviesContent({
 
           {hasPermission('movies', 'create') && (
             <Button onClick={onCreate} className={`${ADMIN_BTN_PRIMARY} gap-2`}>
-              <Plus className="h-4 w-4" /> Thêm mới
+              <Plus className="h-4 w-4" /> Thêm phim
             </Button>
           )}
 
@@ -442,7 +442,7 @@ export default function MoviesContent({
                           <RowActionButton
                             action="edit"
                             disabled={!canEditThisMovie}
-                            label={canEditThisMovie ? undefined : 'Chỉ siêu quản trị sửa được phim này (phim dùng cho tất cả chi nhánh, chưa gắn chi nhánh, hoặc có chi nhánh bạn không quản lý)'}
+                            label={canEditThisMovie ? undefined : 'Chỉ siêu quản trị sửa được phim này (phim dùng cho tất cả chi nhánh, chưa gắn chi nhánh, hoặc có chi nhánh bạn không phụ trách)'}
                             onClick={() => canEditThisMovie && onEdit('movie', movie)}
                           />
                         )}
@@ -484,7 +484,7 @@ export default function MoviesContent({
             <span>
               Bạn có muốn <strong>kích hoạt</strong> phim này không?
               <br />
-              Phim sẽ bắt đầu hiển thị công khai trên website.
+              Khách sẽ thấy phim này trên website.
             </span>
           )
         }
@@ -612,7 +612,7 @@ export default function MoviesContent({
                 <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                   <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
                     <h3 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-tight text-slate-600">
-                      <Ticket size={14} className="text-indigo-500" /> Phân loại gói vé áp dụng
+                      <Ticket size={14} className="text-indigo-500" /> Gói vé áp dụng
                     </h3>
                     {/* Packages are managed on the ticket packages screen */}
                     <Button
@@ -621,7 +621,7 @@ export default function MoviesContent({
                       className="h-6 text-[11px] text-blue-600 hover:bg-blue-50"
                       onClick={() => navigate('/tickets')}
                     >
-                      Cấu hình
+                      Sửa ở trang Gói vé
                     </Button>
                   </div>
                   <div className="flex flex-wrap gap-3 p-4">
@@ -651,7 +651,7 @@ export default function MoviesContent({
                       onClick={() => navigate('/tickets')}
                       className="rounded-lg border border-dashed border-slate-300 px-4 py-2 text-xs text-slate-400 transition-all hover:border-slate-400 hover:bg-slate-50"
                     >
-                      + Gán gói mới
+                      + Gán gói ở trang Gói vé
                     </button>
                   </div>
                 </section>
@@ -660,7 +660,7 @@ export default function MoviesContent({
               {/* RIGHT: Metadata - fixed width (duration is already in the stat cards above) */}
               <div className="w-[260px]">
                 <div className="h-full space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <h3 className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Thông tin hệ thống</h3>
+                  <h3 className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Thông tin thêm</h3>
                   <div className="space-y-3">
                     <div className="flex justify-between text-xs">
                       <span className="text-slate-400">Ngày phát hành:</span>
