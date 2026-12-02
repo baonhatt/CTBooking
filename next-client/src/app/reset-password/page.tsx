@@ -118,7 +118,7 @@ export default function ConfirmToken() {
         setSubmitError(response.message || 'Không đặt lại được mật khẩu, vui lòng thử lại.');
       }
     } catch (err: any) {
-      const message = String(err?.message || 'Đã xảy ra lỗi, vui lòng thử lại.');
+      const message = String(err?.message || 'Đã có lỗi xảy ra, vui lòng thử lại.');
       setSubmitError(message);
       // The server's answer for a used or expired link ("Token không hợp lệ hoặc đã hết hạn!") cannot work on a
       // second try: offer a new link. Other answers (for example "same as the current password") stay on the form.
@@ -184,7 +184,7 @@ export default function ConfirmToken() {
           </StatusIcon>
           <h1 className="text-xl font-bold text-white">Đã đổi mật khẩu</h1>
           <p className="text-sm leading-relaxed text-gray-300">
-            Mật khẩu của bạn đã được cập nhật. Đang chuyển tới đăng nhập, bạn hãy dùng mật khẩu mới.
+            Mật khẩu của bạn đã được cập nhật. Đang chuyển tới trang đăng nhập. Bạn hãy dùng mật khẩu mới.
           </p>
           <Button
             className="h-11 w-full rounded-lg bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 font-semibold text-white hover:from-cyan-400 hover:to-indigo-500"
@@ -257,10 +257,6 @@ export default function ConfirmToken() {
         {submitError && <AuthAlert>{submitError}</AuthAlert>}
 
         <AuthSubmitButton label="Đặt lại mật khẩu" loadingLabel="Đang lưu..." isLoading={isSaving} />
-
-        <p className="border-t border-white/10 pt-3 text-center text-xs leading-relaxed text-gray-400 md:text-left">
-          Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email đó, mật khẩu hiện tại vẫn giữ nguyên.
-        </p>
       </form>
     </ResetCard>
   );

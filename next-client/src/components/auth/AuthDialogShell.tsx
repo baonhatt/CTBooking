@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 
 // What an account gives the customer (shown in the brand panel)
 const ACCOUNT_BENEFITS = [
-  { icon: Ticket, text: 'Nhận mã đặt vé qua email' },
+  { icon: Ticket, text: 'Xem lại mã đặt vé bất cứ lúc nào' },
   { icon: History, text: 'Xem lại vé đã đặt' },
   { icon: UserCheck, text: 'Điền sẵn thông tin khi đặt vé' }
 ];

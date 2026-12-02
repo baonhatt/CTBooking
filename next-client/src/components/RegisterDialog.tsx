@@ -80,9 +80,9 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
 
   // Checks the four account fields together, so every problem shows at once; true when all are fine
   const validateAccountStep = () => {
-    const emailMessage = EMAIL_PATTERN.test(email) ? '' : 'Vui lòng nhập email hợp lệ';
+    const emailMessage = EMAIL_PATTERN.test(email) ? '' : 'Email không hợp lệ';
     const nameMessage = name.trim() ? '' : 'Vui lòng nhập họ và tên';
-    const passwordMessage = PASSWORD_PATTERN.test(password) ? '' : `Mật khẩu: ${PASSWORD_RULE_TEXT.toLowerCase()}`;
+    const passwordMessage = PASSWORD_PATTERN.test(password) ? '' : `Mật khẩu chưa hợp lệ. ${PASSWORD_RULE_TEXT}`;
     const confirmMessage = password === confirmPassword ? '' : 'Mật khẩu nhập lại không khớp';
     setEmailError(emailMessage);
     setNameError(nameMessage);
@@ -112,7 +112,7 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
   const checkEmailOnBlur = async () => {
     if (!email) return;
     if (!EMAIL_PATTERN.test(email)) {
-      setEmailError('Vui lòng nhập email hợp lệ');
+      setEmailError('Email không hợp lệ');
       return;
     }
     const problem = await findEmailProblem(email, false);
@@ -141,7 +141,7 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
     setSubmitError('');
 
     if (!termsAccepted) {
-      setTermsError('Vui lòng đồng ý điều khoản để tiếp tục');
+      setTermsError('Vui lòng đánh dấu ô đồng ý để tiếp tục');
       return;
     }
 
@@ -189,7 +189,7 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
       isOpen={isOpen && !otpChallenge}
       onOpenChange={onOpenChange}
       title="Đăng ký tài khoản"
-      description="Đăng ký tài khoản để trải nghiệm đặt vé phim đa chiều tại Cinesphere."
+      description="Tạo tài khoản để đặt vé nhanh hơn và xem lại vé đã mua."
       asideTitle="Tạo tài khoản Cinesphere"
       asideText="Chỉ mất một phút để có tài khoản và đặt vé nhanh hơn ở những lần sau."
     >
@@ -302,7 +302,7 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
                 className="mt-0.5 h-5 w-5 shrink-0 border-white/40 data-[state=checked]:bg-blue-500"
               />
               <span className="select-none text-[13px] leading-relaxed text-gray-300">
-                Tôi đồng ý với Điều khoản dịch vụ và Chính sách bảo mật thông tin của Cinesphere.
+                Bằng việc đăng ký, bạn đồng ý để Cinesphere dùng email và số điện thoại của bạn để gửi vé và hỗ trợ đơn hàng.
               </span>
             </label>
 

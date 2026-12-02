@@ -188,7 +188,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
     const otpValue = otp.join('');
 
     if (otpValue.length !== codeLength) {
-      setError(`Vui lòng nhập đầy đủ ${codeLength} số OTP`);
+      setError(`Vui lòng nhập đủ ${codeLength} số của mã OTP`);
       return;
     }
 
@@ -217,12 +217,12 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
         onSuccess(data.user);
         onOpenChange(false);
       } else {
-        setError(data.message || 'OTP không hợp lệ');
+        setError(data.message || 'Mã OTP không đúng, vui lòng kiểm tra lại.');
         setOtp(emptyBoxes(codeLength));
         inputRefs.current[0]?.focus();
       }
     } catch (err: any) {
-      setError('Có lỗi xảy ra. Vui lòng thử lại.');
+      setError('Đã có lỗi xảy ra, vui lòng thử lại.');
       console.error('OTP validation error:', err);
     } finally {
       setIsLoading(false);
@@ -251,7 +251,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
 
     // The server asks for a fresh security check when a new code is sent
     if (!turnstile.token) {
-      setError('Bước kiểm tra bảo mật bên dưới chưa xong. Hãy đợi vài giây (hoặc bấm vào ô xác minh) rồi bấm “Gửi lại OTP”.');
+      setError('Bước kiểm tra bảo mật bên dưới chưa xong. Hãy đợi vài giây (hoặc bấm vào ô xác minh) rồi bấm "Gửi lại OTP".');
       return;
     }
 
@@ -281,7 +281,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
         setError(data.message || 'Không thể gửi lại OTP');
       }
     } catch (err: any) {
-      setError('Có lỗi xảy ra. Vui lòng thử lại.');
+      setError('Đã có lỗi xảy ra, vui lòng thử lại.');
       console.error('Resend OTP error:', err);
     } finally {
       setIsResending(false);
@@ -307,7 +307,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
       asideText={
         purpose === 'register'
           ? `Nhập mã ${codeLength} số vừa gửi tới email để hoàn tất đăng ký. Bước này giúp chắc chắn email là của bạn.`
-          : `Mã gồm ${codeLength} số được gửi tới email của bạn, giúp chỉ bạn mới đăng nhập được tài khoản.`
+          : `Mã gồm ${codeLength} số được gửi tới email của bạn, để chắc chắn chỉ bạn mới đăng nhập được tài khoản.`
       }
     >
       <form onSubmit={handleSubmit} className="space-y-5">
@@ -318,7 +318,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
           </div>
           <div className="mt-1 text-xs text-gray-400">
             {timeLeft === 0
-              ? 'Mã OTP đã hết hạn. Bấm “Gửi lại OTP” để nhận mã mới.'
+              ? 'Mã OTP đã hết hạn. Bấm "Gửi lại OTP" để nhận mã mới.'
               : timeLeft <= 60
                 ? 'OTP sắp hết hạn'
                 : 'OTP hết hạn sau'}
@@ -356,8 +356,8 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
         <TurnstileBox containerRef={turnstile.containerRef} hasToken={!!turnstile.token} loadFailed={turnstile.loadFailed} skipped={turnstile.skipped} />
 
         <AuthSubmitButton
-          label="Xác thực"
-          loadingLabel="Đang xác thực..."
+          label="Xác nhận mã"
+          loadingLabel="Đang xác nhận mã..."
           isLoading={isLoading}
           disabled={timeLeft === 0 || otp.join('').length !== codeLength}
         />

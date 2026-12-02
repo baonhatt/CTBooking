@@ -180,7 +180,7 @@ export default function Account() {
             router.push('/qr-payment');
         } catch (error) {
             console.error('Continue payment error:', error);
-            toast.error('Đã xảy ra lỗi, vui lòng thử lại sau.');
+            toast.error('Đã có lỗi xảy ra, vui lòng thử lại.');
         }
     };
 
@@ -435,11 +435,11 @@ export default function Account() {
         // Same rule as the server (users.ts): the error shows under the name field, not only in a toast
         const trimmedName = String(profile.name || '').trim();
         const nameProblem = !trimmedName
-            ? 'Tên không được để trống'
+            ? 'Vui lòng nhập họ và tên'
             : trimmedName.length > 100
-              ? 'Tên tối đa 100 ký tự'
+              ? 'Họ và tên tối đa 100 ký tự'
               : /[<>]/.test(trimmedName)
-                ? 'Tên không được chứa ký tự < hoặc >'
+                ? 'Họ và tên không được chứa ký tự < hoặc >'
                 : '';
         setNameError(nameProblem);
         if (nameProblem) return;
@@ -721,7 +721,7 @@ export default function Account() {
                                                                                 <div className="space-y-1">
                                                                                     <div className="flex items-center gap-3 flex-wrap">
                                                                                         <h3 className="text-lg font-bold text-white uppercase">
-                                                                                            {t.booking_type === 'vr' ? 'Trải nghiệm VR' : t.booking_type === 'combo_vr' ? 'Combo Phim + VR' : 'Gói vé phim'}
+                                                                                            {t.booking_type === 'vr' ? 'Trải nghiệm VR' : t.booking_type === 'combo_vr' ? 'Combo phim + VR' : 'Gói vé phim'}
                                                                                         </h3>
                                                                                         {(() => {
                                                                                             const badge = orderKindBadge(orderItemsOf(t), t.booking_type);
@@ -788,7 +788,7 @@ export default function Account() {
                                                                                     <div className="flex items-center gap-2 text-sm">
                                                                                         {t.is_used ? (
                                                                                             <span className="text-gray-500 font-medium flex items-center gap-2 px-2 py-1 bg-gray-500/5 rounded-lg border border-gray-500/10">
-                                                                                                <CheckCircle2 size={14} /> Đã sử dụng
+                                                                                                <CheckCircle2 size={14} /> Đã dùng
                                                                                             </span>
                                                                                         ) : t.isExpired ? (
                                                                                             <span className="text-rose-400 font-medium flex items-center gap-2 px-2 py-1 bg-rose-400/5 rounded-lg border border-rose-400/20">
@@ -801,7 +801,7 @@ export default function Account() {
                                                                                                 title={t.expiry_date ? `Hết hạn: ${formatDateTime(t.expiry_date)}` : ''}
                                                                                             >
                                                                                                 <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                                                                                                Sẵn sàng sử dụng {t.remainingTimeLabel}
+                                                                                                Còn hiệu lực {t.remainingTimeLabel}
                                                                                             </span>
                                                                                         ) : t.payment_status === 'expired' ? (
                                                                                             <span className="text-slate-400 font-medium flex items-center gap-2 px-2 py-1 bg-slate-400/5 rounded-lg border border-slate-400/20">
@@ -1006,7 +1006,7 @@ export default function Account() {
                             <AlertDialogDescription className="text-gray-300 text-center">
                                 Đơn đang chờ thanh toán sẽ bị hủy và bạn cần đặt lại.
                                 <span className="block mt-2 text-amber-300">
-                                    Nếu bạn vừa chuyển khoản, hãy chọn "Giữ đơn" và chờ xác nhận.
+                                    Nếu bạn vừa chuyển khoản, hãy chọn &quot;Giữ đơn&quot; và chờ xác nhận.
                                 </span>
                             </AlertDialogDescription>
                         </AlertDialogHeader>

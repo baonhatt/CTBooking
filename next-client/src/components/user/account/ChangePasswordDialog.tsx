@@ -16,7 +16,7 @@ interface ChangePasswordDialogProps {
   email: string;
 }
 
-/** The "Thay đổi mật khẩu" dialog of the account page. It keeps its own form, so the account page does not. */
+/** The "Đổi mật khẩu" dialog of the account page. It keeps its own form, so the account page does not. */
 export default function ChangePasswordDialog({ open, onOpenChange, email }: ChangePasswordDialogProps) {
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -75,7 +75,7 @@ export default function ChangePasswordDialog({ open, onOpenChange, email }: Chan
             <ShieldCheck className="h-6 w-6" />
           </div>
           <DialogTitle className="bg-gradient-to-r from-cyan-300 via-blue-400 to-indigo-300 bg-clip-text text-xl font-bold text-transparent">
-            Thay đổi mật khẩu
+            Đổi mật khẩu
           </DialogTitle>
           <DialogDescription className="text-sm text-gray-300">
             Nhập mật khẩu hiện tại và mật khẩu mới để thay đổi.
@@ -115,7 +115,7 @@ export default function ChangePasswordDialog({ open, onOpenChange, email }: Chan
           </div>
           <AuthField
             id="account-confirm-password"
-            label="Xác nhận mật khẩu mới"
+            label="Nhập lại mật khẩu mới"
             type="password"
             icon={Lock}
             autoComplete="new-password"

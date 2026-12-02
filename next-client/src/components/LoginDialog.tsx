@@ -83,7 +83,7 @@ export function LoginDialog({
 
     // Validate email
     if (!EMAIL_PATTERN.test(email)) {
-      setEmailError('Vui lòng nhập email hợp lệ');
+      setEmailError('Email không hợp lệ');
       return;
     }
 
@@ -135,7 +135,7 @@ export function LoginDialog({
         isOpen={isOpen}
         onOpenChange={onOpenChange}
         title="Đăng nhập tài khoản"
-        description="Đăng nhập vào tài khoản Cinesphere của bạn để tiếp tục đặt vé."
+        description="Đăng nhập để đặt vé nhanh hơn và xem lại vé đã mua."
         asideTitle="Chào mừng trở lại"
         asideText="Đăng nhập để đặt vé nhanh hơn và quản lý vé của bạn ở một nơi."
       >
@@ -158,7 +158,7 @@ export function LoginDialog({
               if (submitError) setSubmitError('');
             }}
             onBlur={() => {
-              if (email && !EMAIL_PATTERN.test(email)) setEmailError('Vui lòng nhập email hợp lệ');
+              if (email && !EMAIL_PATTERN.test(email)) setEmailError('Email không hợp lệ');
             }}
             error={emailError}
             autoComplete="email"

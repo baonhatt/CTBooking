@@ -33,7 +33,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
         <DialogContent className="bg-[#0b1426] border border-white/10 text-white w-[95vw] sm:max-w-md rounded-[2.5rem] p-[1px] overflow-hidden max-h-[92dvh] shadow-[0_25px_50px_-12px_rgba(0,0,0,0.8)] focus:outline-none duration-500 animate-in fade-in zoom-in-95 slide-in-from-bottom-10">
             <DialogHeader className="sr-only">
                 <DialogTitle>Chi tiết vé</DialogTitle>
-                <DialogDescription>Chi tiết thông tin vé và mã xác nhận của bạn.</DialogDescription>
+                <DialogDescription>Chi tiết thông tin vé và mã đặt vé của bạn.</DialogDescription>
             </DialogHeader>
             <div className="overflow-y-auto max-h-[92dvh] custom-scrollbar rounded-[2.5rem]">
                 <style
@@ -117,8 +117,8 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
 
                                         <div className="flex items-center justify-center gap-4 relative">
                                             {tx.is_used && (
-                                                <div className="absolute rotate-[-12deg] border-4 border-red-500/40 text-red-500/40 px-4 py-1 font-black text-2xl z-20 pointer-events-none rounded-xl">
-                                                    ĐÃ DÙNG
+                                                <div className="absolute rotate-[-12deg] border-4 border-red-500/40 text-red-500/40 px-4 py-1 font-black text-2xl uppercase z-20 pointer-events-none rounded-xl">
+                                                    Đã dùng
                                                 </div>
                                             )}
 
@@ -208,7 +208,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                     {tx.discount_amount > 0 && (
                                         <>
                                             <div className="flex justify-between items-center gap-3 text-xs">
-                                                <span className="text-gray-400 font-bold uppercase">Tổng tiền chưa giảm:</span>
+                                                <span className="text-gray-400 font-bold uppercase">Tạm tính:</span>
                                                 <span className="shrink-0 whitespace-nowrap text-gray-300 font-medium">{formatMoney(tx.original_amount)} ₫</span>
                                             </div>
                                             <div className="flex justify-between items-center gap-3 text-xs">
@@ -221,7 +221,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                         </>
                                     )}
                                     <div className="flex justify-between items-center gap-3 mt-2">
-                                        <span className="min-w-0 text-xs font-bold text-gray-400 uppercase">Số tiền thanh toán:</span>
+                                        <span className="min-w-0 text-xs font-bold text-gray-400 uppercase">Tổng thanh toán:</span>
                                         <span className="shrink-0 whitespace-nowrap text-2xl sm:text-3xl font-black text-blue-400 drop-shadow-[0_0_10px_rgba(59,130,246,0.3)]">
                                             {formatMoney(tx.amount)}
                                             <span className="text-lg ml-0.5 text-blue-400/80">₫</span>
@@ -252,7 +252,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
 const ORDER_KIND_TITLES: Record<ReturnType<typeof orderKindBadge>, string> = {
   Phim: 'Gói vé phim',
   VR: 'Trải nghiệm VR',
-  Combo: 'Phim + VR'
+  Combo: 'Combo phim + VR'
 };
 
 /** "ĐƯỢC GIẢM" next to a line the voucher took something off (stored on the line when the order was made). */
@@ -338,7 +338,7 @@ function OrderLinesSummary({ tx }: { tx: any }) {
 
       {movies.length > 0 && (
         <div className="space-y-2 mt-4 pt-4 border-t border-white/5">
-          <p className="text-xs text-gray-500 uppercase font-bold tracking-wider">Danh sách phim:</p>
+          <p className="text-xs text-gray-500 uppercase font-bold tracking-wider">Phim trong gói:</p>
           <div className="flex flex-wrap gap-1.5">
             {movies.map((movie, movieIndex) => (
               <span

@@ -41,7 +41,7 @@ export function ForgetPasswordDialog({ isOpen, onOpenChange, onBackToLogin, auth
 
     // Validate email
     if (!EMAIL_PATTERN.test(email)) {
-      setEmailError('Vui lòng nhập email hợp lệ');
+      setEmailError('Email không hợp lệ');
       return;
     }
 
@@ -78,7 +78,7 @@ export function ForgetPasswordDialog({ isOpen, onOpenChange, onBackToLogin, auth
           ? 'Nhập email đã đăng ký, chúng tôi sẽ gửi liên kết để bạn đặt lại mật khẩu.'
           : 'Nếu email này đã đăng ký tài khoản, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu.'
       }
-      asideTitle="Lấy lại quyền truy cập"
+      asideTitle="Lấy lại mật khẩu"
       asideText="Liên kết đặt lại mật khẩu được gửi qua email và chỉ dùng được một lần."
     >
       {isFormStep ? (
@@ -97,7 +97,7 @@ export function ForgetPasswordDialog({ isOpen, onOpenChange, onBackToLogin, auth
               if (submitError) setSubmitError('');
             }}
             onBlur={() => {
-              if (email && !EMAIL_PATTERN.test(email)) setEmailError('Vui lòng nhập email hợp lệ');
+              if (email && !EMAIL_PATTERN.test(email)) setEmailError('Email không hợp lệ');
             }}
             error={emailError}
             autoComplete="email"
