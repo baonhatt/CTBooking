@@ -408,7 +408,7 @@ function branchListStatements(anyDb: any, branchId: number, bannerImages: unknow
 
 /** The message when a change would leave the default branch hidden (QĐ 18, A6): the default must stay active. */
 export const DEFAULT_BRANCH_HIDDEN_MESSAGE =
-  'Không thể ẩn chi nhánh mặc định. Vui lòng thiết lập chi nhánh khác làm mặc định trước.';
+  'Chi nhánh mặc định không ngừng hoạt động được. Hãy đặt chi nhánh khác làm mặc định trước.';
 
 /** A 400 error for a default branch that would be hidden. */
 function defaultBranchHiddenError() {
@@ -440,7 +440,7 @@ async function assertNoOneIsPaying(anyDb: any, bookings: any, branchId: number, 
   const paying = Number(pending?.count || 0);
   if (paying > 0) {
     throw branchError(
-      `Không thể ${change === 'close' ? 'đóng cửa' : 'ẩn'} chi nhánh lúc này. Có ${paying} khách hàng đang thực hiện thanh toán. Vui lòng thử lại sau 15 phút hoặc khi các đơn hàng này hoàn tất/hết hạn.`,
+      `Chưa ${change === 'close' ? 'đóng cửa' : 'ngừng hoạt động'} được: còn ${paying} đơn đang chờ khách thanh toán. Hãy thử lại sau ít phút.`,
       400
     );
   }
@@ -504,7 +504,7 @@ export async function createBranchImpl(
   }
 
   const created = Array.isArray(inserted) ? inserted[0] : inserted;
-  if (!created) throw new Error('Không thể tạo chi nhánh');
+  if (!created) throw new Error('Không tạo được chi nhánh');
 
   // Only once the new branch exists does it take the default flag from the old default (both in one batch)
   if (finalIsDefault) {
@@ -589,7 +589,7 @@ export async function updateBranchImpl(
   if (is_open !== undefined) {
     if (is_open === false) {
       if (existing.is_default) {
-        throw branchError('Không thể đóng cửa chi nhánh mặc định. Vui lòng thiết lập chi nhánh khác làm mặc định trước.', 400);
+        throw branchError('Chi nhánh mặc định không đóng cửa được. Hãy đặt chi nhánh khác làm mặc định trước.', 400);
       }
       if (existing.is_open) await assertNoOneIsPaying(anyDb, tables.bookings, id, 'close', now);
     }
@@ -662,7 +662,7 @@ export async function deleteBranchImpl(
   if (!existing) return null;
 
   if (existing.is_default) {
-    throw branchError('Không thể xóa chi nhánh mặc định', 400);
+    throw branchError('Không xóa được chi nhánh mặc định', 400);
   }
 
   // Movies, packages, vouchers, posts and media still linked to the branch (records of every branch do not count:
@@ -677,7 +677,7 @@ export async function deleteBranchImpl(
   ].filter(Boolean);
   if (linked.length > 0) {
     throw branchError(
-      `Không thể xóa chi nhánh vì còn ${linked.join(', ')} gắn với chi nhánh này. Hãy bỏ chi nhánh khỏi các mục đó trước.`,
+      `Không xóa được chi nhánh vì còn ${linked.join(', ')} gắn với chi nhánh này. Hãy bỏ chi nhánh khỏi các mục đó trước.`,
       400
     );
   }
@@ -688,7 +688,7 @@ export async function deleteBranchImpl(
     .where(eq(tables.bookings.branch_id, id));
 
   if (bookings?.count > 0) {
-    throw branchError(`Không thể xóa chi nhánh vì có ${bookings.count} giao dịch trong lịch sử`, 400);
+    throw branchError(`Không xóa được chi nhánh vì có ${bookings.count} đơn trong lịch sử`, 400);
   }
 
   // Check if any staff is assigned to this branch
@@ -698,7 +698,7 @@ export async function deleteBranchImpl(
     .where(eq(tables.staff_branches.branchId, id));
 
   if (staffCount?.count > 0) {
-    throw new Error(`Không thể xóa chi nhánh vì có ${staffCount.count} nhân viên đang được gán`);
+    throw new Error(`Không xóa được chi nhánh vì có ${staffCount.count} nhân viên đang phụ trách chi nhánh này`);
   }
 
   const deletionTimestamp = new Date().toISOString();
@@ -748,7 +748,7 @@ export async function restoreBranchImpl(
   });
 
   if (!existing) {
-    const err: any = new Error('Branch not found');
+    const err: any = new Error('Không tìm thấy chi nhánh');
     err.statusCode = 404;
     throw err;
   }
@@ -767,7 +767,7 @@ export async function restoreBranchImpl(
       'restore',
       'branch',
       id,
-      `Restore chi nhánh: ${existing.name}`,
+      `Khôi phục chi nhánh: ${existing.name}`,
       staffInfo.id,
       staffInfo.email,
       staffInfo.fullname,
@@ -791,7 +791,7 @@ export async function toggleBranchOpenImpl(
   const newStatus = !existing.is_open;
   const now = new Date();
   if (newStatus === false) {
-    if (existing.is_default) throw branchError('Không thể đóng cửa chi nhánh mặc định.', 400);
+    if (existing.is_default) throw branchError('Chi nhánh mặc định không đóng cửa được.', 400);
     await assertNoOneIsPaying(anyDb, tables.bookings, id, 'close', now);
   }
 
@@ -845,7 +845,7 @@ export async function toggleBranchStatusImpl(
       'update',
       'branch',
       id,
-      `${newStatus ? 'Kích hoạt' : 'Ẩn'} chi nhánh: ${existing.name}`,
+      `${newStatus ? 'Kích hoạt' : 'Ngừng hoạt động'} chi nhánh: ${existing.name}`,
       staffInfo.id,
       staffInfo.email,
       staffInfo.fullname

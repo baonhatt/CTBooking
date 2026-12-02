@@ -164,7 +164,7 @@ export async function getStaffByIdImpl(db: any, tables: any, id: number, caller?
 
   const [staffRow] = await db.select().from(staffs).where(eq(staffs.id, id)).limit(1);
   if (!staffRow) {
-    return { status: 'error', message: 'Staff not found' };
+    return { status: 'error', message: 'Không tìm thấy nhân viên' };
   }
 
   // The password hash must never leave the server
@@ -178,7 +178,7 @@ export async function getStaffByIdImpl(db: any, tables: any, id: number, caller?
       .where(eq(staffBranches.staffId, id));
     const targetBranchIds = targetBranchRows.map((row: any) => row.branchId);
     if (staff.deletedAt || !canManageStaffTarget(caller, staff, targetBranchIds, 'view')) {
-      return { status: 'error', message: 'Staff not found' };
+      return { status: 'error', message: 'Không tìm thấy nhân viên' };
     }
   }
 
@@ -261,7 +261,7 @@ export async function createStaffImpl(
     return {
       status: 'error',
       code: 'forbidden',
-      message: 'Email này thuộc một nhân viên đã bị xóa. Chỉ Super Admin mới được kích hoạt lại tài khoản đó.'
+      message: 'Email này thuộc một nhân viên đã bị xóa. Chỉ siêu quản trị mới được kích hoạt lại tài khoản đó.'
     };
   }
 
@@ -271,7 +271,7 @@ export async function createStaffImpl(
   if (existingUser) {
     return {
       status: 'error',
-      message: 'Email này đang được sử dụng bởi một tài khoản khách hàng. Vui lòng dùng email khác.'
+      message: 'Email này đã thuộc một tài khoản khách hàng. Vui lòng dùng email khác.'
     };
   }
 
@@ -282,12 +282,12 @@ export async function createStaffImpl(
 
   if (!callerIsSuperAdmin) {
     if (roleIds.length > 0) {
-      return { status: 'error', message: 'Chỉ Super Admin mới được gán role cho nhân viên' };
+      return { status: 'error', message: 'Chỉ siêu quản trị mới được giao vai trò cho nhân viên' };
     }
 
     const invalidBranch = branchIds.some((branchId) => !callerBranchIds.includes(branchId));
     if (invalidBranch) {
-      return { status: 'error', message: 'Không được gán nhân viên cho chi nhánh ngoài phạm vi quản lý' };
+      return { status: 'error', message: 'Chỉ được chọn chi nhánh bạn phụ trách' };
     }
   }
 
@@ -399,8 +399,11 @@ function isBranchIdList(value: unknown): value is number[] {
   return Array.isArray(value) && value.every((branchId) => Number.isInteger(branchId) && branchId > 0);
 }
 
+/** The refusal of any staff email change (A70): the email is the login, nobody changes it, the Super Admin included. */
+export const STAFF_EMAIL_LOCKED_MESSAGE = 'Email đăng nhập không đổi được. Cần email khác thì tạo tài khoản nhân viên mới.';
+
 const OUT_OF_SCOPE_MESSAGE =
-  'Bạn chỉ được thao tác trên nhân viên làm việc duy nhất tại chi nhánh của mình. Nhân viên thuộc nhiều chi nhánh chỉ Super Admin được thao tác.';
+  'Bạn chỉ được thao tác trên nhân viên làm việc duy nhất tại chi nhánh của mình. Nhân viên thuộc nhiều chi nhánh chỉ siêu quản trị được thao tác.';
 
 /**
  * Checks an edit of a Super Admin account. Returns the refusal, or null when the edit may go on.
@@ -419,12 +422,12 @@ async function checkSuperAdminTargetEdit(
   caller?: { isSuperAdmin?: boolean; id?: number }
 ) {
   if (!caller?.isSuperAdmin) {
-    return { status: 'error', code: 'forbidden', message: 'Không thể sửa super admin' };
+    return { status: 'error', code: 'forbidden', message: 'Không sửa được tài khoản siêu quản trị' };
   }
 
   if (body.isSuperAdmin !== undefined && !body.isSuperAdmin) {
     if (caller.id === existing.id) {
-      return { status: 'error', message: 'Không thể tự gỡ quyền Super Admin của chính mình' };
+      return { status: 'error', message: 'Bạn không tự gỡ quyền siêu quản trị của chính mình được' };
     }
     const [otherActiveSuperAdmin] = await db
       .select({ id: staffs.id })
@@ -432,20 +435,23 @@ async function checkSuperAdminTargetEdit(
       .where(and(eq(staffs.isSuperAdmin, true), eq(staffs.isActive, true), isNull(staffs.deletedAt), ne(staffs.id, existing.id)))
       .limit(1);
     if (!otherActiveSuperAdmin) {
-      return { status: 'error', message: 'Phải còn ít nhất một Super Admin đang hoạt động' };
+      return { status: 'error', message: 'Phải còn ít nhất một siêu quản trị đang hoạt động' };
     }
     return null;
   }
 
   if (caller.id !== existing.id) {
-    return { status: 'error', message: 'Không thể sửa thông tin của Super Admin khác' };
+    return { status: 'error', message: 'Không sửa được thông tin của siêu quản trị khác' };
   }
 
   // Emails are compared trimmed and in lower case, as they are stored
   const changesEmail = body.email !== undefined && normalizeStaffEmail(body.email) !== normalizeStaffEmail(existing.email);
   const changesActive = body.isActive !== undefined && Boolean(body.isActive) !== Boolean(existing.isActive);
-  if (changesEmail || changesActive || body.roleIds !== undefined || body.branchIds !== undefined || body.forcePasswordChange !== undefined) {
-    return { status: 'error', message: 'Tài khoản Super Admin chỉ được sửa họ tên và số điện thoại' };
+  if (changesEmail) {
+    return { status: 'error', message: STAFF_EMAIL_LOCKED_MESSAGE };
+  }
+  if (changesActive || body.roleIds !== undefined || body.branchIds !== undefined || body.forcePasswordChange !== undefined) {
+    return { status: 'error', message: 'Tài khoản siêu quản trị chỉ được sửa họ tên và số điện thoại' };
   }
   return null;
 }
@@ -453,9 +459,9 @@ async function checkSuperAdminTargetEdit(
 /** The audit text of a staff edit: granting or removing the Super Admin flag is named, so it is easy to find. */
 function describeStaffUpdate(existing: any, updateData: any, callerId?: number): string {
   const who = `${existing.fullname} (${existing.email})`;
-  if (existing.isSuperAdmin && updateData.isSuperAdmin === false) return `Gỡ quyền Super Admin: ${who}`;
-  if (!existing.isSuperAdmin && updateData.isSuperAdmin === true) return `Cấp quyền Super Admin: ${who}`;
-  if (existing.isSuperAdmin && callerId === existing.id) return `Super Admin tự cập nhật thông tin: ${who}`;
+  if (existing.isSuperAdmin && updateData.isSuperAdmin === false) return `Gỡ quyền siêu quản trị: ${who}`;
+  if (!existing.isSuperAdmin && updateData.isSuperAdmin === true) return `Cấp quyền siêu quản trị: ${who}`;
+  if (existing.isSuperAdmin && callerId === existing.id) return `Siêu quản trị tự cập nhật thông tin: ${who}`;
   return `Cập nhật nhân viên: ${who}`;
 }
 
@@ -487,7 +493,8 @@ export async function updateStaffImpl(
 ) {
   const { staffs, staffRoles, staffBranches, staffTokens } = tables;
   const { fullname, phone, isActive, roleIds, branchIds, forcePasswordChange } = body;
-  // Stored trimmed and in lower case. The edit form always sends the email, so only a different address is a change.
+  // Stored trimmed and in lower case. The edit form always sends the email, so only a different address is a change,
+  // and a change is refused (A70).
   const email = body.email === undefined ? undefined : normalizeStaffEmail(body.email);
   const callerBranchIds = caller?.branchIds || [];
   const callerIsSuperAdmin = !!caller?.isSuperAdmin;
@@ -496,7 +503,7 @@ export async function updateStaffImpl(
   // Check if staff exists
   const [existing] = await db.select().from(staffs).where(eq(staffs.id, id)).limit(1);
   if (!existing) {
-    return { status: 'error', message: 'Staff not found' };
+    return { status: 'error', message: 'Không tìm thấy nhân viên' };
   }
 
   // A Super Admin account: only its owner's name and phone, or removing the flag (see checkSuperAdminTargetEdit)
@@ -519,24 +526,25 @@ export async function updateStaffImpl(
     }
 
     if ((body as any).isSuperAdmin !== undefined) {
-      return { status: 'error', message: 'Chỉ Super Admin mới được thay đổi quyền Super Admin' };
+      return { status: 'error', message: 'Chỉ siêu quản trị mới được thay đổi quyền siêu quản trị' };
     }
 
     if (roleIds !== undefined) {
-      return { status: 'error', message: 'Chỉ Super Admin mới được thay đổi role của nhân viên' };
-    }
-
-    // Changing someone else's email would let the caller take the account over through a password reset
-    if (emailChanged) {
-      return { status: 'error', message: 'Chỉ Super Admin mới được đổi email nhân viên' };
+      return { status: 'error', message: 'Chỉ siêu quản trị mới được đổi vai trò của nhân viên' };
     }
 
     if (branchIds !== undefined) {
       const invalidBranch = branchIds.some((branchId) => !callerBranchIds.includes(branchId));
       if (invalidBranch) {
-        return { status: 'error', message: 'Không được gán nhân viên cho chi nhánh ngoài phạm vi quản lý' };
+        return { status: 'error', message: 'Chỉ được chọn chi nhánh bạn phụ trách' };
       }
     }
+  }
+
+  // The email is the login and never changes, not even by the Super Admin (A70): another address needs a new staff
+  // account. Checked after the scope checks above, so a caller outside their scope still gets the 403.
+  if (emailChanged) {
+    return { status: 'error', message: STAFF_EMAIL_LOCKED_MESSAGE };
   }
 
   // The branch list may change but never become empty, unless the person is being made Super Admin
@@ -550,23 +558,7 @@ export async function updateStaffImpl(
   }
 
   if (isActive === false && caller?.id === id) {
-    return { status: 'error', message: 'Không thể tự khóa tài khoản của chính mình' };
-  }
-
-  // Check email uniqueness if changing email
-  // (ignoring case and spaces: older rows may hold the email as it was typed)
-  if (emailChanged) {
-    const [emailCheck] = await db.select().from(staffs).where(staffEmailIs(staffs.email, email)).limit(1);
-    if (emailCheck) {
-      return { status: 'error', message: 'Email đã tồn tại trong danh sách nhân viên' };
-    }
-
-    // Check in accounts table
-    const { accounts } = await import('../../../shared/schema');
-    const [userCheck] = await db.select().from(accounts).where(accountEmailIs(accounts.email, email)).limit(1);
-    if (userCheck) {
-      return { status: 'error', message: 'Email này đang được sử dụng bởi một tài khoản khách hàng.' };
-    }
+    return { status: 'error', message: 'Bạn không tự khóa tài khoản của chính mình được' };
   }
 
   // Last check before anything is written: every role exists and is not deleted
@@ -582,7 +574,6 @@ export async function updateStaffImpl(
 
   // Update staff
   const updateData: any = { updatedAt: now };
-  if (emailChanged) updateData.email = email;
   if (fullname) updateData.fullname = fullname;
   if (phone !== undefined) updateData.phone = phone;
   if (isActive !== undefined) updateData.isActive = isActive;
@@ -663,12 +654,12 @@ export async function deleteStaffImpl(
   // Check if staff exists
   const [existing] = await db.select().from(staffs).where(eq(staffs.id, id)).limit(1);
   if (!existing) {
-    return { status: 'error', message: 'Staff not found' };
+    return { status: 'error', message: 'Không tìm thấy nhân viên' };
   }
 
   // Cannot delete super admin
   if (existing.isSuperAdmin) {
-    return { status: 'error', message: 'Không thể xóa super admin' };
+    return { status: 'error', message: 'Không xóa được tài khoản siêu quản trị' };
   }
 
   if (existing.deletedAt) {
@@ -676,7 +667,7 @@ export async function deleteStaffImpl(
   }
 
   if (caller?.id === id) {
-    return { status: 'error', message: 'Không thể tự xóa tài khoản của chính mình' };
+    return { status: 'error', message: 'Bạn không tự xóa tài khoản của chính mình được' };
   }
 
   if (!caller?.isSuperAdmin) {
@@ -754,7 +745,7 @@ export async function restoreStaffImpl(
 
   const [existing] = await db.select().from(staffs).where(eq(staffs.id, id)).limit(1);
   if (!existing) {
-    return { status: 'error', message: 'Staff not found' };
+    return { status: 'error', message: 'Không tìm thấy nhân viên' };
   }
 
   // Only a staff member that is actually deleted can be restored
@@ -801,7 +792,7 @@ export async function restoreStaffImpl(
     'restore',
     'staff',
     id,
-    `Restore nhân viên: ${existing.fullname} (${existing.email})${droppedRolesText}`,
+    `Khôi phục nhân viên: ${existing.fullname} (${existing.email})${droppedRolesText}`,
     caller?.id,
     caller?.email,
     caller?.fullname,
@@ -811,7 +802,7 @@ export async function restoreStaffImpl(
 
   return {
     status: 'success',
-    message: 'Đã restore nhân viên thành công'
+    message: 'Đã khôi phục nhân viên'
   };
 }
 
@@ -913,12 +904,12 @@ export async function resetStaffPasswordImpl(
   const now = new Date().toISOString();
 
   if (!caller?.isSuperAdmin) {
-    return { status: 'error', code: 'forbidden', message: 'Chỉ Super Admin mới được đặt lại mật khẩu nhân viên' };
+    return { status: 'error', code: 'forbidden', message: 'Chỉ siêu quản trị mới được đặt lại mật khẩu nhân viên' };
   }
 
   const [existing] = await db.select().from(staffs).where(eq(staffs.id, id)).limit(1);
   if (!existing) {
-    return { status: 'error', message: 'Staff not found' };
+    return { status: 'error', message: 'Không tìm thấy nhân viên' };
   }
 
   if (existing.deletedAt) {
@@ -971,7 +962,7 @@ export async function resetStaffPasswordImpl(
     'reset_password',
     'staff',
     id,
-    `Reset mật khẩu nhân viên: ${existing.fullname} (${existing.email})`,
+    `Đặt lại mật khẩu nhân viên: ${existing.fullname} (${existing.email})`,
     caller.id || null,
     caller.email,
     caller.fullname,

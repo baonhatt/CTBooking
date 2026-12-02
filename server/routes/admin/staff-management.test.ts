@@ -9,7 +9,8 @@ import {
   listStaffImpl,
   resetStaffPasswordImpl,
   restoreStaffImpl,
-  updateStaffImpl
+  updateStaffImpl,
+  STAFF_EMAIL_LOCKED_MESSAGE
 } from './staff-management';
 import { logAuditAction } from '../../lib/audit-logger';
 
@@ -332,8 +333,27 @@ describe('updateStaffImpl scope', () => {
     const result: any = await updateStaffImpl(db, tables, null, 30, { email: 'attacker@example.com' }, MANAGER_A);
 
     expect(result.status).toBe('error');
-    expect(result.message).toMatch(/Super Admin/);
+    expect(result.message).toBe(STAFF_EMAIL_LOCKED_MESSAGE);
     expect(updated).toHaveLength(0);
+  });
+
+  it('does not let the Super Admin change a staff email either (A70)', async () => {
+    const { db, updated } = makeDb(new Map<any, any[]>([[staffs, [target]], [staffBranches, [{ branchId: 1 }]]]));
+
+    const result: any = await updateStaffImpl(db, tables, null, 30, { email: 'new@example.com', fullname: 'Renamed' }, SUPER_ADMIN);
+
+    expect(result).toMatchObject({ status: 'error', message: STAFF_EMAIL_LOCKED_MESSAGE });
+    expect(result.code).toBeUndefined(); // the router answers 400, not 403
+    expect(updated).toHaveLength(0);
+  });
+
+  it('accepts the same email in another case or with spaces from the Super Admin', async () => {
+    const { db, updated } = makeDb(new Map<any, any[]>([[staffs, [target]], [staffBranches, [{ branchId: 1 }]]]));
+
+    const result: any = await updateStaffImpl(db, tables, null, 30, { email: `  ${target.email.toUpperCase()} `, fullname: 'Renamed' }, SUPER_ADMIN);
+
+    expect(result.status).toBe('success');
+    expect(updated[0].values.email).toBeUndefined();
   });
 
   it('accepts an unchanged email, because the edit form always sends it', async () => {

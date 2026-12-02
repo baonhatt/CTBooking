@@ -65,7 +65,7 @@ describe('only the Super Admin manages roles', () => {
     const restored = await restoreRoleImpl(db, tables, 5, plainAdmin);
     for (const result of [created, changed, deleted, restored]) {
       expect(result.status).toBe('error');
-      expect(result.message).toContain('Super Admin');
+      expect(result.message).toContain('siêu quản trị');
     }
   });
 });
@@ -96,7 +96,7 @@ describe('updateRoleImpl', () => {
   it('does not rename a system role', async () => {
     const { db } = makeDb(new Map<any, any[]>([[tables.roles, [systemRole]], [tables.permissions, PERMISSION_ROWS]]));
     const result = await updateRoleImpl(db, tables, 3, { name: 'boss' }, superAdmin);
-    expect(result.message).toBe('Không thể đổi tên vai trò hệ thống');
+    expect(result.message).toBe('Không đổi tên được vai trò mặc định');
   });
 
   it('keeps an old level outside 0-2 but refuses to move to one', async () => {

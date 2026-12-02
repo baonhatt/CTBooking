@@ -131,7 +131,7 @@ export default function UsersContent({
           const details = await getUserById(selectedUserId);
           setUserDetails(details);
         } catch (err) {
-          setDetailsError('Không thể tải thông tin người dùng');
+          setDetailsError('Không tải được thông tin khách hàng');
           console.error('Lỗi load user details:', err);
         } finally {
           setIsLoadingDetails(false);
@@ -210,7 +210,7 @@ export default function UsersContent({
               value={localUserQuery}
               onChange={(e) => setLocalUserQuery(e.target.value)}
               placeholder="Tìm theo tên, email hoặc SĐT..."
-              aria-label="Tìm người dùng"
+              aria-label="Tìm khách hàng"
             />
           </div>
           <button type="submit" className={`${ADMIN_BTN_PRIMARY} inline-flex shrink-0 items-center gap-2`}>
@@ -309,7 +309,7 @@ export default function UsersContent({
     if (data.length === 0) {
       return (
         <EmptyState
-          title={hasFilter ? 'Không tìm thấy người dùng' : 'Chưa có người dùng'}
+          title={hasFilter ? 'Không tìm thấy khách hàng' : 'Chưa có khách hàng'}
           description={hasFilter ? 'Thử đổi từ khóa hoặc bỏ bộ lọc trạng thái.' : undefined}
         />
       );
@@ -318,10 +318,10 @@ export default function UsersContent({
       <Table>
         <TableHeader className={ADMIN_TABLE_HEAD}>
           <TableRow className="border-none hover:bg-transparent">
-            <TableHead className={`${ADMIN_TH} py-3`}>Người dùng</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3`}>Khách hàng</TableHead>
             <TableHead className={`${ADMIN_TH} py-3`}>Email &amp; SĐT</TableHead>
             <TableHead className={`${ADMIN_TH} py-3 text-center`}>Trạng thái</TableHead>
-            <TableHead className={`${ADMIN_TH} py-3`}>Đăng nhập</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3`}>Cách đăng nhập</TableHead>
             <TableHead className={`${ADMIN_TH} py-3 text-center`}>Lượt đặt</TableHead>
             <TableHead className={`${ADMIN_TH} py-3`}>Đặt gần nhất</TableHead>
             <TableHead className={`hidden 2xl:table-cell ${ADMIN_TH} py-3`}>Ngày tạo</TableHead>
@@ -373,7 +373,7 @@ export default function UsersContent({
           : 'Chưa cập nhật'}
       </InfoRow>
       <InfoRow label="Ngày sinh">{userDetails.dob ? formatVnDate(userDetails.dob) : 'Chưa cập nhật'}</InfoRow>
-      <InfoRow label="Loại đăng nhập">{getLoginTypeLabel(userDetails.login_type)}</InfoRow>
+      <InfoRow label="Cách đăng nhập">{getLoginTypeLabel(userDetails.login_type)}</InfoRow>
       <InfoRow label="Ngày tạo tài khoản">
         {userDetails.account_created_at ? formatVnDateTime(userDetails.account_created_at) : '-'}
       </InfoRow>
@@ -409,7 +409,7 @@ export default function UsersContent({
             <Table>
               <TableHeader className={ADMIN_TABLE_HEAD}>
                 <TableRow className="border-none hover:bg-transparent">
-                  <TableHead className={`${ADMIN_TH} py-2`}>Mã đơn</TableHead>
+                  <TableHead className={`${ADMIN_TH} py-2`}>Mã đặt vé</TableHead>
                   <TableHead className={`${ADMIN_TH} py-2`}>Phim / gói vé</TableHead>
                   <TableHead className={`${ADMIN_TH} py-2 text-center`}>Số vé</TableHead>
                   <TableHead className={`${ADMIN_TH} py-2`}>Thanh toán</TableHead>
@@ -450,7 +450,7 @@ export default function UsersContent({
         <div className="rounded-xl border border-red-100 bg-red-50 py-12 text-center text-sm font-semibold text-red-600">{detailsError}</div>
       );
     }
-    if (!userDetails) return <EmptyState title="Không tìm thấy thông tin chi tiết" />;
+    if (!userDetails) return <EmptyState title="Không tìm thấy khách hàng" />;
     return (
       <div className="space-y-6">
         {renderAccountInfo()}
@@ -498,8 +498,8 @@ export default function UsersContent({
           ) : (
             <span className="block space-y-3">
               <span className="block">
-                Khóa tài khoản của <strong>{lockTarget?.fullname}</strong>? Khách hàng sẽ bị đăng xuất khỏi mọi thiết bị và không thể đăng
-                nhập cho đến khi được mở khóa.
+                Khóa tài khoản của <strong>{lockTarget?.fullname}</strong>? Khách hàng sẽ bị đăng xuất khỏi mọi thiết bị và không đăng nhập được
+                cho đến khi được mở khóa.
               </span>
               <span className="block">
                 <label htmlFor="fmi_lock_reason" className="mb-1 block text-xs font-medium text-slate-700">
@@ -524,13 +524,13 @@ export default function UsersContent({
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Quản lý người dùng" description={`Tổng cộng ${usersLength} người dùng trong hệ thống`} />
+      <PageHeader title="Tài khoản khách hàng" description={`Tổng cộng ${usersLength} khách hàng`} />
 
       {renderToolbar()}
 
       <div className={`${ADMIN_CARD} overflow-hidden`}>{renderTable()}</div>
 
-      <AdminPagination page={currentPage} totalPages={totalPages} onPageChange={setPage} totalLabel={`${usersLength} người dùng`} />
+      <AdminPagination page={currentPage} totalPages={totalPages} onPageChange={setPage} totalLabel={`${usersLength} khách hàng`} />
 
       <AdminDialog
         open={isDetailsOpen}
@@ -538,7 +538,7 @@ export default function UsersContent({
         mode="view"
         size="lg"
         icon={<User className="h-5 w-5" />}
-        title={userDetails?.fullname || 'Chi tiết người dùng'}
+        title={userDetails?.fullname || 'Chi tiết khách hàng'}
         subtitle="Thông tin tài khoản khách hàng"
         titleExtra={userDetails ? <StatusBadge status={userDetails.is_active ? 'active' : 'locked'} /> : undefined}
         footer={<AdminDialogFooter onCancel={handleCloseDetails} cancelText={ADMIN_TEXT.close} leading={renderDetailLockButton()} />}

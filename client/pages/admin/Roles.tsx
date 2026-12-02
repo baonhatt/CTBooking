@@ -101,7 +101,7 @@ export default function RolesPage() {
       queryClient.invalidateQueries({ queryKey: ['roles'] });
     },
     onError: (err: any) => {
-      notify.error(err, 'Tạo vai trò thất bại');
+      notify.error(err, 'Không tạo được vai trò');
     }
   });
 
@@ -119,7 +119,7 @@ export default function RolesPage() {
       queryClient.invalidateQueries({ queryKey: ['roles'] });
     },
     onError: (err: any) => {
-      notify.error(err, 'Xóa vai trò thất bại');
+      notify.error(err, 'Không xóa được vai trò');
     }
   });
 
@@ -143,7 +143,7 @@ export default function RolesPage() {
       queryClient.invalidateQueries({ queryKey: ['permissions'] });
     },
     onError: (err: any) => {
-      notify.error(err, 'Khởi tạo vai trò thất bại');
+      notify.error(err, 'Không khởi tạo được vai trò mặc định');
       if (String(err?.message || '').includes(STALE_SEED_TEXT)) void handleSeed();
     }
   });
@@ -206,7 +206,7 @@ export default function RolesPage() {
         </div>
       )}
       <div className="space-y-6">
-        <PageHeader title="Quản lý vai trò" description={`Tổng cộng ${roles.length} vai trò trong hệ thống`} />
+        <PageHeader title="Quyền & vai trò" description={`Tổng cộng ${roles.length} vai trò trong hệ thống`} />
 
         {/* TOOLBAR */}
         <div className={`${ADMIN_CARD} flex flex-col items-start justify-between gap-4 p-4 xl:flex-row xl:items-center`}>
@@ -267,7 +267,7 @@ export default function RolesPage() {
                 }}
                 className={`${ADMIN_BTN_PRIMARY} gap-2`}
               >
-                <Plus className="h-4 w-4" /> Tạo vai trò mới
+                <Plus className="h-4 w-4" /> Thêm vai trò
               </Button>
             )}
           </div>
@@ -312,7 +312,7 @@ export default function RolesPage() {
                     </TableCell>
                     <TableCell>
                       {role.isSystem ? (
-                        <StatusBadge tone="neutral">Hệ thống</StatusBadge>
+                        <StatusBadge tone="neutral">Mặc định</StatusBadge>
                       ) : (
                         <StatusBadge tone="info">Tùy chỉnh</StatusBadge>
                       )}
@@ -342,7 +342,7 @@ export default function RolesPage() {
                             action="delete"
                             onClick={() => {
                               if ((role.staffCount || 0) > 0) {
-                                notify.error(`Không thể xóa vai trò này vì đã được giao cho ${role.staffCount} nhân viên`);
+                                notify.error(`Không xóa được vai trò này vì đã được giao cho ${role.staffCount} nhân viên`);
                                 return;
                               }
                               setRoleToDelete(role);
@@ -370,7 +370,7 @@ export default function RolesPage() {
         <AdminDialog
           open={isCreateDialogOpen}
           onClose={() => setIsCreateDialogOpen(false)}
-          title="Tạo vai trò mới"
+          title="Thêm vai trò"
           size="sm"
           mode="form"
           dirty={isCreateDirty}
@@ -379,7 +379,7 @@ export default function RolesPage() {
             <AdminDialogFooter
               onCancel={() => setIsCreateDialogOpen(false)}
               onSubmit={handleCreate}
-              submitText="Tạo mới"
+              submitText="Thêm vai trò"
               busy={createMutation.isPending}
             />
           }

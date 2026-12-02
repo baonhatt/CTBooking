@@ -53,6 +53,9 @@ import {
 // Branches listed in the table row; the rest collapse into a +N chip with a tooltip
 const MAX_BRANCHES_SHOWN = 2;
 
+// Under the locked email of the edit form: nobody changes a staff email, the Super Admin included (the server's words)
+const STAFF_EMAIL_LOCKED_HINT = 'Email đăng nhập không đổi được. Cần email khác thì tạo tài khoản nhân viên mới.';
+
 interface Staff {
   id: number;
   email: string;
@@ -222,7 +225,7 @@ export default function StaffPage() {
       queryClient.invalidateQueries({ queryKey: ['staff', page, pageSize, search, filterRole, filterBranch] });
     },
     onError: (err: any) => {
-      notify.error(err, 'Tạo nhân viên thất bại');
+      notify.error(err, 'Không tạo được nhân viên');
     }
   });
 
@@ -243,7 +246,7 @@ export default function StaffPage() {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
     },
     onError: (err: any) => {
-      notify.error(err, 'Cập nhật nhân viên thất bại');
+      notify.error(err, 'Không lưu được nhân viên');
     }
   });
 
@@ -261,7 +264,7 @@ export default function StaffPage() {
       queryClient.invalidateQueries({ queryKey: ['staff'] });
     },
     onError: (err: any) => {
-      notify.error(err, 'Xóa nhân viên thất bại');
+      notify.error(err, 'Không xóa được nhân viên');
     }
   });
 
@@ -286,7 +289,7 @@ export default function StaffPage() {
       setSelectedStaff(null);
     },
     onError: (err: any) => {
-      notify.error(err, 'Đặt lại mật khẩu thất bại');
+      notify.error(err, 'Không đặt lại được mật khẩu');
     }
   });
 
@@ -518,7 +521,7 @@ export default function StaffPage() {
       handleLogout={handleLogout}
     >
       <div className="space-y-6">
-        <PageHeader title="Quản lý nhân viên" description={`Tổng cộng ${staffData?.total || 0} nhân viên trong hệ thống`} />
+        <PageHeader title="Tài khoản nhân viên" description={`Tổng cộng ${staffData?.total || 0} nhân viên trong hệ thống`} />
 
         {/* TOOLBAR */}
         <div className={`${ADMIN_CARD} flex flex-col items-start justify-between gap-4 p-4 xl:flex-row xl:items-center`}>
@@ -595,7 +598,7 @@ export default function StaffPage() {
                 }}
                 className={`${ADMIN_BTN_PRIMARY} gap-2`}
               >
-                <Plus className="h-4 w-4" /> Tạo nhân viên
+                <Plus className="h-4 w-4" /> Thêm nhân viên
               </Button>
             )}
           </div>
@@ -611,7 +614,7 @@ export default function StaffPage() {
                   <TableHead className={ADMIN_TH}>Nhân viên</TableHead>
                   <TableHead className={ADMIN_TH}>SĐT</TableHead>
                   <TableHead className={ADMIN_TH}>Vai trò</TableHead>
-                  <TableHead className={ADMIN_TH}>Chi nhánh</TableHead>
+                  <TableHead className={ADMIN_TH}>Chi nhánh phụ trách</TableHead>
                   <TableHead className={ADMIN_TH}>Trạng thái</TableHead>
                   <TableHead className={`hidden xl:table-cell ${ADMIN_TH}`}>Đăng nhập cuối</TableHead>
                   <TableHead className={`hidden 2xl:table-cell ${ADMIN_TH}`}>Ngày tạo</TableHead>
@@ -726,7 +729,7 @@ export default function StaffPage() {
         <AdminDialog
           open={isCreateDialogOpen}
           onClose={closeCreateDialog}
-          title="Tạo nhân viên mới"
+          title="Thêm nhân viên"
           size="md"
           mode="form"
           dirty={isCreateDirty}
@@ -781,7 +784,7 @@ export default function StaffPage() {
             {renderRoleField('create')}
             <div>
               <div className="flex items-center justify-between">
-                <Label>Chi nhánh</Label>
+                <Label>Chi nhánh phụ trách</Label>
                 {renderSelectAllBranches('create')}
               </div>
               <div className="mt-2 grid max-h-40 grid-cols-2 gap-2 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2">
@@ -802,7 +805,7 @@ export default function StaffPage() {
             </div>
             <div className="flex items-start gap-2 px-1 text-xs text-gray-500">
               <Info className="mt-0.5 h-3.5 w-3.5 text-blue-400/70" />
-              <span>Mật khẩu được tạo tự động và chỉ hiển thị một lần sau khi tạo. Hãy ghi lại và chuyển cho nhân viên.</span>
+              <span>Mật khẩu được tạo tự động và gửi vào email của nhân viên. Mật khẩu cũng hiện một lần sau khi tạo, phòng khi thư chưa tới.</span>
             </div>
           </form>
         </AdminDialog>
@@ -833,8 +836,14 @@ export default function StaffPage() {
             className="space-y-4"
           >
             <button type="submit" className="hidden" aria-hidden="true" tabIndex={-1} />
-            <FormField label="Email" helper="Email dùng để đăng nhập nên không thể thay đổi.">
-              <Input value={formData.email} readOnly className={`${ADMIN_INPUT} cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500`} />
+            <FormField label="Email" htmlFor="fmi_staff_edit_email" helper={STAFF_EMAIL_LOCKED_HINT}>
+              <Input
+                id="fmi_staff_edit_email"
+                value={formData.email}
+                disabled
+                readOnly
+                className={`${ADMIN_INPUT} cursor-not-allowed border-slate-200 bg-slate-100 text-slate-500`}
+              />
             </FormField>
             <FormField label="Họ tên" required error={errors.fullname}>
               <Input
@@ -869,7 +878,7 @@ export default function StaffPage() {
             )}
             <div>
               <div className="flex items-center justify-between">
-                <Label>Chi nhánh</Label>
+                <Label>Chi nhánh phụ trách</Label>
                 {!selectedStaff?.isSuperAdmin && renderSelectAllBranches('edit')}
               </div>
               {selectedStaff?.isSuperAdmin ? (
@@ -914,8 +923,8 @@ export default function StaffPage() {
               <Info className="mt-0.5 h-3.5 w-3.5 text-blue-400/70" />
               <span>
                 {selectedStaff?.forcePasswordChange
-                  ? 'Người dùng chưa đổi mật khẩu lần đầu.'
-                  : 'Người dùng đã đổi mật khẩu lần đầu.'}
+                  ? 'Nhân viên chưa đổi mật khẩu lần đầu.'
+                  : 'Nhân viên đã đổi mật khẩu lần đầu.'}
               </span>
             </div>
           </form>
@@ -1029,7 +1038,7 @@ export default function StaffPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     {selectedStaff.isSuperAdmin && <StatusBadge tone="info">Siêu quản trị</StatusBadge>}
-                    {selectedStaff.forcePasswordChange && <StatusBadge tone="warning">Yêu cầu đổi mật khẩu</StatusBadge>}
+                    {selectedStaff.forcePasswordChange && <StatusBadge tone="warning">Chờ đổi mật khẩu</StatusBadge>}
                     {selectedStaff.isActive === false ? (
                       <StatusBadge status="inactive" />
                     ) : (
@@ -1070,7 +1079,7 @@ export default function StaffPage() {
                   <div className="space-y-2 pt-2">
                     <div className="flex items-center gap-2">
                       <Building2 className="h-3.5 w-3.5 text-slate-400" />
-                      <Label className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Chi nhánh quản lý</Label>
+                      <Label className="text-[11px] font-medium uppercase tracking-wider text-slate-500">Chi nhánh phụ trách</Label>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {selectedStaff.isSuperAdmin ? (

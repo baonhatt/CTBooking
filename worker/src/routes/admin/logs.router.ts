@@ -51,7 +51,7 @@ logsRouter.get('/api/admin/email-logs', requireStaffAuth, requirePermission('ema
 
     return c.json(r, 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: err?.message || 'Internal error' }, 500);
+    return c.json({ status: 'error', message: err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 
@@ -85,7 +85,7 @@ logsRouter.get('/api/admin/users', requireStaffAuth, requirePermission('users', 
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -113,11 +113,11 @@ logsRouter.get('/api/admin/users/:id', requireStaffAuth, requirePermission('user
       id
     );
 
-    if (!r) return c.json({ status: 'error', message: 'Không tìm thấy' }, 404);
+    if (!r) return c.json({ status: 'error', message: 'Không tìm thấy khách hàng' }, 404);
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -126,11 +126,11 @@ logsRouter.get('/api/admin/users/:id', requireStaffAuth, requirePermission('user
 logsRouter.patch('/api/admin/users/:id/active', requireStaffAuth, requirePermission('users', 'lock'), async (c) => {
   try {
     const id = Number(c.req.param('id'));
-    if (!Number.isFinite(id) || id <= 0) return c.json({ status: 'error', message: 'Mã khách hàng không hợp lệ' }, 400);
+    if (!Number.isFinite(id) || id <= 0) return c.json({ status: 'error', message: 'Không tìm thấy khách hàng' }, 400);
 
     const body: any = await c.req.json().catch(() => ({}));
     if (typeof body?.is_active !== 'boolean') {
-      return c.json({ status: 'error', message: 'Thiếu trạng thái tài khoản (is_active)' }, 400);
+      return c.json({ status: 'error', message: 'Thiếu trạng thái khóa hay mở' }, 400);
     }
 
     const db = drizzle(c.env.cinema_db, { schema });
@@ -147,7 +147,7 @@ logsRouter.patch('/api/admin/users/:id/active', requireStaffAuth, requirePermiss
     return c.json(r);
   } catch (err: any) {
     const errStatus = Number(err?.statusCode) || 500;
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, errStatus as any);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, errStatus as any);
   }
 });
 
@@ -193,7 +193,7 @@ logsRouter.get('/api/admin/audit-logs', requireStaffAuth, requirePermission('aud
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -202,10 +202,10 @@ logsRouter.get('/api/admin/audit-logs/:id', requireStaffAuth, requirePermission(
   try {
     const db = drizzle(c.env.cinema_db, { schema });
     const r = await getAuditLogByIdImpl(db, { auditLogs: schema.auditLogs }, Number(c.req.param('id')));
-    if (!r) return c.json({ status: 'error', message: 'Không tìm thấy' }, 404);
+    if (!r) return c.json({ status: 'error', message: 'Không tìm thấy dữ liệu' }, 404);
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -227,7 +227,7 @@ logsRouter.get('/api/admin/email-preview', requireStaffAuth, requirePermission('
     const r = await getEmailPreviewImpl();
     return c.json(r, 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -241,7 +241,7 @@ logsRouter.post(
   async (c) => {
     try {
       if (!c.get('isSuperAdmin')) {
-        return c.json({ status: 'error', message: 'Chỉ Super Admin được gửi thư thử' }, 403);
+        return c.json({ status: 'error', message: 'Chỉ siêu quản trị được gửi email thử' }, 403);
       }
       const body: any = await c.req.json().catch(() => ({}));
       const slot = await takeTestMailSlot(c.env.SETTINGS_KV, Number(c.get('staffId')));
@@ -249,7 +249,7 @@ logsRouter.post(
         return c.json(
           {
             status: 'error',
-            message: `Đã gửi ${TEST_MAIL_LIMIT} thư thử trong 10 phút. Vui lòng đợi ${slot.waitSeconds} giây.`
+            message: `Đã gửi ${TEST_MAIL_LIMIT} email thử trong 10 phút. Vui lòng đợi ${slot.waitSeconds} giây.`
           },
           429
         );
@@ -257,7 +257,7 @@ logsRouter.post(
       const r = await sendTestEmailImpl(String(body?.templateId || ''), String(body?.toEmail || ''), getMailer(c));
       return c.json(r, r.status === 'error' ? 400 : 200);
     } catch (err: any) {
-      return c.json({ status: 'error', message: String(err?.message || 'Không gửi được thư thử') }, 500);
+      return c.json({ status: 'error', message: String(err?.message || 'Không gửi được email thử') }, 500);
     }
   }
 );

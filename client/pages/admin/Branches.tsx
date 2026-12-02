@@ -63,7 +63,7 @@ import { formatVnDateTime } from '@/lib/format';
 
 // Shown when staff try to hide the default branch; the same words as the server's refusal
 const DEFAULT_BRANCH_HIDE_MESSAGE =
-  'Không thể ẩn chi nhánh mặc định. Vui lòng thiết lập chi nhánh khác làm mặc định trước.';
+  'Chi nhánh mặc định không ngừng hoạt động được. Hãy đặt chi nhánh khác làm mặc định trước.';
 
 interface Branch {
   id: number;
@@ -274,7 +274,7 @@ export default function BranchesPage() {
     const { branch } = statusAction;
     if (branch.is_open) {
       if (branch.is_default) {
-        notify.error('Không thể đóng cửa chi nhánh mặc định');
+        notify.error('Chi nhánh mặc định không đóng cửa được');
         return;
       }
       if (branch.pending_bookings_count > 0) {
@@ -334,7 +334,7 @@ export default function BranchesPage() {
               </Button>
             </form>
             <div className="flex h-10 items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3">
-              <span className="whitespace-nowrap text-sm font-medium text-slate-600">Chỉ hiện khả dụng</span>
+              <span className="whitespace-nowrap text-sm font-medium text-slate-600">Chỉ hiện đang hoạt động</span>
               <Switch
                 checked={showActiveOnly}
                 onCheckedChange={setShowActiveOnly}
@@ -364,7 +364,7 @@ export default function BranchesPage() {
             </Button>
             {hasPermission('branches', 'create') && (
               <Button onClick={openCreate} className={`${ADMIN_BTN_PRIMARY} gap-2`}>
-                <Plus className="h-4 w-4" /> Thêm mới
+                <Plus className="h-4 w-4" /> Thêm chi nhánh
               </Button>
             )}
           </div>
@@ -382,7 +382,7 @@ export default function BranchesPage() {
                   <TableHead className={ADMIN_TH}>Địa chỉ</TableHead>
                   <TableHead className={`hidden 2xl:table-cell ${ADMIN_TH}`}>Liên hệ</TableHead>
                   <TableHead className={`text-center ${ADMIN_TH}`}>Mặc định</TableHead>
-                  <TableHead className={`text-center ${ADMIN_TH}`}>Cửa hàng</TableHead>
+                  <TableHead className={`text-center ${ADMIN_TH}`}>Mở cửa</TableHead>
                   <TableHead className={`text-center ${ADMIN_TH}`}>Trạng thái</TableHead>
                   <TableHead className={`text-right ${ADMIN_TH}`}>Thao tác</TableHead>
                 </TableRow>
@@ -519,13 +519,13 @@ export default function BranchesPage() {
         open={statusAction?.kind === 'open'}
         onOpenChange={(open) => !open && setStatusAction(null)}
         variant={statusAction?.branch.is_open ? 'warning' : 'info'}
-        title="Thay đổi trạng thái cửa hàng"
+        title="Mở hoặc đóng cửa chi nhánh"
         description={
           statusAction && (
             <span className="block space-y-3">
               <span className="block">
                 {statusAction.branch.is_open
-                  ? 'Bạn có chắc chắn muốn ĐÓNG CỬA chi nhánh này? Khách hàng sẽ không thể đặt vé mới.'
+                  ? 'Bạn có chắc chắn muốn ĐÓNG CỬA chi nhánh này? Khách sẽ không đặt vé mới được.'
                   : 'Bạn có chắc chắn muốn MỞ CỬA chi nhánh này?'}
               </span>
               {statusAction.branch.is_open && statusAction.branch.paid_unused_count > 0 && (
@@ -535,7 +535,7 @@ export default function BranchesPage() {
                     Cảnh báo: Có {statusAction.branch.paid_unused_count} vé đã thanh toán chưa sử dụng!
                   </span>
                   <span className="block rounded border border-amber-100 bg-white/50 p-2">
-                    <span className="mb-1 block text-[11px] font-bold uppercase text-amber-600">Danh sách mã vé (để sao chép):</span>
+                    <span className="mb-1 block text-[11px] font-bold uppercase text-amber-600">Danh sách mã đặt vé (để sao chép):</span>
                     <code className="break-all text-xs leading-relaxed text-slate-700">
                       {unusedCodes === null
                         ? 'Đang tải...'
@@ -564,7 +564,7 @@ export default function BranchesPage() {
         open={statusAction?.kind === 'active'}
         onOpenChange={(open) => !open && setStatusAction(null)}
         variant="warning"
-        title="Thay đổi trạng thái"
+        title="Kích hoạt hoặc ngừng hoạt động chi nhánh"
         description={`Bạn có chắc chắn muốn ${statusAction?.branch.is_active ? 'ngừng hoạt động' : 'kích hoạt'} chi nhánh này?`}
         busy={isChangingStatus}
         onConfirm={handleConfirmActiveToggle}
@@ -1225,7 +1225,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (hasFormError) {
-      notify.error('Vui lòng sửa các trường báo lỗi trước khi lưu');
+      notify.error('Vui lòng sửa các ô báo lỗi trước khi lưu');
       return;
     }
     setIsLoading(true);
@@ -1310,7 +1310,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                 <Info className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
                   Bạn sửa được thông tin hiển thị của chi nhánh. Tài khoản ngân hàng, hạn sử dụng vé, thông tin pháp lý, chi
-                  nhánh mặc định, ẩn / hiện và đóng / mở cửa do siêu quản trị quản lý.
+                  nhánh mặc định, kích hoạt / ngừng hoạt động và đóng / mở cửa do siêu quản trị quản lý.
                 </span>
               </p>
             )}
@@ -1332,7 +1332,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                     label="Mã chi nhánh"
                     required
                     helper={
-                      data.id !== 0 ? 'Mã chi nhánh được khóa sau khi tạo vì các vé và đơn hàng đang dùng mã này.' : undefined
+                      data.id !== 0 ? 'Mã chi nhánh được khóa sau khi tạo vì các vé và đơn đang dùng mã này.' : undefined
                     }
                   >
                     <div className="flex gap-2">
@@ -1417,7 +1417,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                           setFormData((prev) => ({ ...prev, banner_images: JSON.stringify(nextImages) }));
                           notify.success(`Đã tải lên ${uploadedUrls.length} ảnh banner`);
                         } catch (err: any) {
-                          notify.error(err, 'Tải ảnh banner thất bại');
+                          notify.error(err, 'Không tải được ảnh banner');
                         } finally {
                           setIsUploadingBanner(false);
                           e.target.value = '';
@@ -1769,7 +1769,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       <div className="flex-1">
                         <Input
                           type="text"
-                          placeholder="Nhãn (vd: Người đại diện)"
+                          placeholder="Nhãn (Ví dụ: Người đại diện)"
                           aria-label="Nhãn thông tin pháp lý"
                           value={info.label}
                           onChange={(e) => updateExtraInfo(idx, 'label', e.target.value)}
@@ -1801,7 +1801,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                   {(!settingsData.extra_info || settingsData.extra_info.length === 0) && (
                     <div className="py-6 text-center">
                       <p className="text-sm italic text-slate-400">
-                        Chưa có thông tin pháp lý. Nhấn nút phía trên để thêm.
+                        Chưa có thông tin pháp lý. Bấm nút phía trên để thêm.
                       </p>
                     </div>
                   )}

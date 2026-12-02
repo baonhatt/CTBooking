@@ -47,7 +47,7 @@ const FIELD_LABELS: Record<string, string> = {
   is_open: 'Đang mở cửa',
   branch_id: 'Chi nhánh',
   branch_ids: 'Chi nhánh áp dụng',
-  branchIds: 'Chi nhánh',
+  branchIds: 'Chi nhánh phụ trách',
   all_branches: 'Tất cả chi nhánh',
   display_order: 'Thứ tự hiển thị',
   cover_image: 'Ảnh bìa',
@@ -83,7 +83,7 @@ const FIELD_LABELS: Record<string, string> = {
   movie_scope: 'Phim áp dụng',
   movie_ids: 'Phim',
   features: 'Đặc điểm',
-  is_member_only: 'Chỉ dành cho hội viên',
+  is_member_only: 'Chỉ dành cho thành viên',
   min_group_size: 'Số người tối thiểu',
   max_group_size: 'Số người tối đa',
   min_players: 'Số người chơi tối thiểu',
@@ -123,10 +123,10 @@ const FIELD_LABELS: Record<string, string> = {
   fullname: 'Họ tên',
   avatar: 'Ảnh đại diện',
   isSuperAdmin: 'Siêu quản trị',
-  forcePasswordChange: 'Bắt đổi mật khẩu',
+  forcePasswordChange: 'Chờ đổi mật khẩu',
   roleIds: 'Vai trò',
   permissionIds: 'Quyền',
-  isSystem: 'Vai trò hệ thống',
+  isSystem: 'Vai trò mặc định',
   level: 'Cấp',
   // site media
   section: 'Vị trí',
@@ -140,7 +140,7 @@ const FIELD_LABELS: Record<string, string> = {
   payment_status: 'Trạng thái thanh toán',
   confirmed_by_staff_id: 'Nhân viên xác nhận',
   forced_by: 'Duyệt bởi',
-  pay_txt_code: 'Mã thanh toán',
+  pay_txt_code: 'Nội dung chuyển khoản',
   booking_id: 'Đơn',
   amount: 'Số tiền',
   amount_received: 'Số tiền nhận',
@@ -169,10 +169,10 @@ const FIELD_LABELS: Record<string, string> = {
 /** Code values shown in words (the same code can mean different things in different fields) */
 const VALUE_LABELS: Record<string, Record<string, string>> = {
   type: { movie: 'Phim', vr: 'VR' },
-  scope: { all: 'Tất cả', movie: 'Gói phim', vr: 'Gói VR' },
+  scope: { all: 'Cả phim và VR', movie: 'Chỉ phim', vr: 'Chỉ VR' },
   movie_scope: { selected: 'Phim đã chọn', all_at_branch: 'Mọi phim của chi nhánh' },
   discount_type: { percent: 'Phần trăm', fixed: 'Số tiền cố định' },
-  status: { draft: 'Nháp', published: 'Đã đăng', archived: 'Lưu trữ' },
+  status: { draft: 'Bản nháp', published: 'Đã xuất bản', archived: 'Lưu trữ' },
   payment_status: {
     paid: 'Đã thanh toán',
     pending: 'Chờ thanh toán',
@@ -184,7 +184,7 @@ const VALUE_LABELS: Record<string, Record<string, string>> = {
   how: {
     handled: 'Đã xử lý',
     confirmed: 'Xác nhận vé',
-    resent: 'Gửi lại email',
+    resent: 'Gửi lại email vé',
     paid: 'Đơn đã thanh toán',
     sent_later: 'Đã gửi lại thành công'
   }

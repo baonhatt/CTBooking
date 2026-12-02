@@ -4,7 +4,7 @@ import { buildAuditPayload } from '../../lib/audit-utils';
 import { addRequiredPermissions } from '../../../shared/permission-rules';
 import { PERMISSIONS_SEED } from '../../lib/rbac-seed';
 
-const SUPER_ADMIN_ONLY_MESSAGE = 'Chỉ Super Admin mới được quản lý vai trò';
+const SUPER_ADMIN_ONLY_MESSAGE = 'Chỉ siêu quản trị mới được quản lý vai trò';
 const MAX_ROLE_NAME_LENGTH = 100;
 // Levels offered by the role form (see roleConstants on the client)
 const MIN_ROLE_LEVEL = 0;
@@ -198,7 +198,7 @@ export async function getRoleByIdImpl(db: any, tables: any, id: number) {
 
   const [role] = await db.select().from(roles).where(eq(roles.id, id)).limit(1);
   if (!role) {
-    return { status: 'error', message: 'Role not found' };
+    return { status: 'error', message: 'Không tìm thấy vai trò' };
   }
 
   const permData = await db
@@ -278,7 +278,7 @@ export async function createRoleImpl(
   // Check if role name already exists
   const [existing] = await db.select().from(roles).where(eq(roles.name, name)).limit(1);
   if (existing) {
-    return { status: 'error', message: 'Role name đã tồn tại' };
+    return { status: 'error', message: 'Tên vai trò đã có' };
   }
 
   // Create role
@@ -312,7 +312,7 @@ export async function createRoleImpl(
       'create',
       'role',
       newRole.id,
-      `Tạo role: ${name}`,
+      `Tạo vai trò: ${name}`,
       staffInfo.id,
       staffInfo.email,
       staffInfo.fullname,
@@ -323,7 +323,7 @@ export async function createRoleImpl(
 
   return {
     status: 'success',
-    message: 'Đã tạo role thành công',
+    message: 'Đã tạo vai trò',
     role: {
       id: newRole.id,
       name: newRole.name
@@ -355,7 +355,7 @@ export async function updateRoleImpl(
   // Check if role exists
   const [existing] = await db.select().from(roles).where(eq(roles.id, id)).limit(1);
   if (!existing) {
-    return { status: 'error', message: 'Role not found' };
+    return { status: 'error', message: 'Không tìm thấy vai trò' };
   }
 
   if (name !== undefined && (!name || name.length > MAX_ROLE_NAME_LENGTH)) {
@@ -363,7 +363,7 @@ export async function updateRoleImpl(
   }
   // The seed finds system roles by name, so renaming one would make the next seed add a second copy
   if (existing.isSystem && name !== undefined && name !== existing.name) {
-    return { status: 'error', message: 'Không thể đổi tên vai trò hệ thống' };
+    return { status: 'error', message: 'Không đổi tên được vai trò mặc định' };
   }
   // A role made before the form had levels keeps its level; any other change must stay inside the form's range
   if (level !== undefined && level !== existing.level && !isValidRoleLevel(level)) {
@@ -383,7 +383,7 @@ export async function updateRoleImpl(
   if (name && name !== existing.name) {
     const [nameCheck] = await db.select().from(roles).where(eq(roles.name, name)).limit(1);
     if (nameCheck) {
-      return { status: 'error', message: 'Role name đã tồn tại' };
+      return { status: 'error', message: 'Tên vai trò đã có' };
     }
   }
 
@@ -427,7 +427,7 @@ export async function updateRoleImpl(
       'update',
       'role',
       id,
-      `Cập nhật role: ${existing.name}`,
+      `Cập nhật vai trò: ${existing.name}`,
       staffInfo.id,
       staffInfo.email,
       staffInfo.fullname,
@@ -438,7 +438,7 @@ export async function updateRoleImpl(
 
   return {
     status: 'success',
-    message: 'Đã cập nhật role thành công'
+    message: 'Đã lưu vai trò'
   };
 }
 
@@ -457,12 +457,12 @@ export async function deleteRoleImpl(
   // Check if role exists
   const [existing] = await db.select().from(roles).where(eq(roles.id, id)).limit(1);
   if (!existing) {
-    return { status: 'error', message: 'Role not found' };
+    return { status: 'error', message: 'Không tìm thấy vai trò' };
   }
 
   // Cannot delete system roles
   if (existing.isSystem) {
-    return { status: 'error', message: 'Không thể xóa system role' };
+    return { status: 'error', message: 'Không xóa được vai trò mặc định' };
   }
 
   // A role still held by a staff member who is not deleted cannot be deleted. This counts the same staff as the
@@ -478,7 +478,7 @@ export async function deleteRoleImpl(
     .limit(1);
 
   if (staffCheck) {
-    return { status: 'error', message: 'Role đang được gán cho nhân viên, không thể xóa' };
+    return { status: 'error', message: 'Vai trò đang được giao cho nhân viên nên chưa xóa được' };
   }
 
   const deletionTimestamp = new Date().toISOString();
@@ -504,7 +504,7 @@ export async function deleteRoleImpl(
       'delete',
       'role',
       id,
-      `Xóa role: ${existing.name}`,
+      `Xóa vai trò: ${existing.name}`,
       staffInfo.id,
       staffInfo.email,
       staffInfo.fullname,
@@ -515,7 +515,7 @@ export async function deleteRoleImpl(
 
   return {
     status: 'success',
-    message: 'Đã xóa role thành công'
+    message: 'Đã xóa vai trò'
   };
 }
 
@@ -538,7 +538,7 @@ export async function restoreRoleImpl(
     .where(and(eq(roles.id, id), isNotNull(roles.deleted_at)))
     .limit(1);
   if (!existing) {
-    return { status: 'error', code: 'not_found', message: 'Role not found or not deleted' };
+    return { status: 'error', code: 'not_found', message: 'Không tìm thấy vai trò đã xóa' };
   }
 
   // Check constraint: Active role with same name?
@@ -549,7 +549,7 @@ export async function restoreRoleImpl(
     .limit(1);
 
   if (activeRoleWithSameName) {
-    return { status: 'error', code: 'conflict', message: `Không thể khôi phục: Đã có vai trò "${existing.name}" đang hoạt động` };
+    return { status: 'error', code: 'conflict', message: `Chưa khôi phục được: đã có vai trò "${existing.name}" đang hoạt động` };
   }
 
   // Restore by setting deleted_at to null
@@ -566,7 +566,7 @@ export async function restoreRoleImpl(
       'restore',
       'role',
       id,
-      `Restore role: ${existing.name}`,
+      `Khôi phục vai trò: ${existing.name}`,
       staffInfo.id,
       staffInfo.email,
       staffInfo.fullname,
@@ -577,7 +577,7 @@ export async function restoreRoleImpl(
 
   return {
     status: 'success',
-    message: 'Đã restore role thành công'
+    message: 'Đã khôi phục vai trò'
   };
 }
 

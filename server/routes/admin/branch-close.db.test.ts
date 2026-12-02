@@ -35,7 +35,7 @@ describe('hiding a branch while customers pay (B4)', () => {
     customerPaying();
     await expect(toggleBranchStatusImpl(db, tables, 2, staffInfo)).rejects.toMatchObject({
       statusCode: 400,
-      message: expect.stringContaining('Không thể ẩn chi nhánh lúc này. Có 1 khách hàng')
+      message: expect.stringContaining('Chưa ngừng hoạt động được: còn 1 đơn đang chờ khách thanh toán')
     });
     expect(branch(2).is_active).toBe(1);
   });
@@ -63,7 +63,7 @@ describe('closing a branch (B20: a refusal is a 400 with its message)', () => {
     customerPaying();
     await expect(toggleBranchOpenImpl(db, tables, 2, staffInfo)).rejects.toMatchObject({
       statusCode: 400,
-      message: expect.stringContaining('Không thể đóng cửa chi nhánh lúc này')
+      message: expect.stringContaining('Chưa đóng cửa được: còn')
     });
     expect(branch(2).is_open).toBe(1);
   });
@@ -122,7 +122,7 @@ describe('deleting a branch that may not be deleted (N4, 02/12)', () => {
   it('the default branch is refused with a 400 (the route answers 400, not 500)', async () => {
     await expect(deleteBranchImpl(db, deleteTables, 1, staffInfo)).rejects.toMatchObject({
       statusCode: 400,
-      message: 'Không thể xóa chi nhánh mặc định'
+      message: 'Không xóa được chi nhánh mặc định'
     });
   });
 
@@ -132,7 +132,7 @@ describe('deleting a branch that may not be deleted (N4, 02/12)', () => {
     ]);
     await expect(deleteBranchImpl(db, deleteTables, 2, staffInfo)).rejects.toMatchObject({
       statusCode: 400,
-      message: 'Không thể xóa chi nhánh vì có 1 giao dịch trong lịch sử'
+      message: 'Không xóa được chi nhánh vì có 1 đơn trong lịch sử'
     });
     expect(raw.prepare('SELECT deleted_at FROM branches WHERE id = 2').get().deleted_at).toBeNull();
   });

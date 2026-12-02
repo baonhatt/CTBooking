@@ -50,7 +50,7 @@ rolesRouter.get('/api/admin/roles', requireStaffAuth, requirePermission('roles',
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -84,7 +84,7 @@ rolesRouter.get('/api/admin/roles/:id', requireStaffAuth, requirePermission('rol
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -121,7 +121,7 @@ rolesRouter.post('/api/admin/roles', requireStaffAuth, requirePermission('roles'
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -163,7 +163,7 @@ rolesRouter.put('/api/admin/roles/:id', requireStaffAuth, requirePermission('rol
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -201,7 +201,7 @@ rolesRouter.delete('/api/admin/roles/:id', requireStaffAuth, requirePermission('
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -225,7 +225,7 @@ rolesRouter.post('/api/admin/roles/:id/restore', requireStaffAuth, requirePermis
     if (r.status === 'error') return c.json(r, RESTORE_ERROR_STATUS[(r as any).code] || 400);
     return c.json(r, 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: err.message || 'Lỗi máy chủ nội bộ' }, err.statusCode || 500);
+    return c.json({ status: 'error', message: err.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, err.statusCode || 500);
   }
 });
 
@@ -246,7 +246,7 @@ rolesRouter.get('/api/admin/deleted/roles', requireStaffAuth, requirePermission(
 
     return c.json(r, 200);
   } catch (err) {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 
@@ -258,7 +258,7 @@ rolesRouter.get('/api/admin/permissions', requireStaffAuth, requirePermission('r
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 

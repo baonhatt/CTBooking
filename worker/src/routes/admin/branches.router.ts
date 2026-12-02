@@ -28,7 +28,7 @@ export function staffHasBranch(c: Context, branchId: number): boolean {
 
 const OTHER_BRANCH_MESSAGE = 'Bạn không có quyền với chi nhánh này';
 // Creating, hiding, deleting and restoring branches stay with the Super Admin whatever a role holds
-const SUPER_ADMIN_ONLY_BRANCH_MESSAGE = 'Chỉ Super Admin được thêm, ẩn / hiện, xóa hoặc khôi phục chi nhánh';
+const SUPER_ADMIN_ONLY_BRANCH_MESSAGE = 'Chỉ siêu quản trị được thêm, kích hoạt / ngừng hoạt động, xóa hoặc khôi phục chi nhánh';
 
 type Variables = { staffId?: number; staffEmail?: string; staffFullname?: string; isSuperAdmin?: boolean; staffPermissions?: Array<{ module: string; action: string }>; staffBranchIds?: number[]; };
 const branchesRouter = new Hono<{ Bindings: any; Variables: Variables }>();
@@ -49,7 +49,7 @@ branchesRouter.get('/api/admin/branches/options', requireStaffAuth, async (c) =>
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -76,7 +76,7 @@ branchesRouter.get('/api/admin/branches', requireStaffAuth, requirePermission('b
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -91,7 +91,7 @@ branchesRouter.get('/api/admin/branches/:id/unused-codes', requireStaffAuth, req
     const r = await listBranchUnusedCodesImpl(db, { bookings: schema.bookings }, id);
     return c.json(r, 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 
@@ -109,7 +109,7 @@ branchesRouter.get('/api/admin/branches/:id', requireStaffAuth, requirePermissio
 
     return c.json({ branch }, 200);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -134,7 +134,7 @@ branchesRouter.post('/api/admin/branches', requireStaffAuth, requirePermission('
 
     return c.json({ status: 'success', branch: r.item });
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, err?.statusCode === 400 ? 400 : 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, err?.statusCode === 400 ? 400 : 500);
   }
 });
 
@@ -169,7 +169,7 @@ branchesRouter.put('/api/admin/branches/:id', requireStaffAuth, requirePermissio
     return c.json({ status: 'success', branch: r });
   } catch (err: any) {
     const status = err?.statusCode === 400 || err?.statusCode === 403 ? err.statusCode : 500;
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, status);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, status);
   }
 });
 
@@ -207,7 +207,7 @@ branchesRouter.delete('/api/admin/branches/:id', requireStaffAuth, requirePermis
   } catch (err: any) {
     // a refused delete (default branch, still linked, has orders) is a 400 with its message, anything else a 500
     const status = err?.statusCode === 400 ? 400 : 500;
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, status);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, status);
   }
 });
 
@@ -243,7 +243,7 @@ branchesRouter.post(
     } catch (err: any) {
       // a refused change (400) or an unknown branch (404) is the staff member's message, anything else is a 500
       const status = err?.statusCode === 400 || err?.statusCode === 404 ? err.statusCode : 500;
-      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, status);
+      return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, status);
     }
   }
 );
@@ -258,7 +258,7 @@ branchesRouter.post(
       if (!staffHasBranch(c, id)) return c.json({ status: 'error', message: OTHER_BRANCH_MESSAGE }, 403);
       // Opening / closing a branch stays with the Super Admin (branches:edit covers the display details only)
       if (!c.get('isSuperAdmin')) {
-        return c.json({ status: 'error', message: 'Chỉ Super Admin được đóng / mở cửa chi nhánh' }, 403);
+        return c.json({ status: 'error', message: 'Chỉ siêu quản trị được đóng / mở cửa chi nhánh' }, 403);
       }
       const db = drizzle(c.env.cinema_db, { schema });
       const staffId = c.get('staffId');
@@ -280,7 +280,7 @@ branchesRouter.post(
     } catch (err: any) {
       // B20: a refused close (default branch, customers paying) is a 400 with its message, not a 500
       const status = err?.statusCode === 400 || err?.statusCode === 404 ? err.statusCode : 500;
-      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, status);
+      return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, status);
     }
   }
 );
@@ -307,7 +307,7 @@ branchesRouter.post(
 
       return c.json(r, 200);
     } catch (err: any) {
-      return c.json({ status: 'error', message: err.message || 'Lỗi máy chủ nội bộ' }, err.statusCode || 500);
+      return c.json({ status: 'error', message: err.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, err.statusCode || 500);
     }
   }
 );
@@ -339,7 +339,7 @@ branchesRouter.get(
 
       return c.json(r, 200);
     } catch (err) {
-      return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+      return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
     }
   }
 );

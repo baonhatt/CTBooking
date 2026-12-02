@@ -96,7 +96,7 @@ describe('formatAuditValue', () => {
     expect(formatAuditValue('genres', ['Hành động', 'Khoa học'])).toBe('Hành động, Khoa học');
     expect(formatAuditValue('type', 'vr')).toBe('VR');
     expect(formatAuditValue('discount_type', 'fixed')).toBe('Số tiền cố định');
-    expect(formatAuditValue('status', 'published')).toBe('Đã đăng');
+    expect(formatAuditValue('status', 'published')).toBe('Đã xuất bản');
   });
 
   it('shows branch names for branch ids, and #id when the name is unknown', () => {
@@ -145,7 +145,7 @@ describe('every kind of log line the server writes', () => {
     const after = '{"pay_txt_code":"CS482913057741","amount_received":300000,"amount_needed":350000,"bank_ref":"FT1"}';
     expect(auditNote(before)).toContain('Đơn #5');
     const labels = auditChanges(before, after).map((change) => change.label);
-    expect(labels).toEqual(['Mã thanh toán', 'Số tiền nhận', 'Số tiền cần', 'Mã giao dịch ngân hàng']);
+    expect(labels).toEqual(['Nội dung chuyển khoản', 'Số tiền nhận', 'Số tiền cần', 'Mã giao dịch ngân hàng']);
     expect(formatAuditValue('amount_received', 300000)).toBe(`${(300000).toLocaleString('vi-VN')} đ`);
   });
 

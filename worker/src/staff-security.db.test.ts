@@ -14,7 +14,7 @@ import { requireStaffAuth, isPublicAdminPath, FORCE_PASSWORD_CHANGE_MESSAGE } fr
 import { csrfRefusal } from './origin-policy';
 import authRouter from './routes/admin/auth.router';
 import staffRouter from './routes/admin/staff.router';
-import { createStaffImpl, updateStaffImpl } from '../../server/routes/admin/staff-management';
+import { createStaffImpl, updateStaffImpl, STAFF_EMAIL_LOCKED_MESSAGE } from '../../server/routes/admin/staff-management';
 import { checkEmailAvailableImpl } from '../../server/routes/user/auth';
 
 const S = schema as any;
@@ -282,22 +282,29 @@ describe('staff email without case and spaces', () => {
     expect(result.message).toMatch(/khách hàng/);
   });
 
-  it('update: another staff email in a different case is refused, a new email is stored normalized', async () => {
+  it('update: nobody changes a staff email, the Super Admin included (A70): 400 with the message, the row unchanged', async () => {
+    const rootToken = await signIn('root@example.com', ROOT_PASSWORD);
+    const rowBefore = raw.prepare('SELECT email, fullname, updated_at FROM staffs WHERE id = 2').get();
+
+    for (const email of [' Other.Name@Example.com', 'root@example.com', 'third@example.com']) {
+      const result = await call('PUT', '/api/admin/staff/2', rootToken, { email, fullname: 'Renamed' });
+      expect(result.status).toBe(400);
+      expect(result.body.message).toBe(STAFF_EMAIL_LOCKED_MESSAGE);
+    }
+    expect(raw.prepare('SELECT email, fullname, updated_at FROM staffs WHERE id = 2').get()).toEqual(rowBefore);
+
+    // Without the router too, and for a staff member the Super Admin has just created
     const created: any = await createStaffImpl(holder.db, tables, null, { email: 'third@example.com', fullname: 'Third', branchIds: [1] }, SUPER_ADMIN);
-    const thirdId = created.staff.id;
+    const refused: any = await updateStaffImpl(holder.db, tables, null, created.staff.id, { email: 'fourth@example.com' }, SUPER_ADMIN);
+    expect(refused).toMatchObject({ status: 'error', message: STAFF_EMAIL_LOCKED_MESSAGE });
+    expect(raw.prepare('SELECT email FROM staffs WHERE id = ?').get(created.staff.id).email).toBe('third@example.com');
+  });
 
-    const clash: any = await updateStaffImpl(holder.db, tables, null, thirdId, { email: 'STAFF.TWO@example.com ' }, SUPER_ADMIN);
-    expect(clash.status).toBe('error');
-
-    insertRows(raw, 'users', [{ id: 3, fullname: 'Customer', phone: '0900000000', created_at: NOW, updated_at: NOW }]);
-    insertRows(raw, 'accounts', [{ id: 9, user_id: 3, email: 'Cus.Tomer@Example.com', login_type: 'email', is_active: 1 }]);
-    const customerClash: any = await updateStaffImpl(holder.db, tables, null, thirdId, { email: ' cus.tomer@EXAMPLE.com' }, SUPER_ADMIN);
-    expect(customerClash.status).toBe('error');
-    expect(customerClash.message).toMatch(/khách hàng/);
-
-    const changed: any = await updateStaffImpl(holder.db, tables, null, thirdId, { email: ' Other.Name@Example.com' }, SUPER_ADMIN);
-    expect(changed.status).toBe('success');
-    expect(raw.prepare('SELECT email FROM staffs WHERE id = ?').get(thirdId).email).toBe('other.name@example.com');
+  it('update: the Super Admin sending the same email in another case or with spaces is not a change, and it saves', async () => {
+    const rootToken = await signIn('root@example.com', ROOT_PASSWORD);
+    const result = await call('PUT', '/api/admin/staff/2', rootToken, { email: '  STAFF.two@example.COM ', fullname: 'Renamed' });
+    expect(result.status).toBe(200);
+    expect(raw.prepare('SELECT email, fullname FROM staffs WHERE id = 2').get()).toEqual({ email: LEGACY_EMAIL, fullname: 'Renamed' });
   });
 
   it('update: the edit form sending the same email in another case is not an email change', async () => {

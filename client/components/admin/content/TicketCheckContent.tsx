@@ -56,7 +56,7 @@ import { useSearchParams } from 'react-router-dom';
 // How the latest confirmation email of an order is shown to staff
 const EMAIL_STATE_LABEL: Record<string, string> = {
   sent: 'đã gửi',
-  failed: 'gửi thất bại',
+  failed: 'gửi không thành công',
   pending: 'đang gửi',
   none: 'chưa gửi'
 };
@@ -136,7 +136,7 @@ const WAITING_ISSUE_LABEL: Record<string, string> = {
 
 /**
  * The order's waiting money as ticks in the confirm dialog: every row ticked at first. The accepted money becomes the
- * order's payment; money left unticked stays in "Đơn cần xử lý" (for example to refund). Nothing ticked: the
+ * order's payment; money left unticked stays in "Việc cần xử lý" (for example to refund). Nothing ticked: the
  * confirmation itself is recorded as the payment, at the order's price.
  */
 function WaitingPaymentChoice({
@@ -155,7 +155,7 @@ function WaitingPaymentChoice({
   return (
     <span className="mt-3 block rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-xs text-slate-700">
       <span className="block font-bold text-slate-900">Khoản tiền khách đã chuyển cho đơn này</span>
-      <span className="mt-1 block text-slate-500">Chọn khoản được chấp nhận. Khoản không chọn vẫn nằm ở "Đơn cần xử lý".</span>
+      <span className="mt-1 block text-slate-500">Chọn khoản được chấp nhận. Khoản không chọn vẫn nằm ở "Việc cần xử lý".</span>
       {rows.map((row) => (
         <label key={row.id} className="mt-2 flex cursor-pointer items-start gap-2">
           <Checkbox checked={accepted.includes(row.id)} onCheckedChange={(on) => toggle(row.id, !!on)} className="mt-0.5" />
@@ -266,7 +266,7 @@ export default function TicketCheckContent() {
 
   const handleSearch = async (overrideCode?: string | React.MouseEvent) => {
     if (!hasPermission('ticket_check', 'scan')) {
-      setError('Bạn không có quyền quét/tìm vé');
+      setError('Bạn không có quyền tra cứu vé');
       return;
     }
     
@@ -274,7 +274,7 @@ export default function TicketCheckContent() {
     let searchCode = targetCode.trim().toUpperCase();
 
     if (!searchCode) {
-      setError('Vui lòng nhập mã vé hoặc đơn hàng');
+      setError('Vui lòng nhập mã đặt vé hoặc nội dung chuyển khoản');
       return;
     }
 
@@ -284,7 +284,7 @@ export default function TicketCheckContent() {
       const data = await getBookingByCodeApi(searchCode);
       setTicketInfo(data);
     } catch (err: any) {
-      setError(err.message || 'Không tìm thấy thông tin');
+      setError(err.message || 'Không tìm thấy đơn');
       setTicketInfo(null);
     } finally {
       setIsLoading(false);
@@ -306,10 +306,10 @@ export default function TicketCheckContent() {
           notify.success(
             'Thành công',
             isForce
-              ? 'Đã duyệt du di cho vé quá hạn vào cổng thành công!'
+              ? 'Đã cho khách vào dù vé đã hết hạn.'
               : isVR
                 ? 'Đã xác nhận khách vào phòng / trải nghiệm'
-                : 'Đã xác nhận cho khách vào cổng'
+                : 'Đã cho khách vào'
           );
 
           // Cập nhật giao diện ngay lập tức
@@ -367,7 +367,7 @@ export default function TicketCheckContent() {
         setConfirmOpen(false);
       }
     } catch (err: any) {
-      notify.error(err, 'Không thể thực hiện thao tác');
+      notify.error(err, 'Không thực hiện được thao tác');
       // Không đóng modal khi lỗi để nhân viên có thể xem thông báo lỗi
     } finally {
       setUseLoading(false); // Tắt hiệu ứng loading
@@ -399,8 +399,8 @@ export default function TicketCheckContent() {
   return (
     <div className="max-w-7xl mx-auto space-y-8 pb-20 animate-in fade-in duration-500">
       <PageHeader
-        title="Soát vé xem phim"
-        description="Nhập mã đơn hàng hoặc mã vé để tra cứu thông tin phim và trạng thái."
+        title="Soát vé"
+        description="Nhập mã đặt vé hoặc nội dung chuyển khoản để tra cứu đơn và trạng thái vé."
         actions={
           <>
             {branches.length > 0 && (
@@ -429,7 +429,7 @@ export default function TicketCheckContent() {
                 setCode('');
                 setTicketInfo(null);
                 setError(null);
-                notify.info('Đã xóa kết quả, sẵn sàng quét vé tiếp theo');
+                notify.info('Đã xóa kết quả, sẵn sàng soát vé tiếp theo');
               }}
               className={ADMIN_BTN_OUTLINE}
               title="Xóa kết quả"
@@ -448,7 +448,7 @@ export default function TicketCheckContent() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
             <Input
               className="pl-12 h-14 text-lg shadow-xl shadow-slate-100/50 border-slate-200 focus:ring-4 focus:ring-blue-100 rounded-2xl transition-all"
-              placeholder="Quét hoặc nhập mã đặt chỗ..."
+              placeholder="Quét hoặc nhập mã đặt vé..."
               autoFocus
               value={code}
               onChange={(e) => setCode(e.target.value)}
@@ -460,7 +460,7 @@ export default function TicketCheckContent() {
             disabled={isLoading || !hasPermission('ticket_check', 'scan')}
             className={`${ADMIN_BTN_PRIMARY} h-14 px-8 text-base`}
           >
-            {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Kiểm tra'}
+            {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Tra cứu'}
           </Button>
         </div>
 
@@ -469,7 +469,7 @@ export default function TicketCheckContent() {
             <Info size={16} />
           </div>
           <div className="text-xs text-amber-800 leading-relaxed">
-            <p className="font-medium mb-1">Hướng dẫn đối soát nhanh:</p>
+            <p className="font-medium mb-1">Cách tra cứu nhanh:</p>
             <p>
               Nhập mã đặt vé khách đưa (ví dụ{' '}
               <span className="font-mono font-bold bg-amber-200 px-1 rounded text-orange-700">8XK64QA9</span>), hoặc nội dung chuyển
@@ -517,7 +517,7 @@ export default function TicketCheckContent() {
                   Cảnh báo: vé mua khác chi nhánh!
                 </h4>
                 <p className="text-xs sm:text-sm text-amber-800 leading-relaxed">
-                  Vé này thuộc <span className="font-black underline bg-amber-200/70 px-1 rounded">{ticketInfo.branch_name || 'một chi nhánh khác'}</span>, nhưng bạn đang tra cứu tại <span className="font-black underline bg-amber-200/70 px-1 rounded">{currentBranchName}</span>. Bạn vẫn có thể thực hiện xác nhận vé nếu đồng ý.
+                  Vé này thuộc <span className="font-black underline bg-amber-200/70 px-1 rounded">{ticketInfo.branch_name || 'một chi nhánh khác'}</span>, nhưng bạn đang tra cứu tại <span className="font-black underline bg-amber-200/70 px-1 rounded">{currentBranchName}</span>. Bạn vẫn xác nhận được nếu khách đúng là chủ vé.
                 </p>
               </div>
             </Alert>
@@ -635,7 +635,7 @@ export default function TicketCheckContent() {
                       <div className="space-y-1">
                         <p className="text-xs font-medium text-purple-500">Hạn sử dụng (VR)</p>
                         <p className="text-sm font-semibold text-purple-700">
-                          {ticketInfo.expiry_date ? formatDate(ticketInfo.expiry_date) : 'Vô thời hạn'}
+                          {ticketInfo.expiry_date ? formatDate(ticketInfo.expiry_date) : 'Không thời hạn'}
                         </p>
                       </div>
                     ) : (
@@ -650,7 +650,7 @@ export default function TicketCheckContent() {
                           })()}
                         </p>
                         <p className="text-sm font-semibold text-red-500">
-                          {ticketInfo.expiry_date ? formatDate(ticketInfo.expiry_date) : 'Không giới hạn'}
+                          {ticketInfo.expiry_date ? formatDate(ticketInfo.expiry_date) : 'Không thời hạn'}
                         </p>
                       </div>
                     )}
@@ -661,7 +661,7 @@ export default function TicketCheckContent() {
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-4 border-t border-dashed border-orange-200">
                       {Number(ticketInfo.original_total_price) > 0 && (
                         <div className="bg-orange-50/60 border border-orange-100 rounded-xl p-3">
-                          <p className="text-[11px] font-bold uppercase text-orange-500">Tổng gốc</p>
+                          <p className="text-[11px] font-bold uppercase text-orange-500">Giá gốc</p>
                           <p className="text-sm font-semibold text-orange-700 line-through opacity-80">
                             {formatMoney(ticketInfo.original_total_price)}
                           </p>
@@ -716,7 +716,7 @@ export default function TicketCheckContent() {
                   <Mail size={20} />
                 </div>
                 <div className="w-full">
-                  <p className="text-xs font-medium text-slate-500">Email đối soát</p>
+                  <p className="text-xs font-medium text-slate-500">Email</p>
                   <p className="font-bold text-slate-700 break-all leading-tight">{ticketInfo.email}</p>
                 </div>
               </Card>
@@ -755,7 +755,7 @@ export default function TicketCheckContent() {
                   </h2>
 
                   <div className="flex flex-col items-center gap-1">
-                    <span className="text-xs font-medium text-slate-500">Mã vé</span>
+                    <span className="text-xs font-medium text-slate-500">Mã đặt vé</span>
                     <span
                       className={`text-5xl font-mono font-black ${
                         ticketInfo.is_used || ticketInfo.expired
@@ -775,7 +775,7 @@ export default function TicketCheckContent() {
                     <div className="mt-4 py-3 px-4 rounded-2xl bg-amber-50 text-amber-800 border border-amber-200 flex items-start gap-2 text-left">
                       <AlertTriangle size={18} className="mt-0.5 shrink-0" />
                       <p className="text-sm">
-                        Đã có giao dịch ngân hàng ghi nhận cho đơn này, mã{' '}
+                        Ngân hàng đã ghi nhận khoản chuyển cho đơn này, mã{' '}
                         <span className="font-bold break-all">{ticketInfo.transaction_id}</span>. Hãy đối chiếu với sao kê
                         rồi xác nhận thanh toán.
                       </p>
@@ -783,14 +783,14 @@ export default function TicketCheckContent() {
                   )}
 
                 <div className="pt-4">
-                  {/* Trường hợp 0: Giao dịch đã hủy */}
+                  {/* Trường hợp 0: Đơn đã hủy */}
                   {ticketInfo.payment_status === 'failed' && !allowConfirmCancelled ? (
                     <div className="py-5 px-6 rounded-2xl bg-red-50 text-red-600 font-bold border border-red-100 flex flex-col gap-2 shadow-inner">
                       <div className="flex items-center justify-center gap-2">
                         <AlertCircle size={24} />
-                        <span className="text-xl font-bold">Giao dịch đã hủy</span>
+                        <span className="text-xl font-bold">Đơn đã hủy</span>
                       </div>
-                      <p className="text-xs opacity-80">Giao dịch này đã bị hủy và không còn hiệu lực</p>
+                      <p className="text-xs opacity-80">Đơn này đã hủy, vé không dùng được.</p>
                       <div className="flex items-center gap-2 mt-2 justify-center">
                         <Checkbox
                           id="allow-cancel"
@@ -809,9 +809,9 @@ export default function TicketCheckContent() {
                       <div className="py-5 px-6 rounded-2xl bg-slate-200 text-slate-600 font-bold border border-slate-300 flex flex-col gap-2 shadow-inner">
                         <div className="flex items-center justify-center gap-2">
                           <AlertCircle size={24} />
-                          <span className="text-xl font-bold">Không thể sử dụng</span>
+                          <span className="text-xl font-bold">Không dùng được</span>
                         </div>
-                        <p className="text-xs opacity-80">Vé này đã quá hạn dùng và đã từng được sử dụng</p>
+                        <p className="text-xs opacity-80">Vé đã hết hạn và đã được dùng.</p>
                       </div>
                     ) : (
                       <div className="space-y-3">
@@ -820,7 +820,7 @@ export default function TicketCheckContent() {
                             <AlertTriangle size={20} />
                             <span className="text-base font-bold">Vé đã hết hạn sử dụng</span>
                           </div>
-                          <p className="text-xs text-amber-600 font-normal">Vé này đã quá hạn dùng nhưng chưa được sử dụng trước đây.</p>
+                          <p className="text-xs text-amber-600 font-normal">Vé đã hết hạn nhưng chưa được dùng.</p>
                         </div>
                         <Button
                           onClick={() => {
@@ -830,7 +830,7 @@ export default function TicketCheckContent() {
                           disabled={useLoading || !hasPermission('ticket_check', 'validate')}
                           className="w-full h-14 bg-amber-600 hover:bg-amber-700 text-white font-bold text-base shadow-lg shadow-amber-200 rounded-xl"
                         >
-                          <CheckCircle2 className="w-5 h-5 mr-2" /> Duyệt vào cổng vé hết hạn
+                          <CheckCircle2 className="w-5 h-5 mr-2" /> Vẫn cho vào (vé hết hạn)
                         </Button>
                       </div>
                     )
@@ -862,7 +862,7 @@ export default function TicketCheckContent() {
                       disabled={useLoading || !hasPermission('ticket_check', 'validate')}
                       className="w-full h-16 bg-green-600 hover:bg-green-700 text-lg font-bold shadow-lg shadow-green-200"
                     >
-                      Xác nhận cho vào cổng
+                      Cho khách vào
                     </Button>
                   ) : (
                     /* Trường hợp 4: Đã sử dụng */
@@ -896,7 +896,7 @@ export default function TicketCheckContent() {
                 {String(ticketInfo.payment_status || '').toLowerCase() === 'paid' && (
                   <div className="mt-4 py-3 px-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-left">
                     <p className="text-sm text-slate-600">
-                      Email xác nhận:{' '}
+                      Email vé:{' '}
                       <span className={'font-bold ' + EMAIL_STATE_COLOR[ticketInfo.email_status?.state || 'none']}>
                         {EMAIL_STATE_LABEL[ticketInfo.email_status?.state || 'none']}
                       </span>
@@ -908,7 +908,7 @@ export default function TicketCheckContent() {
                       disabled={resendLoading || !hasPermission('ticket_check', 'validate')}
                       className={ADMIN_BTN_OUTLINE}
                     >
-                      {resendLoading ? ADMIN_TEXT.busy : 'Gửi lại email'}
+                      {resendLoading ? ADMIN_TEXT.busy : 'Gửi lại email vé'}
                     </Button>
                   </div>
                 )}
@@ -962,9 +962,9 @@ export default function TicketCheckContent() {
         }
         title={
           confirmType === 'checkin'
-            ? 'Xác nhận vào cổng?'
+            ? 'Cho khách vào?'
             : (confirmType as string) === 'force_checkin'
-              ? 'Duyệt du di vé quá hạn?'
+              ? 'Cho vé đã hết hạn vào?'
               : (confirmType as string) === 'force_payment'
                 ? 'Chưa kiểm tra được tiền qua SePay'
                 : 'Xác nhận thanh toán?'
@@ -973,12 +973,12 @@ export default function TicketCheckContent() {
           <>
             <span className="block">
               {confirmType === 'checkin'
-                ? `Bạn đang thực hiện cho ${ticketInfo?.ticket_count} khách vào cổng. Hành động này không thể hoàn tác.`
+                ? `Bạn đang cho ${ticketInfo?.ticket_count} khách vào. Việc này không hoàn tác được.`
                 : (confirmType as string) === 'force_checkin'
-                  ? `Vé mã ${ticketInfo?.booking_code} đã hết hạn. Bạn có chắc chắn muốn duyệt du di cho khách vào cổng không? Thao tác này sẽ được ghi lại trong Nhật ký hoạt động.`
+                  ? `Vé của mã đặt vé ${ticketInfo?.booking_code} đã hết hạn. Vẫn cho khách vào? Việc này được ghi lại trong Nhật ký hoạt động.`
                   : (confirmType as string) === 'force_payment'
                     ? `SePay chưa xác nhận được tiền của đơn này: ${sepayCheckError}. Chỉ bấm xác nhận khi bạn đã tự xem sao kê và chắc chắn ĐÃ NHẬN ĐỦ TIỀN. Vẫn xác nhận thanh toán?`
-                    : `Bạn đã đối soát thành công số tiền ${Number(ticketInfo?.total_price).toLocaleString('vi-VN')}đ cho mã đặt chỗ ${ticketInfo?.booking_code || ticketInfo?.pay_txt_code || ''}?`}
+                    : `Bạn đã xem sao kê và nhận đủ ${Number(ticketInfo?.total_price).toLocaleString('vi-VN')} đ cho đơn ${ticketInfo?.booking_code || ticketInfo?.pay_txt_code || ''}?`}
             </span>
             {confirmType === 'payment' && (ticketInfo?.waiting_payments?.length || 0) > 0 && (
               <WaitingPaymentChoice
@@ -1000,7 +1000,7 @@ export default function TicketCheckContent() {
             )}
           </>
         }
-        confirmText={confirmType === 'checkin' ? 'Xác nhận soát vé' : 'Xác nhận ngay'}
+        confirmText={confirmType === 'checkin' ? 'Cho khách vào' : 'Xác nhận ngay'}
         onConfirm={executeAction}
         busy={useLoading}
         confirmDisabled={isPaymentConfirm && paymentNote.trim().length < 3}
@@ -1014,7 +1014,7 @@ export default function TicketCheckContent() {
               id="fmi_payment_note"
               value={paymentNote}
               onChange={(event) => setPaymentNote(event.target.value)}
-              placeholder="VD: Khách trả tiền mặt tại quầy / Tiền về sau hạn, đã đối chiếu sao kê"
+              placeholder="Ví dụ: Tiền về sau hạn, đã đối chiếu sao kê"
               rows={3}
               maxLength={300}
             />

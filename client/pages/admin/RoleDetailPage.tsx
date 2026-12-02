@@ -101,14 +101,14 @@ export default function RoleDetailPage() {
       });
     },
     onSuccess: () => {
-      notify.success('Cập nhật vai trò thành công');
+      notify.success('Đã lưu vai trò');
       setDirty(false);
       queryClient.invalidateQueries({ queryKey: ['roles'] });
       queryClient.invalidateQueries({ queryKey: ['role', id] });
       navigate('/roles');
     },
     onError: (err: any) => {
-      notify.error(err, 'Cập nhật vai trò thất bại');
+      notify.error(err, 'Không lưu được vai trò');
     }
   });
 
@@ -120,13 +120,13 @@ export default function RoleDetailPage() {
       });
     },
     onSuccess: () => {
-      notify.success('Xóa vai trò thành công');
+      notify.success('Đã xóa vai trò');
       setIsDeleteDialogOpen(false);
       navigate('/roles');
       queryClient.invalidateQueries({ queryKey: ['roles'] });
     },
     onError: (err: any) => {
-      notify.error(err, 'Xóa vai trò thất bại');
+      notify.error(err, 'Không xóa được vai trò');
     }
   });
 
@@ -423,7 +423,7 @@ export default function RoleDetailPage() {
                       }}
                       className="h-9 w-56 mt-1"
                       disabled={role.isSystem}
-                      title={role.isSystem ? 'Không đổi tên vai trò hệ thống' : undefined}
+                      title={role.isSystem ? 'Không đổi tên được vai trò mặc định' : undefined}
                     />
                   </div>
                   <div>
@@ -464,7 +464,7 @@ export default function RoleDetailPage() {
                   <span className="text-xs text-slate-400 pb-2">{role.staffCount || 0} nhân viên</span>
                   {role.isSystem && (
                     <span className="mb-2">
-                      <StatusBadge tone="warning">Vai trò hệ thống</StatusBadge>
+                      <StatusBadge tone="warning">Vai trò mặc định</StatusBadge>
                     </span>
                   )}
                 </div>
@@ -473,7 +473,7 @@ export default function RoleDetailPage() {
                   <h3 className="font-bold text-slate-800 text-lg flex items-center gap-2">
                     {role.name}
                     {role.isSystem && (
-                      <StatusBadge tone="warning">Vai trò hệ thống</StatusBadge>
+                      <StatusBadge tone="warning">Vai trò mặc định</StatusBadge>
                     )}
                   </h3>
                   {role.description && <p className="text-xs text-slate-500 mt-0.5">{role.description}</p>}
@@ -501,7 +501,7 @@ export default function RoleDetailPage() {
                     disabled={!dirty || updateMutation.isPending}
                     className={`${ADMIN_BTN_PRIMARY} disabled:opacity-50`}
                   >
-                    {updateMutation.isPending ? 'Đang lưu...' : 'Lưu thay đổi'}
+                    {updateMutation.isPending ? 'Đang lưu...' : 'Lưu'}
                   </Button>
                 </>
               ) : (
@@ -517,7 +517,7 @@ export default function RoleDetailPage() {
                   variant="outline"
                   onClick={() => {
                     if ((role.staffCount || 0) > 0) {
-                      notify.error(`Không thể xóa vai trò này vì đã được giao cho ${role.staffCount} nhân viên`);
+                      notify.error(`Không xóa được vai trò này vì đã được giao cho ${role.staffCount} nhân viên`);
                       return;
                     }
                     setIsDeleteDialogOpen(true);
@@ -534,7 +534,7 @@ export default function RoleDetailPage() {
 
         {missingPermissionKeys.length > 0 && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            Có {missingPermissionKeys.length} quyền chưa có trong hệ thống nên các ô đó không tick được. Vào trang Vai trò và bấm
+            Có {missingPermissionKeys.length} quyền chưa có trong hệ thống nên các ô đó không đánh dấu được. Vào trang Vai trò và bấm
             "Khởi tạo vai trò mặc định" để thêm.
           </div>
         )}
