@@ -1007,8 +1007,8 @@ export default function UploadsContent() {
                 disabled={has_active_upload}
                 onClick={reset_queue}
                 className={`${ADMIN_BTN_OUTLINE} w-10 shrink-0 px-0 disabled:cursor-not-allowed disabled:opacity-50`}
-                title={ADMIN_TEXT.refresh}
-                aria-label={ADMIN_TEXT.refresh}
+                title="Xóa hàng chờ"
+                aria-label="Xóa hàng chờ"
               >
                 <RefreshCw className="h-4 w-4" />
               </Button>

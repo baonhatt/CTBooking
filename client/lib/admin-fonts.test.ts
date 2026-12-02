@@ -25,9 +25,7 @@ const ALLOWED = [
   // Inline code inside an article (post content written by editors)
   { file: 'global.css', snippet: 'font-family: ui-monospace, monospace;' },
   // The Excel file the export writes (opened in Excel, where Inter may not be installed)
-  { file: 'lib/exportUtils.ts', snippet: "font-family: 'Segoe UI'" },
-  // The editor's own "font" button for article text
-  { file: 'components/admin/content/PostRichTextEditor.tsx', snippet: "'fontFamily'" }
+  { file: 'lib/exportUtils.ts', snippet: "font-family: 'Segoe UI'" }
 ];
 
 const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.css', '.html'];

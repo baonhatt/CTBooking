@@ -442,7 +442,7 @@ export default function TicketCheckContent() {
               title="Xóa kết quả"
             >
               <RefreshCw className="mr-1.5 h-4 w-4" />
-              {ADMIN_TEXT.refresh}
+              Xóa kết quả
             </Button>
           </>
         }

@@ -577,12 +577,15 @@ export default function TransactionsContent({
 
   // The branch counts as a filter only for the siêu quản trị (other staff always see their own branch)
   const hasBranchFilter = isSuperAdmin && selectedBranchId !== null && selectedBranchId !== 'all';
-  const hasListFilter = Boolean(txQuery || fromDate || toDate || paymentMethod || bookingTypeFilter !== 'all' || hasBranchFilter);
+  // The "Đã thanh toán" switch hides unpaid orders, so it is a filter too (the page opens with it off)
+  const hasListFilter = Boolean(
+    txQuery || fromDate || toDate || paymentMethod || bookingTypeFilter !== 'all' || hasBranchFilter || txStatus === 'paid'
+  );
 
   // "Xóa bộ lọc" in the toolbar and "Bỏ lọc" in the empty list: every filter back to its start value
   const clear_filters = () => {
     setTxQuery('');
-    setTxStatus?.('paid');
+    setTxStatus?.('all');
     setSortKey?.('created_at');
     setSortDir?.('desc');
     setPaymentMethod?.('');
