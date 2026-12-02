@@ -17,10 +17,11 @@ import { requestStaffPasswordChangeOTP, changeStaffPasswordWithOTP } from '@/lib
 import { request } from '@/lib/api/http';
 import { formatVnDateTime } from '@/lib/format';
 import { DEFAULT_ROLE_LABELS } from './roleConstants';
+import { EditProfileDialog } from '@/components/admin/profile/EditProfileDialog';
 
 export default function ProfilePage() {
   const queryClient = useQueryClient();
-  const { staff, clearStaff } = useStaffStore();
+  const { staff, clearStaff, updateStaffProfile } = useStaffStore();
   const navigate = useNavigate();
 
   const handleLogout = () => {
@@ -34,7 +35,13 @@ export default function ProfilePage() {
       request<{
         roleNames?: string[];
         branchNames?: string[];
-        staff?: { createdAt?: string; lastLoginAt?: string | null };
+        staff?: {
+          fullname?: string;
+          email?: string;
+          phone?: string | null;
+          createdAt?: string;
+          lastLoginAt?: string | null;
+        };
         otp?: { length?: number; expiryMinutes?: number; resendCooldownSeconds?: number };
       }>('/api/admin/auth/me')
   });
@@ -42,6 +49,20 @@ export default function ProfilePage() {
   const roleNames = (meData?.roleNames || []).map((roleName) => DEFAULT_ROLE_LABELS[roleName] || roleName);
   const lastLoginAt = meData?.staff?.lastLoginAt || staff?.lastLoginAt;
   const branchNames = meData?.branchNames || [];
+  // Name / email / phone come fresh from the server; the stored sign-in copy only fills in while it loads
+  const profile = {
+    fullname: meData?.staff?.fullname ?? staff?.fullname ?? '',
+    email: meData?.staff?.email ?? staff?.email ?? '',
+    phone: meData?.staff ? (meData.staff.phone ?? null) : (staff?.phone ?? null)
+  };
+  const [profileDialogOpen, setProfileDialogOpen] = useState(false);
+
+  // Keep the stored copy (the name in the top bar) in line with the server
+  useEffect(() => {
+    if (meData?.staff?.fullname) {
+      updateStaffProfile({ fullname: meData.staff.fullname, email: meData.staff.email, phone: meData.staff.phone });
+    }
+  }, [meData?.staff?.fullname, meData?.staff?.email, meData?.staff?.phone, updateStaffProfile]);
   const NOT_UPDATED = 'Chưa cập nhật';
   // Staff OTP settings from the server (4-8 digits, default 6; wait between two sends, default 30 seconds)
   const otpLength = Math.min(8, Math.max(4, meData?.otp?.length || 6));
@@ -177,21 +198,24 @@ export default function ProfilePage() {
 
         {/* Staff Info Card */}
         <Card className={ADMIN_CARD}>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
             <CardTitle className="text-base font-bold text-slate-800">Thông tin cá nhân</CardTitle>
+            <Button type="button" variant="outline" onClick={() => setProfileDialogOpen(true)} className={ADMIN_BTN_OUTLINE}>
+              Sửa thông tin
+            </Button>
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
               <Label className="text-sm text-slate-500">Họ và tên</Label>
-              <p className="font-medium text-slate-800">{staff.fullname}</p>
+              <p className="font-medium text-slate-800">{profile.fullname}</p>
             </div>
             <div>
               <Label className="text-sm text-slate-500">Email</Label>
-              <p className="font-medium text-slate-800">{staff.email}</p>
+              <p className="font-medium text-slate-800">{profile.email}</p>
             </div>
             <div>
               <Label className="text-sm text-slate-500">Số điện thoại</Label>
-              <p className="font-medium text-slate-800">{staff.phone || NOT_UPDATED}</p>
+              <p className="font-medium text-slate-800">{profile.phone || NOT_UPDATED}</p>
             </div>
             <div>
               <Label className="text-sm text-slate-500">Vai trò</Label>
@@ -329,6 +353,16 @@ export default function ProfilePage() {
           </div>
         </form>
       </AdminDialog>
+
+      <EditProfileDialog
+        open={profileDialogOpen}
+        onClose={() => setProfileDialogOpen(false)}
+        current={profile}
+        onSaved={(saved) => {
+          updateStaffProfile(saved);
+          void queryClient.invalidateQueries({ queryKey: ['staff-me'] });
+        }}
+      />
     </AdminLayout>
   );
 }

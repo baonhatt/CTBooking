@@ -24,6 +24,7 @@ import {
   staffLogoutImpl,
   staffExtendSessionImpl,
   staffGetMeImpl,
+  staffUpdateOwnProfileImpl,
   staffChangePasswordImpl,
   staffRequestPasswordChangeOTP,
   staffChangePasswordWithOTP,
@@ -441,6 +442,22 @@ authRouter.post('/api/admin/auth/request-password-change-otp', requireStaffAuth,
 
     if (r.status === 'error') return c.json(r, 400);
 
+    return c.json(r);
+  } catch (err: any) {
+    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+  }
+});
+
+// PATCH /api/admin/auth/me - the signed-in staff member edits their own name and phone (no staff.* permission needed)
+authRouter.patch('/api/admin/auth/me', requireStaffAuth, async (c) => {
+  try {
+    const staffId = c.get('staffId');
+    const body = await c.req.json().catch(() => ({}));
+    const db = drizzle(c.env.cinema_db, { schema });
+
+    const r = await staffUpdateOwnProfileImpl(db, { staffs: schema.staffs, auditLogs: schema.auditLogs }, staffId, body);
+
+    if (r.status === 'error') return c.json(r, 400);
     return c.json(r);
   } catch (err: any) {
     return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);

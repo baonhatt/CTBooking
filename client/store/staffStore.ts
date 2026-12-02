@@ -26,6 +26,8 @@ interface StaffState {
     expiresAt?: string | null
   ) => void;
   setSessionExpiresAt: (expiresAt: string | null) => void;
+  /** Name / email / phone read fresh from the server (the top bar shows the name) */
+  updateStaffProfile: (profile: { fullname?: string; email?: string; phone?: string | null }) => void;
   clearStaff: () => void;
   hasPermission: (module: string, action: string) => boolean;
 }
@@ -50,6 +52,18 @@ export const useStaffStore = create<StaffState>()(
         });
       },
       setSessionExpiresAt: (expiresAt) => set({ sessionExpiresAt: expiresAt }),
+      updateStaffProfile: (profile) => {
+        const staff = get().staff;
+        if (!staff) return;
+        const next = {
+          ...staff,
+          fullname: profile.fullname ?? staff.fullname,
+          email: profile.email ?? staff.email,
+          phone: profile.phone ?? undefined
+        };
+        if (next.fullname === staff.fullname && next.email === staff.email && next.phone === staff.phone) return;
+        set({ staff: next });
+      },
       clearStaff: () =>
         set({
           staff: null,

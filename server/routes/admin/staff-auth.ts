@@ -12,6 +12,7 @@ import {
 import { logAuditAction } from '../../lib/audit-logger';
 import { staffEmailIs } from '../../lib/account-email';
 import { buildAuditPayload } from '../../lib/audit-utils';
+import { isValidStaffPhone, STAFF_PHONE_INVALID_MESSAGE } from '../../../shared/staff-profile';
 import { sendStaffPasswordChangeOTP, validateStaffOTP, deleteStaffOTP, staffOtpCodeOf } from '../../lib/otp-utils';
 import { getGlobalSettingsImpl } from '../../lib/global-settings';
 import { makeStaffOtpChallenge, readStaffOtpChallenge } from '../../lib/otp-challenge';
@@ -302,7 +303,14 @@ export async function staffGetMeImpl(db: any, tables: any, kv: any, staffId: num
   const { staffs } = tables;
 
   const [staff] = await db
-    .select({ id: staffs.id, createdAt: staffs.createdAt, lastLoginAt: staffs.lastLoginAt })
+    .select({
+      id: staffs.id,
+      fullname: staffs.fullname,
+      email: staffs.email,
+      phone: staffs.phone,
+      createdAt: staffs.createdAt,
+      lastLoginAt: staffs.lastLoginAt
+    })
     .from(staffs)
     .where(eq(staffs.id, staffId))
     .limit(1);
@@ -352,8 +360,69 @@ export async function staffGetMeImpl(db: any, tables: any, kv: any, staffId: num
     status: 'success',
     roleNames,
     branchNames,
-    staff: { createdAt: staff.createdAt, lastLoginAt: staff.lastLoginAt ?? null },
+    // Read fresh, so a name, email or phone changed after sign-in shows at once (the login reply has no phone)
+    staff: {
+      fullname: staff.fullname,
+      email: staff.email,
+      phone: staff.phone ?? null,
+      createdAt: staff.createdAt,
+      lastLoginAt: staff.lastLoginAt ?? null
+    },
     otp
+  };
+}
+
+/**
+ * A staff member edits their own profile (PATCH /api/admin/auth/me): only the name and the phone. Everything else in
+ * the body (email, roles, branches, flags, status) is ignored; the email is the sign-in and OTP address, so only a
+ * siêu quản trị changes it, from the staff screen.
+ */
+export async function staffUpdateOwnProfileImpl(
+  db: any,
+  tables: any,
+  staffId: number,
+  body: { fullname?: unknown; phone?: unknown }
+) {
+  const { staffs } = tables;
+  const fullname = typeof body?.fullname === 'string' ? body.fullname.trim() : '';
+  const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+  if (!fullname) {
+    return { status: 'error', message: 'Vui lòng nhập họ và tên' };
+  }
+  if (phone && !isValidStaffPhone(phone)) {
+    return { status: 'error', message: STAFF_PHONE_INVALID_MESSAGE };
+  }
+
+  const [existing] = await db.select().from(staffs).where(eq(staffs.id, staffId)).limit(1);
+  if (!existing) {
+    return { status: 'error', message: 'Staff not found' };
+  }
+
+  const now = new Date().toISOString();
+  const updated = { ...existing, fullname, phone: phone || null, updatedAt: now };
+  await db
+    .update(staffs)
+    .set({ fullname, phone: phone || null, updatedAt: now })
+    .where(eq(staffs.id, staffId));
+
+  await logAuditAction(
+    db,
+    tables.auditLogs,
+    'update_profile',
+    'staff',
+    staffId,
+    `${fullname} tự cập nhật thông tin cá nhân`,
+    staffId,
+    existing.email,
+    fullname,
+    buildAuditPayload(existing, 'staff'),
+    buildAuditPayload(updated, 'staff')
+  );
+
+  return {
+    status: 'success',
+    message: 'Đã cập nhật thông tin cá nhân',
+    staff: { fullname, email: existing.email, phone: phone || null }
   };
 }
 

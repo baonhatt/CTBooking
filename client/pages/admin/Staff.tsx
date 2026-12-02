@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { isValidStaffPhone, STAFF_PHONE_INVALID_MESSAGE } from '@shared/staff-profile';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -334,8 +335,6 @@ export default function StaffPage() {
     setErrors({});
   };
 
-  // Vietnamese phone: 9-10 digits after a leading 0, or +84. Spaces, dots and dashes are allowed when typing.
-  const isValidPhone = (phone: string) => /^(0|\+84)\d{9,10}$/.test(phone.replace(/[\s.\-]/g, ''));
 
   // Checks shared by create and edit. A role is required, but only when this user is allowed to set roles.
   const validateStaffForm = (editedStaffIsSuperAdmin: boolean): Record<string, string> => {
@@ -343,8 +342,8 @@ export default function StaffPage() {
     if (!formData.fullname?.trim()) {
       newErrors.fullname = 'Vui lòng nhập họ và tên';
     }
-    if (formData.phone.trim() && !isValidPhone(formData.phone.trim())) {
-      newErrors.phone = 'Số điện thoại không hợp lệ (ví dụ 0901234567)';
+    if (formData.phone.trim() && !isValidStaffPhone(formData.phone.trim())) {
+      newErrors.phone = STAFF_PHONE_INVALID_MESSAGE;
     }
     if (isSuperAdmin && !editedStaffIsSuperAdmin && formData.roleIds.length === 0) {
       newErrors.roleIds = 'Vui lòng chọn ít nhất một vai trò';

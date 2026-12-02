@@ -122,7 +122,7 @@ describe('GET /api/admin/auth/me (profile)', () => {
       status: 'success',
       roleNames: ['Thu ngân'],
       branchNames: ['CN 1', 'CN 2'],
-      staff: { createdAt: '2026-01-01', lastLoginAt: null },
+      staff: { fullname: 'Staff 1', email: 'staff1@example.com', phone: null, createdAt: '2026-01-01', lastLoginAt: null },
       // no settings stored: the default staff OTP length and resend wait
       otp: { length: 6, expiryMinutes: 5, resendCooldownSeconds: 30 }
     });
@@ -138,7 +138,7 @@ describe('GET /api/admin/auth/me (profile)', () => {
 
     const result: any = await staffGetMeImpl(db, meTables, null, 1);
 
-    expect(result.staff).toEqual({ createdAt: '2026-01-01', lastLoginAt: '2026-12-02T02:24:00.000Z' });
+    expect(result.staff).toMatchObject({ createdAt: '2026-01-01', lastLoginAt: '2026-12-02T02:24:00.000Z' });
     expect(result.roleNames).toEqual(['Thu ngân']);
   });
 });

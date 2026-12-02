@@ -209,6 +209,16 @@ export async function setupSuperAdmin(body: any) {
   });
 }
 
+export type OwnStaffProfile = { fullname: string; email: string; phone: string | null };
+
+// The signed-in staff member edits their own name and phone (the server ignores every other field)
+export async function updateOwnStaffProfile(body: { fullname: string; phone: string }) {
+  return request<{ status: string; message: string; staff: OwnStaffProfile }>('/api/admin/auth/me', {
+    method: 'PATCH',
+    body: JSON.stringify(body)
+  });
+}
+
 export async function requestStaffPasswordChangeOTP(body: { oldPassword: string }) {
   return request<{ status: string; message: string }>('/api/admin/auth/request-password-change-otp', {
     method: 'POST',

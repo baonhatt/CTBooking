@@ -11,6 +11,7 @@ const holder = vi.hoisted(() => ({ db: null as any }));
 vi.mock('drizzle-orm/d1', () => ({ drizzle: () => holder.db }));
 
 import { requireStaffAuth, isPublicAdminPath, FORCE_PASSWORD_CHANGE_MESSAGE } from './middleware';
+import { csrfRefusal } from './origin-policy';
 import authRouter from './routes/admin/auth.router';
 import staffRouter from './routes/admin/staff.router';
 import { createStaffImpl, updateStaffImpl } from '../../server/routes/admin/staff-management';
@@ -417,5 +418,89 @@ describe('changing the password from the profile (old + new + OTP)', () => {
     const earlier = new Date(Date.now() - 31_000).toISOString();
     raw.prepare("UPDATE staff_tokens SET created_at = ? WHERE staff_id = 2 AND type = 'otp'").run(earlier);
     expect((await sendOtp(thisDevice)).result.status).toBe(200);
+  });
+});
+
+describe('own profile (GET / PATCH /api/admin/auth/me)', () => {
+  function staffRow() {
+    return raw.prepare('SELECT fullname, email, phone, is_super_admin FROM staffs WHERE id = 2').get();
+  }
+
+  it('GET gives the name, email and phone read fresh from the database', async () => {
+    raw.prepare("UPDATE staffs SET phone = '0901234567' WHERE id = 2").run();
+    const token = await signIn('staff.two@example.com', STAFF_PASSWORD);
+    // Changed after sign-in: shown at once
+    raw.prepare("UPDATE staffs SET fullname = 'Staff Renamed' WHERE id = 2").run();
+
+    const me = await call('GET', '/api/admin/auth/me', token);
+    expect(me.status).toBe(200);
+    expect(me.body.staff).toMatchObject({ fullname: 'Staff Renamed', email: LEGACY_EMAIL, phone: '0901234567' });
+  });
+
+  it('PATCH changes only the name and phone of the signed-in staff member, and logs it', async () => {
+    const token = await signIn('staff.two@example.com', STAFF_PASSWORD);
+
+    const result = await call('PATCH', '/api/admin/auth/me', token, {
+      fullname: '  Nguyễn Văn Hai  ',
+      phone: ' 0912 345 678 ',
+      email: 'hijack@example.com',
+      isSuperAdmin: true,
+      roleIds: [99],
+      branchIds: [99],
+      isActive: false
+    });
+    expect(result.status).toBe(200);
+    expect(result.body.staff).toEqual({ fullname: 'Nguyễn Văn Hai', email: LEGACY_EMAIL, phone: '0912 345 678' });
+
+    expect(staffRow()).toEqual({ fullname: 'Nguyễn Văn Hai', email: LEGACY_EMAIL, phone: '0912 345 678', is_super_admin: 0 });
+    expect(raw.prepare('SELECT role_id FROM staff_roles WHERE staff_id = 2').all().map((row: any) => row.role_id)).toEqual([1]);
+    expect(raw.prepare('SELECT is_active FROM staffs WHERE id = 2').get().is_active).toBe(1);
+    // Another staff member is untouched
+    expect(raw.prepare('SELECT fullname FROM staffs WHERE id = 1').get().fullname).toBe('Root');
+
+    const log = raw.prepare("SELECT action, entity_id, description FROM audit_logs WHERE action = 'update_profile'").get();
+    expect(String(log.entity_id)).toBe('2');
+    expect(log.description).toBe('Nguyễn Văn Hai tự cập nhật thông tin cá nhân');
+
+    // The session still works and /me shows the new values
+    expect((await call('GET', '/api/admin/auth/me', token)).body.staff.fullname).toBe('Nguyễn Văn Hai');
+  });
+
+  it('an empty phone is allowed and stored as no phone', async () => {
+    raw.prepare("UPDATE staffs SET phone = '0901234567' WHERE id = 2").run();
+    const token = await signIn('staff.two@example.com', STAFF_PASSWORD);
+    expect((await call('PATCH', '/api/admin/auth/me', token, { fullname: 'Staff Two', phone: '' })).status).toBe(200);
+    expect(staffRow().phone).toBeNull();
+  });
+
+  it('refuses a wrong phone or an empty name with 400 and a Vietnamese message, changing nothing', async () => {
+    const token = await signIn('staff.two@example.com', STAFF_PASSWORD);
+
+    const badPhone = await call('PATCH', '/api/admin/auth/me', token, { fullname: 'Staff Two', phone: '12345' });
+    expect(badPhone.status).toBe(400);
+    expect(badPhone.body.message).toBe('Số điện thoại không hợp lệ (ví dụ 0901234567)');
+
+    const noName = await call('PATCH', '/api/admin/auth/me', token, { fullname: '   ', phone: '' });
+    expect(noName.status).toBe(400);
+    expect(noName.body.message).toBe('Vui lòng nhập họ và tên');
+
+    expect(staffRow()).toMatchObject({ fullname: 'Staff Two', phone: null });
+  });
+
+  it('needs a session: 401 without one', async () => {
+    expect((await call('PATCH', '/api/admin/auth/me', undefined, { fullname: 'X', phone: '' })).status).toBe(401);
+  });
+
+  it('a staff member without the staff permissions can still edit their own profile', async () => {
+    raw.prepare('DELETE FROM role_permissions').run();
+    const token = await signIn('staff.two@example.com', STAFF_PASSWORD);
+    expect((await call('GET', '/api/admin/staff', token)).status).toBe(403);
+    expect((await call('PATCH', '/api/admin/auth/me', token, { fullname: 'Staff Two', phone: '0901234567' })).status).toBe(200);
+  });
+
+  it('is a write: the CSRF rule refuses it from a foreign site with the login cookie', () => {
+    const request = { method: 'PATCH', url: 'https://api.cinesphere.com.vn/api/admin/auth/me', cookie: 'staff_session=abc' };
+    expect(csrfRefusal({ ...request, origin: 'https://evil.example.com' })).toBeDefined();
+    expect(csrfRefusal({ ...request, origin: 'https://admin.cinesphere.com.vn' })).toBeUndefined();
   });
 });
