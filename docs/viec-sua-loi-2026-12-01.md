@@ -181,6 +181,7 @@ User chọn làm hết việc còn lại; sửa code xong thì preview rồi liv
 | C7 | (xong `5554c32` + `0b07528` menu điện thoại — trưởng nhóm duyệt) Web khách: menu biểu tượng tài khoản tách thành 3 mục — "Đơn hàng của tôi" (`/account`, tab Lịch sử giao dịch), "Thông tin cá nhân" (`/account#profile`), "Đăng xuất". Bấm khi đang ở `/account` thì chuyển đúng tab (trang đã nghe `hashchange`) | Trang HTML | `next-client/src/components/UserMenu.tsx` (+ `next-client/src/app/account/page.tsx` nếu cần) | làm |
 | C8 | (user 02/12) Rà các dòng chú thích / ghi chú / câu trong hộp thoại, câu nào khó hiểu thì viết lại cho người dùng đọc là hiểu: câu ngắn, nói rõ cần làm gì, không dùng từ kỹ thuật (API, KV, D1, slug, JSON, webhook, "theo cài đặt", "độ dài", id nội bộ); giữ nghĩa và luật, không đổi hành vi. Mỗi phần lập bảng "câu cũ → câu mới" để trưởng nhóm duyệt trước khi sửa | Bàn giao (admin `client/**`, cùng lượt C2) · Trang HTML (web khách `next-client/**`) | như cột trên | Web khách: `8a154b1` — trưởng nhóm duyệt (73 câu; giữ nguyên câu chờ user: vé cứng, tên tab "Lịch sử giao dịch", Haptic 9D, VAT, 24/7). Admin: chờ bảng câu chữ |
 | C8b | User trả lời câu hỏi thực tế (02/12): **có phát vé giấy** → "Đưa mã đặt vé cho nhân viên tại quầy để nhận vé và vào xem." ở trang đặt vé và trang kết quả; **VAT đã gồm** → giữ câu; **hỗ trợ** → "Hỗ trợ trong giờ mở cửa của rạp" (kèm giờ mở cửa chi nhánh nếu trang có dữ liệu) thay "24/7"; tab "Lịch Sử Giao Dịch" → **"Đơn hàng của tôi"**; **giữ "Haptic 9D"** | Trang HTML | `next-client/**` | làm |
+| C11 | (user 02/12) Chế độ bảo trì: 2 biến Worker riêng `MAINTENANCE_SITE` (web khách) và `MAINTENANCE_ADMIN` (admin), "1" = bật, đổi trên Cloudflare có tác dụng ngay không cần build lại. Bật thì API của phần đó trả 503 `{status:'maintenance'}`; luôn chạy: webhook SePay, cron, `GET /api/maintenance` (trả `{site, admin}`). Trang bảo trì riêng cho web khách (nền tối, nút "Thử lại", tự kiểm mỗi 60 giây, tự vào lại khi tắt; khách đang ở trang QR được báo tiền chuyển vẫn được ghi nhận) và cho admin (giao diện sáng) | Trang HTML (Worker + web khách) · Bàn giao (admin) | `worker/src/**`, `worker/wrangler.toml`, `next-client/**` · `client/**` | Admin: `b553ffd` (chờ duyệt). Worker + web khách: đang làm |
 | C5 | Kiểm B9 trên live (chỉ đọc), xóa tệp `.xls` thử B13, thử A9 + hộp hết phiên ở local, dọn server / DB local | Trưởng nhóm | — | B9 live: 4 thể loại / 4 slug, **không trùng** ✅. Tệp `.xls` đã xóa ✅. A9 local: mail vé lỗi đơn #249 vẫn mở dù cùng email nhận mail đơn #250 sau đó; "Gửi lại mail vé" → mục đóng ✅. Hộp hết phiên local: phiên còn 4 phút → hộp "Phiên làm việc sắp hết hạn" đếm ngược; "Gia hạn phiên (+24h)" → báo đã gia hạn, giờ hết hạn ở trình duyệt = DB ✅ (cảnh báo chỉ có mốc 5 phút, không có mốc 1 phút riêng). Mail live: 5 mail gần nhất (từ 25/11) đều gửi được; preview có khóa Brevo bị tắt ("API Key is not enabled") — chỉ ảnh hưởng mail ở preview. Dọn server / DB local: cuối đợt |
 
 Lên live C4: migration 0014 (chỉ thêm cột) chạy **trước** backend (code mới ghi cột mới); code cũ không biết cột nên chạy trước là vô hại.
@@ -204,6 +205,29 @@ Xem trên admin local khổ 1440px, tài khoản Super Admin và nhân viên th�
 | L11 | Quản lý tệp media | Thư viện tệp đang có phải bấm "Thư viện media của website" mới thấy; nửa phải trống lớn khi chưa chọn tệp | Khi chưa chọn tệp, nửa phải hiện danh sách tệp của vị trí đang chọn |
 
 Ghi chú: mục chữ khó hiểu (ví dụ "Áp dụng cho file mới; file thay thế giữ chi nhánh của file cũ" ở màn media, "Nếu khách thanh toán qua Ngân hàng, tìm nội dung có mã CS…" ở Soát vé) nằm trong C8.
+
+## Rà giao diện web khách (trưởng nhóm, 02/12) — chờ user chọn
+
+Xem web khách local (code `main` sau C9 / C8b), chụp cả trang (cuộn dọc hết, kiểm cuộn ngang) ở khổ máy tính 1440px và điện thoại 375px: trang chủ, tin tức + bài viết, giỏ hàng trống, đặt vé, hộp kiểm email, trang QR, trang thanh toán thành công, đăng nhập, Tài khoản (2 tab, hộp "Xem vé"), menu tài khoản. Đơn thử local #252–#254 (`@example.com`, chuyển khoản SePay giả). Khổ 375px không có trang nào bị cuộn ngang.
+
+| # | Màn | Thấy gì | Đề xuất |
+|---|---|---|---|
+| U1 | Trang chủ, khối VR (điện thoại) | Nút "ĐẶT NGAY" tràn ra ngoài thẻ 26px, bị cắt chữ; "GIÁ 1 LƯỢT" dính sát giá ("GIÁ 1 LƯỢT100.000đ") hoặc xuống 2 dòng | Thu nút / bỏ chữ thừa cho vừa thẻ; nhãn giá và số giá xếp 2 dòng rõ ràng |
+| U2 | Đặt vé → QR (điện thoại) | Thanh bước: chữ bước đang ở chạm vào vòng số bước sau ("Thanh toán4", "Thông tin 3") | Chừa khoảng cách / rút chữ trên điện thoại |
+| U3 | Tài khoản → "Xem vé" | Máy tính: chữ "TICKET" đè lên nhãn "Còn hiệu lực". Điện thoại: tiêu đề, nhãn và giá xuống dòng ("Còn hiệu / lực", "72.000 / đ"). Nhãn "MÃ ĐẶT VÉ: ĐƯA MÃ NÀY CHO NHÂN VIÊN…" chữ hoa giãn rộng 3 dòng, lặp ý với dòng dưới; mục "CHI TIẾT ĐƠN" chỉ ghi "VR" | Sửa chỗ đè / xuống dòng; nhãn chỉ "MÃ ĐẶT VÉ", một dòng hướng dẫn bên dưới; "CHI TIẾT ĐƠN" ghi "Trải nghiệm VR" / "Gói vé phim" |
+| U4 | Thanh toán thành công | Thời lượng phim ghi số lẻ phút "(5.34p)", "(4.53p)" | Ghi "5 phút 20 giây" như các chỗ khác (cùng ý L5) |
+| U5 | Đặt vé, thành công | Gói "Vé xem phim nhóm 2 người" lại ghi "Vé xem phim 8K (1 vé)" / "1 VÉ" | Ghi "1 gói" |
+| U6 | Trang chủ (điện thoại) | Thanh "Đặt vé ngay" dính đáy che dòng bản quyền cuối trang | Chừa khoảng trống cuối trang bằng chiều cao thanh |
+| U7 | Trang QR (điện thoại) | Số hotline bị bẻ đôi "036 643 / 1179" | Giữ số trên một dòng |
+| U8 | Đặt vé | Chữ mờ "NHẬP MÃ GIẢM GIÁ" dùng phông chữ máy đánh chữ, dấu tiếng Việt hoa bị vỡ | Chữ mờ dùng phông thường (mã gõ vào vẫn phông cũ) |
+| U9 | Tài khoản | 2 dòng ghi chú bắt đầu bằng "*", chữ nghiêng nhỏ; dòng luật tự xác nhận chuyển khoản hiện cả khi không có đơn chờ thanh toán | Bỏ "*"; dòng luật chỉ hiện khi có đơn đang chờ thanh toán |
+| U10 | Nhiều màn | Viết hoa kiểu tiếng Anh: "Xác Nhận Đơn Hàng", "Thông Tin Nhận Vé", "Số Điện Thoại", "Thông Tin Cá Nhân" (menu lại ghi "Thông tin cá nhân") | Viết hoa chữ đầu câu kiểu tiếng Việt cho thống nhất (cần user chọn) |
+| U11 | Thanh toán thành công | "Quý khách vui lòng…" trong khi cả web xưng "bạn" | Đổi thành "bạn" |
+| U12 | Giỏ hàng trống (`/booking`) | Thanh bước vẫn đánh dấu "Giỏ hàng" xong, "0 dịch vụ đã chọn", 2 nút "Chỉnh sửa giỏ hàng" / "Mở giỏ hàng" cùng ý | Giỏ trống thì ẩn thanh bước, nhãn số dịch vụ và nút "Chỉnh sửa giỏ hàng" |
+| U13 | Tin tức, bài viết | Tiêu đề trang tin dùng phông khác phần còn lại (gọi tên phông "Inter" không được tải); bài viết gắn nhãn "BÀI VIẾT" trong khi danh sách ghi chuyên mục "Cinesphere News" | Dùng đúng phông của web; nhãn theo chuyên mục |
+| U14 | Đặt vé → QR | Bấm "Đúng, tiến hành thanh toán" xong vài giây mới sang trang QR, không có dấu hiệu đang chạy (ở local có thể do biên dịch lần đầu) | Kiểm lại trên preview; nếu vẫn chậm thì nút hiện "Đang tạo đơn…" |
+
+Nội dung (sửa trong admin, không phải code): gói "Vé xem phim 1 người" có mô tả "vé 1 người" viết thường; trong 7 gói VR chỉ "VR ATTACK" có mô tả. Đã xem và ổn: thanh menu đổi mục khi cuộn, hộp đăng nhập, hộp kiểm email trước khi tạo đơn, menu tài khoản 3 mục, tab Thông tin cá nhân, trang 404.
 
 ## Thử trên giao diện ở local (trưởng nhóm, 01/12/2026 chiều, sau khi user về)
 
