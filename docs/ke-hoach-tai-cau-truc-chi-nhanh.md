@@ -626,3 +626,22 @@ Code, local, preview do phiên "Trang HTML luồng dữ liệu" làm (user duy�
 | Sau cùng | `check-payments` 0 lỗi; `check` đơn 212/212; số dòng không đổi |
 
 Khôi phục nếu cần (chỉ khi user đồng ý): deploy lại backend / admin của `29ef3a2` (không đổi DB). Live vẫn tắt 2FA nhân viên; muốn bật thì nên sửa trước các ô OTP nhân viên chưa có tác dụng (độ dài, hạn OTP đổi mật khẩu).
+
+### 12.20 Đợt sửa lỗi A / B (01–02/12/2026): local + preview, chưa lên live
+User vắng 01/12 chiều, giao 3 phiên Claude sửa hết lỗi trong danh sách, test local, review, lên preview; không lên live (user về chốt). Phiên trưởng nhóm review / phân việc; phiên "Bàn giao lên live" làm đợt A (4 agent song song) và deploy preview; phiên "Trang HTML luồng dữ liệu" làm A2, A10, B-otp, B-tien, B-cn và trang `docs/luong-du-lieu.html`. File theo dõi đầy đủ (danh sách lỗi, ai làm, quyết định tạm chọn, kết quả thử, các bước lên live): `docs/viec-sua-loi-2026-12-01.md`.
+
+| Bước | Kết quả |
+|---|---|
+| Review các đợt đã lên live (0010, 0011, 0012, `3e7379b`, `632ad1c`) | logic chính đạt; phát hiện thêm và đưa vào đợt B: B31 (mail quên mật khẩu), B32 (số tiền hoàn có dấu chấm), B33 (sai tài khoản không im lặng), B34 (báo "đã gán" giả), B35 (vai trò đã xóa vẫn cho quyền), OTP khách 4–8 số mà hộp cố định 6 ô (B5), email nhân viên so đúng từng ký tự (A7); `scripts/migrate-branch-links.cjs check` còn đọc `booking_items.branch_id` đã bỏ ở 0010 → sửa `d9f62ff` |
+| Commit (chưa push `main`) | `e0cc882` A1 A12 · `c383fab` A3 A9 A11 · `9108bcf`, `90b8407` A2 A10 · `50c0e42` A6 A8 · `6dcad4a` B7 B31 · `3b77056` A4 A5 A7 · `2316eaf` B6 B21 B22 B30 · `d701869` B1 B2 B3 B12 B16 · `aa9e92a` B23 B25 B26 B27 · `652f096` B10 B11 B19 B24 B29 · `0a48861` B13 B14 B15 B17 B18 B32 B33 B34 · `d9a13f7`, `785b548`, `22ecf20` B35 · `ee80696` B4 B20 B28 · `ef728b3` tài khoản nhận / ngày tiền về ở "Đơn cần xử lý" · `7becff3` B5 · `67c89ce` N1–N3 · `59a64c7` N4–N6 (02/12). B8, B9 đã sửa từ trước. Docs: `4c0b028`, `b67c34e` (luồng dữ liệu), tracker |
+| Test | mỗi commit: trưởng nhóm đọc diff, `tsc` root + web khách, `vitest --exclude ".claude/**"` (không loại thì chạy cả bản sao trong worktree agent), CRLF; cuối cùng 1447/1447 |
+| Thử trên giao diện ở local (01/12 chiều + 02/12) | DB local dựng từ bản sao preview 16:25; worker / admin / web khách local; Chrome của user (cửa sổ khách / nhân viên thử tách riêng); dữ liệu thử `ZZ…` / `@example.com`. Hơn 30 mục đạt (chi tiết trong file theo dõi). Phát hiện N1–N6 (chữ / trạng thái nhỏ) → sửa `67c89ce`, `59a64c7` |
+| Preview đợt 1 `22ecf20` | sao lưu `db_backup/preview-20261201-1616-before-batchAB.sql`; không migration mới (0013 đã có từ `632ad1c`); backend `c3e2bdcc`, admin `0c16930a`; 3 script 0 lỗi; đơn thử #248 đã hủy. Một số mục thử bằng phiên Super Admin của user trên Chrome (gói thử #42, nhân viên thử #6 — đã xóa mềm) trước khi trưởng nhóm dặn chỉ đọc |
+| Preview đợt 2 `7becff3` | sao lưu `db_backup/preview-20261201-1625-before-batch2.sql`; backend `8b083d6d`, admin `aada957f`; 3 script 0 lỗi |
+| Preview đợt 3 `279a2b4` | sao lưu `db_backup/preview-20261201-1717-before-batch3.sql`; backend `b41416ef`, admin `e5446e9c`; 3 script 0 lỗi; review 02/12 đạt (API, admin, web khách `preview.cinesphere.com.vn`) |
+| Preview đợt 4 `9708df4` (`59a64c7`) | (đang làm 02/12) |
+| Sự cố nhỏ | `node_modules/.bin` của checkout chính bị xóa khi gỡ worktree agent có junction `node_modules` → tạo lại bằng `npm rebuild --ignore-scripts`; một lần `git commit --amend` nhầm vào commit của phiên khác → hoàn lại bằng `git reset --soft`. Đã ghi bài học (gỡ junction trước khi `git worktree remove`; không amend trong checkout dùng chung) |
+
+Còn chờ user (chi tiết mục "Quyết định chờ user" trong file theo dõi): cách gắn đơn khi khách đăng nhập gõ email khác (A2); khôi phục voucher bật lại; "Bỏ qua" chuyển khoản chưa khớp theo chi nhánh; cột mô tả cho nhật ký (cần migration); kiểm thể loại trùng tên trên live (B9, lệnh chỉ đọc có sẵn); các mục thử cần đăng nhập / tải tệp (B13, B27).
+
+Lên live (khi user đồng ý, mỗi bước hỏi trước): sao lưu → migration **0013** → `node scripts/copy-settings-to-d1.cjs --remote` → backend + admin cùng lúc từ cây sạch (`e0cc882` đổi chữ ký tải ảnh) → push `main` (web khách) → 3 `check` live + API → sơ đồ DB thêm `app_settings`. Khôi phục nếu cần: deploy lại backend / admin của `3e7379b` (code cũ không đọc `app_settings`, không cần quay DB); Time Travel chỉ khi dữ liệu sai.
