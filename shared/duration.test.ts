@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatDurationMinutes } from './duration';
+import { formatDurationClock, formatDurationMinutes } from './duration';
 
 describe('formatDurationMinutes', () => {
   it('writes whole minutes as minutes', () => {
@@ -18,5 +18,18 @@ describe('formatDurationMinutes', () => {
     expect(formatDurationMinutes(undefined)).toBe('');
     expect(formatDurationMinutes(0)).toBe('');
     expect(formatDurationMinutes('abc')).toBe('');
+  });
+});
+
+describe('formatDurationClock (the small film picture on the booking page)', () => {
+  it('minutes and seconds, rounded like formatDurationMinutes', () => {
+    expect(formatDurationClock(5.34)).toBe('5:20');
+    expect(formatDurationClock(4.5)).toBe('4:30');
+    expect(formatDurationClock(120)).toBe('120:00');
+    expect(formatDurationClock('0.5')).toBe('0:30');
+  });
+
+  it('no length gives an empty text', () => {
+    for (const value of [null, undefined, 0, -3, 'abc']) expect(formatDurationClock(value as any)).toBe('');
   });
 });

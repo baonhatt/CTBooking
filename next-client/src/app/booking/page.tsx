@@ -37,6 +37,7 @@ import {
 import { optimizeCloudinaryUrl } from '@/lib/utils';
 import UserLayout from '@/layouts/UserLayout';
 import BookingSteps, { BOOKING_STEP } from '@/components/user/BookingSteps';
+import { formatDurationClock } from '@shared/duration';
 import {
   ArrowLeft,
   ArrowRight,
@@ -917,7 +918,7 @@ export default function BookingPage() {
                                   )}
                                   {item.duration_min && (
                                     <span className="absolute bottom-1 right-1 bg-black/80 backdrop-blur-xs text-xs font-bold text-white px-1 py-0.2 rounded">
-                                      {item.duration_min}'
+                                      {formatDurationClock(item.duration_min)}
                                     </span>
                                   )}
                                 </div>

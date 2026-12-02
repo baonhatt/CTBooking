@@ -176,13 +176,15 @@ function MovieLines({ lines }: { lines: OrderItem[] }) {
 }
 
 function VrLines({ lines }: { lines: OrderItem[] }) {
+  // The turns bought (a line of 2 turns counts 2), as the booking page's summary counts them
+  const turnCount = lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
   return (
     <div className="space-y-2 rounded-xl bg-purple-500/10 border border-purple-500/20 p-3">
       <div className="flex justify-between items-center text-xs text-purple-300 font-bold uppercase tracking-wider">
         <span className="flex items-center gap-1">
           <Gamepad2 className="w-3 h-3" /> Gói VR
         </span>
-        <span>{lines.length} gói</span>
+        <span>{turnCount} lượt</span>
       </div>
       {lines.map((line, lineIndex) => (
         <div key={line.id ?? lineIndex} className="flex justify-between items-center gap-3 text-sm">
