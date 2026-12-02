@@ -139,6 +139,21 @@ Lặt vặt:
 7. **Sửa hình thức nhỏ**: `client/components/admin/content/UnmatchedTransfersContent.tsx:25` thụt dư 2 khoảng trước `type RefundInput` (từ `67c89ce`) — sửa khi có đợt code tiếp theo (không cần deploy riêng).
 8. **Dọn**: dữ liệu thử ở DB local (chỉ local; dựng lại từ bản sao nếu cần); nhánh cục bộ `worktree-agent-*` (chỉ xóa khi user đồng ý — `git branch -D`); cây `.claude/worktrees/preview-deploy` sau khi lên live (gỡ junction `node_modules`, `next-client/node_modules` bằng `cmd /c rmdir` **trước** khi `git worktree remove`, rồi kiểm `node_modules/.bin` của checkout chính); worktree `agent-ac721bc75c912f491` đang bị khóa.
 
+## Làm tiếp 02/12/2026 (trưởng nhóm)
+
+| Việc | Kết quả |
+|---|---|
+| 1. Review preview đợt 3 (`279a2b4`) | API khách 200; `/api/otp/settings` chỉ 3 số; admin không phiên 401; webhook không khóa 401; 3 script (chỉ đọc) 0 lỗi / 213 đơn khớp / 0 đơn thiếu chi nhánh. Admin preview (Chrome đã đăng nhập, chỉ đọc): ký upload `unique_filename=true`, `overwrite=false` (A1); ô tìm phim + tổng 19 / đang chiếu 18 (B12, B16); Cài đặt 200; chi tiết giao dịch có "Tạo bởi / Cập nhật bởi / Xác nhận thanh toán tay"; bản admin có chữ "phần tiền dư" và "xử lý khoản tiền" (N1, N2). Web khách preview (`https://preview.cinesphere.com.vn` — `*.pages.dev` bị API preview chặn CORS là cố ý, `worker/src/origin-policy.ts`): có `/api/otp/settings` (B5), hộp OTP hiện email `trim().toLowerCase()` (N3), trang tài khoản tải theo `pageSize` (A3) ✅. Ghi chú: đơn #236 hiện "Cập nhật bởi: SePay webhook" là nhật ký cũ 26/11 ghi cho đơn, không do N2. |
+| 2. `docs/luong-du-lieu.html` `b67c34e` | Duyệt: ghim nhãn sang `67c89ce`, có câu "phần tiền dư", nhãn "xử lý khoản tiền" / "gán chuyển khoản", email hộp mật khẩu đã chuẩn hóa ✅ |
+| 4. Thử nốt ở local | B23: thêm suất vào chi nhánh đã xóa → 400 "Chi nhánh đã bị xóa, không thể thêm suất chiếu" ✅. B18: đơn của chi nhánh đã xóa → danh sách ghi "Chi nhánh đã xóa", chi tiết hiện tên chi nhánh ✅ (chi nhánh còn đơn thì không xóa được, nên chỉ gặp ở dữ liệu cũ; thử bằng cách gán tạm đơn thử ở DB local). |
+| Lỗi mới khi thử | N4: từ chối xóa chi nhánh (mặc định / còn mục gắn / có lịch sử đơn) trả 500 → sửa thành 400 kèm lý do. N5: hộp xóa chi nhánh ghi "không thể hoàn tác" dù xóa mềm, có khôi phục → "Bạn có thể khôi phục lại từ mục "Xem đã xóa"". N6: B11 còn sót hộp xóa vai trò ở trang chi tiết vai trò (`RoleDetailPage.tsx`). Cùng commit sửa thụt dòng `UnmatchedTransfersContent.tsx`. Commit `59a64c7`; 2 test mới (`branch-close.db.test.ts`); tsc sạch, vitest 1447/1447; thử lại trên admin local ✅ (xóa chi nhánh mặc định → 400; hộp xóa ghi có thể khôi phục). |
+
+Còn lại sau 02/12 sáng:
+- Preview đợt 4 cho `59a64c7` (backend + admin; không migration) rồi kiểm lại.
+- `docs/luong-du-lieu.html` theo `59a64c7` (xóa chi nhánh 400, 2 câu hộp xóa).
+- Chưa thử trên giao diện: B27 (gỡ ảnh bài viết xóa trên Cloudinary — cần tải ảnh thật lên Cloudinary preview rồi xóa, hỏi user), B13 (bấm "Xuất Excel" tải tệp về máy, hỏi user), A9 (cần mail gắn đơn gửi lỗi; dựa vào test tự động).
+- Biên bản 12.20, các quyết định chờ user, lên live (như trên).
+
 ## Thử trên giao diện ở local (trưởng nhóm, 01/12/2026 chiều, sau khi user về)
 
 User giao: thử kỹ trên trình duyệt ở local trước, xong hết mới đưa preview và review lại toàn bộ. Cách làm: DB local dựng lại từ bản sao preview `db_backup/preview-20261201-1625-before-batch2.sql` (đã có 0013; DB local cũ để ở `worker/.wrangler/state-backup-2026-12-01T09-40-08-018Z`); code `main` = `7becff3`; worker / admin / web khách local; thao tác trên Chrome của user (cửa sổ admin local đăng nhập Super Admin local, các cửa sổ khách / nhân viên thử tách riêng). Dữ liệu thử đều `ZZ…` / `@example.com` (mail local gửi thật, chỉ tới `example.com`). Mã OTP thử đọc / dò từ DB local. Không đụng preview / live.
@@ -228,6 +243,7 @@ Dữ liệu thử còn trong DB local (chỉ local): tài khoản khách `zz-kha
 | `ef728b3` | "Đơn cần xử lý": tài khoản nhận mỗi dòng tiền; ngày hoàn không trước ngày tiền về |
 | `7becff3` | B5 hộp OTP khách theo cài đặt (4–8 số, hạn, chờ gửi lại) qua GET `/api/otp/settings` |
 | `67c89ce` | Sau khi thử trên giao diện local: N1 câu giới hạn tiền hoàn ghi "phần tiền dư"; N2 "Cập nhật bởi" tính cả thao tác trên dòng tiền của đơn; N3 hộp tạo nhân viên / hộp OTP hiện email đã chuẩn hóa |
+| `59a64c7` | (02/12) N4 từ chối xóa chi nhánh trả 400 thay 500; N5, N6 hộp xóa chi nhánh / vai trò (trang chi tiết) ghi "có thể khôi phục"; thụt dòng import |
 | `4c0b028` | Tài liệu: `docs/luong-du-lieu.html` ghim nhãn vào `7becff3` (5.268 nhãn), viết lại 292 câu theo các sửa đợt A / B (chỉ docs) |
 
 Kèm từ trước, cũng chờ live: `632ad1c` (cài đặt sang bảng D1 `app_settings`, migration 0013; OTP nhân viên theo cài đặt).
