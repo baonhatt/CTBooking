@@ -1,6 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import bcrypt from 'bcryptjs';
-import { loginImpl, validateSessionTokenImpl, ACCOUNT_LOCKED_MESSAGE } from './auth';
+import {
+  loginImpl,
+  loginWithSessionImpl,
+  validateOTPImpl,
+  resendOTPImpl,
+  validateSessionTokenImpl,
+  ACCOUNT_LOCKED_MESSAGE
+} from './auth';
 import { resetPasswordImpl, forgetPassImpl } from './password';
 
 const tables: any = { accounts: {}, users: {}, tokens: {} };
@@ -9,6 +16,7 @@ const hash = bcrypt.hashSync('right-pass', 4);
 function makeDb(parts: { account?: any; token?: any }) {
   const inserted: any[] = [];
   const updated: any[] = [];
+  const deleted: any[] = [];
   const db: any = {
     query: {
       accounts: { findFirst: async () => parts.account },
@@ -17,9 +25,9 @@ function makeDb(parts: { account?: any; token?: any }) {
     },
     insert: () => ({ values: async (values: any) => void inserted.push(values) }),
     update: () => ({ set: (values: any) => ({ where: async () => void updated.push(values) }) }),
-    delete: () => ({ where: async () => undefined })
+    delete: (table: any) => ({ where: async () => void deleted.push(table) })
   };
-  return { db, inserted, updated };
+  return { db, inserted, updated, deleted };
 }
 
 const account = (isActive: boolean | undefined) => ({
@@ -99,5 +107,69 @@ describe('password reset with a locked account', () => {
     const lockedResult = await forgetPassImpl(locked.db, tables, 'a@b.co');
     const activeResult = await forgetPassImpl(active.db, tables, 'a@b.co');
     expect(lockedResult).toEqual(activeResult);
+  });
+});
+
+// The 2FA login, the OTP check and the OTP resend each refuse a locked account before any session, OTP or email is made
+describe('loginWithSessionImpl with a locked account', () => {
+  const login = (db: any, password: string) => {
+    const generateToken = vi.fn(async () => 'new-session');
+    const sendMail = vi.fn(async () => undefined);
+    const run = loginWithSessionImpl(
+      db,
+      tables,
+      { email: 'a@b.co', password },
+      generateToken,
+      () => '2099-01-01 00:00:00',
+      undefined,
+      sendMail
+    );
+    return { run, generateToken, sendMail };
+  };
+
+  it('right password: 403 with the lock message, no session, no OTP email', async () => {
+    const { db, inserted } = makeDb({ account: account(false) });
+    const { run, generateToken, sendMail } = login(db, 'right-pass');
+    expect(await run).toEqual({ status: 403, message: ACCOUNT_LOCKED_MESSAGE });
+    expect(generateToken).not.toHaveBeenCalled();
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(inserted).toHaveLength(0);
+  });
+
+  it('wrong password: a normal failed login, the lock is not revealed', async () => {
+    const { db, inserted } = makeDb({ account: account(false) });
+    const result: any = await login(db, 'wrong').run;
+    expect(result.status).toBe(400);
+    expect(result.message).not.toBe(ACCOUNT_LOCKED_MESSAGE);
+    expect(inserted).toHaveLength(0);
+  });
+});
+
+describe('validateOTPImpl with a locked account', () => {
+  it('403 with the lock message: no session is made and the OTP is not used up', async () => {
+    const { db, inserted, deleted } = makeDb({ account: account(false) });
+    const generateToken = vi.fn(async () => 'new-session');
+    const result = await validateOTPImpl(
+      db,
+      tables,
+      { temp_account_id: 9, otp: '123456' },
+      generateToken,
+      () => '2099-01-01 00:00:00'
+    );
+    expect(result).toEqual({ status: 403, message: ACCOUNT_LOCKED_MESSAGE });
+    expect(generateToken).not.toHaveBeenCalled();
+    expect(inserted).toHaveLength(0);
+    expect(deleted).toHaveLength(0);
+  });
+});
+
+describe('resendOTPImpl with a locked account', () => {
+  it('403 with the lock message: no new OTP and no email', async () => {
+    const { db, inserted } = makeDb({ account: account(false) });
+    const sendMail = vi.fn(async () => undefined);
+    const result = await resendOTPImpl(db, tables, { temp_account_id: 9 }, undefined, sendMail);
+    expect(result).toEqual({ status: 403, message: ACCOUNT_LOCKED_MESSAGE });
+    expect(sendMail).not.toHaveBeenCalled();
+    expect(inserted).toHaveLength(0);
   });
 });
