@@ -236,7 +236,7 @@ Dữ liệu thử còn trong DB local (chỉ local): tài khoản khách `zz-kha
 
 ## Báo cáo cuối cho user (trưởng nhóm, 01/12/2026)
 
-> **ĐÃ LÊN LIVE 02/12/2026 ~09:00** (user duyệt từng bước): sao lưu `db_backup/live-20261202-0847-before-batchAB.sql` + bookmark → migration 0013 → backend `bae68738` → admin `93e28ec0` (build có `.env`) → `copy-settings-to-d1.cjs --remote` → push `main` `3e7379b..9d2e0b9` → web khách `bec49adf`. Kiểm: API 200 / 401 đúng chỗ, 3 script live sạch (212 đơn). Biên bản: `docs/ke-hoach-tai-cau-truc-chi-nhanh.md` 12.21. Các bước "lên live đề xuất" bên dưới đã làm xong.
+> **ĐÃ LÊN LIVE 02/12/2026 ~09:00** (user duyệt từng bước): sao lưu `db_backup/live-20261202-0847-before-batchAB.sql` + bookmark → migration 0013 → backend `bae68738` → admin `93e28ec0` (build có `.env`) → `copy-settings-to-d1.cjs --remote` → push `main` `3e7379b..9d2e0b9` → web khách `bec49adf`. Kiểm: API 200 / 401 đúng chỗ, 3 script live sạch (212 đơn). Biên bản: `docs/ke-hoach-tai-cau-truc-chi-nhanh.md` 12.21. Các bước "lên live đề xuất" bên dưới đã làm xong. Dọn máy (user duyệt 02/12): gỡ cây `.claude/worktrees/preview-deploy` (gỡ junction `node_modules` trước; bản sao `.env` trong cây đi theo) và worktree `agent-ac721bc75c912f491`; xóa 7 nhánh cục bộ `worktree-agent-*` (chưa từng push; nội dung đã vào `main` — đầu nhánh lúc xóa: `89baeb9`, `d00c78b`, `119265a`, `ac21169`, `4117594`, `924bc0a`, `25a932c`, lấy lại được bằng `git branch <tên> <mã>` khi git chưa dọn); `node_modules/.bin` của checkout chính còn nguyên.
 
 **Đã sửa** (tất cả trên `main` ở local, chưa push `main`; mỗi commit trưởng nhóm đọc diff + chạy `tsc` root / web khách + `vitest --exclude ".claude/**"` + kiểm CRLF):
 
