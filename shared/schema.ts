@@ -657,7 +657,9 @@ export const auditLogs = sqliteTable('audit_logs', {
   newValues: text('new_values'),
   ipAddress: text('ip_address'),
   userAgent: text('user_agent'),
-  createdAt: text('created_at').notNull()
+  createdAt: text('created_at').notNull(),
+  // The sentence of the line ("Gỡ quyền Super Admin"), every line since migration 0014; NULL on older lines
+  description: text('description')
 });
 
 // RBAC Relations

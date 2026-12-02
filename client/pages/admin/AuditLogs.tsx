@@ -48,6 +48,8 @@ interface AuditLog {
 }
 
 interface AuditLogDetail {
+  /** The sentence of the line (since migration 0014); null on older lines, which keep it in oldValues */
+  description?: string | null;
   oldValues?: string | null;
   newValues?: string | null;
   userAgent?: string | null;
@@ -509,9 +511,11 @@ export default function AuditLogsPage() {
     );
   };
 
-  // NOTES: the sentence some logs keep instead of a record ("Tạo phim: Núi tuyết", "Xóa phim")
+  // NOTES: the sentence of the line (description, since migration 0014), then the sentence some older lines keep
+  // instead of a record ("Tạo phim: Núi tuyết", "Xóa phim"); the same sentence is shown once
   const renderNotes = (detail: AuditLogDetail) => {
-    const notes = [auditNote(detail.oldValues, branchNames), auditNote(detail.newValues, branchNames)].filter(Boolean);
+    const sentences = [detail.description, detail.oldValues, detail.newValues].map((text) => auditNote(text, branchNames));
+    const notes = sentences.filter((note, index) => note && sentences.indexOf(note) === index);
     if (notes.length === 0) return null;
     return (
       <div className={`${ADMIN_CARD} space-y-1 p-4`}>

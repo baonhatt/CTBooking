@@ -33,7 +33,8 @@ export function runWithRequestOrigin<T>(ipAddress: string | null | undefined, us
  * @param action - The action performed (e.g., 'create', 'update', 'delete')
  * @param module - The module affected (e.g., 'staff', 'roles', 'movies')
  * @param entityId - The ID of the entity affected
- * @param details - Additional details about the action
+ * @param details - The sentence of the line ("Gỡ quyền Super Admin"), stored in description (migration 0014) and, as
+ *                  before, in old_values when there are no old values
  * @param staffId - The ID of the staff performing the action
  * @param staffEmail - The email of the staff performing the action
  * @param staffFullname - The full name of the staff performing the action
@@ -64,8 +65,10 @@ export async function logAuditAction(
       entityType: module,
       // No record (for example "Khởi tạo vai trò"): a real NULL, not the text "null"
       entityId: entityId === null || entityId === undefined || entityId === '' ? null : String(entityId),
+      // old_values keeps its old use (the sentence when there is no "before"), so old lines and screens read the same
       oldValues: oldValues || details,
       newValues: newValues,
+      description: String(details ?? '').trim() || null,
       ipAddress: requestOrigin.getStore()?.ipAddress ?? null,
       userAgent: requestOrigin.getStore()?.userAgent ?? null,
       createdAt: now
@@ -99,7 +102,13 @@ export async function getAuditLogByIdImpl(db: any, tables: any, id: number) {
   const { auditLogs } = tables;
   if (!Number.isInteger(id) || id <= 0) return null;
   const [log] = await db
-    .select({ id: auditLogs.id, oldValues: auditLogs.oldValues, newValues: auditLogs.newValues, userAgent: auditLogs.userAgent })
+    .select({
+      id: auditLogs.id,
+      description: auditLogs.description,
+      oldValues: auditLogs.oldValues,
+      newValues: auditLogs.newValues,
+      userAgent: auditLogs.userAgent
+    })
     .from(auditLogs)
     .where(eq(auditLogs.id, id))
     .limit(1);
@@ -150,7 +159,8 @@ export async function getAuditLogsImpl(
         like(auditLogs.staffEmail, `%${search}%`),
         like(auditLogs.staffFullname, `%${search}%`),
         like(auditLogs.action, `%${search}%`),
-        like(auditLogs.oldValues, `%${search}%`)
+        like(auditLogs.oldValues, `%${search}%`),
+        like(auditLogs.description, `%${search}%`)
       )
     );
   }

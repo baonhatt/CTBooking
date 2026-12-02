@@ -104,6 +104,8 @@ describe('audit log list and detail', () => {
       status: 'success',
       log: {
         id: 1,
+        // a line written before migration 0014 has no sentence of its own
+        description: null,
         oldValues: '{"booking_code":"OLD12345"}',
         newValues: '{"booking_code":"ABCD2345","is_used":true}',
         userAgent: 'Mozilla/5.0'
