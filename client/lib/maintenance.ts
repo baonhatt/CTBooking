@@ -36,6 +36,31 @@ export async function fetchAdminMaintenance(): Promise<boolean | null> {
   }
 }
 
+// At start-up the admin waits at most this long for GET /api/maintenance before drawing as usual
+const STARTUP_CHECK_TIMEOUT_MS = 1500;
+
+/**
+ * Asks GET /api/maintenance and switches the flag on when the admin is under maintenance. Resolves with the answer, or
+ * with null after timeoutMs, on an error or a missing route (the admin is never locked because the check failed).
+ * A late "true" still switches the flag on.
+ */
+export function checkAdminMaintenanceWithin(timeoutMs: number): Promise<boolean | null> {
+  const answer = fetchAdminMaintenance().then((adminOn) => {
+    if (adminOn) setAdminMaintenance(true);
+    return adminOn;
+  });
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs));
+  return Promise.race([answer, timeout]);
+}
+
+let startupCheck: Promise<boolean | null> | null = null;
+
+/** The one start-up check, started before the first render (App.tsx) so it runs alongside the session check */
+export function startAdminMaintenanceCheck(): Promise<boolean | null> {
+  if (!startupCheck) startupCheck = checkAdminMaintenanceWithin(STARTUP_CHECK_TIMEOUT_MS);
+  return startupCheck;
+}
+
 /** Is this a "503 maintenance" answer of the admin API? (the response is cloned, so the caller can still read it) */
 export async function isMaintenanceResponse(url: string, response: Response): Promise<{ message: string } | null> {
   if (response.status !== 503 || !url.includes('/api/admin')) return null;

@@ -4,12 +4,14 @@ import iconCine from '@/assets/images/iconCine.svg';
 import {
   fetchAdminMaintenance,
   getAdminMaintenance,
-  setAdminMaintenance,
+  startAdminMaintenanceCheck,
   subscribeAdminMaintenance
 } from '@/lib/maintenance';
 
 // Shows the admin maintenance page instead of the admin while maintenance is on (C11): when GET /api/maintenance
 // says admin = true at load, or as soon as any admin API answers 503 maintenance (the login page included).
+// At load nothing of the admin is painted until that check answers (at most 1.5 seconds; C11b): the admin is mounted
+// but hidden, so its session check runs at the same time, and an admin under maintenance never flashes its layout.
 // The page checks again every minute and with "Thử lại", and reloads the admin once maintenance is over.
 
 // How often the maintenance page asks whether maintenance is over
@@ -17,16 +19,27 @@ const RECHECK_INTERVAL_MS = 60_000;
 
 export function AdminMaintenanceGate({ children }: { children: React.ReactNode }) {
   const maintenance = useSyncExternalStore(subscribeAdminMaintenance, getAdminMaintenance);
+  const [startupChecked, setStartupChecked] = useState(false);
 
   // At load: an admin under maintenance shows the page straight away (a failed check leaves the admin as usual)
   useEffect(() => {
-    void fetchAdminMaintenance().then((adminOn) => {
-      if (adminOn) setAdminMaintenance(true);
+    let active = true;
+    void startAdminMaintenanceCheck().finally(() => {
+      if (active) setStartupChecked(true);
     });
+    return () => {
+      active = false;
+    };
   }, []);
 
   if (maintenance.on) return <AdminMaintenancePage />;
-  return <>{children}</>;
+  return (
+    <>
+      {!startupChecked && <div className="min-h-screen bg-slate-50" aria-busy="true" />}
+      {/* Mounted at once (its session check starts now), shown only after the maintenance check */}
+      <div style={{ display: startupChecked ? 'contents' : 'none' }}>{children}</div>
+    </>
+  );
 }
 
 function AdminMaintenancePage() {

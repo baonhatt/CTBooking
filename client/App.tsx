@@ -9,7 +9,7 @@ import { lazy, Suspense } from 'react';
 import LoadingScreen from './components/LoadingScreen';
 import { HelmetProvider } from 'react-helmet-async';
 import { AdminMaintenanceGate } from '@/admin/maintenance/AdminMaintenanceGate';
-import { installAdminMaintenanceWatch } from '@/lib/maintenance';
+import { installAdminMaintenanceWatch, startAdminMaintenanceCheck } from '@/lib/maintenance';
 const Maintenance = lazy(() => import('./pages/Maintenance'));
 
 // Lazy load secondary pages to reduce initial bundle size
@@ -30,6 +30,8 @@ const isMaintenanceMode = import.meta.env.VITE_IS_MAINTENANCE === 'true';
 
 // A 503 maintenance from any admin API switches the app to the admin maintenance page (AdminMaintenanceGate)
 installAdminMaintenanceWatch();
+// Asked before the first render; nothing of the admin is painted until it answers (at most 1.5 seconds)
+void startAdminMaintenanceCheck();
 
 const App = () => (
   <HelmetProvider>

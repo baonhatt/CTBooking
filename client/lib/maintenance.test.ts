@@ -4,7 +4,8 @@ import {
   isMaintenanceResponse,
   setAdminMaintenance,
   subscribeAdminMaintenance,
-  fetchAdminMaintenance
+  fetchAdminMaintenance,
+  checkAdminMaintenanceWithin
 } from './maintenance';
 
 const json = (status: number, body: unknown) =>
@@ -50,5 +51,41 @@ describe('fetchAdminMaintenance', () => {
     expect(await fetchAdminMaintenance()).toBeNull();
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
     expect(await fetchAdminMaintenance()).toBeNull();
+  });
+});
+
+describe('checkAdminMaintenanceWithin (start-up check, C11b)', () => {
+  it('admin under maintenance: resolves true and switches the flag on before the admin is drawn', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, { site: false, admin: true })));
+    expect(await checkAdminMaintenanceWithin(1500)).toBe(true);
+    expect(getAdminMaintenance().on).toBe(true);
+  });
+
+  it('admin open, missing route or network error: resolves without the flag', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, { site: true, admin: false })));
+    expect(await checkAdminMaintenanceWithin(1500)).toBe(false);
+    vi.stubGlobal('fetch', vi.fn(async () => json(404, {})));
+    expect(await checkAdminMaintenanceWithin(1500)).toBeNull();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+    expect(await checkAdminMaintenanceWithin(1500)).toBeNull();
+    expect(getAdminMaintenance().on).toBe(false);
+  });
+
+  it('a slow answer: gives up after the timeout (null), and a late "true" still switches the flag on', async () => {
+    vi.useFakeTimers();
+    try {
+      let answer: (response: Response) => void = () => undefined;
+      vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))));
+      const check = checkAdminMaintenanceWithin(1500);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(await check).toBeNull();
+      expect(getAdminMaintenance().on).toBe(false);
+
+      answer(json(200, { site: false, admin: true }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(getAdminMaintenance().on).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
