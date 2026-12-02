@@ -300,7 +300,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       layerClass="z-[10000]"
-      title={purpose === 'register' ? 'Xác Minh Email' : 'Xác Thực 2 Lớp'}
+      title={purpose === 'register' ? 'Xác minh email' : 'Xác thực 2 lớp'}
       // The code goes to the address stored on the account (trimmed, lower case), whatever case was typed
       description={`Mã OTP đã được gửi đến ${String(email || '').trim().toLowerCase()}`}
       asideTitle={purpose === 'register' ? 'Xác minh email của bạn' : 'Thêm một lớp bảo vệ'}
@@ -356,7 +356,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
         <TurnstileBox containerRef={turnstile.containerRef} hasToken={!!turnstile.token} loadFailed={turnstile.loadFailed} skipped={turnstile.skipped} />
 
         <AuthSubmitButton
-          label="XÁC THỰC"
+          label="Xác thực"
           loadingLabel="Đang xác thực..."
           isLoading={isLoading}
           disabled={timeLeft === 0 || otp.join('').length !== codeLength}

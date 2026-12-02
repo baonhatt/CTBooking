@@ -322,6 +322,16 @@ export default function Account() {
         return Math.max(0, Math.floor((deadlineMs - nowMs) / 1000));
     };
 
+    // An order the customer can still pay (the rule of the automatic transfer confirmation shows only then)
+    const hasPayableOrder = transactions.some(
+        (t) =>
+            t.payment_status === 'pending' &&
+            !(t as any).payment_received_late &&
+            !t.is_used &&
+            !t.isExpired &&
+            secondsLeftToPay(t) !== 0
+    );
+
     const formatCountdown = (totalSeconds: number) =>
         `${String(Math.floor(totalSeconds / 60)).padStart(2, '0')}:${String(totalSeconds % 60).padStart(2, '0')}`;
 
@@ -482,11 +492,11 @@ export default function Account() {
                                 Trang chủ
                             </Link>
                             <span className="text-gray-400">›</span>
-                            <span className="text-white font-medium">Tài Khoản</span>
+                            <span className="text-white font-medium">Tài khoản</span>
                         </div>
                         <Card className="w-full bg-[rgba(11,29,58,0.85)] border border-white/10 text-white shadow-2xl overflow-hidden">
                             <CardHeader className="pb-4 px-3 sm:px-6">
-                                <CardTitle className="text-xl sm:text-2xl text-blue-400">Tài Khoản</CardTitle>
+                                <CardTitle className="text-xl sm:text-2xl text-blue-400">Tài khoản</CardTitle>
                             </CardHeader>
                             <CardContent className="px-3 sm:px-6 py-4">
                                 <Tabs value={tab} onValueChange={handleTabChange} className="w-full">
@@ -501,7 +511,7 @@ export default function Account() {
                                             className="min-h-[44px] data-[state=active]:bg-blue-500/20 data-[state=active]:text-white rounded-full"
                                             value="info"
                                         >
-                                            Thông Tin Cá Nhân
+                                            Thông tin cá nhân
                                         </TabsTrigger>
                                     </TabsList>
 
@@ -662,9 +672,13 @@ export default function Account() {
                                         ) : (
                                             <div className="space-y-8">
                                                 <div className="flex items-center justify-between">
-                                                    <div className="text-xs text-gray-400 italic">
-                                                        * {limitedTransactions.length} đơn hàng, gồm cả vé đã mua bằng email này khi chưa đăng nhập
-                                                        <br />* Đơn chờ thanh toán chỉ được xác nhận tự động khi bạn chuyển khoản một lần, đúng số tiền, đúng nội dung chuyển khoản, trong 10 phút kể từ lúc đặt. Chuyển trễ hoặc sai số tiền thì đơn không tự xác nhận mà chờ nhân viên kiểm tra.
+                                                    <div className="space-y-1 text-xs text-gray-400">
+                                                        <p>{limitedTransactions.length} đơn hàng, gồm cả vé đã mua bằng email này khi chưa đăng nhập.</p>
+                                                        {hasPayableOrder && (
+                                                            <p>
+                                                                Đơn chờ thanh toán chỉ được xác nhận tự động khi bạn chuyển khoản một lần, đúng số tiền, đúng nội dung chuyển khoản, trong 10 phút kể từ lúc đặt. Chuyển trễ hoặc sai số tiền thì đơn không tự xác nhận mà chờ nhân viên kiểm tra.
+                                                            </p>
+                                                        )}
                                                     </div>
                                                 </div>
 

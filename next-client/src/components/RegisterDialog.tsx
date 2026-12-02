@@ -188,7 +188,7 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
     <AuthDialogShell
       isOpen={isOpen && !otpChallenge}
       onOpenChange={onOpenChange}
-      title="Đăng Ký Tài Khoản"
+      title="Đăng ký tài khoản"
       description="Đăng ký tài khoản để trải nghiệm đặt vé phim đa chiều tại Cinesphere."
       asideTitle="Tạo tài khoản Cinesphere"
       asideText="Chỉ mất một phút để có tài khoản và đặt vé nhanh hơn ở những lần sau."

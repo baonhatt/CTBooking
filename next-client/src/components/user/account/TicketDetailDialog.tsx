@@ -61,10 +61,11 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-64 bg-blue-600/10 blur-[100px] pointer-events-none" />
 
                         <div className="p-6 sm:p-8 pb-4 pr-16 sm:pr-20 relative">
-                            <div className="flex justify-between items-center">
+                            {/* Title on its own line, the status badge under it: side by side they do not fit next to the close button */}
+                            <div className="flex flex-col items-start gap-3">
                                 <div className="flex items-center gap-3">
-                                    <div className="w-2 h-8 bg-blue-500 rounded-full shadow-[0_0_15px_rgba(59,130,246,0.5)]" />
-                                    <h2 className="text-xl sm:text-2xl font-black text-white tracking-tighter italic uppercase">
+                                    <div className="w-2 h-8 shrink-0 bg-blue-500 rounded-full shadow-[0_0_15px_rgba(59,130,246,0.5)]" />
+                                    <h2 className="text-xl sm:text-2xl font-black text-white tracking-tighter italic uppercase whitespace-nowrap pr-1">
                                         Cinesphere{' '}
                                         <span className="text-blue-500 font-light underline underline-offset-4 decoration-1 opacity-80">
                                             Ticket
@@ -74,7 +75,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
 
                                 {tx.payment_status === 'paid' ? (
                                     <span
-                                        className={`text-xs px-2.5 py-1 rounded-full border font-bold tracking-tight ${tx.is_used
+                                        className={`ml-5 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border font-bold tracking-tight ${tx.is_used
                                                 ? 'border-gray-500/30 text-gray-500 bg-gray-500/5'
                                                 : tx.isExpired
                                                     ? 'border-rose-500/30 text-rose-500 bg-rose-500/5'
@@ -84,19 +85,19 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                         {tx.is_used ? 'Đã dùng' : tx.isExpired ? 'Đã hết hạn' : 'Còn hiệu lực'}
                                     </span>
                                 ) : tx.payment_status === 'expired' ? (
-                                    <span className="text-xs px-2.5 py-1 rounded-full border font-bold tracking-tight border-slate-500/30 text-slate-400 bg-slate-500/5">
+                                    <span className="ml-5 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border font-bold tracking-tight border-slate-500/30 text-slate-400 bg-slate-500/5">
                                         Hết hạn thanh toán
                                     </span>
                                 ) : tx.payment_received_late ? (
-                                    <span className="text-xs px-2.5 py-1 rounded-full border font-bold tracking-tight border-amber-500/30 text-amber-400 bg-amber-500/5">
+                                    <span className="ml-5 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border font-bold tracking-tight border-amber-500/30 text-amber-400 bg-amber-500/5">
                                         Đã nhận tiền – chờ xác nhận
                                     </span>
                                 ) : tx.payment_status === 'failed' || tx.payment_status === 'cancelled' ? (
-                                    <span className="text-xs px-2.5 py-1 rounded-full border font-bold tracking-tight border-rose-500/30 text-rose-400 bg-rose-500/5">
+                                    <span className="ml-5 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border font-bold tracking-tight border-rose-500/30 text-rose-400 bg-rose-500/5">
                                         Đơn đã hủy
                                     </span>
                                 ) : (
-                                    <span className="text-xs px-2.5 py-1 rounded-full border font-bold tracking-tight border-amber-500/30 text-amber-400 bg-amber-500/5">
+                                    <span className="ml-5 whitespace-nowrap text-xs px-2.5 py-1 rounded-full border font-bold tracking-tight border-amber-500/30 text-amber-400 bg-amber-500/5">
                                         Chờ thanh toán
                                     </span>
                                 )}
@@ -110,7 +111,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                     <div className="bg-[#0b1426] rounded-[1.4rem] p-6 text-center">
                                         <p className="text-xs text-gray-500 uppercase font-bold mb-4 tracking-[0.3em]">
                                             {tx.payment_status === 'paid'
-                                                ? 'Mã đặt vé: đưa mã này cho nhân viên tại quầy để nhận vé và vào xem'
+                                                ? 'Mã đặt vé'
                                                 : 'Đơn này chưa thanh toán xong nên chưa có mã đặt vé.'}
                                         </p>
 
@@ -148,7 +149,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                             <p className="mt-6 text-xs text-gray-500 font-medium italic">
                                                 {tx.is_used
                                                     ? 'Cảm ơn bạn đã sử dụng dịch vụ!'
-                                                    : 'Chỉ đưa mã này cho nhân viên tại quầy, không gửi cho người khác.'}
+                                                    : 'Đưa mã này cho nhân viên tại quầy để nhận vé và vào xem. Không gửi mã cho người khác.'}
                                             </p>
                                         )}
                                     </div>
@@ -206,22 +207,22 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                 <div className="col-span-2 flex flex-col gap-2 pt-4 mt-2 border-t border-white/5">
                                     {tx.discount_amount > 0 && (
                                         <>
-                                            <div className="flex justify-between items-center text-xs">
+                                            <div className="flex justify-between items-center gap-3 text-xs">
                                                 <span className="text-gray-400 font-bold uppercase">Tổng tiền chưa giảm:</span>
-                                                <span className="text-gray-300 font-medium">{formatMoney(tx.original_amount)} ₫</span>
+                                                <span className="shrink-0 whitespace-nowrap text-gray-300 font-medium">{formatMoney(tx.original_amount)} ₫</span>
                                             </div>
-                                            <div className="flex justify-between items-center text-xs">
+                                            <div className="flex justify-between items-center gap-3 text-xs">
                                                 <span className="text-emerald-400 font-bold uppercase">
                                                     {voucherScopeLabel(discountKindOfItems(orderItemsOf(tx)))}
                                                     {tx.voucher_code ? ` (${tx.voucher_code})` : ''}:
                                                 </span>
-                                                <span className="text-emerald-400 font-medium">-{formatMoney(tx.discount_amount)} ₫</span>
+                                                <span className="shrink-0 whitespace-nowrap text-emerald-400 font-medium">-{formatMoney(tx.discount_amount)} ₫</span>
                                             </div>
                                         </>
                                     )}
-                                    <div className="flex justify-between items-center mt-2">
-                                        <span className="text-xs font-bold text-gray-400 uppercase">Số tiền thanh toán:</span>
-                                        <span className="text-3xl font-black text-blue-400 drop-shadow-[0_0_10px_rgba(59,130,246,0.3)]">
+                                    <div className="flex justify-between items-center gap-3 mt-2">
+                                        <span className="min-w-0 text-xs font-bold text-gray-400 uppercase">Số tiền thanh toán:</span>
+                                        <span className="shrink-0 whitespace-nowrap text-2xl sm:text-3xl font-black text-blue-400 drop-shadow-[0_0_10px_rgba(59,130,246,0.3)]">
                                             {formatMoney(tx.amount)}
                                             <span className="text-lg ml-0.5 text-blue-400/80">₫</span>
                                         </span>
@@ -247,6 +248,13 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
 
 // ==================== ORDER LINES ====================
 
+/** The heading of "Chi tiết đơn" for each kind of order. */
+const ORDER_KIND_TITLES: Record<ReturnType<typeof orderKindBadge>, string> = {
+  Phim: 'Gói vé phim',
+  VR: 'Trải nghiệm VR',
+  Combo: 'Phim + VR'
+};
+
 /** "ĐƯỢC GIẢM" next to a line the voucher took something off (stored on the line when the order was made). */
 function DiscountedBadge() {
   return (
@@ -259,7 +267,7 @@ function DiscountedBadge() {
 /** The amount of a line: after its share of the voucher, with the price before it struck through when discounted. */
 function LineAmount({ line, className }: { line: OrderItem; className: string }) {
   return (
-    <span className="flex items-baseline gap-1.5">
+    <span className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
       {isOrderItemDiscounted(line) && (
         <span className="text-gray-500 line-through">{formatMoney(orderItemGross(line))} ₫</span>
       )}
@@ -271,12 +279,12 @@ function LineAmount({ line, className }: { line: OrderItem; className: string })
 /** One movie package of the order, with the movies it gave the customer. */
 function MovieLineRow({ line }: { line: OrderItem }) {
   return (
-    <div className="flex justify-between items-center text-xs bg-white/5 border border-white/10 px-3 py-2 rounded-lg">
+    <div className="flex justify-between items-center gap-3 text-xs bg-white/5 border border-white/10 px-3 py-2 rounded-lg">
       <span className="text-gray-200 font-medium">
         {orderItemName(line)}
         {isOrderItemDiscounted(line) ? <DiscountedBadge /> : null}
       </span>
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-3">
         <span className="text-gray-500">x{line.quantity}</span>
         <LineAmount line={line} className="text-white font-bold" />
       </div>
@@ -287,7 +295,7 @@ function MovieLineRow({ line }: { line: OrderItem }) {
 /** One VR package of the order. */
 function VrLineRow({ line }: { line: OrderItem }) {
   return (
-    <div className="flex justify-between items-center text-xs bg-purple-500/10 border border-purple-500/20 px-3 py-2 rounded-lg">
+    <div className="flex justify-between items-center gap-3 text-xs bg-purple-500/10 border border-purple-500/20 px-3 py-2 rounded-lg">
       <span className="text-purple-200 font-medium">
         {orderItemName(line)} (x{line.quantity})
         {isOrderItemDiscounted(line) ? <DiscountedBadge /> : null}
@@ -309,7 +317,7 @@ function OrderLinesSummary({ tx }: { tx: any }) {
       <div className="flex justify-between items-end mb-4">
         <div>
           <p className="text-xs text-blue-400 uppercase font-bold tracking-widest mb-1 opacity-70">Chi tiết đơn</p>
-          <h3 className="text-lg sm:text-xl font-black text-white">{orderKindBadge(lines, tx.booking_type)}</h3>
+          <h3 className="text-lg sm:text-xl font-black text-white">{ORDER_KIND_TITLES[orderKindBadge(lines, tx.booking_type)]}</h3>
         </div>
         <div className="text-right">
           <p className="text-xs text-gray-400 uppercase font-bold mb-1 opacity-70">Số lượng</p>

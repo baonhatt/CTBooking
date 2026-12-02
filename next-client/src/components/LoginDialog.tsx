@@ -134,7 +134,7 @@ export function LoginDialog({
       <AuthDialogShell
         isOpen={isOpen}
         onOpenChange={onOpenChange}
-        title="Đăng Nhập Tài Khoản"
+        title="Đăng nhập tài khoản"
         description="Đăng nhập vào tài khoản Cinesphere của bạn để tiếp tục đặt vé."
         asideTitle="Chào mừng trở lại"
         asideText="Đăng nhập để đặt vé nhanh hơn và quản lý vé của bạn ở một nơi."
