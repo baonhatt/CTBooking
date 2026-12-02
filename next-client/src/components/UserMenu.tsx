@@ -1,6 +1,6 @@
 'use client';
-import { LogOut, Settings, LayoutDashboard, UserCircle, ChevronDown, ReceiptText } from 'lucide-react';
-import { usePathname, useRouter } from 'next/navigation';
+import { LogOut, Settings, LayoutDashboard, ChevronDown } from 'lucide-react';
+import { ACCOUNT_LINKS, useOpenAccountPart } from '@/hooks/useAccountLinks';
 import AccountAvatar, { HEADER_PILL, givenName } from '@/components/user/header/AccountAvatar';
 import {
   DropdownMenu,
@@ -18,32 +18,15 @@ interface UserMenuProps {
   tooltipPrefix?: string;
   extraMenuOptions: Array<{ label: string; action: () => void }>;
   onLogout: () => void;
+  /** Phones: the trigger is the 32px avatar pill alone (no name, no arrow) */
+  compact?: boolean;
 }
-
-// The two parts of the account page, opened by the hash the page reads (account/page.tsx, readHash)
-const ACCOUNT_PAGE = '/account';
-const ACCOUNT_LINKS = [
-  { label: 'Đơn hàng của tôi', hash: '#transaction', icon: ReceiptText },
-  { label: 'Thông tin cá nhân', hash: '#profile', icon: UserCircle }
-];
 
 const MENU_ITEM_CLASS =
   'flex items-center gap-3.5 px-3 py-3 rounded-xl cursor-pointer text-white/80 hover:text-white focus:bg-white/5 focus:text-white transition-all duration-200 group border border-transparent focus:border-white/5';
 
-export function UserMenu({ userName, tooltipPrefix, extraMenuOptions, onLogout }: UserMenuProps) {
-  const router = useRouter();
-  const pathname = usePathname();
-
-  // On the account page already, only the hash changes: setting it fires "hashchange", which the page listens to and
-  // switches the tab (a router push to the same page would change the address without that event). From any other
-  // page the router opens the account page, which reads the hash when it loads.
-  const openAccountPart = (hash: string) => {
-    if (pathname === ACCOUNT_PAGE) {
-      if (window.location.hash !== hash) window.location.hash = hash;
-      return;
-    }
-    router.push(`${ACCOUNT_PAGE}${hash}`);
-  };
+export function UserMenu({ userName, tooltipPrefix, extraMenuOptions, onLogout, compact = false }: UserMenuProps) {
+  const openAccountPart = useOpenAccountPart();
 
   const getIconForLabel = (label: string) => {
     const l = label.toLowerCase();
@@ -58,15 +41,25 @@ export function UserMenu({ userName, tooltipPrefix, extraMenuOptions, onLogout }
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <button
-              aria-label={`Tài khoản của ${userName || 'bạn'}`}
-              className={cn(HEADER_PILL, 'group h-9 pl-1.5 pr-2.5 outline-none focus-visible:border-cyan-400/60')}
-            >
-              {/* Signed in: the same glass pill as the cart, with the initial and the given name (see AccountAvatar) */}
-              <AccountAvatar userName={userName} size="xs" />
-              <span className="max-w-[110px] truncate">{givenName(userName) || 'Tài khoản'}</span>
-              <ChevronDown className="h-3.5 w-3.5 text-slate-400 transition-transform duration-200 group-data-[state=open]:rotate-180" />
-            </button>
+            {compact ? (
+              // Phones: the same 32px glass pill as the cart, with the given name's initial
+              <button
+                aria-label={`Tài khoản của ${userName || 'bạn'}`}
+                className={cn(HEADER_PILL, "h-8 w-8 p-0.5 outline-none before:absolute before:-inset-1.5 before:content-[''] focus-visible:border-cyan-400/60")}
+              >
+                <AccountAvatar userName={userName} size="xs" />
+              </button>
+            ) : (
+              <button
+                aria-label={`Tài khoản của ${userName || 'bạn'}`}
+                className={cn(HEADER_PILL, 'group h-9 pl-1.5 pr-2.5 outline-none focus-visible:border-cyan-400/60')}
+              >
+                {/* Signed in: the same glass pill as the cart, with the initial and the given name (see AccountAvatar) */}
+                <AccountAvatar userName={userName} size="xs" />
+                <span className="max-w-[110px] truncate">{givenName(userName) || 'Tài khoản'}</span>
+                <ChevronDown className="h-3.5 w-3.5 text-slate-400 transition-transform duration-200 group-data-[state=open]:rotate-180" />
+              </button>
+            )}
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent

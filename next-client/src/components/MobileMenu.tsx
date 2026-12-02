@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button';
 import { MapPin, Menu, Phone, ShoppingCart, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Sheet, SheetContent, SheetTrigger, SheetClose, SheetTitle, SheetDescription } from '@/components/ui/sheet';
+import { ACCOUNT_LINKS, useOpenAccountPart } from '@/hooks/useAccountLinks';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -56,6 +57,7 @@ export function MobileMenu({
   totalCartCount = 0,
   onOpenCart = () => {}
 }: MobileMenuProps) {
+  const openAccountPart = useOpenAccountPart();
   return (
     <Sheet>
       <SheetTrigger asChild>
@@ -124,17 +126,22 @@ export function MobileMenu({
               </button>
             </SheetClose>
 
-            {userName && (
-              <SheetClose asChild>
-                <button
-                  className="text-left transition-colors duration-300 py-3 border-b border-white/5 text-white hover:text-cyan-300"
-                  onClick={() => onNavigate('/account')}
-                >
-                  <span className="block font-medium text-lg tracking-wide">Vé &amp; tài khoản của tôi</span>
-                  <span className="block text-sm text-slate-400 truncate">{userName}</span>
-                </button>
-              </SheetClose>
-            )}
+            {/* Signed in: the two parts of the account page; "Đăng xuất" stays at the bottom */}
+            {userName &&
+              ACCOUNT_LINKS.map((link, index) => (
+                <SheetClose asChild key={link.hash}>
+                  <button
+                    className="text-left transition-colors duration-300 py-3 border-b border-white/5 text-white hover:text-cyan-300"
+                    onClick={() => openAccountPart(link.hash)}
+                  >
+                    <span className="flex items-center gap-2 font-medium text-lg tracking-wide">
+                      <link.icon className="h-5 w-5 text-cyan-400" />
+                      {link.label}
+                    </span>
+                    {index === 0 && <span className="block text-sm text-slate-400 truncate">{userName}</span>}
+                  </button>
+                </SheetClose>
+              ))}
 
             {/* Branch and hotline: what a customer reaches for most */}
             <div className="py-4 space-y-3">

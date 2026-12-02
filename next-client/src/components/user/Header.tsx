@@ -31,7 +31,7 @@ import {
     AlertDialogTitle
 } from '@/components/ui/alert-dialog';
 import { ShoppingCart, UserRound } from 'lucide-react';
-import AccountAvatar, { HEADER_PILL } from '@/components/user/header/AccountAvatar';
+import { HEADER_PILL } from '@/components/user/header/AccountAvatar';
 import { scrollToElementId } from '@/lib/scroll';
 import { useHeaderEvents } from '@/hooks/useHeaderEvents';
 import BranchSelector from '@/components/user/header/BranchSelector';
@@ -342,17 +342,19 @@ export default function Header({
                         )}
                     </button>
 
-                    {/* Phone: the same 32px glass pill as the cart. Signed in = the given name's initial (to the account);
-                        signed out = a person icon ("Đăng nhập" written out on wider phones). */}
+                    {/* Phone: the same 32px glass pill as the cart. Signed in = the given name's initial, opening the
+                        account menu (Đơn hàng của tôi, Thông tin cá nhân, Đăng xuất); signed out = a person icon
+                        ("Đăng nhập" written out on wider phones). */}
                     {isLoggedIn ? (
-                        <button
-                            type="button"
-                            onClick={() => router.push('/account')}
-                            aria-label={`Tài khoản của ${userName || 'bạn'}`}
-                            className={`sm:hidden h-8 w-8 p-0.5 before:absolute before:-inset-1.5 before:content-[''] ${HEADER_PILL}`}
-                        >
-                            <AccountAvatar userName={userName} size="xs" />
-                        </button>
+                        <div className="flex items-center sm:hidden">
+                            <UserMenu
+                                compact
+                                userName={userName || 'User'}
+                                tooltipPrefix={tooltipPrefix}
+                                extraMenuOptions={extraMenuOptions}
+                                onLogout={handleLogout}
+                            />
+                        </div>
                     ) : (
                         <button
                             type="button"
