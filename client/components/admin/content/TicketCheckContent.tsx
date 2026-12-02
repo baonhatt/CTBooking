@@ -471,8 +471,10 @@ export default function TicketCheckContent() {
           <div className="text-xs text-amber-800 leading-relaxed">
             <p className="font-medium mb-1">Hướng dẫn đối soát nhanh:</p>
             <p>
-              Nếu khách thanh toán qua Ngân hàng, tìm nội dung có mã{' '}
-              <span className="font-mono font-bold bg-amber-200 px-1 rounded text-orange-700">CS...</span> (ví dụ: CS172543883901) hoặc mã vé / mã đơn hàng.
+              Nhập mã đặt vé khách đưa (ví dụ{' '}
+              <span className="font-mono font-bold bg-amber-200 px-1 rounded text-orange-700">8XK64QA9</span>), hoặc nội dung chuyển
+              khoản bắt đầu bằng <span className="font-mono font-bold bg-amber-200 px-1 rounded text-orange-700">CS</span> (ví dụ
+              CS172543883901).
             </p>
           </div>
         </div>
