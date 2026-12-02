@@ -212,6 +212,8 @@ Ghi chú: mục chữ khó hiểu (ví dụ "Áp dụng cho file mới; file tha
 
 ## Rà giao diện web khách (trưởng nhóm, 02/12) — user duyệt làm tất cả U1–U14 (U10: viết hoa chữ đầu kiểu tiếng Việt), giao phiên Trang HTML
 
+Kết quả: xong cả 14 — `ef12d6c` (luồng đặt vé: U2 U4 U5 U7 U8 U11 U12 U14, U10 các trang này), `0d911fe` (Tài khoản: U3 U9 U10), `4919a7a` (trang chủ / tin tức: U1 U6 U13 U10). Trưởng nhóm thử lại trên web local (đơn thử #255 `@example.com`, chuyển khoản SePay giả), đo bằng script: 375px — nút "ĐẶT NGAY" nằm trong thẻ, giá dưới nhãn; dòng bản quyền nằm trên thanh "Đặt vé ngay"; thanh bước không dính số; "(1 gói)" / "1 GÓI"; chữ mờ voucher phông thường; hotline 1 dòng (nowrap); bấm xác nhận → 2 nút hộp khóa tới khi sang trang QR; giỏ trống không còn thanh bước / "0 dịch vụ" / "Chỉnh sửa giỏ hàng"; trang thành công "5 phút 20 giây", "Bạn vui lòng…"; hộp "Xem vé" không chữ nào xuống dòng / đè, "MÃ ĐẶT VÉ" + 1 dòng, "Trải nghiệm VR"; ghi chú Tài khoản bỏ "*", dòng luật ẩn khi không có đơn chờ. 1440px — "TICKET" không đè nhãn (nhãn xuống dưới); tiêu đề tin tức dùng phông của web. Không trang nào cuộn ngang ✅. Còn để lại (phiên Trang HTML báo): nhãn "{n}'" trên ảnh nhỏ ở trang đặt vé (quá nhỏ cho "5 phút 20 giây"); tiêu đề nhóm VR đếm số dòng, không đếm số lượng.
+
 Xem web khách local (code `main` sau C9 / C8b), chụp cả trang (cuộn dọc hết, kiểm cuộn ngang) ở khổ máy tính 1440px và điện thoại 375px: trang chủ, tin tức + bài viết, giỏ hàng trống, đặt vé, hộp kiểm email, trang QR, trang thanh toán thành công, đăng nhập, Tài khoản (2 tab, hộp "Xem vé"), menu tài khoản. Đơn thử local #252–#254 (`@example.com`, chuyển khoản SePay giả). Khổ 375px không có trang nào bị cuộn ngang.
 
 | # | Màn | Thấy gì | Đề xuất |
