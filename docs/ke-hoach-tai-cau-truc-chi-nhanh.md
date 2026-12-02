@@ -664,3 +664,20 @@ User duyệt lên live sau khi preview đạt (nhánh `preview` = `9e97d50`); m�
 | ~09:07 | Web khách live | Cloudflare Pages `cinema-next` production `bec49adf` (commit `9d2e0b9`) Active; `cinesphere.com.vn` gọi `api.cinesphere.com.vn`, bundle có `/api/otp/settings` (B5) và trang tài khoản tải theo `pageSize` (A3) |
 
 Khôi phục nếu cần (chỉ khi user đồng ý): deploy lại backend / admin của `3e7379b` (code cũ không đọc `app_settings`; bảng mới để nguyên, không cần quay DB); web khách: push lại không được (không force) — dùng "Rollback" bản `cinema-next` trên Cloudflare Pages. Time Travel về bookmark 08:47 chỉ khi dữ liệu sai. Còn theo dõi: giao dịch SePay thật đầu tiên sau đợt này (khoản chưa khớp hiện theo chi nhánh), lần lưu cài đặt đầu tiên trên màn Cài đặt (ghi D1).
+
+### 12.22 Lên LIVE: đợt C (C1–C25, L1–L11, U1–U14, V1–V71, A1–A80) + migration 0014 — KẾ HOẠCH (02/12/2026)
+
+Preview đã lên lúc ~15:10 (sao lưu `db_backup/preview-20261202-1509-before-batchC.sql`, 0014 chạy trên preview, backend + admin preview, nhánh `preview` = `82a32eb`, 3 script kiểm dữ liệu preview đạt). User dặn: review preview đạt thì lên live luôn. Bất kỳ bước nào ra kết quả lạ → DỪNG, báo user.
+
+Thứ tự (giống 12.21):
+1. Sao lưu DB live: `cd worker && npx wrangler d1 export cinema-db --remote --output ../db_backup/live-20261202-<HHMM>-before-batchC.sql` + lưu bookmark Time Travel (`npx wrangler d1 time-travel info cinema-db`) vào `db_backup/live-20261202-<HHMM>-bookmark.txt`.
+2. Migration live: `npx wrangler d1 migrations list cinema-db --remote` — chỉ được còn `0014_audit_logs_description.sql` (chỉ THÊM cột `audit_logs.description`, code cũ không đọc nên chạy trước backend là vô hại). Rồi `npx wrangler d1 migrations apply cinema-db --remote`; kiểm cột có.
+3. Cây sạch ở commit đã lên preview (`82a32eb` hoặc HEAD main nếu chỉ thêm docs), chép `.env` + `.env.preview`; node_modules (junction — gỡ trước khi xóa worktree).
+4. Backend live: `npm run deploy:prod` trong cây sạch (`wrangler.toml` có `keep_vars = true`, `ADMIN_BASE_URL` live). Kiểm `https://api.cinesphere.com.vn/api/maintenance` → `{site:false, admin:false}`; dashboard live KHÔNG có MAINTENANCE_* = "1".
+5. Admin live: `npm run pages:deploy:prod` trong cây sạch (có `.env`); kiểm bundle có VITE_CLOUDINARY_CLOUD_NAME.
+6. Push `main`: `git push origin main` (fast-forward từ `9d2e0b9`; từ chối thì DỪNG) → Pages `cinema-next` build web khách live; chờ build xong.
+7. Kiểm live (chỉ đọc): `check-payments --remote`, `migrate-order-lines check --remote`, `migrate-branch-links check --remote`; mở web khách / admin live (trang chủ, tin tức, đặt vé tới bước xác nhận — không tạo đơn, tài khoản, admin các màn chính, font); cửa sổ ẩn danh; không gửi email, không tạo dữ liệu thử trên live.
+8. Ghi biên bản 12.22 (sao lưu, bookmark, migration, Version ID backend, deployment admin, commit main, build web, kết quả kiểm) + tracker + memory.
+
+Quay lại nếu lỗi: backend `wrangler rollback` về bản trước (bae68738…) hoặc deploy lại `9d2e0b9` từ cây sạch; admin: Pages rollback về `93e28ec0`; web khách: Pages rollback deployment trước; DB: cột 0014 để nguyên (vô hại), nếu cần thì Time Travel về bookmark.
+Sau khi live: theo dõi lần chuyển khoản SePay thật đầu tiên, email vé thật đầu tiên (giao diện mới), lần đầu bấm "Kiểm tra SePay".
