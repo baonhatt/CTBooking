@@ -47,10 +47,13 @@ export async function checkSepayTransactionImpl(
   }
 
   const url = `https://my.sepay.vn/userapi/transactions/list?keyword=${encodeURIComponent(code)}`;
+  // Staff wait at most this long; past it the check stops and reads "Không kết nối được SePay."
+  const SEPAY_TIMEOUT_MS = 10_000;
   
   try {
     const res = await fetch(url, {
       method: 'GET',
+      signal: AbortSignal.timeout(SEPAY_TIMEOUT_MS),
       headers: {
         'Authorization': `Bearer ${sepayToken}`,
         'Content-Type': 'application/json'

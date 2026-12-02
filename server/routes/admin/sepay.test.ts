@@ -76,6 +76,29 @@ describe('checkSepayTransactionImpl: what staff read when SePay fails', () => {
   });
 });
 
+describe('checkSepayTransactionImpl: a SePay that never answers', () => {
+  it('gives up after 10 seconds and reads "Không kết nối được SePay."', async () => {
+    const controller = new AbortController();
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+    // fetch never answers; it only stops when its signal is aborted
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+          })
+      )
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const pending = check();
+    expect(timeoutSpy).toHaveBeenCalledWith(10_000);
+    controller.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+    await expect(pending).rejects.toThrow(UNREACHABLE);
+  });
+});
+
 describe('checkSepayTransactionImpl: a successful check', () => {
   it('reads a transfer of enough money', async () => {
     stubFetch(200, { status: 200, transactions: [{ transaction_content: 'TT CS12345', amount_in: '100000' }] });
