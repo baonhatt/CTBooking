@@ -9,7 +9,8 @@ import { formatVnd, formatVnDateTime } from '@/lib/format';
  * changed are kept (null, "" and a missing field count as the same empty value), and each value is written the way
  * the admin screens write it (Có/Không, money, dates, branch names).
  *
- * In this file, in order: CONSTANTS (ignored fields, labels), FLATTEN, COMPARE, FORMAT.
+ * In this file, in order: CONSTANTS (ignored fields, labels), FLATTEN, COMPARE, FORMAT, LIST (the record name and the
+ * date filter of the list).
  */
 
 // ================================================================================================================
@@ -28,7 +29,12 @@ const IGNORED_FIELDS = new Set([
   'deleted_by_staff_id',
   'lastLoginAt',
   'view_count',
-  'used_count'
+  'used_count',
+  // internal ids staff never see: the order is named by its code in "Đối tượng" (auditRecordName), the confirming
+  // staff member is the line's own staff member, the money rows are listed in the order's detail
+  'booking_id',
+  'confirmed_by_staff_id',
+  'accepted_payment_ids'
 ]);
 
 /** Field names in Vietnamese. One table for every module: the same column name means the same thing everywhere. */
@@ -420,4 +426,33 @@ export function formatAuditValue(field: string, value: unknown, branchNames: Rec
 
   const text = String(value);
   return text.length > LONG_TEXT_LIMIT ? `${text.slice(0, LONG_TEXT_LIMIT)}…` : text;
+}
+
+// ================================================================================================================
+// LIST
+// ================================================================================================================
+
+/**
+ * The name shown after the record type in "Đối tượng". A line about an order or one of its money rows names the order
+ * by its code (booking_code from the server: the booking code, or the transfer code while there is none):
+ * "Đơn hàng: YSV2WESC", "Khoản tiền: đơn YSV2WESC". Other lines use the name the server read from the saved values.
+ * Empty when there is none: the internal id is never shown.
+ */
+export function auditRecordName(log: { entityType: string; entity_name?: string | null; booking_code?: string | null }): string {
+  const orderCode = (log.booking_code || '').trim();
+  if (orderCode) return log.entityType === 'booking' ? orderCode : `đơn ${orderCode}`;
+  return (log.entity_name || '').trim();
+}
+
+/** Vietnam is UTC+7 all year (no summer time) */
+const VN_UTC_OFFSET = '+07:00';
+
+/**
+ * A yyyy-mm-dd of the date filter as the UTC moment the server compares created_at with: the start of that day in
+ * Vietnam for "Từ", its last millisecond for "Đến" (a bare "2026-11-30" left out every line of the 30th). '' stays ''.
+ */
+export function vnDayBoundIso(date: string, bound: 'start' | 'end'): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+  const time = bound === 'start' ? 'T00:00:00.000' : 'T23:59:59.999';
+  return new Date(`${date}${time}${VN_UTC_OFFSET}`).toISOString();
 }

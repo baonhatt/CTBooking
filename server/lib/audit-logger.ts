@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { eq, and, gte, lte, desc, count, or, like } from 'drizzle-orm';
+import { eq, and, gte, lte, desc, count, or, like, inArray } from 'drizzle-orm';
 import { clampPage } from './paging';
 
 // ==================== WHERE THE REQUEST CAME FROM ====================
@@ -97,6 +97,58 @@ export function auditEntityName(...rawValuesList: Array<string | null | undefine
   return '';
 }
 
+/** Ids of the lines of one entity type on a page (entity_id may come back as a number or as text) */
+function entityIdsOf(rows: any[], entityType: string): number[] {
+  const ids = rows
+    .filter((row) => row.entityType === entityType)
+    .map((row) => Number(row.entityId))
+    .filter((id) => Number.isInteger(id) && id > 0);
+  return [...new Set(ids)];
+}
+
+/**
+ * The order code of every line of a page that is about an order ('booking', entity_id = the order) or one of its money
+ * rows ('payment', entity_id = the money row): the booking code, or the transfer code while the order has none yet.
+ * Two queries for the whole page (money rows -> their orders, then the orders), never one per line. Lines about
+ * anything else, and money rows with no order (a transfer that was ignored), get ''.
+ */
+async function orderCodesOfLines(db: any, tables: any, rows: any[]): Promise<string[]> {
+  const { bookings, payments } = tables;
+  if (!bookings) return rows.map(() => '');
+
+  const paymentIds = payments ? entityIdsOf(rows, 'payment') : [];
+  const orderOfPayment = new Map<number, number>();
+  if (paymentIds.length > 0) {
+    const moneyRows = await db
+      .select({ id: payments.id, booking_id: payments.booking_id })
+      .from(payments)
+      .where(inArray(payments.id, paymentIds));
+    for (const moneyRow of moneyRows) {
+      if (moneyRow.booking_id) orderOfPayment.set(Number(moneyRow.id), Number(moneyRow.booking_id));
+    }
+  }
+
+  const orderOfLine = (row: any): number | undefined => {
+    if (row.entityType === 'booking') return Number(row.entityId) || undefined;
+    if (row.entityType === 'payment') return orderOfPayment.get(Number(row.entityId));
+    return undefined;
+  };
+  const orderIds = [...new Set(rows.map(orderOfLine).filter((id): id is number => Number.isInteger(id) && (id as number) > 0))];
+  const codeOfOrder = new Map<number, string>();
+  if (orderIds.length > 0) {
+    const orders = await db
+      .select({ id: bookings.id, booking_code: bookings.booking_code, pay_txt_code: bookings.pay_txt_code })
+      .from(bookings)
+      .where(inArray(bookings.id, orderIds));
+    for (const order of orders) codeOfOrder.set(Number(order.id), order.booking_code || order.pay_txt_code || '');
+  }
+
+  return rows.map((row) => {
+    const orderId = orderOfLine(row);
+    return (orderId && codeOfOrder.get(orderId)) || '';
+  });
+}
+
 /** The full values of one audit line (before / after / browser), read when the detail dialog opens */
 export async function getAuditLogByIdImpl(db: any, tables: any, id: number) {
   const { auditLogs } = tables;
@@ -175,6 +227,7 @@ export async function getAuditLogsImpl(
       staffFullname: auditLogs.staffFullname,
       action: auditLogs.action,
       entityType: auditLogs.entityType,
+      entityId: auditLogs.entityId,
       ipAddress: auditLogs.ipAddress,
       createdAt: auditLogs.createdAt,
       oldValues: auditLogs.oldValues,
@@ -186,9 +239,12 @@ export async function getAuditLogsImpl(
     .limit(pageSize)
     .offset(offset);
 
-  const items = rows.map(({ oldValues, newValues, ...row }: any) => ({
+  // The internal id is read to find the order, but not sent: staff see the order code (booking_code) instead
+  const orderCodes = await orderCodesOfLines(db, tables, rows);
+  const items = rows.map(({ oldValues, newValues, entityId, ...row }: any, index: number) => ({
     ...row,
-    entity_name: auditEntityName(newValues, oldValues)
+    entity_name: auditEntityName(newValues, oldValues),
+    booking_code: orderCodes[index]
   }));
 
   // Total count with the same filters

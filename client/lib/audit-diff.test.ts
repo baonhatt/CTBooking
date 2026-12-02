@@ -6,6 +6,8 @@ import {
   formatAuditValue,
   isAuditRecord,
   readableAuditJson,
+  auditRecordName,
+  vnDayBoundIso,
   EMPTY_AUDIT_VALUE
 } from './audit-diff';
 
@@ -134,9 +136,12 @@ describe('formatAuditValue', () => {
 });
 
 describe('every kind of log line the server writes', () => {
-  it('payment confirmation: status in words, staff shown by field name', () => {
-    const changes = auditChanges('{"payment_status":"pending"}', '{"payment_status":"paid","confirmed_by_staff_id":3}');
-    expect(changes.map((change) => change.label)).toEqual(['Trạng thái thanh toán', 'Nhân viên xác nhận']);
+  it('payment confirmation: status in words, internal ids (staff, order, money rows) left out', () => {
+    const changes = auditChanges(
+      '{"payment_status":"pending"}',
+      '{"payment_status":"paid","confirmed_by_staff_id":3,"booking_id":701,"accepted_payment_ids":[31],"note":"ok"}'
+    );
+    expect(changes.map((change) => change.label)).toEqual(['Trạng thái thanh toán', 'Ghi chú']);
     expect(formatAuditValue('payment_status', 'paid')).toBe('Đã thanh toán');
   });
 
@@ -190,5 +195,29 @@ describe('readableAuditJson', () => {
     const raw = readableAuditJson(BRANCH_AFTER);
     expect(raw).toContain('"bank_name": "VCB"');
     expect(raw).not.toContain('\\"bank_name\\"');
+  });
+});
+
+describe('auditRecordName (the name in "Đối tượng")', () => {
+  it('names an order line by its code, a money row by its order', () => {
+    expect(auditRecordName({ entityType: 'booking', entity_name: '', booking_code: 'YSV2WESC' })).toBe('YSV2WESC');
+    expect(auditRecordName({ entityType: 'payment', entity_name: '', booking_code: 'CS222' })).toBe('đơn CS222');
+  });
+
+  it('uses the saved name for other lines, and nothing (never the id) when there is none', () => {
+    expect(auditRecordName({ entityType: 'movie', entity_name: 'Núi tuyết', booking_code: '' })).toBe('Núi tuyết');
+    expect(auditRecordName({ entityType: 'payment', entity_name: '' })).toBe('');
+  });
+});
+
+describe('vnDayBoundIso (the date filter)', () => {
+  it('turns a Vietnam day into its first and last UTC moment', () => {
+    expect(vnDayBoundIso('2026-11-30', 'start')).toBe('2026-11-29T17:00:00.000Z');
+    expect(vnDayBoundIso('2026-11-30', 'end')).toBe('2026-11-30T16:59:59.999Z');
+  });
+
+  it('keeps an empty or broken date empty', () => {
+    expect(vnDayBoundIso('', 'start')).toBe('');
+    expect(vnDayBoundIso('30/11/2026', 'end')).toBe('');
   });
 });

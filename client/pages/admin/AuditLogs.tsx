@@ -3,15 +3,17 @@ import { useQuery } from '@tanstack/react-query';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { request } from '@/lib/api/http';
 import { getAuditLogDetailApi } from '@/lib/api/admin-ops';
-import { formatVnDateTime } from '@/lib/format';
+import { formatVnDateTime, EMPTY_VALUE } from '@/lib/format';
 import { getAdminBranchOptions } from '@/lib/api/branches';
 import {
   auditChanges,
   auditNote,
+  auditRecordName,
   describeListChange,
   formatAuditValue,
   isAuditRecord,
   readableAuditJson,
+  vnDayBoundIso,
   EMPTY_AUDIT_VALUE
 } from '@/lib/audit-diff';
 import AdminLayout from '@/admin/layouts/AdminLayout';
@@ -44,6 +46,8 @@ interface AuditLog {
   entityType: string;
   /** Readable name of the record (booking code, name ...), worked out by the server; empty when there is none */
   entity_name: string;
+  /** Code of the order a line about an order or its money is about (booking code, else transfer code); '' otherwise */
+  booking_code?: string;
   ipAddress?: string;
   createdAt: string;
 }
@@ -78,6 +82,8 @@ const ACTION_LABELS: Record<string, string> = {
   archive: 'Lưu trữ',
   change_password: 'Đổi mật khẩu',
   force_change_password: 'Đổi mật khẩu lần đầu',
+  update_profile: 'Tự cập nhật thông tin',
+  seed: 'Khởi tạo vai trò mặc định',
   confirm_payment: 'Xác nhận thanh toán',
   cancel_payment: 'Hủy thanh toán',
   resend_booking_email: 'Gửi lại email vé',
@@ -125,6 +131,7 @@ const ENTITY_LABELS: Record<string, string> = {
   staff: 'Nhân viên',
   movie: 'Phim',
   booking: 'Đơn hàng',
+  payment: 'Khoản tiền',
   role: 'Vai trò',
   ticket_package: 'Gói vé',
   showtimes: 'Lịch chiếu',
@@ -143,9 +150,8 @@ const ENTITY_LABELS: Record<string, string> = {
 const FILTER_SELECT_CLASS =
   'h-10 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-600/20';
 
-// The text field of the date filters (the width is on the field's box: w-[140px])
-const DATE_INPUT_CLASS =
-  'h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-600/20 focus-visible:ring-offset-0';
+// The text field of the date filters, inside the "Từ ... Đến" box (as on the "Đơn hàng" screen)
+const DATE_INPUT_CLASS = 'h-7 rounded-lg border-0 bg-white pl-2 text-xs shadow-sm';
 
 export default function AuditLogsPage() {
   const navigate = useNavigate();
@@ -208,8 +214,9 @@ export default function AuditLogsPage() {
       if (filterStaff && filterStaff !== 'all') params.append('staffId', filterStaff);
       if (filterAction && filterAction !== 'all') params.append('action', filterAction);
       if (filterEntityType && filterEntityType !== 'all') params.append('module', filterEntityType);
-      if (filterFromDate) params.append('from', filterFromDate);
-      if (filterToDate) params.append('to', filterToDate);
+      // whole Vietnam days: "Đến 30/11" includes the lines of the 30th
+      if (filterFromDate) params.append('from', vnDayBoundIso(filterFromDate, 'start'));
+      if (filterToDate) params.append('to', vnDayBoundIso(filterToDate, 'end'));
       return request(`/api/admin/audit-logs?${params}`);
     }
   });
@@ -238,8 +245,8 @@ export default function AuditLogsPage() {
 
   const formatEntityLabel = (log: AuditLog) => {
     const entityLabel = ENTITY_LABELS[log.entityType] || log.entityType;
-    const entityName = log.entity_name;
-    // The internal id is never shown: without a name the label alone is shown
+    // "Đơn hàng: YSV2WESC"; the internal id is never shown: without a name the label alone is shown
+    const entityName = auditRecordName(log);
     return entityName ? `${entityLabel}: ${entityName}` : entityLabel;
   };
 
@@ -258,7 +265,9 @@ export default function AuditLogsPage() {
     setFilterToDate('');
   };
 
-  const logs = (logsData as any)?.items || [];
+  const logs: AuditLog[] = (logsData as any)?.items || [];
+  // The IP is not recorded on every line (system jobs, older lines): the column shows only when this page has one
+  const showIpColumn = logs.some((log) => Boolean(log.ipAddress));
   const total = (logsData as any)?.total || 0;
   const totalPages = Math.ceil(total / pageSize);
   const staffList = (staffData as any)?.items || [];
@@ -340,23 +349,26 @@ export default function AuditLogsPage() {
           ))}
         </select>
 
-        <VnDateInput
-          value={filterFromDate}
-          onChange={setFilterFromDate}
-          className="w-[140px]"
-          inputClassName={DATE_INPUT_CLASS}
-          title="Từ ngày"
-          aria-label="Từ ngày"
-        />
-
-        <VnDateInput
-          value={filterToDate}
-          onChange={setFilterToDate}
-          className="w-[140px]"
-          inputClassName={DATE_INPUT_CLASS}
-          title="Đến ngày"
-          aria-label="Đến ngày"
-        />
+        {/* Date range: one box, so the two dates stay side by side (on a phone the fields narrow instead of wrapping) */}
+        <div className="flex h-10 max-w-full items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
+          <span className="text-[11px] font-medium text-slate-400">Từ</span>
+          <VnDateInput
+            value={filterFromDate}
+            onChange={setFilterFromDate}
+            className="w-32 min-w-0"
+            inputClassName={DATE_INPUT_CLASS}
+            aria-label="Từ ngày"
+          />
+          <span className="text-slate-300">—</span>
+          <span className="text-[11px] font-medium text-slate-400">Đến</span>
+          <VnDateInput
+            value={filterToDate}
+            onChange={setFilterToDate}
+            className="w-32 min-w-0"
+            inputClassName={DATE_INPUT_CLASS}
+            aria-label="Đến ngày"
+          />
+        </div>
 
         {hasFilter && (
           <button type="button" onClick={clearFilters} className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}>
@@ -394,7 +406,7 @@ export default function AuditLogsPage() {
       </TableCell>
       <TableCell>{renderActionBadge(log.action)}</TableCell>
       <TableCell className="text-sm text-slate-600">{formatEntityLabel(log)}</TableCell>
-      <TableCell className="font-mono text-sm text-slate-600">{log.ipAddress || '-'}</TableCell>
+      {showIpColumn && <TableCell className="font-mono text-sm text-slate-600">{log.ipAddress || EMPTY_VALUE}</TableCell>}
       <TableCell className="pr-4 text-right">
         <RowActions>
           <RowActionButton action="view" onClick={() => openDetailDialog(log)} />
@@ -417,7 +429,7 @@ export default function AuditLogsPage() {
             <TableHead className={`${ADMIN_TH} py-3`}>Nhân viên</TableHead>
             <TableHead className={`${ADMIN_TH} py-3`}>Hành động</TableHead>
             <TableHead className={`${ADMIN_TH} py-3`}>Đối tượng</TableHead>
-            <TableHead className={`${ADMIN_TH} py-3`}>Địa chỉ IP</TableHead>
+            {showIpColumn && <TableHead className={`${ADMIN_TH} py-3`}>Địa chỉ IP</TableHead>}
             <TableHead className={`${ADMIN_TH} py-3 pr-4 text-right`}>{ADMIN_TEXT.actionColumn}</TableHead>
           </TableRow>
         </TableHeader>

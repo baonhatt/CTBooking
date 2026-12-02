@@ -178,7 +178,8 @@ logsRouter.get('/api/admin/audit-logs', requireStaffAuth, requirePermission('aud
 
     const r = await getAuditLogsImpl(
       db,
-      { auditLogs: schema.auditLogs },
+      // bookings and payments: read only, for the order code of lines about an order or its money (booking_code)
+      { auditLogs: schema.auditLogs, bookings: schema.bookings, payments: schema.payments },
       {
         page,
         pageSize,

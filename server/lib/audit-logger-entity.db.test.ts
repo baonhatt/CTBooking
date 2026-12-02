@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as schema from '../../shared/schema';
-import { makeSqliteDb } from '../test-utils/sqlite-db';
+import { makeSqliteDb, insertRows } from '../test-utils/sqlite-db';
 import { getAuditLogByIdImpl, getAuditLogsImpl, logAuditAction } from './audit-logger';
 
 // An audit line about no single record (for example "Khởi tạo vai trò") keeps entity_id empty, never the text "null".
@@ -53,5 +53,75 @@ describe('logAuditAction description', () => {
 
     const found: any = await getAuditLogsImpl(db, tables, { page: 1, pageSize: 20, search: 'Super Admin' });
     expect(found.total).toBe(1);
+  });
+});
+
+// C21: a line about an order, or one of its money rows, carries the order code, so "Đối tượng" reads
+// "Đơn hàng: YSV2WESC" and never the internal id.
+describe('audit log list: order code of order lines', () => {
+  const tables = { auditLogs: (schema as any).auditLogs, bookings: schema.bookings, payments: schema.payments };
+
+  function makeOrderLines() {
+    const { db, raw } = makeSqliteDb(['auditLogs', 'bookings', 'payments']);
+    insertRows(raw, 'bookings', [
+      { id: 701, booking_code: 'YSV2WESC', pay_txt_code: 'CS111', payment_status: 'paid', created_at: '2026-11-30' },
+      // not paid yet: no booking code, the transfer code stands in
+      { id: 702, booking_code: null, pay_txt_code: 'CS222', payment_status: 'pending', created_at: '2026-11-30' }
+    ]);
+    insertRows(raw, 'payments', [
+      { id: 31, booking_id: 702, source: 'sepay', result: 'rejected', created_at: '2026-11-30' },
+      // an ignored transfer belongs to no order
+      { id: 32, booking_id: null, source: 'sepay', result: 'unmatched', created_at: '2026-11-30' }
+    ]);
+    const line = (id: number, action: string, entityType: string, entityId: number | string | null) => ({
+      id,
+      staff_fullname: 'Staff A',
+      action,
+      entity_type: entityType,
+      entity_id: entityId,
+      created_at: `2026-11-30 1${id}:00:00`
+    });
+    insertRows(raw, 'auditLogs', [
+      line(1, 'check_in', 'booking', 701),
+      // entity_id stored as text, as logAuditAction writes it on D1
+      line(2, 'confirm_payment', 'booking', '702'),
+      line(3, 'action_item_resolved', 'payment', 31),
+      line(4, 'unmatched_transfer_ignored', 'payment', 32),
+      line(5, 'update', 'movie', 701),
+      line(6, 'resend_booking_email', 'booking', 999)
+    ]);
+    return db;
+  }
+
+  it('gives the booking code, else the transfer code, and nothing for other lines', async () => {
+    const result: any = await getAuditLogsImpl(makeOrderLines(), tables, { page: 1, pageSize: 20 });
+    const codeOf = Object.fromEntries(result.items.map((row: any) => [row.id, row.booking_code]));
+
+    expect(codeOf).toEqual({ 1: 'YSV2WESC', 2: 'CS222', 3: 'CS222', 4: '', 5: '', 6: '' });
+    for (const row of result.items) expect(row).not.toHaveProperty('entityId');
+  });
+
+  it('reads the orders of a page in a fixed number of queries, not one per line', async () => {
+    const db = makeOrderLines();
+    const queries: string[] = [];
+    const counted = new Proxy(db, {
+      get(target: any, key) {
+        if (key === 'select') {
+          return (...args: any[]) => {
+            queries.push('select');
+            return target.select(...args);
+          };
+        }
+        return target[key];
+      }
+    });
+    await getAuditLogsImpl(counted, tables, { page: 1, pageSize: 20 });
+    // the lines, the money rows, the orders, the total
+    expect(queries).toHaveLength(4);
+  });
+
+  it('still lists when the order tables are not given', async () => {
+    const result: any = await getAuditLogsImpl(makeOrderLines(), { auditLogs: tables.auditLogs }, { page: 1, pageSize: 20 });
+    expect(result.items.every((row: any) => row.booking_code === '')).toBe(true);
   });
 });
