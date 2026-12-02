@@ -395,7 +395,7 @@ export async function staffUpdateOwnProfileImpl(
 
   const [existing] = await db.select().from(staffs).where(eq(staffs.id, staffId)).limit(1);
   if (!existing) {
-    return { status: 'error', message: 'Staff not found' };
+    return { status: 'error', message: 'Không tìm thấy tài khoản nhân viên' };
   }
 
   const now = new Date().toISOString();

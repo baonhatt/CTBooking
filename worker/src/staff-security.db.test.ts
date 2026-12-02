@@ -209,12 +209,18 @@ describe('forced password change', () => {
 
     // The admin app can still read the session
     expect((await call('GET', '/api/admin/auth/me', token)).status).toBe(200);
+    // ...but not edit the profile before the password is changed
+    const editProfile = await call('PATCH', '/api/admin/auth/me', token, { fullname: 'Too Early', phone: '' });
+    expect(editProfile.status).toBe(403);
+    expect(editProfile.body).toMatchObject({ code: 'force_password_change' });
+    expect(raw.prepare('SELECT fullname FROM staffs WHERE id = 2').get().fullname).toBe('Staff Two');
 
     const change = await call('POST', '/api/admin/auth/force-change-password', token, { newPassword: 'Brand-new-pass-456' });
     expect(change).toMatchObject({ status: 200, body: { status: 'success' } });
 
     // The same session now works, and the new password signs in
     expect((await call('GET', '/api/admin/staff', token)).status).toBe(200);
+    expect((await call('PATCH', '/api/admin/auth/me', token, { fullname: 'Staff Two', phone: '' })).status).toBe(200);
     expect((await login('staff.two@example.com', 'Brand-new-pass-456')).body.staff.forcePasswordChange).toBe(false);
   });
 

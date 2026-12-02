@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Hono } from 'hono';
-import { PUBLIC_ADMIN_PATHS, isPublicAdminPath, requireStaffAuth } from './middleware';
+import { PUBLIC_ADMIN_PATHS, isPublicAdminPath, requireStaffAuth, allowedDuringForcedPasswordChange } from './middleware';
 
 // requireStaffAuth reads the token row through drizzle. The fake returns what a test sets in `tokenRows`.
 let tokenRows: any[] = [];
@@ -161,5 +161,17 @@ describe('public routes stay public', () => {
 describe('other admin routes', () => {
   it('still need a token', async () => {
     expect((await makeApp().request('/api/admin/staff', {}, env)).status).toBe(401);
+  });
+});
+
+describe('allowedDuringForcedPasswordChange', () => {
+  it('lets only reading /me, extending, signing out and the forced change through', () => {
+    expect(allowedDuringForcedPasswordChange('GET', '/api/admin/auth/me')).toBe(true);
+    expect(allowedDuringForcedPasswordChange('PATCH', '/api/admin/auth/me')).toBe(false);
+    expect(allowedDuringForcedPasswordChange('post', '/api/admin/auth/logout')).toBe(true);
+    expect(allowedDuringForcedPasswordChange('POST', '/api/admin/auth/force-change-password')).toBe(true);
+    expect(allowedDuringForcedPasswordChange('POST', '/api/admin/auth/extend-session')).toBe(true);
+    expect(allowedDuringForcedPasswordChange('POST', '/api/admin/auth/change-password')).toBe(false);
+    expect(allowedDuringForcedPasswordChange('GET', '/api/admin/staff')).toBe(false);
   });
 });
