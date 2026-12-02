@@ -355,7 +355,7 @@ export const PostManagement = () => {
       >
         <p className="text-sm text-slate-600">
           Bạn có chắc chắn muốn lưu trữ bài viết "{postToDelete?.title}"? Bài viết vẫn còn trong hệ thống (mục Lưu trữ) và có thể khôi phục.
-          {isSuperAdmin ? ' Chỉ nút "Xóa vĩnh viễn" mới xóa hẳn khỏi cơ sở dữ liệu.' : ''}
+          {isSuperAdmin ? ' Muốn xóa hẳn, không khôi phục được nữa, hãy bấm "Xóa vĩnh viễn".' : ''}
         </p>
       </AdminDialog>
     </div>

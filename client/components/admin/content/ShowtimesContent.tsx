@@ -510,7 +510,7 @@ export default function ShowtimesContent({
     <div className="space-y-6">
       <PageHeader
         title="Lịch chiếu"
-        description="Chọn chi nhánh để đặt lịch mẫu lặp mỗi ngày. Mỗi suất một phim, không gắn với đặt vé."
+        description="Chọn chi nhánh để xếp lịch chiếu. Lịch này giống nhau mọi ngày, mỗi suất chiếu một phim. Lịch chỉ để khách xem giờ chiếu; khách không đặt vé theo suất."
         actions={
           <Button variant="outline" onClick={onRefresh} aria-label="Làm mới lịch chiếu" title={ADMIN_TEXT.refresh} className={ADMIN_BTN_OUTLINE}>
             <RefreshCw className={`mr-1.5 h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />

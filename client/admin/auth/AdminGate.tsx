@@ -168,7 +168,7 @@ const AdminLoginView = () => {
         setError(data.message || 'Đăng nhập thất bại');
       }
     } catch (err: any) {
-      setError(err?.message || 'Lỗi kết nối server');
+      setError(err?.message || 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
     } finally {
       setLoading(false);
       if (!IS_LOCAL_HOST && !requireOtp && (window as any).turnstile && turnstileWidgetId.current) {
@@ -195,7 +195,7 @@ const AdminLoginView = () => {
         setError(data.message || 'Mã OTP không hợp lệ hoặc đã hết hạn');
       }
     } catch (err: any) {
-      setError(err?.message || 'Lỗi kết nối server xác thực OTP');
+      setError(err?.message || 'Không kết nối được máy chủ để kiểm tra mã OTP. Kiểm tra mạng rồi thử lại.');
     } finally {
       setLoading(false);
     }
@@ -206,10 +206,10 @@ const AdminLoginView = () => {
       title={requireOtp ? 'Xác thực bảo vệ 2 lớp' : 'Đăng nhập tài khoản'}
       description={
         requireOtp
-          ? 'Mã xác thực gồm 6 số đã được gửi tới email của bạn.'
+          ? 'Nhập mã xác thực đã gửi tới email của bạn.'
           : 'Truy cập bảng điều khiển dành cho ban quản trị & nhân viên'
       }
-      footer="Bảo mật chuẩn phân quyền RBAC • Hệ thống CineSphere"
+      footer="Mỗi nhân viên chỉ thấy việc theo vai trò và chi nhánh được giao • Hệ thống CineSphere"
     >
       {requireOtp ? (
         <form onSubmit={handleVerifyOtp} className="space-y-4">
@@ -694,7 +694,7 @@ const ForcePasswordChangeView = ({ staff }: { staff: any }) => {
         setError(res.message || 'Có lỗi xảy ra');
       }
     } catch (err: any) {
-      setError(err?.message || 'Lỗi kết nối server');
+      setError(err?.message || 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
     } finally {
       setLoading(false);
     }

@@ -278,7 +278,9 @@ export default function BranchesPage() {
         return;
       }
       if (branch.pending_bookings_count > 0) {
-        notify.error(`Có ${branch.pending_bookings_count} đơn hàng đang chờ thanh toán.`);
+        notify.error(
+          `Chưa đóng cửa được: còn ${branch.pending_bookings_count} đơn đang chờ khách thanh toán. Mỗi đơn chỉ chờ 10 phút, hãy thử lại sau ít phút.`
+        );
         return;
       }
     }
@@ -775,7 +777,7 @@ export default function BranchesPage() {
                                   </div>
                                   <div className="space-y-1">
                                     <Label className="text-[11px] font-bold text-slate-500 uppercase">
-                                      Tọa độ / Plus Code
+                                      Link Google Maps
                                     </Label>
                                     <p className="text-sm text-slate-700 font-mono">{s.map_coords || '-'}</p>
                                   </div>
@@ -783,7 +785,11 @@ export default function BranchesPage() {
                               </div>
                             );
                           } catch {
-                            return <div className="text-xs text-red-500 italic">Lỗi định dạng cấu hình JSON</div>;
+                            return (
+                              <div className="text-xs text-red-500 italic">
+                                Không đọc được thông tin liên hệ & bản đồ đã lưu. Hãy mở Chỉnh sửa và nhập lại mục Liên hệ & bản đồ.
+                              </div>
+                            );
                           }
                         })()
                       ) : (
@@ -874,7 +880,7 @@ export default function BranchesPage() {
                         if (banners.length === 0) {
                           return (
                             <div className="text-center py-6 text-slate-400 italic text-sm">
-                              Chưa có ảnh banner riêng (đang dùng banner mặc định của hệ thống)
+                              Chưa có ảnh banner riêng. Đầu trang chủ đang hiện ảnh bìa của phim mới nhất ở chi nhánh này.
                             </div>
                           );
                         }
@@ -1229,7 +1235,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
       if (data.id !== 0 && data.is_open && !formData.is_open) {
         if (data.pending_bookings_count > 0) {
           notify.error(
-            `Có ${data.pending_bookings_count} đơn hàng đang chờ thanh toán. Vui lòng đợi họ hoàn tất hoặc hết hạn (15 phút).`
+            `Chưa đóng cửa được: còn ${data.pending_bookings_count} đơn đang chờ khách thanh toán. Mỗi đơn chỉ chờ 10 phút; hãy đợi các đơn này thanh toán xong hoặc hết hạn rồi bấm Lưu lại.`
           );
           setIsLoading(false);
           return;
@@ -1557,7 +1563,10 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       placeholder="Số 11 Sư Vạn Hạnh, Quận 10, TP. HCM..."
                     />
                   </FormField>
-                  <FormField label="Tên địa điểm Bản đồ (Ưu tiên 1)">
+                  <FormField
+                    label="Tên địa điểm trên bản đồ"
+                    helper="Chỉ dùng khi ô Link Google Maps để trống hoặc không đọc được. Ví dụ: Vạn Hạnh Mall."
+                  >
                     <Input
                       type="text"
                       value={settingsData.map_query}
@@ -1686,7 +1695,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       placeholder="MB Bank, Vietcombank..."
                     />
                   </FormField>
-                  <FormField label="Mã ngân hàng (Bank Code)" helper="Nếu để trống sẽ tự động map từ tên ngân hàng">
+                  <FormField label="Mã ngân hàng" helper="Để trống thì hệ thống tự lấy mã theo tên ngân hàng.">
                     <Input
                       type="text"
                       value={settingsData.payment_config?.bank_code || ''}
@@ -1857,7 +1866,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
       description={
         <>
           Mục {pullConfirmSection ? PULL_SECTIONS[pullConfirmSection].label : ''} đang có dữ liệu. Lấy từ chi nhánh mặc định sẽ
-          thay toàn bộ mục này trong form (chưa lưu, bạn vẫn sửa lại được hoặc đóng form để bỏ).
+          thay toàn bộ mục này. Việc thay chưa được lưu: bạn vẫn sửa lại được, hoặc đóng cửa sổ để bỏ.
         </>
       }
       confirmText="Lấy dữ liệu"

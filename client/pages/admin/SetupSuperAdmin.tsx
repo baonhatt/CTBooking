@@ -40,7 +40,7 @@ export default function SetupSuperAdminPage() {
         setError(data.message || 'Thiết lập thất bại');
       }
     } catch (err: any) {
-      setError(err?.message || 'Lỗi kết nối server');
+      setError(err?.message || 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
     } finally {
       setLoading(false);
     }

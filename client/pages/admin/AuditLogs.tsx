@@ -470,7 +470,7 @@ export default function AuditLogsPage() {
         <table className="w-full table-fixed">
           <thead className={ADMIN_TABLE_HEAD}>
             <tr>
-              <th className={`${ADMIN_TH} w-[34%] p-3 text-left`}>Trường</th>
+              <th className={`${ADMIN_TH} w-[34%] p-3 text-left`}>Thông tin</th>
               {hasBefore && <th className={`${ADMIN_TH} p-3 text-left`}>Trước</th>}
               {hasAfter && <th className={`${ADMIN_TH} p-3 text-left`}>Sau</th>}
             </tr>

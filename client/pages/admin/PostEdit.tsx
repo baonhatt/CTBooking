@@ -330,7 +330,7 @@ export default function PostEditPage() {
           const result = await uploadDirectToCloudinary(editData.ogImageFile, 'posts');
           ogImageUrl = result.url;
         } catch (uploadErr: any) {
-          notify.error(uploadErr, 'Không thể tải ảnh OG');
+          notify.error(uploadErr, 'Không tải được ảnh chia sẻ Facebook/Zalo');
           setIsSaving(false);
           return;
         }
@@ -580,7 +580,7 @@ export default function PostEditPage() {
                 <FormField
                   label="Ngày đăng"
                   htmlFor="fmi_post_published_at"
-                  helper="Giờ Việt Nam. Chỉ dùng để đặt ngày đăng đã qua, không hẹn giờ. Bản nháp giữ ngày này đến khi xuất bản; để trống thì lấy lúc xuất bản."
+                  helper="Giờ Việt Nam. Chỉ chọn ngày đã qua (không hẹn giờ đăng được). Để trống thì lấy lúc bấm Xuất bản."
                 >
                   <Input
                     disabled={!isEditMode}
@@ -757,7 +757,11 @@ export default function PostEditPage() {
                     )}
                   </div>
                 </FormField>
-                <FormField label="URL chuẩn" htmlFor="fmi_post_canonical_url" helper="Ấn biểu tượng để sao chép URL bài viết">
+                <FormField
+                  label="URL chuẩn"
+                  htmlFor="fmi_post_canonical_url"
+                  helper="Thường để trống (trang dùng địa chỉ của chính bài này). Chỉ điền khi bài đã đăng gốc ở trang khác. Ấn biểu tượng để điền địa chỉ bài này."
+                >
                   <div className="flex items-center gap-2">
                     <Input
                       disabled={!isEditMode}

@@ -182,7 +182,7 @@ export default function AdminLayout({
       items: [
         { key: 'branches', label: 'Quản lý chi nhánh', icon: <Building2 className="h-4 w-4 text-purple-400" /> },
         { key: 'staff', label: 'Tài khoản nhân viên', icon: <UsersIcon className="h-4 w-4 text-purple-400" /> },
-        { key: 'roles', label: 'Quyền & vai trò (RBAC)', icon: <ShieldCheck className="h-4 w-4 text-purple-400" /> },
+        { key: 'roles', label: 'Quyền & vai trò', icon: <ShieldCheck className="h-4 w-4 text-purple-400" /> },
         { key: 'audit-logs', label: 'Nhật ký hoạt động', icon: <History className="h-4 w-4 text-purple-400" /> },
         { key: 'uploads', label: 'Quản lý tệp media', icon: <UploadCloud className="h-4 w-4 text-purple-400" /> },
         { key: 'email-logs', label: 'Nhật ký email', icon: <Mail className="h-4 w-4 text-purple-400" /> },
@@ -572,7 +572,7 @@ export default function AdminLayout({
               size="icon"
               onClick={toggleCollapsed}
               className="text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-xl h-9 w-9"
-              title={isCollapsed ? 'Mở rộng sidebar' : 'Thu gọn sidebar (Chỉ hiện icon)'}
+              title={isCollapsed ? 'Mở rộng menu' : 'Thu gọn menu (chỉ hiện biểu tượng)'}
             >
               {isCollapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}
             </Button>

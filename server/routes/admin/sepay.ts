@@ -6,7 +6,7 @@ export async function checkSepayTransactionImpl(
   if (!code || String(code).trim() === '' || String(code).toLowerCase() === 'null' || String(code).toLowerCase() === 'undefined') {
     return {
       success: false,
-      message: 'Mã giao dịch không hợp lệ (trống hoặc null) nên không thể kiểm tra'
+      message: 'Mã giao dịch trống hoặc không hợp lệ nên không thể kiểm tra'
     };
   }
 

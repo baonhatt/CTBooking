@@ -973,8 +973,8 @@ export default function StaffPage() {
               </Button>
             </div>
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              Mật khẩu đã được gửi vào email của nhân viên. Mật khẩu chỉ hiển thị một lần tại đây, phòng khi thư chưa tới; hệ
-              thống không lưu bản đọc được. Nhân viên sẽ phải đổi mật khẩu ở lần đăng nhập đầu tiên.
+              Mật khẩu đã được gửi vào email của nhân viên. Mật khẩu chỉ hiện một lần ở đây, phòng khi thư chưa tới;
+              đóng cửa sổ này là không xem lại được nữa. Nhân viên sẽ phải đổi mật khẩu ở lần đăng nhập đầu tiên.
             </p>
           </div>
         </AdminDialog>

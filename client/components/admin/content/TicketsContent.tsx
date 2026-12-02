@@ -773,7 +773,8 @@ export default function TicketsContent(props: Props) {
               data.map((t) => {
                 const isVR = t.type === 'vr';
                 const can_modify = canModifyTicket(t);
-                const no_permission_text = 'Không có quyền (khác chi nhánh / dùng chung)';
+                const no_permission_text =
+                  'Chỉ siêu quản trị sửa được gói này (gói dùng cho tất cả chi nhánh hoặc có chi nhánh bạn không quản lý)';
                 return (
                   <TableRow key={t.id} className="group h-[52px] border-b border-slate-200 transition-colors hover:bg-slate-50">
                     <TableCell className="py-3">

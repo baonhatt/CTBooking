@@ -284,9 +284,9 @@ export default function EmailPreviewPage() {
           <div className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
-              Chưa có <strong>{missing_settings.join(', ')}</strong> để in ở chân thư. Hãy nhập trong
-              Quản lý chi nhánh cho chi nhánh mặc định (hotline ở phần cài đặt chi nhánh), hoặc khai báo biến môi trường
-              của worker. Cho tới lúc đó dòng này được bỏ khỏi thư.
+              Chân thư chưa có <strong>{missing_settings.join(', ')}</strong> nên dòng này đang bị bỏ khỏi thư. Hãy vào
+              Quản lý chi nhánh, sửa chi nhánh mặc định: nhập Địa chỉ (mục Thông tin chung) và Hotline hỗ trợ (mục Liên hệ
+              & bản đồ). Hoặc nhờ bộ phận kỹ thuật cài sẵn.
             </span>
           </div>
         )}

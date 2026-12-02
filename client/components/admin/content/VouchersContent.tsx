@@ -1551,7 +1551,7 @@ export default function VouchersContent(props: Props) {
                                 >
 
                                     <div className="grid grid-cols-2 gap-3">
-                                        <FormField label="Tổng lượt / hệ thống">
+                                        <FormField label="Tổng lượt dùng (mọi khách)">
                                             <Input
                                                 placeholder="Để trống = không giới hạn"
                                                 value={editData?.usage_limit ?? ''}
@@ -1846,7 +1846,9 @@ export default function VouchersContent(props: Props) {
                                         required
                                         error={
                                             fieldErrors.branch_ids ||
-                                            (isEditLocked ? 'Voucher thuộc nhiều chi nhánh, chỉ Super Admin được sửa' : undefined)
+                                            (isEditLocked
+                                                ? 'Chỉ siêu quản trị sửa được voucher này (voucher dùng cho tất cả chi nhánh, chưa gắn chi nhánh, hoặc có chi nhánh bạn không quản lý)'
+                                                : undefined)
                                         }
                                         helper={
                                             isSuperAdmin
@@ -2014,7 +2016,7 @@ export default function VouchersContent(props: Props) {
                                                                 )}
                                                             </div>
                                                         ) : (
-                                                            <p className="text-xs text-slate-500 italic">Không gán Sale (Voucher hệ thống)</p>
+                                                            <p className="text-xs text-slate-500 italic">Không gán Sale (voucher chung)</p>
                                                         )}
                                                     </div>
                                                 </div>

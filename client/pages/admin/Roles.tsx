@@ -201,7 +201,7 @@ export default function RolesPage() {
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-white/80 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-4">
             <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-            <p className="text-lg font-semibold text-slate-700 animate-pulse">Đang nạp cấu hình hệ thống...</p>
+            <p className="text-lg font-semibold text-slate-700 animate-pulse">Đang khởi tạo vai trò mặc định...</p>
           </div>
         </div>
       )}
@@ -419,7 +419,7 @@ export default function RolesPage() {
           open={seedPlan !== null}
           onClose={() => setSeedPlan(null)}
           title="Khởi tạo vai trò mặc định"
-          subtitle="Đưa 3 vai trò mặc định về đúng bảng quyền chuẩn. Vai trò tự tạo và vai trò đang gán cho nhân viên không đổi."
+          subtitle="Đặt lại quyền của 3 vai trò mặc định theo bảng quyền chuẩn. Vai trò bạn tự tạo không bị đổi, và nhân viên vẫn giữ vai trò đang được giao."
           size="lg"
           busy={seedMutation.isPending}
           footer={

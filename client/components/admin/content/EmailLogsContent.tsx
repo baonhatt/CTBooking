@@ -157,7 +157,7 @@ export default function EmailLogsContent() {
     try {
       setIsResending(true);
       const res = await resendBookingEmailApi(Number(selectedLog.booking_id));
-      notify.success(res?.message || 'Đã đưa email xác nhận vào hàng đợi gửi.');
+      notify.success(res?.message || 'Email xác nhận đang được gửi lại.');
       setIsResendConfirmOpen(false);
       setIsDetailsOpen(false);
       fetchData();

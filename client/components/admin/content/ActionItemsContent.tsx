@@ -235,9 +235,9 @@ function OrdersPanel() {
   return (
     <div>
       <p className="mb-4 text-sm text-slate-500">
-        Tiền đã về cho đơn nhưng hệ thống không tự xác nhận: về sau 10 phút thanh toán, đơn đã bị hủy / hết hạn, chuyển thiếu / dư,
-        đơn đã thanh toán mà tiền về thêm, hoặc tiền vào tài khoản khác tài khoản của chi nhánh. Xác nhận vé nếu hợp lệ, hoặc đánh
-        dấu đã xử lý; cả hai đều phải ghi chú lý do.
+        Tiền đã về nhưng hệ thống không tự xác nhận vé, vì một trong các lý do: tiền về sau hạn thanh toán 10 phút; đơn đã hủy
+        hoặc hết hạn; khách chuyển thiếu hoặc dư; đơn đã thanh toán rồi mà tiền lại về thêm; tiền vào tài khoản khác với tài khoản
+        của chi nhánh. Nếu hợp lệ, bấm "Xác nhận vé"; nếu không, bấm "Đã xử lý". Cả hai đều phải ghi lý do.
       </p>
       <StatusFilter value={list.status} onChange={list.change_status} />
 

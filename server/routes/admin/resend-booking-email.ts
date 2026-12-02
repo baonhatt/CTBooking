@@ -38,7 +38,7 @@ export async function resendBookingEmailImpl(
 
   if (restrictToBranchIds !== null) {
     if (booking.branch_id === null || booking.branch_id === undefined) {
-      return { status: 403, message: 'Đơn này chưa có chi nhánh, chỉ Super Admin được gửi lại email.' };
+      return { status: 403, message: 'Đơn này chưa có chi nhánh, chỉ siêu quản trị được gửi lại email.' };
     }
     if (!restrictToBranchIds.includes(Number(booking.branch_id))) {
       return { status: 403, message: 'Bạn không có quyền gửi lại email cho đơn thuộc chi nhánh khác.' };
@@ -92,5 +92,5 @@ export async function resendBookingEmailImpl(
     );
   }
 
-  return { status: 200, message: 'Đã đưa email xác nhận vào hàng đợi gửi.' };
+  return { status: 200, message: 'Email xác nhận đang được gửi lại.' };
 }
