@@ -109,7 +109,7 @@ export async function loadStaffPermissions(
   // Get staff info
   const [staff] = await db.select().from(staffs).where(eq(staffs.id, staffId)).limit(1);
   if (!staff) {
-    throw new Error('Staff not found');
+    throw new Error('Không tìm thấy tài khoản nhân viên');
   }
 
   // If super admin, return empty permissions (bypass all checks)

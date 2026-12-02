@@ -44,7 +44,7 @@ export async function staffLoginImpl(
 
   // Check if staff is active
   if (!staff.isActive) {
-    return { status: 'error', code: 'invalid_credentials', message: 'Tài khoản đã bị vô hiệu hóa' };
+    return { status: 'error', code: 'invalid_credentials', message: 'Tài khoản đã ngừng hoạt động' };
   }
 
   // Verify password
@@ -75,7 +75,7 @@ export async function staffLoginImpl(
     );
 
     if (!result.success) {
-      return { status: 'error', message: 'Không thể gửi mã OTP, vui lòng thử lại sau.' };
+      return { status: 'error', message: 'Không gửi được mã OTP, vui lòng thử lại sau.' };
     }
 
     // A fresh OTP was issued after a correct password, so earlier wrong OTP guesses no longer count
@@ -85,7 +85,7 @@ export async function staffLoginImpl(
     // nobody can ask to try codes for a staff member whose password they do not know
     return {
       status: 'require_otp',
-      message: 'Vui lòng xác thực bảo vệ bằng mã gửi qua Email.',
+      message: 'Nhập mã xác thực đã gửi tới email của bạn.',
       otpChallenge: await makeStaffOtpChallenge(otpSecret, staff.id),
       email: staff.email
     };
@@ -112,7 +112,7 @@ export async function staffLoginImpl(
     'login',
     'staff',
     staff.id,
-    'Staff đăng nhập thành công (KHÔNG QUA 2FA)',
+    'Nhân viên đăng nhập (không qua xác thực 2 lớp)',
     staff.id,
     staff.email,
     staff.fullname
@@ -149,7 +149,7 @@ export async function staffVerifyLoginOtpImpl(
   const { otp } = body;
 
   // One generic message for every rejection, so the reply does not reveal which check failed
-  const rejected = { status: 'error' as const, message: 'OTP không hợp lệ hoặc đã hết hạn' };
+  const rejected = { status: 'error' as const, message: 'Mã OTP không hợp lệ hoặc đã hết hạn' };
 
   // The staff id only comes from the challenge signed at the password step
   const staffId = await readStaffOtpChallenge(otpSecret, body.otpChallenge);
@@ -210,7 +210,7 @@ export async function staffVerifyLoginOtpImpl(
     'login',
     'staff',
     staff.id,
-    'Staff đăng nhập thành công (CÓ XÁC THỰC 2FA)',
+    'Nhân viên đăng nhập (có xác thực 2 lớp)',
     staff.id,
     staff.email,
     staff.fullname
@@ -245,7 +245,7 @@ export async function staffLogoutImpl(db: any, tables: any, token: string) {
     .set({ revokedAt: now, revokeReason: 'logout' })
     .where(and(eq(staffTokens.token, token), eq(staffTokens.type, 'session')));
 
-  return { status: 'success', message: 'Đăng xuất thành công' };
+  return { status: 'success', message: 'Đã đăng xuất' };
 }
 
 export async function staffExtendSessionImpl(db: any, tables: any, token: string) {
@@ -294,7 +294,7 @@ export async function staffExtendSessionImpl(db: any, tables: any, token: string
 
   return {
     status: 'success',
-    message: 'Gia hạn phiên làm việc thành công',
+    message: 'Đã gia hạn phiên làm việc',
     expiresAt: newExpiredAt
   };
 }
@@ -315,7 +315,7 @@ export async function staffGetMeImpl(db: any, tables: any, kv: any, staffId: num
     .where(eq(staffs.id, staffId))
     .limit(1);
   if (!staff) {
-    return { status: 'error', message: 'Staff not found' };
+    return { status: 'error', message: 'Không tìm thấy tài khoản nhân viên' };
   }
 
   // The branches the staff member is assigned to
@@ -448,7 +448,7 @@ export async function staffChangePasswordImpl(
   // Get staff
   const [staff] = await db.select().from(staffs).where(eq(staffs.id, staffId)).limit(1);
   if (!staff) {
-    return { status: 'error', message: 'Staff not found' };
+    return { status: 'error', message: 'Không tìm thấy tài khoản nhân viên' };
   }
 
   // Verify old password
@@ -488,7 +488,7 @@ export async function staffChangePasswordImpl(
     'change_password',
     'staff',
     staffId,
-    'Staff đổi mật khẩu',
+    'Nhân viên đổi mật khẩu',
     staffId,
     staff.email,
     staff.fullname,
@@ -529,7 +529,7 @@ export async function staffRequestPasswordChangeOTP(
   // Get staff
   const [staff] = await db.select().from(staffs).where(eq(staffs.id, staffId)).limit(1);
   if (!staff) {
-    return { status: 'error', message: 'Staff not found' };
+    return { status: 'error', message: 'Không tìm thấy tài khoản nhân viên' };
   }
 
   // Verify old password
@@ -559,10 +559,10 @@ export async function staffRequestPasswordChangeOTP(
   );
 
   if (!result.success) {
-    return { status: 'error', message: 'Không thể gửi OTP, vui lòng thử lại sau' };
+    return { status: 'error', message: 'Không gửi được mã OTP, vui lòng thử lại sau' };
   }
 
-  return { status: 'success', message: 'Đã gửi OTP đến email của bạn' };
+  return { status: 'success', message: 'Đã gửi mã OTP tới email của bạn' };
 }
 
 export async function staffChangePasswordWithOTP(
@@ -587,7 +587,7 @@ export async function staffChangePasswordWithOTP(
   // Get staff
   const [staff] = await db.select().from(staffs).where(eq(staffs.id, staffId)).limit(1);
   if (!staff) {
-    return { status: 'error', message: 'Staff not found' };
+    return { status: 'error', message: 'Không tìm thấy tài khoản nhân viên' };
   }
 
   // Verify old password
@@ -599,7 +599,7 @@ export async function staffChangePasswordWithOTP(
   // Validate OTP
   const otpValidation = await validateStaffOTP(db, { staffTokens }, staffId, otp);
   if (!otpValidation.valid) {
-    return { status: 'error', message: otpValidation.error || 'OTP không hợp lệ' };
+    return { status: 'error', message: otpValidation.error || 'Mã OTP không hợp lệ' };
   }
 
   // Hash new password
@@ -639,7 +639,7 @@ export async function staffChangePasswordWithOTP(
     'change_password',
     'staff',
     staffId,
-    'Staff đổi mật khẩu với OTP',
+    'Nhân viên đổi mật khẩu bằng mã OTP',
     staffId,
     staff.email,
     staff.fullname,
@@ -664,12 +664,12 @@ export async function staffForceChangePasswordImpl(
   // Get staff
   const [staff] = await db.select().from(staffs).where(eq(staffs.id, staffId)).limit(1);
   if (!staff) {
-    return { status: 'error', message: 'Staff not found' };
+    return { status: 'error', message: 'Không tìm thấy tài khoản nhân viên' };
   }
 
   // Double check if force change is required
   if (!staff.forcePasswordChange) {
-    return { status: 'error', message: 'Tài khoản không ở trạng thái yêu cầu đổi mật khẩu bắt buộc' };
+    return { status: 'error', message: 'Tài khoản này không cần đổi mật khẩu lần đầu' };
   }
 
   const strengthError = validateStaffPasswordStrength(newPassword);
@@ -707,7 +707,7 @@ export async function staffForceChangePasswordImpl(
     'force_change_password',
     'staff',
     staffId,
-    'Staff hoàn tất đổi mật khẩu bắt buộc lần đầu',
+    'Nhân viên đổi mật khẩu lần đầu',
     staffId,
     staff.email,
     staff.fullname,

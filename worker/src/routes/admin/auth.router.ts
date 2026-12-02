@@ -52,7 +52,7 @@ authRouter.get('/api/admin/setup/super-admin', async (c) => {
 
     return c.json({ exists });
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -87,12 +87,12 @@ authRouter.post('/api/admin/setup/super-admin', async (c) => {
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
 // ===== DEFAULT ROLES ("Khởi tạo vai trò mặc định", Super Admin only) =====
-const SEED_ROLES_SUPER_ADMIN_ONLY = 'Chỉ Super Admin mới có thể thực hiện thao tác này';
+const SEED_ROLES_SUPER_ADMIN_ONLY = 'Chỉ siêu quản trị làm được việc này';
 const seedTables = () => ({
   permissions: schema.permissions,
   roles: schema.roles,
@@ -107,7 +107,7 @@ authRouter.get('/api/admin/setup/seed-roles/preview', requireStaffAuth, async (c
     const db = drizzle(c.env.cinema_db, { schema });
     return c.json({ status: 'success', plan: await planRoleSeedImpl(db, seedTables()) });
   } catch (err: any) {
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 
@@ -132,7 +132,7 @@ authRouter.post('/api/admin/setup/seed-roles', requireStaffAuth, async (c) => {
     if (err?.statusCode === 409) {
       return c.json({ status: 'error', code: 'stale_preview', message: String(err.message), plan: err.plan }, 409);
     }
-    return c.json({ status: 'error', message: 'Lỗi máy chủ nội bộ' }, 500);
+    return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 
@@ -148,7 +148,7 @@ authRouter.post('/api/admin/auth/login', async (c) => {
     // On localhost the check is skipped, as the customer routes do (verifyTurnstile). A real host is never localhost.
     if (!isLocal(c.req.url)) {
       if (typeof turnstileToken !== 'string' || turnstileToken.length === 0) {
-        return c.json({ status: 'error', message: 'Vui lòng xác thực bảo mật hệ thống (Captcha)' }, 403);
+        return c.json({ status: 'error', message: 'Chưa hoàn tất bước kiểm tra bảo mật, vui lòng thử lại.' }, 403);
       }
       try {
         const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -164,12 +164,12 @@ authRouter.post('/api/admin/auth/login', async (c) => {
         const result: any = await r.json();
         if (!result.success || result.action !== 'admin_login') {
           return c.json(
-            { status: 'error', message: 'Hệ thống bảo vệ từ chối quyền truy cập do hoạt động bất thường' },
+            { status: 'error', message: 'Bước kiểm tra bảo mật chưa thành công, vui lòng thử lại.' },
             403
           );
         }
       } catch (err) {
-        return c.json({ status: 'error', message: 'Máy chủ không thể kiểm tra xác thực bảo vệ' }, 500);
+        return c.json({ status: 'error', message: 'Hệ thống đang bận, vui lòng thử lại sau ít phút.' }, 500);
       }
     }
     // --- TURNSTILE VALIDATION BLOCK KẾT THÚC ---
@@ -223,7 +223,7 @@ authRouter.post('/api/admin/auth/login', async (c) => {
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -266,7 +266,7 @@ authRouter.post('/api/admin/auth/verify-login-otp', async (c) => {
     
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -277,7 +277,7 @@ authRouter.post('/api/admin/auth/logout', requireStaffAuth, async (c) => {
       c.req.header('cookie')?.match(/staff_session=([^;]+)/)?.[1] ||
       c.req.header('Authorization')?.replace('Bearer ', '');
 
-    if (!token) return c.json({ status: 'error', message: 'Unauthorized' }, 401);
+    if (!token) return c.json({ status: 'error', message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.' }, 401);
 
     const db = drizzle(c.env.cinema_db, { schema });
 
@@ -289,7 +289,7 @@ authRouter.post('/api/admin/auth/logout', requireStaffAuth, async (c) => {
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -300,7 +300,7 @@ authRouter.post('/api/admin/auth/extend-session', requireStaffAuth, async (c) =>
       c.req.header('cookie')?.match(/staff_session=([^;]+)/)?.[1] ||
       c.req.header('Authorization')?.replace('Bearer ', '');
 
-    if (!token) return c.json({ status: 'error', message: 'Unauthorized' }, 401);
+    if (!token) return c.json({ status: 'error', message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.' }, 401);
 
     const db = drizzle(c.env.cinema_db, { schema });
 
@@ -321,7 +321,7 @@ authRouter.post('/api/admin/auth/extend-session', requireStaffAuth, async (c) =>
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -350,7 +350,7 @@ authRouter.get('/api/admin/auth/me', requireStaffAuth, async (c) => {
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -388,7 +388,7 @@ authRouter.post('/api/admin/auth/change-password', requireStaffAuth, async (c) =
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -416,7 +416,7 @@ authRouter.post('/api/admin/auth/force-change-password', requireStaffAuth, async
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -444,7 +444,7 @@ authRouter.post('/api/admin/auth/request-password-change-otp', requireStaffAuth,
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -460,7 +460,7 @@ authRouter.patch('/api/admin/auth/me', requireStaffAuth, async (c) => {
     if (r.status === 'error') return c.json(r, 400);
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -491,7 +491,7 @@ authRouter.post('/api/admin/auth/change-password-with-otp', requireStaffAuth, as
 
     return c.json(r);
   } catch (err: any) {
-    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
@@ -499,11 +499,11 @@ authRouter.post('/api/admin/auth/change-password-with-otp', requireStaffAuth, as
 // Staff emails are placeholders, so no reset link can be delivered. A Super Admin resets
 // a staff password from the staff screen instead (POST /api/admin/staff/:id/reset-password).
 authRouter.post('/api/admin/auth/forgot-password', (c) => {
-  return c.json({ status: 'error', message: 'Not found' }, 404);
+  return c.json({ status: 'error', message: 'Không tìm thấy chức năng này' }, 404);
 });
 
 authRouter.post('/api/admin/auth/reset-password', (c) => {
-  return c.json({ status: 'error', message: 'Not found' }, 404);
+  return c.json({ status: 'error', message: 'Không tìm thấy chức năng này' }, 404);
 });
 
 // ── Helper ──────────────────────────────────────────────────────────────────

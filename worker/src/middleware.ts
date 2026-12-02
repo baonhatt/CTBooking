@@ -91,7 +91,7 @@ export async function requireStaffAuth(c: Context, next: Next) {
       c.req.header('Authorization')?.replace('Bearer ', '');
 
     if (!token) {
-      return c.json({ status: 'error', message: 'Unauthorized' }, 401);
+      return c.json({ status: 'error', message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.' }, 401);
     }
 
     const db = drizzle(c.env.cinema_db, { schema });
@@ -128,7 +128,7 @@ export async function requireStaffAuth(c: Context, next: Next) {
       .limit(1);
 
     if (!tokenRecord) {
-      return c.json({ status: 'error', message: 'Unauthorized' }, 401);
+      return c.json({ status: 'error', message: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.' }, 401);
     }
 
     // Signed in with a temporary password (new account or reset): nothing but the forced change until it is done.
@@ -148,7 +148,7 @@ export async function requireStaffAuth(c: Context, next: Next) {
     // Only their own account routes stay open (me, logout, change password...), so they can still sign out.
     if (!isSuperAdmin && (!Array.isArray(branchIds) || branchIds.length === 0) && !c.req.path.startsWith('/api/admin/auth/')) {
       return c.json(
-        { status: 'error', code: 'no_branch', message: 'Tài khoản chưa được gán chi nhánh. Vui lòng liên hệ quản trị viên.' },
+        { status: 'error', code: 'no_branch', message: 'Tài khoản chưa được gán chi nhánh. Hãy nhờ quản lý hoặc siêu quản trị gán chi nhánh.' },
         403
       );
     }
@@ -163,7 +163,7 @@ export async function requireStaffAuth(c: Context, next: Next) {
 
     await next();
   } catch (error) {
-    return c.json({ status: 'error', message: 'Internal server error' }, 500);
+    return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 }
 

@@ -9,7 +9,7 @@ import { updateOwnStaffProfile, type OwnStaffProfile } from '@/lib/api/admin';
 import { isValidStaffPhone, STAFF_PHONE_INVALID_MESSAGE } from '@shared/staff-profile';
 
 // "Sửa thông tin" on the profile (C12): the signed-in staff member edits their own name and phone.
-// The email is shown but locked: it is the sign-in and OTP address, so only a siêu quản trị changes it.
+// The email is shown but locked: it is the sign-in and OTP address, and no one can change a staff email.
 
 type EditProfileDialogProps = {
   open: boolean;
@@ -41,7 +41,7 @@ export function EditProfileDialog({ open, onClose, current, onSaved }: EditProfi
       onClose();
     },
     onError: (error: any) => {
-      notify.error(error.message || 'Không thể cập nhật thông tin');
+      notify.error(error.message || 'Không lưu được thông tin');
     }
   });
 
@@ -100,7 +100,7 @@ export function EditProfileDialog({ open, onClose, current, onSaved }: EditProfi
             inputMode="tel"
             value={phone}
             onChange={(event) => setPhone(event.target.value)}
-            placeholder="Ví dụ 0901234567"
+            placeholder="Ví dụ: 0901234567"
             className={ADMIN_INPUT}
           />
           {errors.phone && <p className="mt-1 text-xs text-red-600">{errors.phone}</p>}
@@ -110,7 +110,7 @@ export function EditProfileDialog({ open, onClose, current, onSaved }: EditProfi
           <Label htmlFor="profile-email">Email</Label>
           <Input id="profile-email" value={current.email || ''} disabled readOnly className={ADMIN_INPUT} />
           <p className="mt-1 text-xs text-slate-500">
-            Email đăng nhập chỉ siêu quản trị đổi được ở mục Tài khoản nhân viên.
+            Email đăng nhập không đổi được.
           </p>
         </div>
       </form>

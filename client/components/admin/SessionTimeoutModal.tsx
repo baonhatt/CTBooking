@@ -75,12 +75,12 @@ export const SessionTimeoutModal: React.FC = () => {
         setSessionExpiresAt(res.expiresAt);
         setIsOpen(false);
         autoLogoutTriggered.current = false;
-        notify.success('Đã gia hạn phiên làm việc', 'Phiên làm việc của bạn đã được cộng thêm 24 giờ.');
+        notify.success('Đã gia hạn phiên làm việc', 'Phiên làm việc được gia hạn thêm 24 giờ kể từ bây giờ.');
       } else {
         notify.error(res.message || 'Vui lòng thử lại hoặc đăng nhập lại.');
       }
     } catch (err: any) {
-      notify.error(err, 'Không thể kết nối đến máy chủ.');
+      notify.error(err, 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
     } finally {
       setIsExtending(false);
     }
@@ -117,7 +117,7 @@ export const SessionTimeoutModal: React.FC = () => {
           <DialogTitle className="text-lg font-bold text-slate-900">Phiên làm việc sắp hết hạn</DialogTitle>
 
           <DialogDescription className="text-slate-600 text-sm max-w-xs mx-auto text-center">
-            Chào <span className="font-semibold text-slate-800">{staff?.fullname || 'bạn'}</span>, phiên đăng nhập của bạn sắp hết hạn để bảo mật hệ thống.
+            Chào <span className="font-semibold text-slate-800">{staff?.fullname || 'bạn'}</span>. Để bảo mật, phiên đăng nhập của bạn sắp hết hạn.
           </DialogDescription>
         </DialogHeader>
 
@@ -148,7 +148,7 @@ export const SessionTimeoutModal: React.FC = () => {
             className={`${ADMIN_BTN_PRIMARY} w-full sm:flex-1 flex items-center justify-center gap-2`}
           >
             <RefreshCw className={`h-4 w-4 ${isExtending ? 'animate-spin' : ''}`} />
-            {isExtending ? 'Đang gia hạn...' : 'Gia hạn phiên (+24h)'}
+            {isExtending ? 'Đang gia hạn...' : 'Gia hạn phiên 24 giờ'}
           </Button>
         </DialogFooter>
       </DialogContent>

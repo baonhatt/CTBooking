@@ -37,7 +37,7 @@ export default function SetupSuperAdminPage() {
         setSuccess(true);
         setTimeout(() => window.location.reload(), 2000);
       } else {
-        setError(data.message || 'Thiết lập thất bại');
+        setError(data.message || 'Không tạo được tài khoản');
       }
     } catch (err: any) {
       setError(err?.message || 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
@@ -48,7 +48,7 @@ export default function SetupSuperAdminPage() {
 
   if (success) {
     return (
-      <AuthShell badge="Khởi tạo siêu quản trị" title="Thiết lập thành công!" description="Đang chuẩn bị phiên làm việc và chuyển hướng...">
+      <AuthShell badge="Thiết lập lần đầu" title="Đã tạo tài khoản siêu quản trị" description="Đang chuyển tới trang đăng nhập...">
         <div className="flex justify-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-600">
             <CheckCircle2 className="h-8 w-8" />
@@ -60,12 +60,12 @@ export default function SetupSuperAdminPage() {
 
   return (
     <AuthShell
-      badge="Khởi tạo siêu quản trị"
-      title="Khởi tạo quản trị viên"
-      description="Cấu hình tài khoản siêu quản trị đầu tiên"
+      badge="Thiết lập lần đầu"
+      title="Tạo tài khoản siêu quản trị"
+      description="Tài khoản đầu tiên, có mọi quyền trong trang quản trị"
     >
       <form onSubmit={handleSetup} className="space-y-4">
-        <AuthField label="Email quản trị" icon={Mail}>
+        <AuthField label="Email đăng nhập" icon={Mail}>
           <Input
             type="email"
             placeholder="admin@cinesphere.com"
@@ -100,8 +100,8 @@ export default function SetupSuperAdminPage() {
 
         <AuthError message={error} />
 
-        <AuthSubmitButton loading={loading} busyText="Đang thiết lập...">
-          <span>Khởi tạo & kích hoạt</span>
+        <AuthSubmitButton loading={loading} busyText="Đang tạo tài khoản...">
+          <span>Tạo tài khoản</span>
           <ArrowRight className="h-4 w-4" />
         </AuthSubmitButton>
 

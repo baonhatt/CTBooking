@@ -58,8 +58,8 @@ const AccessDenied = () => {
       </div>
       <h2 className="text-2xl font-bold text-gray-900 mb-2">Truy cập bị từ chối</h2>
       <p className="text-gray-600 mb-6 max-w-md">
-        Bạn không có quyền truy cập vào trang này. Vui lòng liên hệ với quản trị viên nếu bạn cho rằng đây là một sự
-        nhầm lẫn.
+        Bạn không có quyền truy cập vào trang này. Nếu bạn nghĩ đây là nhầm lẫn, hãy nhờ quản lý hoặc siêu quản trị cấp
+        quyền.
       </p>
       <Button onClick={() => navigate('/')}>Quay lại trang chủ</Button>
     </div>
@@ -146,7 +146,7 @@ const AdminLoginView = () => {
   async function handleLogin(e?: React.FormEvent) {
     e?.preventDefault();
     if (!turnstileToken) {
-      setError('Vui lòng hoàn tất kiểm tra bảo mật (CAPTCHA).');
+      setError('Chưa hoàn tất bước kiểm tra bảo mật, vui lòng thử lại.');
       return;
     }
     
@@ -165,7 +165,7 @@ const AdminLoginView = () => {
         setPendingOtpChallenge(String(data.otpChallenge || ''));
         setError('');
       } else {
-        setError(data.message || 'Đăng nhập thất bại');
+        setError(data.message || 'Không đăng nhập được');
       }
     } catch (err: any) {
       setError(err?.message || 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
@@ -203,13 +203,13 @@ const AdminLoginView = () => {
 
   return (
     <AuthShell
-      title={requireOtp ? 'Xác thực bảo vệ 2 lớp' : 'Đăng nhập tài khoản'}
+      title={requireOtp ? 'Xác thực 2 lớp' : 'Đăng nhập tài khoản'}
       description={
         requireOtp
           ? 'Nhập mã xác thực đã gửi tới email của bạn.'
           : 'Truy cập bảng điều khiển dành cho ban quản trị & nhân viên'
       }
-      footer="Mỗi nhân viên chỉ thấy việc theo vai trò và chi nhánh được giao • Hệ thống CineSphere"
+      footer="Mỗi nhân viên chỉ thấy việc theo vai trò và chi nhánh được giao • Hệ thống Cinesphere"
     >
       {requireOtp ? (
         <form onSubmit={handleVerifyOtp} className="space-y-4">
@@ -249,7 +249,7 @@ const AdminLoginView = () => {
         </form>
       ) : (
         <form onSubmit={handleLogin} className="space-y-4">
-          <AuthField label="Email quản trị" icon={Mail}>
+          <AuthField label="Email đăng nhập" icon={Mail}>
             <Input
               type="email"
               placeholder="name@cinesphere.com"
@@ -397,7 +397,7 @@ export const AdminGate = () => {
       <div className="flex min-h-screen items-center justify-center bg-slate-50 text-slate-700">
         <div className="flex flex-col items-center gap-4">
           <div className="h-12 w-12 animate-spin rounded-full border-4 border-blue-600/20 border-t-blue-600" />
-          <p className="text-sm font-medium">Đang kiểm tra hệ thống...</p>
+          <p className="text-sm font-medium">Đang kiểm tra đăng nhập...</p>
         </div>
       </div>
     );
@@ -533,7 +533,7 @@ export const AdminGate = () => {
             </ProtectedRoute>
           }
         />
-        {/* "Đơn cần xử lý" (the old /unmatched-transfers address still opens it) */}
+        {/* "Việc cần xử lý" (the old /unmatched-transfers address still opens it) */}
         {['/action-items', '/unmatched-transfers'].map((path) => (
           <Route
             key={path}
@@ -687,11 +687,11 @@ const ForcePasswordChangeView = ({ staff }: { staff: any }) => {
       setError('');
       const res = await forceChangePasswordApi({ newPassword });
       if (res.status === 'success') {
-        toast.success('Đổi mật khẩu thành công!');
+        toast.success('Đổi mật khẩu thành công');
         // Cập nhật store để clear forcePasswordChange (the session cookie stays as it is)
         setStaff({ ...staff, forcePasswordChange: false }, permissions, branchIds);
       } else {
-        setError(res.message || 'Có lỗi xảy ra');
+        setError(res.message || 'Không đổi được mật khẩu');
       }
     } catch (err: any) {
       setError(err?.message || 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
@@ -704,7 +704,7 @@ const ForcePasswordChangeView = ({ staff }: { staff: any }) => {
     <AuthShell
       badge="Bảo mật tài khoản"
       title="Đổi mật khẩu lần đầu"
-      description="Tài khoản của bạn vừa được khởi tạo hoặc thiết lập lại. Vui lòng đặt mật khẩu mới để tiếp tục."
+      description="Tài khoản của bạn vừa được tạo hoặc vừa được đặt lại mật khẩu. Hãy đặt mật khẩu mới để tiếp tục."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <AuthField label="Mật khẩu mới" icon={Lock} htmlFor="new-password">

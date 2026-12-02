@@ -138,7 +138,7 @@ export default function AdminLayout({
     });
   };
 
-  const staffEmail = staff?.email || 'Admin';
+  const staffEmail = staff?.email || 'Nhân viên';
   const staffName = staff?.fullname || staffEmail;
 
   const menuGroups: SidebarMenuGroup[] = [
@@ -168,10 +168,10 @@ export default function AdminLayout({
       title: 'Kinh doanh & vé',
       icon: <CreditCard className="h-4 w-4 text-amber-400" />,
       items: [
-        { key: 'transactions', label: 'Hóa đơn & đơn hàng', icon: <CreditCard className="h-4 w-4 text-amber-400" /> },
-        { key: 'action-items', label: 'Đơn cần xử lý', icon: <Banknote className="h-4 w-4 text-amber-400" /> },
+        { key: 'transactions', label: 'Đơn hàng', icon: <CreditCard className="h-4 w-4 text-amber-400" /> },
+        { key: 'action-items', label: 'Việc cần xử lý', icon: <Banknote className="h-4 w-4 text-amber-400" /> },
         { key: 'vouchers', label: 'Mã giảm giá (Voucher)', icon: <Percent className="h-4 w-4 text-amber-400" /> },
-        { key: 'ticket-check', label: 'Soát vé xem phim', icon: <ScanLine className="h-4 w-4 text-amber-400" /> },
+        { key: 'ticket-check', label: 'Soát vé', icon: <ScanLine className="h-4 w-4 text-amber-400" /> },
         { key: 'users', label: 'Tài khoản khách hàng', icon: <UsersIcon className="h-4 w-4 text-amber-400" /> }
       ]
     },
@@ -218,7 +218,7 @@ export default function AdminLayout({
     return permissions.some((p) => p.module === module && p.action === action);
   };
 
-  // Number of open items on "Đơn cần xử lý" (unmatched transfers + orders + failed emails): the red sidebar alert
+  // Number of open items on "Việc cần xử lý" (unmatched transfers + orders + failed emails): the red sidebar alert
   const canSeeUnmatched = hasPermission('transactions', 'view');
   const [unmatchedCount, setUnmatchedCount] = useState(0);
   useEffect(() => {
@@ -317,7 +317,7 @@ export default function AdminLayout({
 
   // Browser tab title follows the current admin page
   useEffect(() => {
-    document.title = `${currentTabLabel} - Admin Cinesphere`;
+    document.title = `${currentTabLabel} - Quản trị Cinesphere`;
   }, [currentTabLabel]);
 
   return (
@@ -358,17 +358,13 @@ export default function AdminLayout({
                 {!isRail && (
                   <div className="min-w-0 transition-opacity duration-200">
                     <div className="font-black tracking-widest text-sm text-white truncate">CINESPHERE</div>
-                    <div className="text-[10px] font-medium text-emerald-400/90 uppercase tracking-wider flex items-center gap-1.5 mt-0.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]"></span>
-                      Không gian làm việc
-                    </div>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Things staff must handle: one compact line (the menu item "Đơn cần xử lý" carries the same red count,
-                but its group may be folded). Click opens "Đơn cần xử lý". */}
+            {/* Things staff must handle: one compact line (the menu item "Việc cần xử lý" carries the same red count,
+                but its group may be folded). Click opens "Việc cần xử lý". */}
             {unmatchedCount > 0 && (
               <button
                 type="button"
@@ -599,7 +595,7 @@ export default function AdminLayout({
                   </span>
                 </div>
                 <div className="h-9 w-9 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-sm font-bold text-white uppercase shadow-md border border-white/20">
-                  {staffName?.charAt(0) || 'A'}
+                  {staffName?.charAt(0) || 'N'}
                 </div>
                 <ChevronDown className="h-4 w-4 text-slate-400" />
               </button>
@@ -622,7 +618,7 @@ export default function AdminLayout({
                 aria-label="Tài khoản"
                 className="h-8 w-8 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-xs font-bold text-white uppercase shadow-sm"
               >
-                {staffName?.charAt(0) || 'A'}
+                {staffName?.charAt(0) || 'N'}
               </button>
             </AccountMenu>
           </div>
@@ -637,7 +633,7 @@ export default function AdminLayout({
   );
 }
 
-// The account menu of the top bar (name and avatar): "Hồ sơ" and "Đăng xuất", the one place to sign out
+// The account menu of the top bar (name and avatar): "Hồ sơ cá nhân" and "Đăng xuất", the one place to sign out
 function AccountMenu({
   staffName,
   staffEmail,
@@ -660,7 +656,7 @@ function AccountMenu({
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onProfile} className="cursor-pointer gap-2">
           <User className="h-4 w-4" />
-          Hồ sơ
+          Hồ sơ cá nhân
         </DropdownMenuItem>
         <DropdownMenuItem
           // Real sign-out for every page. The page's own handleLogout prop only cleared part of the session.

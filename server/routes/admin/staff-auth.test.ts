@@ -69,7 +69,7 @@ function makeDb(options: { staff?: any; otpRecord?: any }) {
 
 const activeStaff = { id: STAFF_ID, email: 'staff@example.com', fullname: 'Staff', isActive: true, isSuperAdmin: false };
 const validOtpRecord = { id: 1, expiredAt: futureIso() };
-const rejectedMessage = 'OTP không hợp lệ hoặc đã hết hạn';
+const rejectedMessage = 'Mã OTP không hợp lệ hoặc đã hết hạn';
 
 // The OTP step only accepts the challenge signed at the password step
 const SECRET = 'test-secret';

@@ -15,8 +15,8 @@ export const AUTH_INPUT = `${ADMIN_INPUT} h-11 bg-white pl-10 pr-3 text-slate-90
 
 const FEATURES = [
   { icon: ShieldCheck, text: 'Phân quyền theo vai trò và chi nhánh' },
-  { icon: Ticket, text: 'Soát vé và quản lý giao dịch' },
-  { icon: BarChart3, text: 'Báo cáo doanh thu trực tiếp' }
+  { icon: Ticket, text: 'Soát vé và quản lý đơn hàng' },
+  { icon: BarChart3, text: 'Báo cáo doanh thu' }
 ];
 
 // BRAND
@@ -28,7 +28,7 @@ const Brand = ({ compact = false }: { compact?: boolean }) => (
         compact ? 'h-9 w-9' : 'h-12 w-12'
       )}
     >
-      <img src={iconCine} alt="CineSphere" className="h-full w-full object-contain" />
+      <img src={iconCine} alt="Cinesphere" className="h-full w-full object-contain" />
     </div>
     <span className={cn('font-black uppercase tracking-widest text-white', compact ? 'text-base' : 'text-xl')}>CINESPHERE</span>
   </div>
@@ -46,9 +46,9 @@ const LeftPanel = () => (
     </div>
 
     <div className="relative z-10 max-w-md">
-      <h2 className="text-4xl font-bold leading-tight text-white">Cổng quản trị CineSphere</h2>
+      <h2 className="text-4xl font-bold leading-tight text-white">Cổng quản trị Cinesphere</h2>
       <p className="mt-4 text-base leading-relaxed text-slate-300">
-        Một nơi duy nhất để vận hành rạp: lịch chiếu, vé, giao dịch và đội ngũ nhân viên.
+        Một nơi duy nhất để vận hành rạp: lịch chiếu, vé, đơn hàng và đội ngũ nhân viên.
       </p>
       <ul className="mt-10 space-y-4">
         {FEATURES.map((feature) => (
@@ -62,7 +62,7 @@ const LeftPanel = () => (
       </ul>
     </div>
 
-    <p className="relative z-10 text-xs text-slate-400">© CineSphere</p>
+    <p className="relative z-10 text-xs text-slate-400">© Cinesphere</p>
   </aside>
 );
 

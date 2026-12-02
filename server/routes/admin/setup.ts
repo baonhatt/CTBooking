@@ -24,7 +24,7 @@ export async function setupSuperAdminImpl(
   const existingSuperAdmin = await db.select().from(staffs).where(eq(staffs.isSuperAdmin, true)).limit(1);
 
   if (existingSuperAdmin.length > 0) {
-    return { status: 'error', message: 'Super admin đã tồn tại' };
+    return { status: 'error', message: 'Đã có tài khoản siêu quản trị' };
   }
 
   // Use env vars if provided, otherwise use body
@@ -33,7 +33,7 @@ export async function setupSuperAdminImpl(
   const fullname = env?.SUPER_ADMIN_FULLNAME || body.fullname;
 
   if (!email || !password || !fullname) {
-    return { status: 'error', message: 'Thiếu thông tin email, password hoặc fullname' };
+    return { status: 'error', message: 'Vui lòng nhập đủ email, mật khẩu và họ tên' };
   }
 
   const now = new Date().toISOString();
@@ -61,7 +61,7 @@ export async function setupSuperAdminImpl(
 
   return {
     status: 'success',
-    message: 'Super admin đã được tạo thành công',
+    message: 'Đã tạo tài khoản siêu quản trị',
     staff: {
       id: newStaff.id,
       email: newStaff.email,

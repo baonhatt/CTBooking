@@ -118,7 +118,7 @@ export default function ProfilePage() {
       }
     },
     onError: (error: any) => {
-      notify.error(error.message || 'Không thể gửi OTP');
+      notify.error(error.message || 'Không gửi được OTP');
     }
   });
 
@@ -135,7 +135,7 @@ export default function ProfilePage() {
       }
     },
     onError: (error: any) => {
-      notify.error(error.message || 'Không thể đổi mật khẩu');
+      notify.error(error.message || 'Không đổi được mật khẩu');
     }
   });
 
@@ -194,7 +194,7 @@ export default function ProfilePage() {
   return (
     <AdminLayout active="profile" setActive={() => {}} adminEmailState={staff?.email || ''} handleLogout={handleLogout}>
       <div className="max-w-2xl mx-auto space-y-6">
-        <PageHeader title="Hồ sơ nhân viên" />
+        <PageHeader title="Hồ sơ cá nhân" />
 
         {/* Staff Info Card */}
         <Card className={ADMIN_CARD}>
