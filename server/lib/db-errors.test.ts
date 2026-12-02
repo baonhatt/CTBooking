@@ -55,7 +55,7 @@ describe('looksLikeDatabaseMessage / safeErrorMessage', () => {
   });
 
   it('gives the generic message for a database error, the own message otherwise', () => {
-    expect(safeErrorMessage(drizzleError)).toBe('Lỗi máy chủ nội bộ');
+    expect(safeErrorMessage(drizzleError)).toBe('Máy chủ đang gặp lỗi, vui lòng thử lại sau.');
     expect(safeErrorMessage(new Error('Không tìm thấy vé'))).toBe('Không tìm thấy vé');
     expect(safeErrorMessage(new Error(''), 'fallback')).toBe('fallback');
   });

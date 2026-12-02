@@ -119,7 +119,7 @@ export async function createMovieImpl(
   try {
     const movieInsert = await anyDb.insert(tables.movies).values(baseData).returning();
     let movie: any = Array.isArray(movieInsert) ? movieInsert[0] : movieInsert;
-    if (!movie) throw new Error('Không thể tạo phim');
+    if (!movie) throw new Error('Không tạo được phim');
     // Branches and genres in one batch (genres live in movie_genres, migration 0006)
     const genreNames = textList(data.genres);
     await runBatch(anyDb, [
@@ -229,7 +229,7 @@ export async function updateMovieImpl(
   // already hidden must not be refused because a package still selects it
   const wasActive = oldMovie ? Boolean(oldMovie.is_active) : true;
   if (data.is_active === false && wasActive) {
-    await assertNoPackageSelects(anyDb, id, 'Không thể ẩn phim vì phim đang được sử dụng trong các gói');
+    await assertNoPackageSelects(anyDb, id, 'Chưa ngừng hoạt động được phim này vì phim đang nằm trong các gói vé');
   }
   try {
     // The row and its branches change together
@@ -552,7 +552,7 @@ export async function updateMovieStatusImpl(
       if (packages.length > 0) {
         return {
           status: 400,
-          message: `Không thể ẩn phim vì phim đang được sử dụng trong các gói: ${packages.map((p: any) => p.name).join(', ')}`
+          message: `Chưa ngừng hoạt động được phim này vì phim đang nằm trong các gói vé: ${packages.map((p: any) => p.name).join(', ')}`
         };
       }
     }
@@ -586,7 +586,7 @@ export async function updateMovieStatusImpl(
 
     return {
       status: 200,
-      message: 'Đã thay đổi trạng thái thành công!',
+      message: 'Đã đổi trạng thái phim',
       item: updatedMovie
     };
   } catch (error) {

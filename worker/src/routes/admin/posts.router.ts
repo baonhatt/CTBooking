@@ -55,7 +55,7 @@ async function postScopeError(
     }
     // Staff of some branches: only their own branches, at least one (every branch / no branch is for the Super Admin)
     if (scope && (scope.all_branches || !scope.branch_ids.length || scope.branch_ids.some((id) => !restrictBranchIds.includes(id)))) {
-      return 'Chỉ Super Admin được đăng bài cho tất cả chi nhánh, chưa gắn chi nhánh hoặc chi nhánh khác';
+      return 'Chỉ siêu quản trị được đăng bài cho tất cả chi nhánh, chưa gắn chi nhánh hoặc chi nhánh khác';
     }
   }
   return null;

@@ -33,13 +33,21 @@ describe('hideDatabaseText', () => {
   it('replaces SQL in a 500 reply by the generic message, keeping the status', async () => {
     const res = await makeApp().request('/sql-500', { method: 'POST' });
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ status: 'error', message: 'Lỗi máy chủ nội bộ' });
+    expect(await res.json()).toEqual({ status: 'error', message: 'Hệ thống đang bận, vui lòng thử lại sau ít phút.' });
   });
 
   it('does the same for a 4xx reply that carries a driver message', async () => {
     const res = await makeApp().request('/sql-400', { method: 'POST' });
     expect(res.status).toBe(400);
-    expect((await res.json()).message).toBe('Lỗi máy chủ nội bộ');
+    expect((await res.json()).message).toBe('Hệ thống đang bận, vui lòng thử lại sau ít phút.');
+  });
+
+  it('on /api/admin/* the generic message is the staff one', async () => {
+    const app = new Hono();
+    app.use('*', hideDatabaseText);
+    app.post('/api/admin/vouchers', (c) => c.json({ status: 'error', message: SQL_MESSAGE }, 500));
+    const res = await app.request('/api/admin/vouchers', { method: 'POST' });
+    expect(await res.json()).toEqual({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' });
   });
 
   it('covers an error thrown to onError as well', async () => {
@@ -66,7 +74,7 @@ describe('hideDatabaseText', () => {
 describe('withoutDatabaseText: only the database text goes', () => {
   it('keeps the other keys of the body (success, code, ids)', () => {
     const body = JSON.stringify({ success: false, code: 'save_failed', id: 7, message: SQL_MESSAGE });
-    expect(withoutDatabaseText(body)).toEqual({ success: false, code: 'save_failed', id: 7, message: 'Lỗi máy chủ nội bộ' });
+    expect(withoutDatabaseText(body)).toEqual({ success: false, code: 'save_failed', id: 7, message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' });
   });
 
   it('catches bare D1 errors and "no such column / table"', () => {
@@ -78,14 +86,14 @@ describe('withoutDatabaseText: only the database text goes', () => {
     ]) {
       expect(withoutDatabaseText(JSON.stringify({ status: 'error', message }))).toEqual({
         status: 'error',
-        message: 'Lỗi máy chủ nội bộ'
+        message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.'
       });
     }
   });
 
   it('finds SQL whose quotes are escaped in the raw JSON text', () => {
     const body = JSON.stringify({ status: 'error', message: 'select "id", "code" from "vouchers" where "id" = ?' });
-    expect(withoutDatabaseText(body)?.message).toBe('Lỗi máy chủ nội bộ');
+    expect(withoutDatabaseText(body)?.message).toBe('Máy chủ đang gặp lỗi, vui lòng thử lại sau.');
   });
 
   it('drops a nested value carrying database text (a stack on localhost), keeps clean nested values', () => {
@@ -95,7 +103,7 @@ describe('withoutDatabaseText: only the database text goes', () => {
 
   it('a body without database text is left as it is (null), and a non-JSON body with it becomes the generic body', () => {
     expect(withoutDatabaseText(JSON.stringify({ status: 'error', message: 'Không tìm thấy vé' }))).toBeNull();
-    expect(withoutDatabaseText('D1_ERROR: broken')).toEqual({ status: 'error', message: 'Lỗi máy chủ nội bộ' });
-    expect(withoutDatabaseText('"Failed query: x"')).toEqual({ status: 'error', message: 'Lỗi máy chủ nội bộ' });
+    expect(withoutDatabaseText('D1_ERROR: broken')).toEqual({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' });
+    expect(withoutDatabaseText('"Failed query: x"')).toEqual({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' });
   });
 });

@@ -12,8 +12,8 @@ const UNIQUE_PATTERN = /UNIQUE constraint failed:\s*([A-Za-z0-9_.]+)/i;
 const SQL_LEAK_PATTERN =
   /Failed query:|SQLITE_[A-Z_]+|\bD1_[A-Z_]+|\bconstraint failed\b|\bno such (column|table)\b|\binsert\s+into\s+["`]|\bdelete\s+from\s+["`]|\bupdate\s+["`]\w+["`]\s+set\b|\bselect\s+["`(*][^]*?\bfrom\s+["`]/i;
 
-/** The message shown instead of a database message. */
-export const INTERNAL_ERROR_MESSAGE = 'Lỗi máy chủ nội bộ';
+/** The message shown instead of a database message (staff wording; customer replies use CUSTOMER_TRY_AGAIN). */
+export const INTERNAL_ERROR_MESSAGE = 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.';
 
 /** The error and every `cause` under it (drizzle nests the driver error, D1 sometimes nests once more). */
 function errorChain(err: unknown): unknown[] {
