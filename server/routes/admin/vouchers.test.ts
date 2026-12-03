@@ -179,13 +179,15 @@ describe('a deleted voucher (B21) and an empty per-customer limit (B22)', () => 
   });
 });
 
-const NEW_VOUCHER = { code: 'new10', name: 'New', discount_type: 'percent', discount_value: 10, scope: 'all', all_branches: true };
+const NEW_VOUCHER = { code: 'new10', name: 'New', discount_type: 'percent', discount_value: 10, scope: 'all', all_branches: false, branch_ids: [] };
 
 describe('createVoucherImpl', () => {
-  it('Super Admin: all branches when chosen, or the branches chosen', async () => {
+  it('Super Admin: "every branch" is refused with 400 (03/12: branches are always listed), the branches chosen save', async () => {
     const all = makeDb(null);
-    await createVoucherImpl(all.db, tables, NEW_VOUCHER, staffInfo, null);
-    expect(savedVoucher(all.raw)).toMatchObject({ all_branches: 1, branch_ids: [] });
+    await expect(createVoucherImpl(all.db, tables, { ...NEW_VOUCHER, all_branches: true }, staffInfo, null)).rejects.toMatchObject({
+      statusCode: 400
+    });
+    expect(all.state().vouchers).toHaveLength(0);
 
     const some = makeDb(null);
     await createVoucherImpl(some.db, tables, { ...NEW_VOUCHER, all_branches: false, branch_ids: [1, 2] }, staffInfo, null);
@@ -228,7 +230,7 @@ describe('createVoucherImpl', () => {
   });
 
   it.each([
-    ['all branches', { all_branches: true }, 403],
+    ['all branches', { all_branches: true }, 400],
     ['an empty list', { all_branches: false, branch_ids: [] }, 403],
     ['a branch that is not theirs', { all_branches: false, branch_ids: [3] }, 403],
     ['their branch and another', { all_branches: false, branch_ids: [1, 3] }, 403]
@@ -342,10 +344,11 @@ describe('updateVoucherImpl', () => {
     }
   });
 
-  it('the Super Admin can move a voucher to all branches', async () => {
-    const { db, raw } = makeDb(voucherRow(), only(1));
-    await updateVoucherImpl(db, tables, 7, { all_branches: true }, staffInfo, null);
-    expect(savedVoucher(raw)).toMatchObject({ all_branches: 1, branch_ids: [] });
+  it('not even the Super Admin can move a voucher to all branches (400, nothing changes)', async () => {
+    const { db, state } = makeDb(voucherRow(), only(1));
+    const before = state();
+    await expect(updateVoucherImpl(db, tables, 7, { all_branches: true }, staffInfo, null)).rejects.toMatchObject({ statusCode: 400 });
+    expect(state()).toEqual(before);
   });
 
   it('a change to a package that does not exist or is deleted is refused with 400 and changes nothing', async () => {

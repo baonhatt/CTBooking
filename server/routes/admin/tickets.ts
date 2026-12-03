@@ -8,6 +8,7 @@ import {
   assertBranchesExist,
   assertMoviesExist,
   assertStaffMayAssign,
+  assertBranchList,
   branchScopeLabel,
   branchScopeStatements,
   packageMoviesStatements,
@@ -342,6 +343,7 @@ export async function createTicketPackageImpl(
 
   // Where it is sold: the form must say so (every branch, or a list that may be empty); a missing choice is refused
   const scope: BranchScope = readScopeInput(args);
+  assertBranchList(scope, 'gói vé');
   assertStaffMayAssign(scope, restrictToBranchIds, 'gói vé');
   await assertBranchesExist(anyDb, scope.branch_ids);
 
@@ -475,6 +477,7 @@ export async function updateTicketPackageImpl(
   // Sent fields change the branches / movies; fields not sent leave them as they are
   const newScope = readScopeChange(args);
   if (newScope) {
+    assertBranchList(newScope, 'gói vé');
     assertStaffMayAssign(newScope, restrictToBranchIds, 'gói vé');
     await assertBranchesExist(anyDb, newScope.branch_ids);
   }

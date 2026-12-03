@@ -185,6 +185,16 @@ export function readScopeChange(input: { all_branches?: unknown; branch_ids?: un
 }
 
 /**
+ * Movies, packages and vouchers are never "every branch" (user, 03/12/2026): they have prices and money, and a branch
+ * opened later must be added by hand, never get them on its own. Their forms send the list of branches.
+ */
+export function assertBranchList(scope: BranchScope, noun: string) {
+  if (scope.all_branches) {
+    throw httpError(400, `Vui lòng chọn từng chi nhánh áp dụng cho ${noun} (chi nhánh mở sau phải chọn thêm)`);
+  }
+}
+
+/**
  * A staff member limited to some branches may only give a record branches of their own, at least one (a record of no
  * branch can then only be changed by the Super Admin), never "every branch". The Super Admin
  * (restrictToBranchIds null) may give anything, also no branch.

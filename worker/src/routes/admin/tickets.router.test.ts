@@ -26,7 +26,7 @@ const env = { cinema_db: {} };
 const executionContext: any = { waitUntil: () => undefined, passThroughOnException: () => undefined };
 
 /** A VR package for every branch: nothing is read from the database before the INSERT */
-const VR_PACKAGE = { name: 'VR mới', price: 90000, type: 'vr', all_branches: true };
+const VR_PACKAGE = { name: 'VR mới', price: 90000, type: 'vr', all_branches: false, branch_ids: [] };
 
 function create(body: unknown) {
   return ticketsRouter.request(

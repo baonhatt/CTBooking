@@ -7,6 +7,7 @@ import { loadMovieGenres, movieGenresStatements, textList, withMovieGenres } fro
 import {
   assertBranchesExist,
   assertStaffMayAssign,
+  assertBranchList,
   branchScopeStatements,
   packagesSelectingMovie,
   readBranchScope,
@@ -99,6 +100,7 @@ export async function createMovieImpl(
 
   // Where it is shown: the form must say so (every branch, or a list that may be empty); a missing choice is refused
   const scope: BranchScope = readScopeInput(data);
+  assertBranchList(scope, 'phim');
   assertStaffMayAssign(scope, restrictToBranchIds, 'phim');
   await assertBranchesExist(anyDb, scope.branch_ids);
 
@@ -217,6 +219,7 @@ export async function updateMovieImpl(
   // Sent fields change the branches; fields not sent leave them as they are
   const newScope = readScopeChange(data);
   if (newScope) {
+    assertBranchList(newScope, 'phim');
     assertStaffMayAssign(newScope, restrictToBranchIds, 'phim');
     await assertBranchesExist(anyDb, newScope.branch_ids);
     if (oldScope) await assertNoShowtimesLeft(anyDb, id, oldScope, newScope);

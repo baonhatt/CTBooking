@@ -13,7 +13,8 @@ type BranchMultiSelectProps = {
   disabled?: boolean;
   isLoading?: boolean;
   className?: string;
-  // false for a staff member limited to some branches: they cannot choose "all branches" and pick from their own
+  // false hides the "Tất cả chi nhánh" switch: a staff member limited to some branches, and the movie / package /
+  // voucher forms (they have prices: a branch opened later must be ticked by hand, never get them on its own)
   allowAll?: boolean;
   // 2 when the picker spans a wide form row: the branches sit in two columns from the sm breakpoint
   columns?: 1 | 2;
@@ -32,7 +33,9 @@ export function BranchMultiSelect({
   columns = 1
 }: BranchMultiSelectProps) {
   const isAll = allowAll && value.all_branches;
-  const selectedIds = value.all_branches ? [] : value.branch_ids;
+  // A record still saved as "every branch" shows every listed branch ticked when the switch is hidden; a change then
+  // saves that explicit list
+  const selectedIds = value.all_branches ? (allowAll ? [] : branches.map((branch) => branch.id)) : value.branch_ids;
   const allTicked = branches.length > 0 && branches.every((b) => selectedIds.includes(b.id));
 
   const setAll = (checked: boolean) => {

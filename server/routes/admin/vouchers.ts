@@ -6,6 +6,7 @@ import {
   assertBranchesExist,
   assertPackagesExist,
   assertStaffMayAssign,
+  assertBranchList,
   branchScopeStatements,
   readScopeChange,
   readScopeInput,
@@ -555,6 +556,7 @@ export async function createVoucherImpl(
   // Where and on what it applies: the form must say so; a missing choice is refused (never "every branch")
   const restrict = restrictToBranchIds ?? null;
   const branchScope: BranchScope = readScopeInput(args);
+  assertBranchList(branchScope, 'voucher');
   assertStaffMayAssign(branchScope, restrict, 'voucher');
   await assertBranchesExist(anyDb, branchScope.branch_ids);
   const packageChoice = voucherPackagesFromInput(args.scope || 'all', args, 'create')!;
@@ -708,6 +710,7 @@ export async function updateVoucherImpl(
   // Sent fields change the branches / packages; fields not sent leave them as they are
   const newBranchScope = readScopeChange(args);
   if (newBranchScope) {
+    assertBranchList(newBranchScope, 'voucher');
     assertStaffMayAssign(newBranchScope, restrictToBranchIds ?? null, 'voucher');
     await assertBranchesExist(anyDb, newBranchScope.branch_ids);
   }

@@ -1396,7 +1396,8 @@ export default function TicketsContent(props: Props) {
                     <BranchMultiSelect
                       branches={branchOptions}
                       value={branch_scope_of(editData)}
-                      allowAll={isSuperAdmin}
+                      // No "every branch" for a package (prices differ by branch): a branch opened later is ticked by hand
+                      allowAll={false}
                       onChange={(scope) => {
                         setEditData({ ...editData, ...scope });
                         clearTicketError('branch_ids');

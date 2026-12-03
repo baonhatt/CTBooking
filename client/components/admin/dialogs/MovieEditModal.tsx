@@ -408,7 +408,8 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
                   {availableBranches && availableBranches.length > 0 ? (
                     <BranchMultiSelect
                       branches={availableBranches}
-                      allowAll={isSuperAdmin}
+                      // No "every branch" for a movie: a branch opened later is ticked by hand (03/12)
+                      allowAll={false}
                       columns={2}
                       value={branch_scope_of(editData)}
                       onChange={(scope) => {

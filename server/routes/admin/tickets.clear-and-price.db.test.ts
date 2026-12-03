@@ -110,7 +110,8 @@ describe('clearing optional fields of a package', () => {
         description: null,
         price: 90000,
         type: 'vr',
-        all_branches: true,
+        all_branches: false,
+        branch_ids: [],
         cover_image: null,
         duration_min: null,
         vr_genre: null,
@@ -128,7 +129,7 @@ describe('package price must be above 0', () => {
   it('create: 0 or a negative price is refused with 400 and nothing is saved', async () => {
     for (const price of [0, -1000]) {
       await expect(
-        createTicketPackageImpl(db, tables, { name: 'Gói 0đ', price, type: 'vr', all_branches: true }, {})
+        createTicketPackageImpl(db, tables, { name: 'Gói 0đ', price, type: 'vr', all_branches: false, branch_ids: [] }, {})
       ).rejects.toMatchObject({ statusCode: 400, message: PRICE_MESSAGE });
     }
     expect(raw.prepare('SELECT COUNT(*) AS n FROM ticket_packages').get().n).toBe(1);

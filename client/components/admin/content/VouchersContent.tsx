@@ -1881,7 +1881,7 @@ export default function VouchersContent(props: Props) {
                                         }
                                         helper={
                                             isSuperAdmin
-                                                ? 'Chọn "Tất cả chi nhánh", một vài chi nhánh, hoặc để trống (chưa gắn chi nhánh)'
+                                                ? 'Chọn các chi nhánh áp dụng, hoặc để trống (chưa gắn chi nhánh). Chi nhánh mở sau phải chọn thêm.'
                                                 : 'Chọn ít nhất một chi nhánh bạn quản lý'
                                         }
                                     >
@@ -1900,7 +1900,8 @@ export default function VouchersContent(props: Props) {
                                                 value={branch_scope_of(editData)}
                                                 // The package choice is kept; packages not sold at the new branches are dropped once the list loads
                                                 onChange={(scope) => update_fields({ ...scope })}
-                                                allowAll={isSuperAdmin}
+                                                // No "every branch" for a voucher: a branch opened later is ticked by hand
+                                                allowAll={false}
                                                 className="rounded-lg text-xs"
                                             />
                                         )}

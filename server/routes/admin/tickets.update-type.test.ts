@@ -62,7 +62,7 @@ describe('updateTicketPackageImpl: package type is immutable', () => {
 });
 
 describe('a movie package of selected movies needs at least one movie', () => {
-  const scope = { all_branches: true };
+  const scope = { all_branches: false, branch_ids: [] };
 
   it('create: refused with 400, nothing saved', async () => {
     const { db } = makeDb({ id: 1, name: 'Có sẵn', type: 'movie' });

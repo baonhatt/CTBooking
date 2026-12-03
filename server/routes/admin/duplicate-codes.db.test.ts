@@ -80,7 +80,7 @@ const NEW_VOUCHER = {
   discount_type: 'percent',
   discount_value: 10,
   scope: 'all',
-  all_branches: true,
+  all_branches: false,
   branch_ids: [],
   all_packages: true,
   package_ids: []
