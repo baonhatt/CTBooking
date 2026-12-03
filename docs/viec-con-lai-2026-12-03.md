@@ -36,6 +36,15 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 
 **Đợt D4 — bố cục admin (user duyệt ảnh, lên live 03/12)**, commit `ccb0d2bd`, chỉ admin: modal xem phim (Thông tin thêm | Gói vé chia đôi, gói vé gom theo chi nhánh, cuộn riêng tối đa 300px); form sửa phim (chi nhánh trải hết hàng, 2 cột; Thời lượng / Đánh giá / Ngày phát hành / Trạng thái một hàng); khung AdminDialog `overflow-clip` + nút mục của form chi nhánh cuộn đúng phần thân (trước đây đẩy mất tiêu đề, hở khoảng trắng dưới nút Lưu). Admin preview `016b537e`, admin live `75c18a7e`, `main` / `preview` = `ccb0d2bd`. Quay lại admin: `848dcf98`.
 
+**D5** (`30a6d766`): wrangler 4.124 → 4.170 (chỉ công cụ deploy / dev / D1; đã thử dry-run, dev local, D1, deploy preview thật). User 03/12: **bỏ hẳn ảnh QR** trong email vé.
+
+**D6 + D7 lên live 03/12 ~10:40** (user đồng ý), commit `588d32a6`:
+- D6: modal xem phim xếp gói vé như web khách (thứ tự hiển thị → giá → id); trước đây không ORDER BY nên mỗi chi nhánh một kiểu.
+- D7 (user quyết 03/12): phim, gói vé, voucher **không còn "Tất cả chi nhánh"** — form ẩn nút, máy chủ trả 400 (`assertBranchList`); chi nhánh mở sau phải tự tick. Bài viết và ảnh trang chủ vẫn giữ. Migration **0015** (chỉ dữ liệu) đổi mục còn "tất cả" thành danh sách chi nhánh hiện có: live 2 gói đang tắt (id 4, 5) → chi nhánh 1–4.
+- Sao lưu `db_backup/live-20261203-1036-before-0015.sql`, mốc Time Travel trong `db_backup/live-20261203-1036-bookmark.txt`; preview sao lưu `db_backup/preview-20261203-1034-before-0015.sql`.
+- Preview: backend `25130364`, admin `26a2b37e`. Live: backend `37729a49-c174-4710-80eb-29fd0a7cfddc`, admin `caf01d74`, `main` `30a6d766..588d32a6`. Kiểm: số gói khách thấy mỗi chi nhánh không đổi, `/` `/booking` 200, `check-payments --remote` không lỗi.
+- Quay lại: backend `f9f0f0f9`, admin `75c18a7e`, DB về mốc Time Travel trên.
+
 ---
 
 ## 1. Theo dõi trên live (ngay đầu ngày)
