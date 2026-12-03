@@ -657,6 +657,12 @@ export async function getMovieByIdImpl(
             isNull(tables.ticket_packages.deleted_at),
             sql`(${tables.ticket_packages.type} IS NULL OR ${tables.ticket_packages.type} != 'vr')`
           )
+    )
+    // The order customers see the packages in (catalog-scope.ts): display order, then price, then id
+    .orderBy(
+      asc(tables.ticket_packages.display_order),
+      asc(tables.ticket_packages.price),
+      asc(tables.ticket_packages.id)
     );
   const packagesWithMovies = await withPackageMovies(anyDb, await withBranchScope(anyDb, 'package', activePackages));
   const sharesBranch = (pkg: BranchScope) =>
