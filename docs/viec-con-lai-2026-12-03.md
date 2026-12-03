@@ -16,7 +16,7 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 | 2.1 | User tự chuyển `TURNSTILE_SECRET`, `CLOUDINARY_API_KEY`, `INDEXNOW_KEY` thành Secret trên dashboard (live + preview); đợt **D3** (`bb0c2953`) bỏ 3 tên này khỏi `wrangler.toml`, local dùng khóa thử Turnstile trong `worker/.dev.vars`. Deploy preview `445a68b2` không lỗi; gửi mã Turnstile giả lên live và preview đều trả 403 (Worker đọc được Secret). Còn: user đăng nhập thật 1 lần trên live để chắc giá trị Secret đúng; nên đổi khóa Turnstile mới vì khóa cũ vẫn nằm trong lịch sử git |
 | 2.2, 2.4, 2.6 | Xong trong đợt **D1** |
 | 2.5 | Không sửa: `wrangler.toml` cố ý không có `INDEXNOW_KEY` ở preview (trang preview không được gửi cho máy tìm kiếm); cảnh báo của wrangler là bình thường |
-| 3.1 | User: chưa làm QR trong email |
+| 3.1 | User 03/12: **bỏ hẳn** ảnh QR trong email vé — khách chỉ đọc mã đặt vé cho nhân viên, không quét. Không gợi ý lại |
 | 3.2 | Không còn nhánh `worktree-agent-*` nào trên máy |
 | 3.3 | User: để sau |
 | 5 | Xong: phiên Trang HTML `6f357031` (4 file đợt C) và `76e2963c` (viết lại `luong-dat-ve-thanh-toan.md` mục 2 / 4 / 5 / 5b theo sổ tiền `payments`; ghi D2–D4 vào 2 file luồng); trưởng nhóm rà, sửa câu 429 theo D1 và câu RSC theo số đo preview (503). Sơ đồ DB đọc lại từ live 03/12 (`e17139f4`): 39 bảng, số cột khớp, số dòng mới |
@@ -62,7 +62,7 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 
 | # | Câu hỏi | Ghi chú |
 |---|---|---|
-| 3.1 | Có in **ảnh QR mã đặt vé** trong email vé không (nhân viên quét thay vì gõ)? | Cần thêm 1 route tạo ảnh QR trên máy chủ (Gmail không hiện ảnh data:) |
+| 3.1 | ~~Ảnh QR mã đặt vé trong email vé~~ | Bỏ hẳn (user 03/12): khách chỉ dùng mã |
 | 3.2 | Có xóa các nhánh git cũ `worktree-agent-*` trên máy không? | Từ đợt A/B |
 | 3.3 | Nâng wrangler 4.124 → bản mới? | Chỉ khuyến nghị, không gấp |
 
