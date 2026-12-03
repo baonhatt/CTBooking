@@ -209,11 +209,12 @@ describe('movie detail and deleted movies', () => {
     const r: any = await getMovieByIdImpl(db, { movies: S.movies, ticket_packages: S.ticket_packages, auditLogs: S.auditLogs }, 1);
     expect(r).not.toHaveProperty('stats');
     expect(r).not.toHaveProperty('branch');
-    // Packages that select the movie, and packages of every movie of a branch the movie is shown at
+    // Packages that select the movie, and packages of every movie of a branch the movie is shown at,
+    // in the customer order (same display order here, so by price)
     expect(r.applicable_packages).toEqual([
-      { id: 10, name: 'VIP', code: 'VIP1', price: 90000, all_branches: false, branch_ids: [1] },
+      { id: 13, name: 'Mọi phim', code: 'ALLM', price: 2, all_branches: false, branch_ids: [2] },
       { id: 11, name: 'Thường', code: 'STD', price: 50000, all_branches: true, branch_ids: [] },
-      { id: 13, name: 'Mọi phim', code: 'ALLM', price: 2, all_branches: false, branch_ids: [2] }
+      { id: 10, name: 'VIP', code: 'VIP1', price: 90000, all_branches: false, branch_ids: [1] }
     ]);
   });
 
