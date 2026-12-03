@@ -45,6 +45,8 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Preview: backend `25130364`, admin `26a2b37e`. Live: backend `37729a49-c174-4710-80eb-29fd0a7cfddc`, admin `caf01d74`, `main` `30a6d766..588d32a6`. Kiểm: số gói khách thấy mỗi chi nhánh không đổi, `/` `/booking` 200, `check-payments --remote` không lỗi.
 - Quay lại: backend `f9f0f0f9`, admin `75c18a7e`, DB về mốc Time Travel trên.
 
+**Điền số tiền cho dòng "Dữ liệu cũ" (03/12 ~11:15, user đồng ý):** sổ tiền có 53 dòng `legacy` (đơn trả trước khi có sổ tiền 30/11, dữ liệu cũ chỉ lưu mã `FT…`, không lưu số tiền → màn hình "Không rõ số tiền"). Đối chiếu file xuất SePay `Lich_su_giao_dich_2026-12-03.xlsx` (40 giao dịch): **27** khớp (26 theo mã tham chiếu, 1 theo mã đơn trong nội dung), số tiền đều bằng giá đơn → điền `amount`, `sepay_id`, `content`, `transfer_at`, ghi chú "lấy từ sao kê SePay (đối chiếu 03/12/2026)"; tổng 13.614.500 đ. 26 dòng còn lại không có trong file → vẫn trống. 13 giao dịch trong file không gắn đơn (chuyển thử 2.000 đ, nội dung tự do, mã đơn đầu năm không còn trong DB) — user: bỏ qua. Sao lưu `db_backup/live-20261203-1114-before-legacy-amounts.sql`, mốc `db_backup/live-20261203-1114-bookmark.txt`, lệnh đã chạy `db_backup/live-20261203-1114-fill-legacy-amounts.sql`; thử trước trên local; `check-payments --remote` không lỗi.
+
 ---
 
 ## 1. Theo dõi trên live (ngay đầu ngày)
