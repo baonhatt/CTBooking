@@ -1,6 +1,8 @@
-# Luồng đặt vé – thanh toán – voucher – đăng ký (cập nhật 26/11/2026)
+# Luồng đặt vé – thanh toán – voucher – đăng ký (cập nhật 26/11/2026, thêm đợt C 03/12/2026)
 
-Tài liệu mô tả cách web **thực sự chạy**. Bản 26/11: **ràng buộc cứng 10 phút** (bỏ tự nhận tiền muộn trong 24 giờ và bỏ việc lấy lại lượt voucher) và **đăng ký mới** (mục 9).
+Tài liệu mô tả cách web **thực sự chạy**. Bản 26/11: **ràng buộc cứng 10 phút** (bỏ tự nhận tiền muộn trong 24 giờ và bỏ việc lấy lại lượt voucher) và **đăng ký mới** (mục 9). Bản 03/12: **đợt sửa lỗi C** (live 02/12/2026 ~15:36, code `f7f8754`) — mã đặt vé và email vé (mục 5c), kiểm SePay khi xác nhận tay (mục 7), bảo trì khi khách đang ở trang QR (mục 6b), OTP đăng ký / đăng nhập tách thư (mục 9).
+
+> Lưu ý: mục 2, 4, 5, 5b còn tả cách **ghi** trước đợt 2+3 (audit `sepay_*`, bảng `unmatched_transfers`, cột `transaction_id`, `voucher_redemption_logs` — đã bỏ ở migration 0009, 01/12/2026). Luật đúng tiền và 10 phút vẫn đúng; nơi ghi hiện tại là sổ tiền `payments`, xem `docs/thiet-ke-database-dat-ve.md` mục 0 và 4.
 
 ## 1. Trạng thái đơn (`bookings.payment_status`)
 
@@ -118,6 +120,17 @@ Quyền: ai có quyền xem hóa đơn (`transactions.view`) thì thấy cảnh 
 
 Chuyển **dư** tiền: hệ thống không xử lý riêng; nhân viên tự đối chiếu và hoàn tiền.
 
+## 5c. Mã đặt vé và email vé (đợt C, 02/12/2026)
+
+- **Mã đặt vé mới** 8 ký tự A–Z, 2–9, **không có 0 / O / 1 / I** (`BOOKING_CODE_CHARS`, `server/lib/booking-utils.ts`). Mã cũ có các ký tự đó vẫn tra / soát vé bình thường (so khớp nguyên văn).
+- **Tạo mã trước khi gửi email:** đơn `paid` nào cũng có mã từ lúc chuyển `paid` (`update.ts`). Ngay trước khi dựng email vé — lần đầu và khi nhân viên bấm gửi lại — nếu đơn `paid` vẫn thiếu mã thì tạo mã, ghi vào `bookings.booking_code` **chỉ khi cột còn trống** (mã do request khác ghi trước thì dùng mã đó), ghi log cảnh báo, rồi gửi với mã thật (`ensureBookingCode`, `server/routes/user/booking/confirmation-email.ts`). Không còn email dùng nội dung CK `CS…` hay id thay mã. Không lưu được mã → thư không gửi, `email_logs` = `failed`.
+- **Email vé mới:**
+  - Tiêu đề "Đặt vé thành công – Cinesphere <tên chi nhánh>" (bỏ chữ "Cinesphere" ở đầu tên chi nhánh), **không có mã**; lần đầu và gửi lại cùng tiêu đề. Dòng xem trước "Dùng được đến dd/mm/yyyy HH:mm · Mở thư để xem mã đặt vé". Mã chỉ nằm trong hộp mã ở thân thư (mã là vé, tiêu đề hiện trên màn hình khóa).
+  - Thân thư: hộp mã + "Đưa mã đặt vé cho nhân viên tại quầy để nhận vé và vào xem." + "Dùng được đến …" (giờ VN) + một dòng xám "Vé đã thanh toán không hủy được và không hoàn tiền."; chi nhánh (địa chỉ, giờ mở cửa lấy từ lịch chiếu, hotline theo thứ tự như web: hotline trong cài đặt chi nhánh → SĐT chi nhánh → 036 643 1179); mỗi gói một dòng kèm phim; tạm tính / mã giảm giá / tổng cộng "300.000 ₫"; "Đặt lúc … · Thanh toán qua VietQR".
+  - Nút "Xem vé của tôi" chỉ khi đơn thuộc tài khoản (`bookings.user_id`); đơn khách vãng lai có câu mời tạo tài khoản bằng email đó (link `/?register=1`, đơn cũ cùng email được gắn vào tài khoản khi đăng ký).
+  - Chân thư: hotline + email hỗ trợ, lý do nhận thư, tên + địa chỉ công ty (cài đặt chi nhánh, như chân trang web).
+- File: `server/lib/email-layout.ts`, `server/lib/email-templates.ts`, `server/routes/user/booking/confirmation-email.ts`; mẫu xem trước ở admin "Mẫu email" (`server/routes/admin/email-preview.ts`).
+
 ## 6. Khách thấy gì
 
 | Nơi | `pending` | `paid` | `cancelled` / `failed` | `expired` | Tiền về muộn chờ nhân viên |
@@ -128,12 +141,22 @@ Chuyển **dư** tiền: hệ thống không xử lý riêng; nhân viên tự �
 
 Popup hết hạn ghi rõ: đơn đã hết hạn, hệ thống **không tự xác nhận** nữa; nếu khách đã lỡ chuyển tiền thì nhân viên sẽ đối chiếu và xác nhận vé hoặc hoàn tiền; cần gấp thì gọi hotline.
 
+## 6b. Bảo trì khi khách đang ở trang QR (đợt C, 02/12/2026)
+
+- Bật bảo trì web khách = biến Worker `MAINTENANCE_SITE = 1` (dashboard Cloudflare; `keep_vars = true` nên deploy không tắt). Mọi API web khách trả **503** `{ status: 'maintenance' }`; web khách chuyển sang trang "Cinesphere đang bảo trì" (middleware trước khi gửi trang, và `MaintenanceGate` khi trang đang mở nhận 503) — `worker/src/maintenance.ts`, `next-client/src/middleware.ts`, `next-client/src/components/MaintenanceGate.tsx`.
+- Khách đang ở **trang QR** thấy thêm câu: "Nếu bạn đã chuyển khoản, tiền vẫn được ghi nhận; vé sẽ được gửi qua email khi hệ thống hoạt động lại." (`MaintenanceScreen.tsx`). Trang tự hỏi lại mỗi phút (hoặc bấm "Thử lại") và tải lại đúng trang QR khi hết bảo trì.
+- Trong lúc bảo trì **vẫn chạy**: webhook SePay `/api/webhooks/*` (tiền vào vẫn được ghi, đơn đúng tiền trong 10 phút vẫn tự `paid` và gửi email vé) và cron hết hạn 2 phút. Hệ quả: đơn có thể hết hạn trong lúc khách không vào được trang; khách chuyển muộn thì khoản tiền thành `late`, sang nhân viên như mục 5.
+- Admin có biến riêng `MAINTENANCE_ADMIN` (đóng `/api/admin/*`, kể cả đăng nhập).
+
 ## 7. Nhân viên (admin)
 
 - Trang Giao dịch: lọc theo trạng thái; `failed`/`cancelled` hiện "Đã hủy", `expired` hiện "Đã hết hạn".
 - Trường hợp cần xử lý tay: tra Audit log theo `sepay_late_payment`, `sepay_insufficient`, `sepay_duplicate`. Đơn có `transaction_id` mà không `paid` là đơn đã nhận tiền.
 - Xác nhận tay (chuyển sang `paid`): gửi mail vé, cố lấy lại lượt voucher; hết lượt thì vẫn xác nhận và báo cho nhân viên.
 - Chưa có trạng thái "Đã hoàn tiền" riêng: hoàn tiền ghi bằng "Đã xử lý + ghi chú".
+- **Kiểm SePay trước khi xác nhận tay** (màn Soát vé, nút "Kiểm tra SePay" → `GET /api/admin/sepay/check`, quyền `ticket_check.validate`; `server/routes/admin/sepay.ts`, đợt C): server đọc giờ tạo đơn mang mã đó rồi hỏi danh sách giao dịch SePay theo **khoảng ngày** — từ 1 giờ trước đến 1 ngày sau lúc tạo đơn, tối đa 5000 giao dịch, mọi tài khoản nhận, không lọc số tiền (bỏ tham số `keyword`: SePay không lọc theo chữ, trước đây chỉ trả 5000 giao dịch mới nhất của cả tài khoản). Đạt khi có giao dịch nội dung chứa mã và tiền vào ≥ giá đơn; thiếu tiền thì báo "đã nhận X, cần Y". Chỉ để tham khảo, không đổi đơn.
+  - Lỗi: 401 / 403 → "SePay từ chối kiểm tra (khóa kết nối sai hoặc hết hạn), báo bộ phận kỹ thuật."; 4xx khác → "SePay chưa kiểm tra được khoản chuyển này, vui lòng thử lại sau."; mạng / 5xx / quá 10 giây → "Không kết nối được SePay."
+  - **429 Too Many Requests**: SePay giới hạn khoảng 2 lần / giây / IP; trên preview đã gặp 429 khi gọi từ Worker (live code `f7f8754` báo câu 4xx ở trên). Việc thử lại một lần khi gặp 429 đang theo dõi ở `docs/viec-con-lai-2026-12-03.md` mục 1.3 / 2.3.
 
 ## 8. File chính
 
@@ -184,6 +207,8 @@ Chưa nhập đúng mã gửi về email thì **chưa có tài khoản**. Form c
 Vì sao có `registration_id`: nếu người khác đăng ký cùng email (với mật khẩu của họ), dòng pending đổi sang id mới nên challenge cũ trong hộp thoại của chủ email vô hiệu. Người kia không thấy mã (mã gửi vào email), còn chủ email không thể vô tình xác minh một form do người khác điền.
 
 Lần đăng nhập đầu sau khi đăng ký không cần OTP (đã xác minh email lúc đăng ký).
+
+Thư mã (đợt C, 02/12/2026): đăng ký và đăng nhập 2 lớp dùng hai thư khác nhau (`sendOTPEmail(…, 'register')` ở `register-otp.ts`, mặc định `login`): tiêu đề "Mã xác nhận đăng ký Cinesphere" / "Mã đăng nhập Cinesphere", câu "Nhập mã này để hoàn tất đăng ký tài khoản." / "Nhập mã này để đăng nhập.". Mã **không** nằm trong tiêu đề hay dòng xem trước (dòng xem trước: "Mã có hiệu lực N phút. Không đưa mã cho ai."). Cả hai vẫn ghi `email_logs.email_type` = `otp`.
 
 ## 9b. Đơn 0đ (voucher 100% để test)
 

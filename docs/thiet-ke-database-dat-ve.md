@@ -3,6 +3,7 @@
 > Soạn 30/11/2026 từ cấu trúc DB live (chỉ đọc) và code hiện tại (`main` = `0354599`).
 > Sơ đồ hiện trạng: `docs/so-do-database-live.html`.
 > Mỗi đợt thay đổi đi theo quy trình cũ: bản sao live ở local → preview → live, hỏi trước mỗi bước ghi.
+> Đợt sửa lỗi C lên live 02/12/2026 ~15:36 (code `f7f8754`, migration 0014): cột `audit_logs.description`, mã đặt vé mới không có 0 / O / 1 / I, đơn đã thanh toán luôn được tạo mã trước khi gửi email vé (mục 4, `bookings`). Bảng `app_settings` (0013) lên live sáng 02/12/2026 (mục 3.2, B12).
 > Đợt 1 (bảng `payments`, `closed_at`, luật đúng tiền) lên live 30/11/2026. Đợt 2+3 gộp (đọc / ghi chỉ chỗ mới, migration 0008 + 0009 dọn bảng cũ) lên live 01/12/2026 — biên bản `docs/ke-hoach-tai-cau-truc-chi-nhanh.md` 12.14–12.15. Sơ đồ hiện trạng: `docs/so-do-database-live.html`.
 
 ## 0. Luật thanh toán (đã chốt)
@@ -65,10 +66,11 @@ Khung **đơn → dòng gói → phim của dòng** là đúng nghiệp vụ: kh
 | B5 | `showtimes` | Chỉ để hiển thị lịch và giờ mở cửa; không gắn đơn — đúng nghiệp vụ hiện tại |
 | B6 | `users` + `accounts` + `tokens` + `register_pending` | Đúng: hồ sơ / đăng nhập (`login_type` chừa chỗ đăng nhập khác) / phiên / đăng ký chờ OTP |
 | B7 | `staffs`, `roles`, `staff_roles`, `permissions`, `role_permissions`, `staff_branches`, `staff_tokens` | Đúng chuẩn RBAC + giới hạn chi nhánh |
-| B8 | `audit_logs` | Đúng cho thao tác admin; **không nên** làm sổ thanh toán (A1). `entity_id` từng ghi chữ "null" khi không có bản ghi (ví dụ "Khởi tạo vai trò") — đã sửa ở đợt 1 thành NULL thật |
+| B8 | `audit_logs` | Đúng cho thao tác admin; **không nên** làm sổ thanh toán (A1). `entity_id` từng ghi chữ "null" khi không có bản ghi (ví dụ "Khởi tạo vai trò") — đã sửa ở đợt 1 thành NULL thật. Migration 0014 (đợt C, live 02/12/2026): cột `description` giữ câu mô tả của mọi dòng mới (trước đó câu chỉ nằm trong `old_values` khi dòng không có giá trị trước, dòng có trước / sau bị mất câu); `old_values` giữ cách dùng cũ, dòng cũ có `description` = NULL (`server/lib/audit-logger.ts`). Câu và màn Nhật ký gọi đơn bằng mã đặt vé (chưa có thì `CS…`), không hiện id nội bộ |
 | B9 | `email_logs` | Đúng |
 | B10 | `toys` | Module ẩn, bảng trống. Giữ nguyên (user chốt 01/12/2026): bảng, code, quyền `toys:*` để dùng sau; module vẫn ẩn. Không sửa, không xóa, không dọn `toys` trong các đợt dọn DB / code cho tới khi user bảo dùng lại. |
 | B11 | `d1_migrations` | Hệ thống — giữ |
+| B12 | `app_settings` (migration 0013, live 02/12/2026) | Cài đặt của màn Cài đặt admin chuyển từ KV sang D1 (có trong sao lưu và Time Travel): mỗi nhóm một dòng, `value` là JSON (CHECK `json_valid`), `updated_at`, `updated_by_staff_id` → `staffs` SET NULL. Hiện một dòng `global_settings` (OTP khách / nhân viên, 2FA); mỗi lần lưu vẫn chép sang KV để backend cũ đọc được (`server/lib/global-settings.ts`) |
 
 ## 4. Mô hình đích cho luồng đặt vé
 
@@ -81,7 +83,7 @@ vouchers ──< bookings.voucher_id  (lượt dùng = đếm đơn paid có vou
 ### `bookings` — đơn (phần đầu đơn, không chứa nội dung mua)
 | Nhóm | Cột |
 |---|---|
-| Định danh | `id`, `pay_txt_code` (nội dung chuyển khoản, duy nhất), `booking_code` (mã vé, duy nhất, sinh khi paid) |
+| Định danh | `id`, `pay_txt_code` (nội dung chuyển khoản, duy nhất), `booking_code` (mã vé, duy nhất, sinh khi paid — quy tắc ở dưới) |
 | Khách lúc đặt | `user_id` (**ON DELETE SET NULL**), `name`, `phone`, `email` |
 | Phạm vi | `branch_id`, `booking_type` (tóm tắt từ các dòng: movie / vr / combo_vr, ghi lúc tạo), `ticket_count` (tóm tắt = tổng `quantity`) |
 | Tiền (INTEGER) | `subtotal` (= original_total_price), `discount_amount`, `total_price` — luôn đủ cả ba, `total = subtotal − discount` |
@@ -96,6 +98,12 @@ Bỏ: 8 cột cũ, `is_used`, `transaction_id` (chuyển sang `payments`).
 `total_price + voucher_discount_amount`; các API vẫn trả trường `original_total_price`, tính bằng `originalTotalOf` /
 `originalTotalSql` (`server/lib/booking-utils.ts`). `payment_method` và `confirmed_by_staff_id` giữ lại (tách doanh
 thu tiền mặt / VietQR; ai xác nhận hoặc hủy đơn bằng tay).
+
+**Mã đặt vé `booking_code` (đợt C, live 02/12/2026):**
+- 8 ký tự lấy ngẫu nhiên từ `BOOKING_CODE_CHARS` = A–Z và 2–9, **không có 0, O, 1, I** (khách đọc mã cho nhân viên ở quầy dễ nhầm); đọc DB đến khi không trùng (`generateBookingCode`, `server/lib/booking-utils.ts`).
+- Mã cũ có 0 / O / 1 / I vẫn dùng bình thường: soát vé so khớp nguyên văn (`ticketCodeCandidates`, `server/routes/user/booking/query.ts`), không chỗ nào kiểm bộ ký tự; cột không đổi, không điền lại mã cũ.
+- Sinh khi đơn chuyển sang `paid` (`server/routes/user/booking/update.ts`: webhook SePay, khách kiểm tra đơn, nhân viên xác nhận tay, đơn 0đ). Thêm một lớp giữ: ngay trước khi dựng email vé (lần đầu và gửi lại), đơn `paid` mà cột còn trống thì tạo mã, ghi **chỉ khi cột còn trống** (mã do request khác ghi trước thì dùng mã đó), có log cảnh báo (`ensureBookingCode`, `server/routes/user/booking/confirmation-email.ts`). Email vé không còn dùng nội dung CK `CS…` hay id thay mã.
+- Mã là vé: không nằm trong tiêu đề email hay dòng xem trước (tiêu đề "Đặt vé thành công – Cinesphere <chi nhánh>"), chỉ trong thân thư.
 
 ### `booking_items` — dòng gói (bản chụp lúc mua)
 | Nhóm | Cột |
