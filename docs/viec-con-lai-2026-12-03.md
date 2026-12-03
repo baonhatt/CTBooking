@@ -33,6 +33,8 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 
 **Thử bảo trì trên preview (mục 4), 03/12:** `MAINTENANCE_SITE = 1` → mọi URL web khách hiện trang bảo trì, API khách 503, webhook SePay không bị chặn, admin vẫn chạy; deploy lại backend preview (`9bf73824`) biến vẫn còn (`keep_vars` đúng). Phát hiện Cloudflare Pages trả trang bảo trì với **200 + noindex** (máy tìm kiếm có thể gỡ trang) → đợt **D2** (`4e780c6e`): middleware lấy HTML trang bảo trì và trả **503** thật (+ `Retry-After`, `no-store`, `noindex`); kiểm trên preview 1440 / 375 px. D2 lên live 03/12 (user đồng ý): push `main` `2f1d6e72..4e780c6e`, web khách `8129b4fb`. Chưa thử `MAINTENANCE_ADMIN` trên preview. Preview hiện để 2 biến = `0` (tắt).
 
+**Đợt D4 — bố cục admin (user duyệt ảnh, lên live 03/12)**, commit `ccb0d2bd`, chỉ admin: modal xem phim (Thông tin thêm | Gói vé chia đôi, gói vé gom theo chi nhánh, cuộn riêng tối đa 300px); form sửa phim (chi nhánh trải hết hàng, 2 cột; Thời lượng / Đánh giá / Ngày phát hành / Trạng thái một hàng); khung AdminDialog `overflow-clip` + nút mục của form chi nhánh cuộn đúng phần thân (trước đây đẩy mất tiêu đề, hở khoảng trắng dưới nút Lưu). Admin preview `016b537e`, admin live `75c18a7e`, `main` / `preview` = `ccb0d2bd`. Quay lại admin: `848dcf98`.
+
 ---
 
 ## 1. Theo dõi trên live (ngay đầu ngày)
