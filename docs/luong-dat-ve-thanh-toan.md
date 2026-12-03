@@ -1,8 +1,6 @@
-# Luồng đặt vé – thanh toán – voucher – đăng ký (cập nhật 26/11/2026, thêm đợt C 03/12/2026)
+# Luồng đặt vé – thanh toán – voucher – đăng ký (cập nhật 26/11/2026, thêm đợt C, viết lại phần ghi sổ tiền 03/12/2026)
 
-Tài liệu mô tả cách web **thực sự chạy**. Bản 26/11: **ràng buộc cứng 10 phút** (bỏ tự nhận tiền muộn trong 24 giờ và bỏ việc lấy lại lượt voucher) và **đăng ký mới** (mục 9). Bản 03/12: **đợt sửa lỗi C** (live 02/12/2026 ~15:36, code `f7f8754`) — mã đặt vé và email vé (mục 5c), kiểm SePay khi xác nhận tay (mục 7), bảo trì khi khách đang ở trang QR (mục 6b), OTP đăng ký / đăng nhập tách thư (mục 9).
-
-> Lưu ý: mục 2, 4, 5, 5b còn tả cách **ghi** trước đợt 2+3 (audit `sepay_*`, bảng `unmatched_transfers`, cột `transaction_id`, `voucher_redemption_logs` — đã bỏ ở migration 0009, 01/12/2026). Luật đúng tiền và 10 phút vẫn đúng; nơi ghi hiện tại là sổ tiền `payments`, xem `docs/thiet-ke-database-dat-ve.md` mục 0 và 4.
+Tài liệu mô tả cách web **thực sự chạy**. Bản 26/11: **ràng buộc cứng 10 phút** (bỏ tự nhận tiền muộn trong 24 giờ và bỏ việc lấy lại lượt voucher) và **đăng ký mới** (mục 9). Bản 03/12: **đợt sửa lỗi C** (live 02/12/2026 ~15:36, code `f7f8754`) — mã đặt vé và email vé (mục 5c), kiểm SePay khi xác nhận tay (mục 7), bảo trì khi khách đang ở trang QR (mục 6b), OTP đăng ký / đăng nhập tách thư (mục 9). Mục 2, 4, 5, 5b, 7, 8 viết lại 03/12/2026 theo cách ghi **hiện tại** (code `main` = `ccb0d2bd`): mọi khoản tiền vào sổ `payments`; không còn audit `sepay_*`, bảng `unmatched_transfers`, cột `transaction_id`, `voucher_redemption_logs` (bỏ ở migration 0009, 01/12/2026). Thiết kế bảng: `docs/thiet-ke-database-dat-ve.md` mục 0 và 4.
 
 ## 1. Trạng thái đơn (`bookings.payment_status`)
 
@@ -20,13 +18,19 @@ Admin hiện cả `failed` và `cancelled` là "Đã hủy", còn `expired` là 
 
 | Cột | Ý nghĩa |
 |---|---|
-| `payment_expires_at` | Hạn thanh toán = lúc tạo + 10 phút |
-| `transaction_id` | Mã giao dịch ngân hàng (SePay `referenceCode`) |
-| `paid_at` | Thời điểm thanh toán |
-| `booking_code` | Mã vé, chỉ có khi `paid` |
-| `voucher_id`, `voucher_discount_amount` | Voucher đã dùng và số tiền giảm |
+| `bookings.payment_expires_at` | Hạn thanh toán = lúc tạo + 10 phút; về trống khi đơn thành `paid` |
+| `bookings.paid_at` | Thời điểm thanh toán (giờ máy chủ lúc xử lý, cả khi nhân viên xác nhận tay) |
+| `bookings.closed_at` | Lúc đơn thành `cancelled` / `expired` / `failed` (đơn đóng trước migration 0007 để trống) |
+| `bookings.booking_code` | Mã vé, chỉ có khi `paid` (quy tắc ở mục 5c) |
+| `bookings.confirmed_by_staff_id` | Nhân viên xác nhận / hủy tay; trống khi SePay tự trả |
+| `bookings.voucher_id`, `voucher_code_snapshot`, `voucher_discount_amount` | Voucher đã dùng, mã lúc đặt và số tiền giảm |
 | `vouchers.used_count` | Số lượt đang bị giữ hoặc đã dùng (gồm cả đơn `pending`) |
-| `voucher_redemption_logs` | Một dòng cho mỗi lần dùng **đã thanh toán** |
+| `payments` (sổ tiền, migration 0007) | Một dòng cho mỗi lần chuyển SePay báo, mỗi lần xác nhận tay không kèm khoản chuyển nào, mỗi đơn 0đ. Cột chính: `booking_id` (trống khi chưa khớp đơn), `source` (`sepay` / `manual` / `free` / `legacy`), `sepay_id` (UNIQUE: SePay gửi lại không ghi hai lần), `bank_ref` (mã giao dịch ngân hàng), `amount`, `content` (nội dung CK gốc), `transfer_at` (giờ ngân hàng ghi nhận), `gateway` / `account_number` / `sub_account` (tài khoản nhận) |
+| `payments.result`, `payments.issue` | `result` = khoản tiền đang ở đâu: `matched` (đã trả đơn / nhân viên chấp nhận), `insufficient`, `overpaid`, `late`, `duplicate`, `unmatched`, `ignored` (bỏ qua). `issue` = vì sao cần nhân viên, ghi một lần và **không đổi** (cùng các giá trị trên + `wrong_account`); trống với khoản tự trả đơn đúng tài khoản, `manual`, `free`, `legacy` |
+| `payments.note`, `staff_id`, `staff_name`, `resolved_at` | Lý do trễ / cảnh báo tài khoản, ghi chú và người xử lý; `resolved_at` có giá trị = đã xử lý |
+| `payments.refund_amount`, `refunded_at`, `refund_bank_ref` | Tiền nhân viên đã hoàn tay cho khoản đó (khi ghi) |
+
+Đã bỏ ở migration 0009 (01/12/2026): `bookings.transaction_id` (mã giao dịch nay đọc từ `payments.bank_ref`; API vẫn trả tên trường `transaction_id`), `voucher_redemption_logs` (lượt dùng mỗi khách đếm từ đơn `paid` có `voucher_id`), bảng `unmatched_transfers`. Webhook SePay không ghi `audit_logs`.
 
 ## 3. Luồng đặt vé
 
@@ -49,76 +53,81 @@ Khách chọn gói → trang Đặt vé
 
 | Việc xảy ra | Kết quả |
 |---|---|
-| Khách chuyển khoản đủ tiền | SePay gọi webhook → `paid`, cấp mã vé, gửi mail vé, ghi `voucher_redemption_logs` |
-| Khách chuyển **thiếu** | Đơn giữ nguyên, audit log ghi `sepay_insufficient`, nhân viên xử lý |
-| Khách bấm **Hủy** | `cancelled`, trả lại 1 lượt voucher |
+| Khách chuyển khoản **đúng** số tiền | SePay gọi webhook → `paid`, cấp mã vé, gửi mail vé; một dòng `payments` `matched` ghi **cùng batch** với lệnh đổi đơn (mục 5) |
+| Khách chuyển **thiếu** / **dư** | Đơn giữ nguyên (vẫn chờ, vẫn hết hạn sau 10 phút như thường); một dòng `payments` `insufficient` / `overpaid`, chờ nhân viên ở "Đơn cần xử lý". Các lần chuyển **không cộng dồn** |
+| Khách bấm **Hủy** | `cancelled` + `closed_at`, trả lại 1 lượt voucher |
 | Hết giờ đếm ngược trên trang QR (15 giây trước hạn thật) | Trang **không hủy đơn** (`cancelled` chỉ dành cho khách tự bấm Hủy). Trang hỏi trạng thái lần cuối: đã trả thì sang trang kết quả, chưa thì hiện popup hết hạn. Đơn được server đóng thành `expired` đúng hạn (mục dưới) |
-| Khách đóng trang, không trả | Đơn hết hạn bằng một trong hai cách: **(1)** có ai kiểm tra trạng thái đơn (trang QR / checkout) thì chuyển `expired` **ngay**; **(2)** nếu không, cron mỗi 2 phút chuyển `expired`. Cả hai đều trả lượt voucher |
+| Khách đóng trang, không trả | Đơn hết hạn bằng một trong hai cách: **(1)** có ai kiểm tra trạng thái đơn (trang QR / checkout) thì chuyển `expired` **ngay**; **(2)** nếu không, cron mỗi 2 phút chuyển `expired`. Cả hai đều ghi `closed_at` và trả lượt voucher |
 
-Mọi việc chuyển trạng thái đều dùng câu UPDATE có điều kiện (chỉ khi đơn còn `pending`), nên cron, webhook và thao tác của khách không ghi đè lên nhau, và lượt voucher không bị trả hai lần. Riêng webhook chuyển `paid` còn thêm điều kiện **`payment_expires_at` chưa qua** (`only_open_pending` trong `update.ts`): tiền về đúng lúc đơn vừa hết hạn hoặc vừa bị hủy thì thua, và đi sang nhân viên.
+Mọi việc chuyển trạng thái đều dùng câu UPDATE có điều kiện (chỉ khi đơn còn `pending`), nên cron, webhook và thao tác của khách không ghi đè lên nhau, và lượt voucher không bị trả hai lần. Riêng webhook chuyển `paid` còn thêm điều kiện **`payment_expires_at` chưa qua** (`only_open_pending` trong `update.ts`): tiền về đúng lúc đơn vừa hết hạn hoặc vừa bị hủy thì thua: khoản tiền ghi `late` và đi sang nhân viên.
 
 ## 5. Tiền về: chỉ tự xác nhận khi NGÂN HÀNG ghi nhận chuyển khoản trong 10 phút
 
 Quy tắc: "trong hạn" tính theo **giờ ngân hàng ghi nhận giao dịch** (`transactionDate` của SePay, giờ Việt Nam), không theo lúc SePay báo về. Thiếu hoặc sai giờ ngân hàng thì dùng giờ nhận webhook. Mọi trường hợp ngoài quy tắc, dù chuyển đủ tiền, đều để nhân viên kiểm tra và xác nhận tay.
 
 ```
-SePay báo tiền về, có mã CS… (đủ 12 số, nằm đâu trong nội dung cũng được) khớp đơn
- ├─ Đơn đã paid → giữ nguyên, audit sepay_duplicate → nhân viên hoàn tiền nếu cần
- ├─ Tiền thiếu → giữ nguyên đơn, audit sepay_insufficient → nhân viên xử lý
- └─ Tiền đủ
-     ├─ Đơn cancelled (khách bấm Hủy) / failed → KHÔNG paid; lưu transaction_id; audit sepay_late_payment
-     ├─ Giờ ngân hàng SAU hạn (payment_expires_at)
-     │    → đơn còn pending thì chuyển expired (trả lượt voucher 1 lần); lưu transaction_id; audit sepay_late_payment
-     ├─ Đơn expired (hệ thống đóng lúc hết hạn) + giờ ngân hàng TRONG hạn
-     │    ├─ không dùng voucher → paid (ngân hàng báo chậm, khách không sai)
-     │    └─ có voucher → nhân viên xử lý (lượt voucher đã được trả khi đơn đóng)
-     └─ Đơn pending + giờ ngân hàng trong hạn → paid
-          (UPDATE có điều kiện: còn pending / expired-hệ-thống + payment_expires_at >= giờ ngân hàng)
-          ├─ Thành công → cấp mã vé, gửi mail vé, ghi voucher_redemption_logs
-          └─ Thua cuộc đua (khách vừa bấm Hủy đúng lúc) → nhân viên xử lý
+SePay báo một lần chuyển (POST /api/webhooks/sepay, header Apikey)
+ ├─ Tiền RA (transferType = out) → bỏ qua, không ghi
+ ├─ sepay_id đã có trong payments (SePay gửi lại) → bỏ qua, không ghi lần hai
+ ├─ Không có nội dung / không có mã CS… đủ 12 số / không có đơn mang mã đó / nêu hai đơn khác nhau
+ │    → payments: booking_id trống, result = issue = unmatched → tab "Chuyển khoản chưa khớp"
+ └─ Khớp một đơn
+     ├─ Đơn đã paid → payments duplicate → nhân viên hoàn tiền nếu cần
+     ├─ Số tiền khác giá đơn (làm tròn đồng) → đơn giữ nguyên;
+     │    payments insufficient (ít hơn, hoặc không đọc được số tiền) / overpaid (nhiều hơn)
+     └─ Đúng số tiền
+         ├─ Đơn cancelled (khách bấm Hủy) / failed → KHÔNG paid; payments late, note "đơn đã bị hủy"
+         ├─ Đơn expired + giờ ngân hàng SAU hạn → payments late, note "đơn đã hết hạn thanh toán"
+         ├─ Đơn pending + giờ ngân hàng SAU hạn (payment_expires_at)
+         │    → chuyển expired (closed_at, trả lượt voucher 1 lần, không gửi mail);
+         │      payments late, note "ngân hàng ghi nhận chuyển khoản sau 10 phút thanh toán"
+         ├─ Đơn expired (hệ thống đóng lúc hết hạn) + giờ ngân hàng TRONG hạn
+         │    ├─ không dùng voucher → paid như nhánh dưới (ngân hàng báo chậm, khách không sai)
+         │    └─ có voucher → payments late, note "đơn đã hết hạn và có dùng voucher" (lượt đã trả khi đơn đóng)
+         └─ Đơn pending + giờ ngân hàng trong hạn → paid
+              (một batch: UPDATE đơn có điều kiện — còn pending / expired-hệ-thống + payment_expires_at >= giờ ngân hàng —
+               và INSERT payments matched, chỉ có hiệu lực khi UPDATE đó thắng)
+              ├─ Thành công → paid_at, booking_code, expiry_date, payment_expires_at = trống; gửi mail vé
+              │    Tiền vào tài khoản KHÁC tài khoản chi nhánh: vẫn paid, dòng tiền có note cảnh báo + issue wrong_account
+              ├─ Thua cuộc đua (khách vừa bấm Hủy / đơn vừa hết hạn đúng lúc) → payments late
+              ├─ Một lần chuyển khác vừa trả đơn trước → payments duplicate
+              └─ Batch lỗi (không ghi được) → trả success:false để SePay gửi lại
 ```
 
-- Mọi nhánh `sepay_late_payment` → khách thấy nhãn vàng "Đã nhận tiền – chờ xác nhận"; đơn hiện ở tab **Đơn chưa xác nhận** trang "Đơn cần xử lý".
-- Nhân viên **Xác nhận vé** → `paid` như xác nhận tay (cấp mã vé, mail vé, cố lấy lại lượt voucher; hết lượt vẫn xác nhận và báo). Hoặc **Đã xử lý + ghi chú** (ví dụ đã hoàn tiền).
+- Không ghi được dòng `payments` nào ở trên → webhook trả `success: false`, SePay gửi lại (sổ tiền là nơi duy nhất giữ lần chuyển).
+- Khoản `late` / `insufficient` / `overpaid` / `duplicate` / `wrong_account` chưa xử lý (`resolved_at` trống) → tab **Đơn chưa xác nhận** của trang "Đơn cần xử lý". Đơn đã đóng mà còn khoản trễ / thiếu / dư chưa xử lý → khách thấy nhãn vàng "Đã nhận tiền – chờ xác nhận" (`server/routes/user/booking/access.ts`, chỉ báo có / không, không lộ số tiền).
+- Nhân viên **Xác nhận vé** → `paid` như xác nhận tay: chấp nhận đúng khoản đó (`result` → `matched`, có `staff_*`, `resolved_at`), cấp mã vé, mail vé, cố lấy lại lượt voucher (hết lượt vẫn xác nhận và báo); ghi chú bắt buộc; khoản chuyển dư thì ghi luôn phần đã hoàn. Hoặc **Đã xử lý + ghi chú** (kèm tiền hoàn nếu có): khoản giữ `result`, có `resolved_at`.
 - Webhook không bao giờ tự lấy lại lượt voucher (đơn có voucher đã đóng luôn đi sang nhân viên), nên không còn chuyện voucher 5 lượt bị dùng quá.
 - Webhook phải có header `Apikey` đúng; client không thể tự đánh dấu đơn đã thanh toán.
 
 ## 5b. Trang "Đơn cần xử lý" (admin)
 
-Một trang, một cảnh báo đỏ trên sidebar ("N việc cần xử lý", tự cập nhật mỗi 60 giây). Ba tab:
+Một trang (`/action-items`; đường dẫn cũ `/unmatched-transfers` vẫn mở trang này), một cảnh báo đỏ trên sidebar ("N việc cần xử lý", tự cập nhật mỗi 60 giây và ngay sau mỗi lần xử lý). Ba tab, đọc từ sổ tiền `payments` và `email_logs` (không có bảng riêng):
 
 | Tab | Gồm | Nút |
 |---|---|---|
-| Chuyển khoản chưa khớp | Tiền về không tìm thấy đơn (xem bên dưới) | Gán vào đơn · Bỏ qua |
-| Đơn chưa xác nhận | Tiền về cho đơn nhưng không tự xác nhận: sau 10 phút / đơn đã hủy hoặc hết hạn (`sepay_late_payment`), chuyển thiếu (`sepay_insufficient`), chuyển trùng (`sepay_duplicate`) | Xác nhận vé (như xác nhận tay ở trang Hóa đơn) · Đã xử lý + ghi chú |
-| Mail gửi lỗi | `email_logs` có `status = failed` (60 ngày gần nhất) | Gửi lại mail vé (chỉ mail vé) · Đã xử lý + ghi chú |
+| Chuyển khoản chưa khớp | Dòng `payments` có `issue = unmatched` (xem bên dưới) | Gán vào đơn · Bỏ qua |
+| Đơn chưa xác nhận | Dòng `payments` của đơn có `issue` = `late` ("Tiền về sau hạn"), `insufficient` ("Chuyển thiếu tiền"), `overpaid` ("Chuyển dư tiền"), `duplicate` ("Chuyển trùng (đơn đã thanh toán)"), `wrong_account` ("Sai tài khoản chi nhánh"). Mỗi mục là **một khoản tiền** | Xác nhận vé (đơn chưa `paid`) · Đã xử lý + ghi chú (+ tiền hoàn) |
+| Email gửi lỗi | `email_logs` có `status = failed` | Gửi lại mail vé (chỉ mail vé) · Đã xử lý + ghi chú |
 
-Không có bảng mới cho hai tab sau: đọc từ audit log và `email_logs` có sẵn. "Đã xử lý" là một dòng audit `action_item_resolved`. Tự tính là đã xử lý khi: đơn (trừ chuyển trùng) đã chuyển sang `paid` ở chỗ khác; mail cùng loại tới cùng người sau đó gửi thành công. Đường dẫn cũ `/unmatched-transfers` vẫn mở trang này (`/action-items`).
+- Khoản tiền chưa xử lý = `payments.resolved_at` trống; mục chưa xử lý hiện dù cũ bao lâu, mục đã xử lý hiện thêm 60 ngày. Đơn đã `paid` bằng đường khác **không** tự đóng khoản thiếu / trễ / dư của nó (khoản đó vẫn cần quyết định, ví dụ hoàn tiền).
+- "Đã xử lý" một khoản tiền: nối ghi chú vào `payments.note`, ghi người xử lý, `resolved_at`, tiền hoàn (nếu có; khoản `wrong_account` đã trả đơn nên không ghi tiền hoàn), và một dòng audit `action_item_resolved`.
+- Email: "Đã xử lý" là một dòng audit `action_item_resolved`; tự tính là đã xử lý khi một email cùng loại sau đó gửi được (cùng đơn với email vé, cùng người nhận với loại khác). Chỉ email vé gửi lại được.
+- Code: `server/routes/admin/action-items.ts`, `server/routes/admin/unmatched-transfers.ts`, `client/components/admin/content/ActionItemsContent.tsx`.
 
 ### Tiền về không khớp đơn nào
 
-Khi SePay báo tiền **vào** mà:
-- nội dung chuyển khoản trống, hoặc không có mã `CS…`, hoặc
-- có mã `CS…` nhưng không có đơn nào mang mã đó,
-
-thì webhook lưu một dòng vào bảng **`unmatched_transfers`**: mã giao dịch SePay (không lưu trùng khi SePay gửi lại), số tiền, nội dung gốc, mã giao dịch ngân hàng, thời điểm, trạng thái `open`.
+Khi SePay báo tiền **vào** mà nội dung chuyển khoản trống, không có mã `CS…` đủ 12 số, có mã nhưng không đơn nào mang mã đó, hoặc nêu hai đơn khác nhau, webhook ghi một dòng `payments`: `booking_id` trống, `result` = `issue` = `unmatched`, kèm số tiền, nội dung gốc, mã giao dịch ngân hàng, giờ ngân hàng và tài khoản nhận (SePay gửi lại cùng giao dịch thì không ghi trùng, nhờ `sepay_id` UNIQUE).
 
 Lưu ý: SePay báo **mọi** khoản tiền vào tài khoản, nên danh sách có thể có cả tiền không phải tiền vé.
 
-**Nhân viên thấy ở đâu**
-- **Cảnh báo đỏ ở đầu sidebar admin**: "N chuyển khoản chưa khớp". Số này tự cập nhật mỗi 60 giây, và ngay sau mỗi lần xử lý. Bấm vào để mở trang xử lý.
-- **Menu "Chuyển khoản chưa khớp"** (nhóm Kinh doanh & vé), có số đỏ bên cạnh.
-- Trang có 3 tab: Chưa xử lý / Đã gán vào đơn / Đã bỏ qua. Tìm được theo nội dung CK, SĐT, mã GD hoặc số tiền.
+**Ai thấy:** Super Admin thấy mọi khoản; nhân viên chi nhánh chỉ thấy tiền vào tài khoản ngân hàng của chi nhánh mình (`branch_payment_accounts`, so số tài khoản chính hoặc tài khoản ảo); tiền vào tài khoản không thuộc chi nhánh nào, hoặc SePay không báo số tài khoản, chỉ Super Admin xử lý. Quyền: xem cần `transactions.view`; Gán / Bỏ qua cần `ticket_check.validate`. Tab có 3 trạng thái: Chưa xử lý (`result = unmatched`) / Đã gán vào đơn (`matched`) / Đã bỏ qua (`ignored`).
 
 **Xử lý**
 | Nút | Điều kiện | Kết quả |
 |---|---|---|
-| Gán vào đơn | Nhân viên nhập mã đơn `CS…`. Đơn chưa thanh toán, số tiền ≥ giá đơn, đơn thuộc chi nhánh của nhân viên | Đơn chuyển `paid` (giống xác nhận tay: cấp mã vé, gửi mail vé, lấy lại lượt voucher), dòng chuyển "Đã gán đơn #…". Hai người bấm cùng lúc thì chỉ một người được |
-| Bỏ qua | Bắt buộc ghi lý do | Dòng chuyển "Đã bỏ qua", lưu lý do, người xử lý và thời điểm |
-
-Quyền: ai có quyền xem hóa đơn (`transactions.view`) thì thấy cảnh báo và danh sách. Bấm Gán hay Bỏ qua cần quyền xác nhận thanh toán (`ticket_check.validate`). Mọi thao tác đều ghi audit log (`unmatched_transfer_matched` / `unmatched_transfer_ignored`).
-
-Chuyển **dư** tiền: hệ thống không xử lý riêng; nhân viên tự đối chiếu và hoàn tiền.
+| Gán vào đơn | Nhân viên nhập nội dung CK của đơn `CS…` và ghi chú (bắt buộc). Khoản còn chưa xử lý; đơn chưa thanh toán, thuộc chi nhánh của nhân viên. Số tiền **không** cần đúng giá: thiếu / dư thì nhân viên quyết, chuyển dư ghi được phần đã hoàn | Như "Xác nhận vé" chấp nhận đúng khoản này: đơn `paid` (cấp mã vé, mail vé, cố lấy lại lượt voucher), dòng tiền thành của đơn, `matched`, có người xử lý. Tiền vào tài khoản khác tài khoản chi nhánh của đơn → vẫn gán, kèm cảnh báo. Khoản vừa bị người khác xử lý → 409, không thanh toán đơn. Audit `unmatched_transfer_matched` |
+| Bỏ qua | Bắt buộc ghi chú; tiền hoàn (nếu có) không quá số tiền nhận | Dòng thành `result = ignored`, lưu ghi chú, tiền hoàn, người xử lý và thời điểm. Audit `unmatched_transfer_ignored` |
 
 ## 5c. Mã đặt vé và email vé (đợt C, 02/12/2026)
 
@@ -144,6 +153,7 @@ Popup hết hạn ghi rõ: đơn đã hết hạn, hệ thống **không tự x�
 ## 6b. Bảo trì khi khách đang ở trang QR (đợt C, 02/12/2026)
 
 - Bật bảo trì web khách = biến Worker `MAINTENANCE_SITE = 1` (dashboard Cloudflare; `keep_vars = true` nên deploy không tắt). Mọi API web khách trả **503** `{ status: 'maintenance' }`; web khách chuyển sang trang "Cinesphere đang bảo trì" (middleware trước khi gửi trang, và `MaintenanceGate` khi trang đang mở nhận 503) — `worker/src/maintenance.ts`, `next-client/src/middleware.ts`, `next-client/src/components/MaintenanceGate.tsx`.
+- Mã trả về của trang (D2, live 03/12/2026, `4e780c6e`): Cloudflare Pages biến rewrite của middleware thành **200**, nên khi tải trang đầy đủ middleware tự lấy HTML của trang `/maintenance` và gửi với **503 thật** (`Retry-After: 60`, `Cache-Control: no-store`, `X-Robots-Tag: noindex`) — máy tìm kiếm hiểu là "quay lại sau", không gỡ trang. Điều hướng trong app (request RSC) và khi lấy HTML lỗi thì vẫn rewrite sang `/maintenance` (trên Cloudflare ra 200, nội dung vẫn là trang bảo trì). Thanh địa chỉ giữ nguyên địa chỉ khách mở, nên trang QR vẫn có câu riêng ở dưới.
 - Khách đang ở **trang QR** thấy thêm câu: "Nếu bạn đã chuyển khoản, tiền vẫn được ghi nhận; vé sẽ được gửi qua email khi hệ thống hoạt động lại." (`MaintenanceScreen.tsx`). Trang tự hỏi lại mỗi phút (hoặc bấm "Thử lại") và tải lại đúng trang QR khi hết bảo trì.
 - Trong lúc bảo trì **vẫn chạy**: webhook SePay `/api/webhooks/*` (tiền vào vẫn được ghi, đơn đúng tiền trong 10 phút vẫn tự `paid` và gửi email vé) và cron hết hạn 2 phút. Hệ quả: đơn có thể hết hạn trong lúc khách không vào được trang; khách chuyển muộn thì khoản tiền thành `late`, sang nhân viên như mục 5.
 - Admin có biến riêng `MAINTENANCE_ADMIN` (đóng `/api/admin/*`, kể cả đăng nhập).
@@ -151,8 +161,8 @@ Popup hết hạn ghi rõ: đơn đã hết hạn, hệ thống **không tự x�
 ## 7. Nhân viên (admin)
 
 - Trang Giao dịch: lọc theo trạng thái; `failed`/`cancelled` hiện "Đã hủy", `expired` hiện "Đã hết hạn".
-- Trường hợp cần xử lý tay: tra Audit log theo `sepay_late_payment`, `sepay_insufficient`, `sepay_duplicate`. Đơn có `transaction_id` mà không `paid` là đơn đã nhận tiền.
-- Xác nhận tay (chuyển sang `paid`): gửi mail vé, cố lấy lại lượt voucher; hết lượt thì vẫn xác nhận và báo cho nhân viên.
+- Trường hợp cần xử lý tay: trang "Đơn cần xử lý" (mục 5b), đọc từ `payments`. Đơn đóng mà có khoản `payments` chưa xử lý (trễ / thiếu / dư) là đơn đã nhận tiền. Chi tiết đơn ở trang Hóa đơn liệt kê mọi khoản tiền của đơn (dòng `legacy` hiện "Không rõ số tiền").
+- Xác nhận tay (chuyển sang `paid`, `server/routes/admin/confirm-booking.ts`): ghi chú bắt buộc (3–300 ký tự); nhân viên chọn các khoản tiền chưa xử lý của đơn để chấp nhận (`payment_ids`), không chọn khoản nào thì chính lần xác nhận là một dòng `payments` `source = manual` bằng giá đơn. Gửi mail vé, cố lấy lại lượt voucher; hết lượt thì vẫn xác nhận và báo cho nhân viên. Khoản đã chọn vừa bị người khác xử lý → 409, đơn không đổi.
 - Chưa có trạng thái "Đã hoàn tiền" riêng: hoàn tiền ghi bằng "Đã xử lý + ghi chú".
 - **Kiểm SePay trước khi xác nhận tay** (màn Soát vé, nút "Kiểm tra SePay" → `GET /api/admin/sepay/check`, quyền `ticket_check.validate`; `server/routes/admin/sepay.ts`, đợt C): server đọc giờ tạo đơn mang mã đó rồi hỏi danh sách giao dịch SePay theo **khoảng ngày** — từ 1 giờ trước đến 1 ngày sau lúc tạo đơn, tối đa 5000 giao dịch, mọi tài khoản nhận, không lọc số tiền (bỏ tham số `keyword`: SePay không lọc theo chữ, trước đây chỉ trả 5000 giao dịch mới nhất của cả tài khoản). Đạt khi có giao dịch nội dung chứa mã và tiền vào ≥ giá đơn; thiếu tiền thì báo "đã nhận X, cần Y". Chỉ để tham khảo, không đổi đơn.
   - Lỗi: 401 / 403 → "SePay từ chối kiểm tra (khóa kết nối sai hoặc hết hạn), báo bộ phận kỹ thuật."; 4xx khác → "SePay chưa kiểm tra được khoản chuyển này, vui lòng thử lại sau."; mạng / 5xx / quá 10 giây → "Không kết nối được SePay."
@@ -168,7 +178,8 @@ Popup hết hạn ghi rõ: đơn đã hết hạn, hệ thống **không tự x�
 | Cron hết hạn + hết hạn ngay khi kiểm tra | `server/routes/scheduled/booking-expiry.ts` (cron `*/2 * * * *` trong `worker/wrangler.toml`, index migration 0004) |
 | API trạng thái / hủy đơn | `worker/src/routes/publicRouter.ts` (`/api/bookings/:id`, `/api/cancel-booking`) |
 | Webhook SePay | `server/routes/webhook/sepay.ts` |
-| Chuyển khoản chưa khớp | `server/routes/admin/unmatched-transfers.ts`, `client/components/admin/content/UnmatchedTransfersContent.tsx`, migration `worker/migrations/0002_unmatched_transfers.sql` |
+| Sổ tiền `payments` (ghi mọi khoản) | `server/lib/payment-ledger.ts`, migration `worker/migrations/0007_payments_ledger.sql` (bảng), 0008 (`issue`), 0011 (tiền hoàn), 0012 (`wrong_account`) |
+| Đơn cần xử lý / Chuyển khoản chưa khớp | `server/routes/admin/action-items.ts`, `server/routes/admin/unmatched-transfers.ts`, `server/routes/admin/confirm-booking.ts`, `client/components/admin/content/ActionItemsContent.tsx`, `client/components/admin/content/UnmatchedTransfersContent.tsx` |
 | Nhận biết tiền về muộn | `server/routes/user/booking/access.ts` (`isPaymentReceivedLate`) |
 | Trang QR / kết quả / tài khoản | `next-client/src/app/qr-payment`, `checkout`, `account` |
 | Đăng ký (mục 9) | `server/routes/user/register-otp.ts`, `server/lib/otp-challenge.ts`, `worker/src/routes/userRouter.ts`, `next-client/src/components/RegisterDialog.tsx`, migration `worker/migrations/0003_register_pending.sql` |
@@ -178,7 +189,8 @@ Popup hết hạn ghi rõ: đơn đã hết hạn, hệ thống **không tự x�
 Chưa nhập đúng mã gửi về email thì **chưa có tài khoản**. Form chờ xác minh nằm trong bảng D1 **`register_pending`** (không còn lưu trong KV).
 
 ```
-[Bước 1] Khách điền form → POST /api/register (Turnstile, bỏ qua trên localhost)
+[Bước 1] Khách điền form → POST /api/register (Turnstile, bỏ qua trên localhost; khóa TURNSTILE_SECRET là
+         Cloudflare Secret trên live + preview từ D3 03/12/2026, không còn trong worker/wrangler.toml; local: worker/.dev.vars)
   → email viết thường; email đã có tài khoản → 400
   → email này vừa gửi mã < 30 giây → 429 "Vui lòng đợi N giây rồi bấm Đăng ký lại" (form mới KHÔNG bị âm thầm bỏ)
   → xóa các dòng register_pending đã hết hạn
@@ -216,7 +228,7 @@ Thư mã (đợt C, 02/12/2026): đăng ký và đăng nhập 2 lớp dùng hai 
 - Lúc khách dùng: kiểm tra lại Sales vẫn là Super Admin (đã bị hạ quyền / khóa thì mã không hợp lệ).
 - Chỉ voucher 100% như vậy mới đưa đơn về 0đ. Voucher khác (ví dụ giảm cố định 500k cho đơn 300k) mà giảm hết giá trị đơn thì bị từ chối: "Mã giảm giá này không dùng được vì giảm hết giá trị đơn hàng".
 - Gói giá 0đ (cấu hình sai) không tạo được đơn: "Giá vé không hợp lệ".
-- Bấm **Đặt vé** với đơn 0đ: server tạo đơn rồi xác nhận **ngay** (giống SePay trả tiền: cấp mã vé, gửi mail vé, ghi lượt voucher, audit `free_order_paid`). Trang đặt vé chuyển thẳng sang trang kết quả, không qua trang QR.
+- Bấm **Đặt vé** với đơn 0đ: server tạo đơn rồi xác nhận **ngay** (giống SePay trả tiền: cấp mã vé, gửi mail vé; một dòng `payments` `source = free`, `amount` = 0, `matched`; audit `free_order_paid` gọi đơn bằng mã đặt vé). Lượt voucher đã giữ lúc tạo đơn (`used_count`), đơn `paid` có `voucher_id` là một lượt dùng. Trang đặt vé chuyển thẳng sang trang kết quả, không qua trang QR.
 - File: `server/lib/free-voucher.ts`, `server/routes/user/booking/free-order.ts`, `worker/src/routes/publicRouter.ts` (`payIfFree`).
 
 ## 9c. Mã chuyển khoản trong nội dung ngân hàng
@@ -227,7 +239,7 @@ Ngân hàng hay chèn thêm chữ/số quanh nội dung. Webhook tìm **mọi** 
 
 Nhân viên nhập/quét: mã vé (8 ký tự), mã thanh toán `CS…` (hoặc chỉ 12 số), hoặc `BK<số đơn>` của vé in cũ. So **khớp chính xác**, không còn tìm theo chuỗi con. Mã `CS…` nằm trong chuỗi quét dài vẫn được nhận. Chỉ tìm trong chi nhánh của nhân viên (Super Admin: mọi chi nhánh). Khớp nhiều đơn → báo "Mã khớp với nhiều đơn…".
 
-## 10. Khi triển khai lên live
+## 10. Khi triển khai lên live (lần lên live 26/11/2026, giữ để tra lại)
 
 1. `npm run db:migrate:prod` để chạy migration `0002_unmatched_transfers.sql` và `0003_register_pending.sql`.
 2. Deploy worker (server) và next-client **cùng lúc** (challenge đăng ký đổi định dạng: hộp thoại cũ đang mở sẽ phải đăng ký lại).

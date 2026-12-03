@@ -354,9 +354,9 @@ const DB = /*DB-START*/{"takenAt":"2026-12-01T06:19:43.928Z","groups":[{"id":"ca
 
 // ==================== DOC ====================
 const DOC = {
-  written: '01/12/2026, thêm đợt C ngày 03/12/2026',
+  written: '01/12/2026, thêm đợt C và các đợt D1–D4 ngày 03/12/2026',
   commit: 'f7f8754',
-  commitNote: 'nhánh main = code đang chạy live sau đợt sửa lỗi C (lên live 02/12/2026 ~15:36). Các đoạn của đợt C ghi số dòng theo f7f8754; ' +
+  commitNote: 'nhánh main = code đang chạy live sau đợt sửa lỗi C (lên live 02/12/2026 ~15:36). Các đoạn của đợt C ghi số dòng theo f7f8754, các đoạn D2–D4 (live 03/12/2026) theo ccb0d2bd; ' +
     'các đoạn cũ giữ số dòng theo 9d2e0b9 (đợt A + B), có thể lệch vài dòng ở file đợt C có sửa'
 };
 
@@ -1180,7 +1180,7 @@ const MODULES = [
           },
           {
             "label": "Hộp “Chi tiết phim”",
-            "sub": "Đánh giá, Trạng thái, Thời lượng, Ngày phát hành; “Phân loại gói vé áp dụng”; “Thông tin hệ thống”; “Mô tả hệ thống”; “Hình ảnh chi tiết” {{client/components/admin/content/MoviesContent.tsx:566-742}}",
+            "sub": "Đánh giá, Trạng thái, Thời lượng, Ngày phát hành; “Thông tin thêm” và “Gói vé áp dụng” cạnh nhau, rộng bằng nhau; “Mô tả phim”; “Hình ảnh chi tiết” {{client/components/admin/content/MoviesContent.tsx:566-762}}. Từ D4 (live 03/12/2026, `ccb0d2bd`): “Gói vé áp dụng” gom gói theo từng chi nhánh của phim, mỗi gói một dòng nhỏ tên / giá, khung tự cuộn (cao tối đa 300px), không lặp nhãn chi nhánh mỗi dòng, chi nhánh không có gói ghi “Chưa có gói nào ở chi nhánh này” {{client/components/admin/content/MoviesContent.tsx:74-91}}, {{client/components/admin/content/MoviesContent.tsx:642}}, {{client/components/admin/content/MoviesContent.tsx:674-720}}",
             "code": "id",
             "type": "số",
             "req": false,
@@ -1232,9 +1232,9 @@ const MODULES = [
             "how": "Theo [[movie_genres.position]] {{server/lib/catalog-lists.ts:56-71}}."
           },
           {
-            "from": "Phân loại gói vé áp dụng",
+            "from": "Gói vé áp dụng",
             "to": "[[ticket_packages]], [[package_branches]], [[package_movies]]",
-            "how": "Gói đang bật, chưa xóa, không phải VR; gói “mọi phim” chung chi nhánh với phim, hoặc gói chọn riêng phim này {{server/routes/admin/movies.ts:637-673}}."
+            "how": "Gói đang bật, chưa xóa, không phải VR; gói “mọi phim” chung chi nhánh với phim, hoặc gói chọn riêng phim này {{server/routes/admin/movies.ts:637-673}}. Màn hình chia các gói này theo từng chi nhánh của phim (gói “Tất cả chi nhánh” hiện ở mọi chi nhánh) — chỉ là cách hiện, server không đổi {{client/components/admin/content/MoviesContent.tsx:74-91}}."
           },
           {
             "from": "Người thêm / Người sửa cuối",
@@ -3575,7 +3575,7 @@ const MODULES = [
         "extras": [
           "[[audit_logs]]: `action` = `create`, `entity_type` = `post`, [[audit_logs.entity_id]] = id bài; [[audit_logs.old_values]] = câu “Tạo bài viết: <tiêu đề>” vì không truyền giá trị cũ {{server/lib/audit-logger.ts:67}}; [[audit_logs.new_values]] = JSON dòng bài + all_branches, branch_ids {{server/routes/admin/posts.ts:383-400}}. staff_id / staff_email / staff_fullname = người đăng nhập {{worker/src/middleware.ts:150-152}}. [[audit_logs.ip_address]], [[audit_logs.user_agent]] không được ghi {{server/lib/audit-logger.ts:59-72}}.",
           "Cloudinary: ảnh đại diện, ảnh chia sẻ và ảnh chèn trong nội dung do **trình duyệt** tải lên thư mục `ctbooking/images/posts` trước khi gửi form {{client/pages/admin/PostCreate.tsx:242}}, {{client/lib/api/uploads.ts:103-108}}; server chỉ nhận URL.",
-          "IndexNow: bài tạo ở trạng thái `published` → báo URL bài và sitemap cho IndexNow (chạy nền) {{worker/src/routes/admin/posts.router.ts:139-146}}, {{worker/src/utils.ts:305-325}}.",
+          "IndexNow: bài tạo ở trạng thái `published` → báo URL bài và sitemap cho IndexNow (chạy nền) {{worker/src/routes/admin/posts.router.ts:139-146}}, {{worker/src/utils.ts:305-325}}. Khóa `INDEXNOW_KEY` là Cloudflare Secret từ D3 (03/12/2026), không còn trong `worker/wrangler.toml` {{worker/wrangler.toml:52}}; không có khóa thì không báo {{worker/src/utils.ts:309-311}}.",
           "Email: không gửi."
         ],
         "batch": "① INSERT [[posts]] chạy riêng {{server/routes/admin/posts.ts:372}}. ② Một batch: đặt all_branches + thêm [[post_branches]] {{server/routes/admin/posts.ts:380}}. ③ [[audit_logs]] {{server/routes/admin/posts.ts:386-400}}; lỗi nhật ký chỉ in log {{server/lib/audit-logger.ts:73-75}}. ① và ② không chung batch: nếu ② lỗi, bài đã có nhưng chưa gắn chi nhánh.",
@@ -4210,7 +4210,7 @@ const MODULES = [
             "type": "tệp video/* hoặc image/*",
             "req": true,
             "form": "Kéo thả chỉ nhận video / ảnh {{client/components/admin/content/UploadsContent.tsx:235-249}}. Ảnh > 10 MB được nén sang WebP tối đa 2560 px {{client/components/admin/content/UploadsContent.tsx:272-304}}, {{client/components/admin/content/UploadsContent.tsx:343-362}}.",
-            "server": "Ảnh: trình duyệt tải thẳng lên Cloudinary với chữ ký; chỉ ký thư mục cho phép, định dạng jpg / jpeg / png / webp / gif {{worker/src/routes/admin/site-media.router.ts:59-106}}. Video: server tải lên Cloudinary (hoặc R2 khi không có Cloudinary), chỉ nhận MIME `video/` {{worker/src/routes/admin/site-media.router.ts:108-251}}.",
+            "server": "Ảnh: trình duyệt tải thẳng lên Cloudinary với chữ ký; chỉ ký thư mục cho phép, định dạng jpg / jpeg / png / webp / gif {{worker/src/routes/admin/site-media.router.ts:59-106}}; chữ ký dùng `CLOUDINARY_API_KEY` + `CLOUDINARY_API_SECRET`, cả hai là Cloudflare Secret từ D3 (03/12/2026), không còn trong `worker/wrangler.toml` {{worker/wrangler.toml:56}}, {{worker/src/utils.ts:189-195}}. Video: server tải lên Cloudinary (hoặc R2 khi không có Cloudinary), chỉ nhận MIME `video/` {{worker/src/routes/admin/site-media.router.ts:108-251}}.",
             "role": "Kết quả tải lên lưu vào [[site_media.url]], [[site_media.public_id]], [[site_media.format]], [[site_media.width]], [[site_media.height]], [[site_media.duration]] {{server/routes/admin/site-media.ts:176-181}}; loại tệp quyết định [[site_media.type]] {{client/components/admin/content/UploadsContent.tsx:401}}, {{server/routes/admin/site-media.ts:173}}."
           },
           {
@@ -6563,7 +6563,7 @@ const MODULES = [
             "type": "chuỗi",
             "req": "trừ localhost",
             "form": "Nút “Đăng nhập hệ thống” khóa khi chưa có token {{client/admin/auth/AdminGate.tsx:302}}.",
-            "server": "Gọi Cloudflare siteverify, phải `success` và action `admin_login` → nếu không 403 {{worker/src/routes/admin/auth.router.ts:143-174}}.",
+            "server": "Gọi Cloudflare siteverify, phải `success` và action `admin_login` → nếu không 403 {{worker/src/routes/admin/auth.router.ts:143-174}}. Khóa `TURNSTILE_SECRET` là Cloudflare Secret (live + preview) từ D3 (03/12/2026, `bb0c2953`), không còn ghi trong `worker/wrangler.toml` (cùng tên với Secret thì deploy lỗi) {{worker/wrangler.toml:66}}; chạy local đọc từ `worker/.dev.vars` (không đưa vào git); thiếu khóa thì từ chối, không tự tắt kiểm tra {{worker/src/utils.ts:75-87}}.",
             "role": "Không lưu."
           },
           {
@@ -10463,7 +10463,7 @@ const MODULES = [
             "type": "mã Turnstile",
             "req": true,
             "form": "Thiếu → “Vui lòng hoàn thành bài kiểm tra bảo mật (CAPTCHA).” {{next-client/src/components/RegisterDialog.tsx:148-151}}.",
-            "server": "Bắt buộc ở route; Cloudflare Turnstile, bỏ qua trên localhost {{worker/src/utils.ts:85}}; thiếu / sai → 403 {{worker/src/utils.ts:92-113}}. {{worker/src/routes/userRouter.ts:393}}, {{worker/src/routes/userRouter.ts:453-457}}",
+            "server": "Bắt buộc ở route; Cloudflare Turnstile, bỏ qua trên localhost {{worker/src/utils.ts:85}}; thiếu / sai → 403 {{worker/src/utils.ts:92-113}}. {{worker/src/routes/userRouter.ts:393}}, {{worker/src/routes/userRouter.ts:453-457}}. Khóa `TURNSTILE_SECRET` là Cloudflare Secret (live + preview) từ D3 (03/12/2026, `bb0c2953`), không còn ghi trong `worker/wrangler.toml` (cùng tên với Secret thì deploy lỗi) {{worker/wrangler.toml:66}}; chạy local đọc từ `worker/.dev.vars` (không đưa vào git); thiếu khóa thì từ chối, không tự tắt kiểm tra {{worker/src/utils.ts:75-87}}.",
             "role": "Không lưu."
           },
           {
@@ -12275,8 +12275,8 @@ const MODULES = [
       {
         id: 'screens',
         name: 'Trang bảo trì (web khách + admin)',
-        summary: 'Web khách: middleware hỏi `GET /api/maintenance` trước khi gửi trang, bảo trì thì **viết lại** mọi địa chỉ trang sang `/maintenance` với mã **503** (thanh địa chỉ giữ nguyên) {{next-client/src/middleware.ts:15-31}}; trang đang mở thì `MaintenanceGate` đổi sang màn bảo trì khi một API trả “maintenance” {{next-client/src/components/MaintenanceGate.tsx:22-33}}. Admin: `AdminMaintenanceGate` hiện trang bảo trì khi lúc mở `admin = true` hoặc API admin trả 503 maintenance {{client/admin/maintenance/AdminMaintenanceGate.tsx:11-30}}.',
-        flow: ['Mở trang', 'GET /api/maintenance', 'bảo trì → trang bảo trì (503)', 'hỏi lại mỗi phút / “Thử lại”', 'hết bảo trì → tải lại đúng trang cũ'],
+        summary: 'Web khách: middleware hỏi `GET /api/maintenance` trước khi gửi trang; bảo trì thì mọi địa chỉ trang hiện trang `/maintenance` (thanh địa chỉ giữ nguyên). Từ D2 (live 03/12/2026, `4e780c6e`; số dòng theo ccb0d2bd): lần tải trang đầy đủ nhận **HTML của trang /maintenance do middleware tự lấy, gửi với mã 503 thật** (`Retry-After: 60`, `no-store`, `X-Robots-Tag: noindex`), vì Cloudflare Pages biến một rewrite thành 200 (máy tìm kiếm sẽ đọc “200 + noindex” và gỡ trang) {{next-client/src/middleware.ts:11-15}}, {{next-client/src/middleware.ts:21-25}}, {{next-client/src/middleware.ts:33-44}}, {{next-client/src/middleware.ts:54-57}}; điều hướng trong app (request RSC: header `rsc: 1` hoặc `?_rsc`) và khi lấy HTML lỗi thì vẫn **viết lại** sang `/maintenance` (khai báo 503; trên Cloudflare Pages ra 200) {{next-client/src/middleware.ts:28-30}}, {{next-client/src/middleware.ts:58}}; trang đang mở thì `MaintenanceGate` đổi sang màn bảo trì khi một API trả “maintenance” {{next-client/src/components/MaintenanceGate.tsx:22-33}}. Admin: `AdminMaintenanceGate` hiện trang bảo trì khi lúc mở `admin = true` hoặc API admin trả 503 maintenance {{client/admin/maintenance/AdminMaintenanceGate.tsx:11-30}}.',
+        flow: ['Mở trang', 'GET /api/maintenance', 'bảo trì → HTML /maintenance với 503 (RSC / lỗi: rewrite)', 'hỏi lại mỗi phút / “Thử lại”', 'hết bảo trì → tải lại đúng trang cũ'],
         fieldsTitle: 'Khách / nhân viên thấy gì',
         fields: [
           { label: 'Web khách: “Cinesphere đang bảo trì”', code: '/maintenance', type: 'trang', req: false, form: 'Nút “Thử lại”, tự hỏi lại mỗi phút {{next-client/src/lib/maintenance.ts:13}}; hotline + email hỗ trợ {{next-client/src/components/MaintenanceScreen.tsx:60-70}}.', server: 'Middleware nhớ câu trả lời 15 giây, chờ API tối đa 1,5 giây; API lỗi / chậm thì **không** đóng web {{next-client/src/lib/maintenance-check.ts:15-18}}, {{next-client/src/lib/maintenance-check.ts:50-70}}.', role: 'Chỉ trang (không phải `_next`, `/api`, file có đuôi) {{next-client/src/lib/maintenance-check.ts:29-34}}, {{next-client/src/middleware.ts:35}}.' },
