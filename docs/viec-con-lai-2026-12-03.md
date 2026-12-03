@@ -23,7 +23,7 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 | 7.1 | Đơn #249 (`CS624736916800`) trên preview đã `expired` và đóng lúc 08:36 02/12 — để nguyên, không cần hủy |
 | 7.2 | DB local dựng lại từ bản xuất preview 03/12 08:12 (bản cũ chép ở `worker/.wrangler/state-backup-2026-12-03T01-12-37-792Z`): 214 đơn, 6 nhân viên, 0 tài khoản `zz-*`, không còn migration chờ |
 | 7.3 | Đã tắt server local (03/12) |
-| 7.4 | Đã lưu trữ phiên "Rà kỹ mẫu email"; 03/12 lưu trữ thêm "Trang HTML", "Hỏi đáp", "Trao đổi kế hoạch tái cấu trúc chi nhánh", "Restore database từ live về local" |
+| 7.4 | Đã lưu trữ phiên "Rà kỹ mẫu email"; 03/12 lưu trữ thêm "Trang HTML", "Trao đổi kế hoạch tái cấu trúc chi nhánh", "Restore database từ live về local"; "Hỏi đáp" vẫn mở (chờ user tự lưu trữ khi không dùng nữa) |
 | 8 | `ADMIN_UI_SYNC_TODO.md` đã được các đợt sau phủ hết: L1–L11 + A1–A80 rà mọi màn admin; thư quên mật khẩu không còn báo "Email không tồn tại"; hộp sắp hết phiên đã theo giao diện mới |
 
 **Đợt D1 lên live 03/12/2026** (user đồng ý trong phiên trưởng nhóm), commit `2f1d6e72`, không migration, không ghi DB:
