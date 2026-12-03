@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
-import { BranchTag } from '@/components/admin/BranchTag';
+import { short_branch_name } from '@/components/admin/BranchTag';
 import { Switch } from '@/components/ui/switch';
 import {
   Pencil,
@@ -64,6 +64,30 @@ interface MovieData {
   updated_by_staff_name?: string;
   all_branches?: boolean;
   branch_ids?: number[];
+}
+
+/** One branch of the movie and the packages that sell it there (detail dialog) */
+type BranchPackages = { branch_id: number; label: string; packages: any[] };
+
+// The movie's packages grouped by the movie's branches, in the branch list order. A package for several branches is
+// listed under each of them; a branch with no package still shows, so staff see it sells nothing there yet.
+function packages_by_branch(movie: any, branches: { id: number; name: string }[]): BranchPackages[] {
+  const movie_scope = branch_scope_of(movie);
+  const packages: any[] = Array.isArray(movie?.applicable_packages) ? movie.applicable_packages : [];
+  const movie_branches = movie_scope.all_branches
+    ? branches
+    : branches.filter((branch) => movie_scope.branch_ids.includes(Number(branch.id)));
+  return movie_branches.map((branch) => {
+    const region = branch.name.includes('|') ? branch.name.split('|')[0].trim() : '';
+    return {
+      branch_id: Number(branch.id),
+      label: region ? `${region} · ${short_branch_name(branch.name)}` : short_branch_name(branch.name),
+      packages: packages.filter((pkg) => {
+        const scope = branch_scope_of(pkg);
+        return scope.all_branches || scope.branch_ids.includes(Number(branch.id));
+      })
+    };
+  });
 }
 
 interface Props {
@@ -613,106 +637,87 @@ export default function MoviesContent({
               ))}
             </div>
 
-            {/* Single row: Ticket packages | System info */}
-            <div className="flex gap-6">
-              {/* LEFT: Ticket packages */}
-              <div className="flex-1">
-                <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                  <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
-                    <h3 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-tight text-slate-600">
-                      <Ticket size={14} className="text-indigo-500" /> Gói vé áp dụng
-                    </h3>
-                    {/* Packages are managed on the ticket packages screen */}
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 text-[11px] text-blue-600 hover:bg-blue-50"
-                      onClick={() => navigate('/tickets')}
-                    >
-                      Sửa ở trang Gói vé
-                    </Button>
-                  </div>
-                  <div className="flex flex-wrap gap-3 p-4">
-                    {Array.isArray(movieDetails.applicable_packages) && movieDetails.applicable_packages.length > 0 ? (
-                      movieDetails.applicable_packages.map((pkg: any, index: number) => {
-                        const isVip = pkg.code?.toLowerCase().includes('vip') || pkg.name?.toLowerCase().includes('vip');
-                        return (
-                          <div
-                            key={pkg.id || index}
-                            className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 ${
-                              isVip ? 'border-indigo-100 bg-indigo-50' : 'border-emerald-100 bg-emerald-50'
-                            }`}
-                          >
-                            <div className={`h-2 w-2 rounded-full ${isVip ? 'animate-pulse bg-indigo-500' : 'bg-emerald-500'}`} />
-                            <span className={`text-xs font-semibold ${isVip ? 'text-indigo-700' : 'text-emerald-700'}`}>
-                              {pkg.name} ({formatVnd(pkg.price)})
-                            </span>
-                            <BranchTag all_branches={pkg.all_branches} branch_ids={pkg.branch_ids} branches={branches || []} />
-                          </div>
-                        );
-                      })
-                    ) : (
-                      <div className="py-2 text-xs italic text-slate-400">Chưa có gói vé nào được áp dụng cho phim này</div>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => navigate('/tickets')}
-                      className="rounded-lg border border-dashed border-slate-300 px-4 py-2 text-xs text-slate-400 transition-all hover:border-slate-400 hover:bg-slate-50"
-                    >
-                      + Gán gói ở trang Gói vé
-                    </button>
-                  </div>
-                </section>
-              </div>
-
-              {/* RIGHT: Metadata - fixed width (duration is already in the stat cards above) */}
-              <div className="w-[260px]">
-                <div className="h-full space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <h3 className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Thông tin thêm</h3>
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-xs">
-                      <span className="text-slate-400">Ngày phát hành:</span>
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-700">
-                        {formatVnDateTime(movieDetails.release_date)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="flex items-center gap-1.5 text-slate-400">
-                        <Calendar size={12} /> Thêm vào lúc:
-                      </span>
-                      <span className="text-slate-600">{formatVnDateTime(movieDetails.created_at)}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400">Người thêm:</span>
-                      <span className="font-medium text-slate-700">{movieDetails.created_by_staff_name || '-'}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="flex items-center gap-1.5 text-slate-400">
-                        <History size={12} /> Sửa lần cuối:
-                      </span>
-                      <span className="text-slate-600">{formatVnDateTime(movieDetails.updated_at)}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-400">Người sửa cuối:</span>
-                      <span className="font-medium text-slate-700">{movieDetails.updated_by_staff_name || '-'}</span>
-                    </div>
-                    <div className="flex items-start justify-between gap-2 text-[11px]">
-                      <span className="shrink-0 text-slate-400">Chi nhánh:</span>
-                      <BranchIdsBadge
-                        all_branches={movieDetails.all_branches}
-                        branch_ids={movieDetails.branch_ids}
-                        branches={branches || []}
-                      />
-                    </div>
-                    {movieDetails.deleted_at && (
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-400">Đã xóa lúc:</span>
-                        <span className="text-red-600">{formatVnDateTime(movieDetails.deleted_at)}</span>
-                      </div>
-                    )}
-                  </div>
+            {/* System info | ticket packages, two equal columns (stacked on a phone). Packages are secondary: grouped by
+                branch in small rows, with their own scroll when the list is long */}
+            <div className="grid gap-4 lg:grid-cols-2">
+              {/* Release date is in the stat cards above, so it is not repeated here */}
+              <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">Thông tin thêm</h3>
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
+                  <dt className="text-slate-500">Thêm lúc</dt>
+                  <dd className="text-right text-slate-700">{formatVnDateTime(movieDetails.created_at)}</dd>
+                  <dt className="text-slate-500">Người thêm</dt>
+                  <dd className="text-right font-medium text-slate-700">{movieDetails.created_by_staff_name || '-'}</dd>
+                  <dt className="text-slate-500">Sửa lần cuối</dt>
+                  <dd className="text-right text-slate-700">{formatVnDateTime(movieDetails.updated_at)}</dd>
+                  <dt className="text-slate-500">Người sửa cuối</dt>
+                  <dd className="text-right font-medium text-slate-700">{movieDetails.updated_by_staff_name || '-'}</dd>
+                  {movieDetails.deleted_at && (
+                    <>
+                      <dt className="text-slate-500">Đã xóa lúc</dt>
+                      <dd className="text-right text-red-600">{formatVnDateTime(movieDetails.deleted_at)}</dd>
+                    </>
+                  )}
+                </dl>
+                <div className="mt-4 border-t border-slate-100 pt-3">
+                  <p className="mb-2 text-sm text-slate-500">Chi nhánh chiếu</p>
+                  <BranchIdsBadge
+                    all_branches={movieDetails.all_branches}
+                    branch_ids={movieDetails.branch_ids}
+                    branches={branches || []}
+                  />
                 </div>
-              </div>
+              </section>
+
+              <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
+                  <h3 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-tight text-slate-600">
+                    <Ticket size={14} className="text-indigo-500" /> Gói vé áp dụng
+                    {Array.isArray(movieDetails.applicable_packages) && movieDetails.applicable_packages.length > 0 && (
+                      <span className="rounded-full bg-slate-200 px-1.5 text-[10px] font-semibold text-slate-600">
+                        {movieDetails.applicable_packages.length}
+                      </span>
+                    )}
+                  </h3>
+                  {/* Packages are managed on the ticket packages screen */}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 text-[11px] text-blue-600 hover:bg-blue-50"
+                    onClick={() => navigate('/tickets')}
+                  >
+                    Sửa ở trang Gói vé
+                  </Button>
+                </div>
+                {Array.isArray(movieDetails.applicable_packages) && movieDetails.applicable_packages.length > 0 ? (
+                  <div className="max-h-[300px] overflow-y-auto">
+                    {packages_by_branch(movieDetails, branches || []).map((group) => (
+                      <div key={group.branch_id} className="border-b border-slate-100 last:border-b-0">
+                        <div className="sticky top-0 flex items-center justify-between bg-white px-4 pb-1 pt-2.5">
+                          <span className="text-xs font-semibold text-slate-700">{group.label}</span>
+                          <span className="text-[11px] text-slate-400">{group.packages.length} gói</span>
+                        </div>
+                        {group.packages.length > 0 ? (
+                          <ul className="pb-2">
+                            {group.packages.map((pkg: any) => (
+                              <li key={pkg.id} className="flex items-baseline justify-between gap-3 px-4 py-1 text-xs">
+                                <span className="min-w-0 truncate text-slate-600" title={pkg.name}>
+                                  {pkg.name}
+                                </span>
+                                <span className="shrink-0 tabular-nums font-medium text-slate-800">{formatVnd(pkg.price)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="px-4 pb-2.5 text-xs italic text-slate-400">Chưa có gói nào ở chi nhánh này</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="px-4 py-3 text-xs italic text-slate-400">Chưa có gói vé nào áp dụng cho phim này</p>
+                )}
+              </section>
             </div>
 
             {/* Description - full width at bottom */}

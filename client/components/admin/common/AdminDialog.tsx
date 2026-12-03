@@ -84,8 +84,10 @@ export function AdminDialog({
             event.preventDefault();
             if (mode === 'view') requestClose();
           }}
+          // overflow-clip, not overflow-hidden: a hidden box can still be scrolled from code (scrollIntoView on a field),
+          // which pushed the title out of view and left a blank band under the footer (branch form, 03/12)
           className={cn(
-            'flex max-h-[90vh] w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl [&>button]:hidden',
+            'flex max-h-[90vh] w-[calc(100vw-2rem)] flex-col gap-0 overflow-clip rounded-2xl border border-slate-200 bg-white p-0 shadow-2xl [&>button]:hidden',
             SIZE_CLASS[size],
             className
           )}

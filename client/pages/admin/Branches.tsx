@@ -1235,8 +1235,15 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
   const hotlineError = getPhoneError(settingsData.hotline);
   const hasFormError = Boolean(emailError || phoneError || hotlineError);
 
+  // Scrolls the dialog body itself, under the sticky section buttons. scrollIntoView used to scroll the dialog box too
+  // (title pushed out, blank band under the footer); with the box now overflow-clip it does not scroll at all.
   const scrollToSection = (sectionId: string) => {
-    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const section = document.getElementById(sectionId);
+    const body = section?.closest<HTMLElement>('.overflow-y-auto');
+    if (!section || !body) return;
+    const navHeight = body.querySelector('nav')?.getBoundingClientRect().height || 0;
+    const top = section.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - navHeight - 8;
+    body.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

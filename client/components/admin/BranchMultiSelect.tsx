@@ -15,6 +15,8 @@ type BranchMultiSelectProps = {
   className?: string;
   // false for a staff member limited to some branches: they cannot choose "all branches" and pick from their own
   allowAll?: boolean;
+  // 2 when the picker spans a wide form row: the branches sit in two columns from the sm breakpoint
+  columns?: 1 | 2;
 };
 
 // Branch picker of a form: a "Tất cả chi nhánh" switch (every branch, also those opened later) and,
@@ -26,7 +28,8 @@ export function BranchMultiSelect({
   disabled,
   isLoading,
   className,
-  allowAll = true
+  allowAll = true,
+  columns = 1
 }: BranchMultiSelectProps) {
   const isAll = allowAll && value.all_branches;
   const selectedIds = value.all_branches ? [] : value.branch_ids;
@@ -98,7 +101,11 @@ export function BranchMultiSelect({
       )}
 
       {/* List of Branches */}
-      <div className={`pt-2 max-h-44 overflow-y-auto space-y-0.5 ${isAll ? 'opacity-50' : ''}`}>
+      <div
+        className={`pt-2 max-h-44 overflow-y-auto ${columns === 2 ? 'grid gap-x-4 gap-y-0.5 sm:grid-cols-2' : 'space-y-0.5'} ${
+          isAll ? 'opacity-50' : ''
+        }`}
+      >
         {branches.map((branch) => {
           const checked = isAll || selectedIds.includes(branch.id);
           return (

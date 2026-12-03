@@ -401,13 +401,15 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
           </FormSection>
 
           <FormSection title="Cài đặt">
+            {/* Branches take the whole row (two columns of branches); the short fields share the row below */}
             <div className="space-y-4">
               <div className="grid grid-cols-12 gap-4">
-                <FormField label="Chi nhánh" required className="col-span-12 lg:col-span-6">
+                <FormField label="Chi nhánh" required className="col-span-12">
                   {availableBranches && availableBranches.length > 0 ? (
                     <BranchMultiSelect
                       branches={availableBranches}
                       allowAll={isSuperAdmin}
+                      columns={2}
                       value={branch_scope_of(editData)}
                       onChange={(scope) => {
                         setEditData({ ...editData, ...scope });
@@ -422,78 +424,78 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
                   )}
                 </FormField>
 
-                <FormField
-                  label="Thời lượng (phút)"
-                  required
-                  error={fieldErrors.duration}
-                  helper="Tính bằng phút, nhập được số thập phân: 8.5 = 8 phút 30 giây"
-                  className="col-span-12 lg:col-span-3"
-                >
-                  <Input
-                    type="number"
-                    placeholder="120"
-                    value={editData?.duration || ''}
-                    onChange={(e) => {
-                      setEditData({
-                        ...editData,
-                        duration: e.target.value === '' ? '' : Number(e.target.value)
-                      });
-                      validateField('duration', e.target.value);
-                      setIsDirty(true);
-                    }}
-                    className={`${ADMIN_INPUT} ${fieldErrors.duration ? 'border-red-500' : ''}`}
-                  />
-                </FormField>
-
-                <FormField label="Đánh giá (0-10)" error={fieldErrors.rating} className="col-span-12 lg:col-span-3">
-                  <Input
-                    type="number"
-                    step="0.1"
-                    placeholder="8.5"
-                    value={editData?.rating ?? ''}
-                    onChange={(e) => {
-                      // Blank stays blank (null), it must not turn into 0
-                      setEditData({
-                        ...editData,
-                        rating: e.target.value === '' ? null : Number(e.target.value)
-                      });
-                      validateField('rating', e.target.value);
-                      setIsDirty(true);
-                    }}
-                    className={`${ADMIN_INPUT} ${fieldErrors.rating ? 'border-red-500' : ''}`}
-                  />
-                </FormField>
-              </div>
-
-              <div className="grid grid-cols-12 gap-4">
-                <FormField label="Ngày phát hành" className="col-span-12 lg:col-span-6">
-                  <VnDateTimeInput
-                    aria-label="Ngày phát hành"
-                    value={editData?.release_date ? formatToVNDatetimeLocal(editData.release_date) : ''}
-                    onChange={(value) => {
-                      setEditData({
-                        ...editData,
-                        release_date: value ? vnDatetimeLocalToUTC(value) : undefined
-                      });
-                      setIsDirty(true);
-                    }}
-                    inputClassName={ADMIN_INPUT}
-                  />
-                </FormField>
-
-                <FormField label="Trạng thái" className="col-span-12 lg:col-span-6">
-                  <div className="flex h-10 items-center gap-3">
-                    <Switch
-                      checked={editData?.is_active !== false}
-                      aria-label="Trạng thái phim"
-                      onCheckedChange={(checked) => {
-                        setEditData({ ...editData, is_active: checked });
+                {/* Short fields on one row: the date gets more room (its calendar icon sits inside), the status only its text */}
+                <div className="col-span-12 grid grid-cols-2 gap-4 lg:grid-cols-[1fr_1fr_1.4fr_auto]">
+                  <FormField
+                    label="Thời lượng (phút)"
+                    required
+                    error={fieldErrors.duration}
+                    helper="Tính bằng phút, nhập được số thập phân: 8.5 = 8 phút 30 giây"
+                  >
+                    <Input
+                      type="number"
+                      placeholder="120"
+                      value={editData?.duration || ''}
+                      onChange={(e) => {
+                        setEditData({
+                          ...editData,
+                          duration: e.target.value === '' ? '' : Number(e.target.value)
+                        });
+                        validateField('duration', e.target.value);
                         setIsDirty(true);
                       }}
+                      className={`${ADMIN_INPUT} ${fieldErrors.duration ? 'border-red-500' : ''}`}
                     />
-                    <span className="text-sm text-slate-600">{activeStatusLabel(editData?.is_active !== false)}</span>
-                  </div>
-                </FormField>
+                  </FormField>
+
+                  <FormField label="Đánh giá (0-10)" error={fieldErrors.rating}>
+                    <Input
+                      type="number"
+                      step="0.1"
+                      placeholder="8.5"
+                      value={editData?.rating ?? ''}
+                      onChange={(e) => {
+                        // Blank stays blank (null), it must not turn into 0
+                        setEditData({
+                          ...editData,
+                          rating: e.target.value === '' ? null : Number(e.target.value)
+                        });
+                        validateField('rating', e.target.value);
+                        setIsDirty(true);
+                      }}
+                      className={`${ADMIN_INPUT} ${fieldErrors.rating ? 'border-red-500' : ''}`}
+                    />
+                  </FormField>
+
+                  <FormField label="Ngày phát hành">
+                    <VnDateTimeInput
+                      aria-label="Ngày phát hành"
+                      value={editData?.release_date ? formatToVNDatetimeLocal(editData.release_date) : ''}
+                      onChange={(value) => {
+                        setEditData({
+                          ...editData,
+                          release_date: value ? vnDatetimeLocalToUTC(value) : undefined
+                        });
+                        setIsDirty(true);
+                      }}
+                      inputClassName={ADMIN_INPUT}
+                    />
+                  </FormField>
+
+                  <FormField label="Trạng thái">
+                    <div className="flex h-10 items-center gap-3">
+                      <Switch
+                        checked={editData?.is_active !== false}
+                        aria-label="Trạng thái phim"
+                        onCheckedChange={(checked) => {
+                          setEditData({ ...editData, is_active: checked });
+                          setIsDirty(true);
+                        }}
+                      />
+                      <span className="whitespace-nowrap text-sm text-slate-600">{activeStatusLabel(editData?.is_active !== false)}</span>
+                    </div>
+                  </FormField>
+                </div>
               </div>
             </div>
           </FormSection>
