@@ -19,7 +19,7 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 | 3.1 | User: chưa làm QR trong email |
 | 3.2 | Không còn nhánh `worktree-agent-*` nào trên máy |
 | 3.3 | User: để sau |
-| 5 | Xong: phiên Trang HTML commit `6f357031` (4 file), trưởng nhóm rà và sửa câu 429 theo D1 |
+| 5 | Xong: phiên Trang HTML commit `6f357031` (4 file), trưởng nhóm rà và sửa câu 429 theo D1. Còn: (a) `so-do-database-live.html` thêm `app_settings` / `audit_logs.description` theo migration, chưa đọc lại số dòng từ live (đầu trang có ghi); (b) `luong-dat-ve-thanh-toan.md` mục 2 / 4 / 5 / 5b vẫn tả cách ghi trước migration 0009 (chỉ có ghi chú trỏ sang `thiet-ke-database-dat-ve.md`), nên viết lại khi rảnh |
 | 7.1 | Đơn #249 (`CS624736916800`) trên preview đã `expired` và đóng lúc 08:36 02/12 — để nguyên, không cần hủy |
 | 7.2 | DB local dựng lại từ bản xuất preview 03/12 08:12 (bản cũ chép ở `worker/.wrangler/state-backup-2026-12-03T01-12-37-792Z`): 214 đơn, 6 nhân viên, 0 tài khoản `zz-*`, không còn migration chờ |
 | 7.4 | Đã lưu trữ phiên "Rà kỹ mẫu email" |
