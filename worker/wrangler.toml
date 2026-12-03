@@ -49,12 +49,11 @@ BREVO_SENDER_NAME = "CINESPHERE"
 
 
 # --- SEO ---
-INDEXNOW_KEY = "a7f3c2e1b5d8f4a9c6e2d1b8f5a3c7e4"
+# INDEXNOW_KEY là Cloudflare Secret (dashboard, 03/12/2026)
 
 # --- Media upload (Cloudinary) ---
 CLOUDINARY_CLOUD_NAME = "dzp3rbeix"
-CLOUDINARY_API_KEY = "818788716941232"
-# CLOUDINARY_API_SECRET là Cloudflare Secret (đã cấu hình trên Dashboard)
+# CLOUDINARY_API_KEY và CLOUDINARY_API_SECRET là Cloudflare Secret (dashboard)
 
 # --- Super Admin bootstrap ---
 SUPER_ADMIN_EMAIL = "admin@cinesphere.com"
@@ -64,7 +63,7 @@ SUPER_ADMIN_FULLNAME = "Super Admin"
 # KHÔNG đặt password ở đây.
 
 # --- Security ---
-TURNSTILE_SECRET = "0x4AAAAAAE1v1BW9DhZPu7hc76CmgkUo2II"
+# TURNSTILE_SECRET là Cloudflare Secret (dashboard, 03/12/2026). Không ghi lại ở đây: cùng tên với Secret thì deploy lỗi.
 
 
 # --- SePay Webhook ---
@@ -127,11 +126,10 @@ BREVO_SENDER_NAME = "CINESPHERE"
 
 # --- Media upload (Cloudinary) ---
 CLOUDINARY_CLOUD_NAME = "dzp3rbeix"
-CLOUDINARY_API_KEY = "818788716941232"
-# CLOUDINARY_API_SECRET set qua wrangler secret
+# CLOUDINARY_API_KEY và CLOUDINARY_API_SECRET là Cloudflare Secret (dashboard)
 
 # --- Security ---
-TURNSTILE_SECRET = "0x4AAAAAAE1v1BW9DhZPu7hc76CmgkUo2II"
+# TURNSTILE_SECRET là Cloudflare Secret (dashboard, 03/12/2026). Không ghi lại ở đây: cùng tên với Secret thì deploy lỗi.
 
 
 # -----------------------------------------------------------------------------
