@@ -156,7 +156,7 @@ Popup hết hạn ghi rõ: đơn đã hết hạn, hệ thống **không tự x�
 - Chưa có trạng thái "Đã hoàn tiền" riêng: hoàn tiền ghi bằng "Đã xử lý + ghi chú".
 - **Kiểm SePay trước khi xác nhận tay** (màn Soát vé, nút "Kiểm tra SePay" → `GET /api/admin/sepay/check`, quyền `ticket_check.validate`; `server/routes/admin/sepay.ts`, đợt C): server đọc giờ tạo đơn mang mã đó rồi hỏi danh sách giao dịch SePay theo **khoảng ngày** — từ 1 giờ trước đến 1 ngày sau lúc tạo đơn, tối đa 5000 giao dịch, mọi tài khoản nhận, không lọc số tiền (bỏ tham số `keyword`: SePay không lọc theo chữ, trước đây chỉ trả 5000 giao dịch mới nhất của cả tài khoản). Đạt khi có giao dịch nội dung chứa mã và tiền vào ≥ giá đơn; thiếu tiền thì báo "đã nhận X, cần Y". Chỉ để tham khảo, không đổi đơn.
   - Lỗi: 401 / 403 → "SePay từ chối kiểm tra (khóa kết nối sai hoặc hết hạn), báo bộ phận kỹ thuật."; 4xx khác → "SePay chưa kiểm tra được khoản chuyển này, vui lòng thử lại sau."; mạng / 5xx / quá 10 giây → "Không kết nối được SePay."
-  - **429 Too Many Requests**: SePay giới hạn khoảng 2 lần / giây / IP; trên preview đã gặp 429 khi gọi từ Worker (live code `f7f8754` báo câu 4xx ở trên). Việc thử lại một lần khi gặp 429 đang theo dõi ở `docs/viec-con-lai-2026-12-03.md` mục 1.3 / 2.3.
+  - **429 Too Many Requests**: SePay giới hạn khoảng 2 lần / giây / IP; trên preview đã gặp 429 khi gọi từ Worker. Từ đợt D1 (live 03/12/2026, `2f1d6e72`): gặp 429 thì chờ 1 giây hỏi lại một lần (vẫn trong hạn 10 giây); vẫn 429 → "SePay đang bận, vui lòng thử lại sau ít giây."
 
 ## 8. File chính
 

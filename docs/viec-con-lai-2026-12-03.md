@@ -6,6 +6,31 @@ Quay lại bản cũ nếu live lỗi: backend `bae68738`, admin `93e28ec0`, web
 
 Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đồng ý từng bước; dữ liệu thử chỉ `@example.com`, không gửi email / SMS thật; không đụng `toys`; commit mới, không `--amend`; file CRLF; chỉ một `next dev` trong `next-client` chung.
 
+## Tình trạng 03/12/2026
+
+| Mục | Kết quả |
+|---|---|
+| 1.1 | 08:05 `check-payments --remote`: không lỗi, không việc chờ nhân viên; chưa có chuyển khoản SePay mới sau đợt C — vẫn theo dõi |
+| 1.2, 1.4 | Chưa có — chờ đơn / thư thật |
+| 1.3, 2.3 | Đợt **D1**: gặp 429 thì chờ 1 giây hỏi lại một lần (cùng hạn 10 giây), vẫn 429 → "SePay đang bận, vui lòng thử lại sau ít giây." (có test). Chưa bấm thử trên preview / live (cần đăng nhập) |
+| 2.1 | User: để sau |
+| 2.2, 2.4, 2.6 | Xong trong đợt **D1** |
+| 2.5 | Không sửa: `wrangler.toml` cố ý không có `INDEXNOW_KEY` ở preview (trang preview không được gửi cho máy tìm kiếm); cảnh báo của wrangler là bình thường |
+| 3.1 | User: chưa làm QR trong email |
+| 3.2 | Không còn nhánh `worktree-agent-*` nào trên máy |
+| 3.3 | User: để sau |
+| 5 | Xong: phiên Trang HTML commit `6f357031` (4 file), trưởng nhóm rà và sửa câu 429 theo D1 |
+| 7.1 | Đơn #249 (`CS624736916800`) trên preview đã `expired` và đóng lúc 08:36 02/12 — để nguyên, không cần hủy |
+| 7.2 | DB local dựng lại từ bản xuất preview 03/12 08:12 (bản cũ chép ở `worker/.wrangler/state-backup-2026-12-03T01-12-37-792Z`): 214 đơn, 6 nhân viên, 0 tài khoản `zz-*`, không còn migration chờ |
+| 7.4 | Đã lưu trữ phiên "Rà kỹ mẫu email" |
+| 8 | `ADMIN_UI_SYNC_TODO.md` đã được các đợt sau phủ hết: L1–L11 + A1–A80 rà mọi màn admin; thư quên mật khẩu không còn báo "Email không tồn tại"; hộp sắp hết phiên đã theo giao diện mới |
+
+**Đợt D1 lên live 03/12/2026** (user đồng ý trong phiên trưởng nhóm), commit `2f1d6e72`, không migration, không ghi DB:
+- preview: backend `5f94d9fa`, admin `3547ce7b`, nhánh `preview` `82a32eb4..2f1d6e72`;
+- live: backend `f9f0f0f9-21e3-4e56-ba69-06a3dfee5cd5`, admin `848dcf98`, `main` `9b351903..2f1d6e72`;
+- kiểm sau deploy: `/api/maintenance` = `{"site":false,"admin":false}`, `/api/branches` 200, `/api/admin/auth/me` không phiên 401, web khách `/`, `/booking`, `/bai-viet`, `/account` 200, tab admin "Quản trị Cinesphere";
+- quay lại bản cũ: backend `0f1ad304`, admin `d95b7c9e`.
+
 ---
 
 ## 1. Theo dõi trên live (ngay đầu ngày)
