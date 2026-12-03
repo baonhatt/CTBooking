@@ -13,7 +13,7 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 | 1.1 | 08:05 `check-payments --remote`: không lỗi, không việc chờ nhân viên; chưa có chuyển khoản SePay mới sau đợt C — vẫn theo dõi |
 | 1.2, 1.4 | Chưa có — chờ đơn / thư thật |
 | 1.3, 2.3 | Đợt **D1**: gặp 429 thì chờ 1 giây hỏi lại một lần (cùng hạn 10 giây), vẫn 429 → "SePay đang bận, vui lòng thử lại sau ít giây." (có test). Chưa bấm thử trên preview / live (cần đăng nhập) |
-| 2.1 | User: để sau |
+| 2.1 | User tự chuyển `TURNSTILE_SECRET`, `CLOUDINARY_API_KEY`, `INDEXNOW_KEY` thành Secret trên dashboard (live + preview); đợt **D3** (`bb0c2953`) bỏ 3 tên này khỏi `wrangler.toml`, local dùng khóa thử Turnstile trong `worker/.dev.vars`. Deploy preview `445a68b2` không lỗi; gửi mã Turnstile giả lên live và preview đều trả 403 (Worker đọc được Secret). Còn: user đăng nhập thật 1 lần trên live để chắc giá trị Secret đúng; nên đổi khóa Turnstile mới vì khóa cũ vẫn nằm trong lịch sử git |
 | 2.2, 2.4, 2.6 | Xong trong đợt **D1** |
 | 2.5 | Không sửa: `wrangler.toml` cố ý không có `INDEXNOW_KEY` ở preview (trang preview không được gửi cho máy tìm kiếm); cảnh báo của wrangler là bình thường |
 | 3.1 | User: chưa làm QR trong email |
@@ -30,6 +30,8 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - live: backend `f9f0f0f9-21e3-4e56-ba69-06a3dfee5cd5`, admin `848dcf98`, `main` `9b351903..2f1d6e72`;
 - kiểm sau deploy: `/api/maintenance` = `{"site":false,"admin":false}`, `/api/branches` 200, `/api/admin/auth/me` không phiên 401, web khách `/`, `/booking`, `/bai-viet`, `/account` 200, tab admin "Quản trị Cinesphere";
 - quay lại bản cũ: backend `0f1ad304`, admin `d95b7c9e`.
+
+**Thử bảo trì trên preview (mục 4), 03/12:** `MAINTENANCE_SITE = 1` → mọi URL web khách hiện trang bảo trì, API khách 503, webhook SePay không bị chặn, admin vẫn chạy; deploy lại backend preview (`9bf73824`) biến vẫn còn (`keep_vars` đúng). Phát hiện Cloudflare Pages trả trang bảo trì với **200 + noindex** (máy tìm kiếm có thể gỡ trang) → đợt **D2** (`4e780c6e`): middleware lấy HTML trang bảo trì và trả **503** thật (+ `Retry-After`, `no-store`, `noindex`); kiểm trên preview 1440 / 375 px. D2 lên live 03/12 (user đồng ý): push `main` `2f1d6e72..4e780c6e`, web khách `8129b4fb`. Chưa thử `MAINTENANCE_ADMIN` trên preview. Preview hiện để 2 biến = `0` (tắt).
 
 ---
 
