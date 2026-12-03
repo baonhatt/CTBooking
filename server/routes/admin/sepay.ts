@@ -7,6 +7,10 @@ const SEPAY_KEY_REFUSED = 'SePay từ chối kiểm tra (khóa kết nối sai h
 const SEPAY_NOT_CHECKED = 'SePay chưa kiểm tra được khoản chuyển này, vui lòng thử lại sau.';
 /** What staff read when SePay could not be reached (network error, 5xx, timeout) */
 const SEPAY_UNREACHABLE = 'Không kết nối được SePay.';
+/** What staff read when SePay still answers 429 (too many requests, about 2 a second per IP) after one retry */
+const SEPAY_BUSY = 'SePay đang bận, vui lòng thử lại sau ít giây.';
+/** How long to wait before the one retry after a 429 */
+const SEPAY_RETRY_AFTER_429_MS = 1_000;
 
 /** SePay's own words for a wrong or expired token */
 const TOKEN_REFUSED_PATTERN = /token|unauthori[sz]ed|forbidden|api key/i;
@@ -21,6 +25,7 @@ class SepayCheckError extends Error {
 /** The sentence for an HTTP status SePay answered with (only called when the status is not 2xx) */
 function staffMessageForHttpStatus(status: number): string {
   if (status === 401 || status === 403) return SEPAY_KEY_REFUSED;
+  if (status === 429) return SEPAY_BUSY;
   if (status >= 400 && status < 500) return SEPAY_NOT_CHECKED;
   return SEPAY_UNREACHABLE;
 }
@@ -110,15 +115,25 @@ export async function checkSepayTransactionImpl(
   // Staff wait at most this long; past it the check stops and reads "Không kết nối được SePay."
   const SEPAY_TIMEOUT_MS = 10_000;
   
-  try {
-    const res = await fetch(url, {
+  // One deadline for the whole check, the retry included
+  const signal = AbortSignal.timeout(SEPAY_TIMEOUT_MS);
+  const askSepay = () =>
+    fetch(url, {
       method: 'GET',
-      signal: AbortSignal.timeout(SEPAY_TIMEOUT_MS),
+      signal,
       headers: {
         'Authorization': `Bearer ${sepayToken}`,
         'Content-Type': 'application/json'
       }
     });
+
+  try {
+    let res = await askSepay();
+    // SePay limits calls per IP and the Worker shares IPs with others: a 429 is often gone a second later
+    if (res.status === 429) {
+      await new Promise((resolve) => setTimeout(resolve, SEPAY_RETRY_AFTER_429_MS));
+      res = await askSepay();
+    }
 
     if (!res.ok) {
       throw new SepayCheckError(`SePay answered ${res.status} ${res.statusText}`, staffMessageForHttpStatus(res.status));

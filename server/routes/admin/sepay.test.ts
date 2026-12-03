@@ -4,6 +4,7 @@ import { checkSepayTransactionImpl, sepayTransactionsUrl, sepayVnDateTime } from
 const KEY_REFUSED = 'SePay từ chối kiểm tra (khóa kết nối sai hoặc hết hạn), báo bộ phận kỹ thuật.';
 const NOT_CHECKED = 'SePay chưa kiểm tra được khoản chuyển này, vui lòng thử lại sau.';
 const UNREACHABLE = 'Không kết nối được SePay.';
+const BUSY = 'SePay đang bận, vui lòng thử lại sau ít giây.';
 
 /** fetch answers with this HTTP status and JSON body */
 function stubFetch(status: number, body: any) {
@@ -41,7 +42,7 @@ describe('checkSepayTransactionImpl: what staff read when SePay fails', () => {
     await expect(check()).rejects.toThrow(KEY_REFUSED);
   });
 
-  it.each([400, 404, 422, 429])('another 4xx (%s) means SePay did not check this transfer', async (status) => {
+  it.each([400, 404, 422])('another 4xx (%s) means SePay did not check this transfer', async (status) => {
     stubFetch(status, {});
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await expect(check()).rejects.toThrow(NOT_CHECKED);
@@ -52,6 +53,29 @@ describe('checkSepayTransactionImpl: what staff read when SePay fails', () => {
     const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await expect(check()).rejects.toThrow(NOT_CHECKED);
     expect(String(errorLog.mock.calls[0][1])).toContain('Bad keyword');
+  });
+
+  it('a 429 is asked once more after a second; still 429 reads "SePay đang bận"', async () => {
+    const fetchMock = stubFetch(429, {});
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(check()).rejects.toThrow(BUSY);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('a 429 followed by an answer reads that answer', async () => {
+    const answers = [
+      { ok: false, status: 429, statusText: 'Too Many Requests', json: async () => ({}) },
+      {
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        json: async () => ({ status: 200, transactions: [{ transaction_content: 'CK CS12345', amount_in: 100000 }] })
+      }
+    ];
+    const fetchMock = vi.fn(async () => answers.shift());
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(check()).resolves.toMatchObject({ success: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it.each([500, 502, 503])('a %s answer means SePay could not be reached', async (status) => {

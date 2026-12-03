@@ -988,7 +988,7 @@ export default function TicketCheckContent() {
                 : (confirmType as string) === 'force_checkin'
                   ? `Vé của mã đặt vé ${ticketInfo?.booking_code} đã hết hạn. Vẫn cho khách vào? Việc này được ghi lại trong Nhật ký hoạt động.`
                   : (confirmType as string) === 'force_payment'
-                    ? `SePay chưa xác nhận được tiền của đơn này: ${sepayCheckError}. Chỉ bấm xác nhận khi bạn đã tự xem sao kê và chắc chắn ĐÃ NHẬN ĐỦ TIỀN. Vẫn xác nhận thanh toán?`
+                    ? `SePay chưa xác nhận được tiền của đơn này: ${sepayCheckError.replace(/[.\s]+$/, '')}. Chỉ bấm xác nhận khi bạn đã tự xem sao kê và chắc chắn ĐÃ NHẬN ĐỦ TIỀN. Vẫn xác nhận thanh toán?`
                     : `Bạn đã xem sao kê và nhận đủ ${Number(ticketInfo?.total_price).toLocaleString('vi-VN')} đ cho đơn ${ticketInfo?.booking_code || ticketInfo?.pay_txt_code || ''}?`}
             </span>
             {confirmType === 'payment' && (ticketInfo?.waiting_payments?.length || 0) > 0 && (

@@ -191,9 +191,8 @@ moviesRouter.put('/api/admin/movies/:id', requireStaffAuth, requirePermission('m
 
     const msg = err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.';
 
-    // Ưu tiên dùng statusCode từ error object nếu có (ví dụ conflict packages = 400)
-
-    const statusCode = err?.statusCode || (msg.includes('Không thể') || msg.includes('đang được sử dụng') ? 400 : 500);
+    // Every expected refusal carries its own statusCode (400 / 403 / 502 / 503); anything else is a server error
+    const statusCode = err?.statusCode || 500;
 
     return c.json({ status: 'error', message: msg }, statusCode);
   }
