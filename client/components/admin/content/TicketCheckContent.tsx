@@ -436,8 +436,12 @@ export default function TicketCheckContent() {
               // Amber ring while the ticket is of another branch: the warning points here to change the branch
               <div
                 id="div_ticket_check_branch"
+                // key: the three beats replay for each new ticket of another branch
+                key={isBranchMismatch ? `mismatch_${ticketInfo?.id ?? ''}_${currentBranchId ?? ''}` : 'match'}
                 className={`flex h-10 items-center gap-2 rounded-xl border bg-white px-3 shadow-sm transition-shadow ${
-                  isBranchMismatch ? 'border-amber-400 ring-4 ring-amber-200' : 'border-slate-200'
+                  isBranchMismatch
+                    ? 'origin-right border-amber-400 ring-4 ring-amber-200 motion-safe:animate-attention-pulse'
+                    : 'border-slate-200'
                 }`}
               >
                 <Building2 className="h-4 w-4 shrink-0 text-blue-600" />

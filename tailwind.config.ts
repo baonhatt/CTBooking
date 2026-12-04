@@ -97,11 +97,22 @@ export default {
           to: {
             height: '0'
           }
+        },
+        // Grows and shrinks back: points the eye at a box to change (ticket check branch box)
+        'attention-pulse': {
+          '0%, 100%': {
+            transform: 'scale(1)'
+          },
+          '50%': {
+            transform: 'scale(1.06)'
+          }
         }
       },
       animation: {
         'accordion-down': 'accordion-down 0.2s ease-out',
-        'accordion-up': 'accordion-up 0.2s ease-out'
+        'accordion-up': 'accordion-up 0.2s ease-out',
+        // Three beats, then still: enough to be seen, not a distraction while checking tickets
+        'attention-pulse': 'attention-pulse 0.7s ease-in-out 3'
       }
     }
   },
