@@ -51,6 +51,7 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Bảng Đơn hàng: cột ngắn cố định đo theo dữ liệu thật (Mã 128, Loại 86, SL 44, Doanh thu 116 canh phải, Thời gian 150, Thao tác 80), Sản phẩm 17%, Chi nhánh / Khách hàng chia phần còn lại; đo 1366 / 1440 / 1920 không tràn, không cuộn ngang.
 - Soát vé: ô "Chi nhánh soát vé" chỉ để cảnh báo (không gửi lên máy chủ; cho vào / xác nhận luôn theo chi nhánh của đơn); lưu trên máy (localStorage); Super Admin mặc định "Mọi chi nhánh (không cảnh báo)"; nhân viên 1 chi nhánh chỉ thấy tên; khi lệch chi nhánh: viền vàng + nút "Tôi đang soát vé tại <chi nhánh của vé>" + ô thu phóng 2 nhịp / 2 s, nghỉ 1 s, dừng khi nhấn nút hoặc nhấn / focus ô (trước đây danh sách thả xuống trượt theo ô — thấy trong video user).
 - Admin preview `2046007d`, admin live `07649a4d`, `main` / `preview` = `74084265`. Quay lại admin: `caf01d74`.
+- **D9** (04/12, `faea0bba`): từ màn 1700px Chi nhánh dừng ở 16%, Doanh thu 140px, Thời gian 190px (1920: 255 / 401 / 140 / 190; 1440 không đổi). Admin preview `cb2a5e34`, live `fb36415a`; quay lại `07649a4d`.
 
 ---
 
