@@ -424,9 +424,19 @@ export default function TicketCheckContent() {
       currentBranchId &&
       Number(ticketInfo.branch_id) !== Number(currentBranchId)
   );
+  // The branch box beats until the checker does something: changes the branch (a new key), or clicks any button on the
+  // page (let in, confirm, clear, look up). The same ticket at the same branch then stays still.
+  const branchHintKey = isBranchMismatch ? `${ticketInfo?.id ?? ''}_${currentBranchId ?? ''}` : '';
+  const [branchHintStoppedKey, setBranchHintStoppedKey] = useState('');
+  const isBranchHintBeating = isBranchMismatch && branchHintKey !== branchHintStoppedKey;
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8 pb-20 animate-in fade-in duration-500">
+    <div
+      className="max-w-7xl mx-auto space-y-8 pb-20 animate-in fade-in duration-500"
+      onClickCapture={(event) => {
+        if (isBranchHintBeating && (event.target as HTMLElement).closest('button')) setBranchHintStoppedKey(branchHintKey);
+      }}
+    >
       <PageHeader
         title="Soát vé"
         description="Nhập mã đặt vé hoặc nội dung chuyển khoản để tra cứu đơn và trạng thái vé."
@@ -436,13 +446,9 @@ export default function TicketCheckContent() {
               // Amber ring while the ticket is of another branch: the warning points here to change the branch
               <div
                 id="div_ticket_check_branch"
-                // key: the three beats replay for each new ticket of another branch
-                key={isBranchMismatch ? `mismatch_${ticketInfo?.id ?? ''}_${currentBranchId ?? ''}` : 'match'}
-                className={`flex h-10 items-center gap-2 rounded-xl border bg-white px-3 shadow-sm transition-shadow ${
-                  isBranchMismatch
-                    ? 'origin-right border-amber-400 ring-4 ring-amber-200 motion-safe:animate-attention-pulse'
-                    : 'border-slate-200'
-                }`}
+                className={`flex h-10 origin-right items-center gap-2 rounded-xl border bg-white px-3 shadow-sm transition-shadow ${
+                  isBranchMismatch ? 'border-amber-400 ring-4 ring-amber-200' : 'border-slate-200'
+                } ${isBranchHintBeating ? 'motion-safe:animate-attention-pulse' : ''}`}
               >
                 <Building2 className="h-4 w-4 shrink-0 text-blue-600" />
                 <span className="shrink-0 text-xs font-semibold text-slate-600">Chi nhánh soát vé:</span>

@@ -98,12 +98,12 @@ export default {
             height: '0'
           }
         },
-        // Grows and shrinks back: points the eye at a box to change (ticket check branch box)
+        // Two beats in 2 s, then 1 s still: points the eye at a box to change (ticket check branch box)
         'attention-pulse': {
-          '0%, 100%': {
+          '0%, 33.3%, 66.6%, 100%': {
             transform: 'scale(1)'
           },
-          '50%': {
+          '16.6%, 50%': {
             transform: 'scale(1.06)'
           }
         }
@@ -111,8 +111,8 @@ export default {
       animation: {
         'accordion-down': 'accordion-down 0.2s ease-out',
         'accordion-up': 'accordion-up 0.2s ease-out',
-        // Three beats, then still: enough to be seen, not a distraction while checking tickets
-        'attention-pulse': 'attention-pulse 0.7s ease-in-out 3'
+        // Repeats until the page stops it (the ticket check stops it at the first action)
+        'attention-pulse': 'attention-pulse 3s ease-in-out infinite'
       }
     }
   },
