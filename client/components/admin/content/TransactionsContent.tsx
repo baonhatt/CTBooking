@@ -803,15 +803,16 @@ export default function TransactionsContent({
               <TableRow className="hover:bg-transparent border-none">
                 {/* Fixed (measured on real rows 04/12): code, type, quantity, revenue, time, actions. The product takes 17%
                     (about its old 190px at 1440); branch and customer share the rest, so a wider screen widens only the
-                    three text columns */}
+                    three text columns. From 1700px the branch stops at 16% (its names are short) and revenue / time get
+                    the room (user 04/12) */}
                 <TableHead className={`w-[128px] px-2 text-center ${ADMIN_TH}`}>Mã đặt vé</TableHead>
-                <TableHead className={`px-2.5 ${ADMIN_TH}`}>Chi nhánh</TableHead>
+                <TableHead className={`px-2.5 min-[1700px]:w-[16%] ${ADMIN_TH}`}>Chi nhánh</TableHead>
                 <TableHead className={`px-2.5 ${ADMIN_TH}`}>Khách hàng</TableHead>
                 <TableHead className={`w-[86px] px-1 text-center ${ADMIN_TH}`}>Loại</TableHead>
                 <TableHead className={`w-[17%] px-2.5 ${ADMIN_TH}`}>Sản phẩm</TableHead>
                 <TableHead className={`w-[44px] whitespace-nowrap px-1 text-center ${ADMIN_TH}`}>SL</TableHead>
-                <TableHead className={`w-[116px] px-2 text-right ${ADMIN_TH}`}>Doanh thu</TableHead>
-                <TableHead className={`w-[150px] px-2 ${ADMIN_TH}`}>Thời gian</TableHead>
+                <TableHead className={`w-[116px] px-2 text-right min-[1700px]:w-[140px] ${ADMIN_TH}`}>Doanh thu</TableHead>
+                <TableHead className={`w-[150px] px-2 min-[1700px]:w-[190px] ${ADMIN_TH}`}>Thời gian</TableHead>
                 <TableHead className={`w-[80px] pl-1 pr-3 text-right ${ADMIN_TH}`}>{ADMIN_TEXT.actionColumn}</TableHead>
               </TableRow>
             </TableHeader>
