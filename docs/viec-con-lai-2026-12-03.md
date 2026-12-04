@@ -47,6 +47,11 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 
 **Điền số tiền cho dòng "Dữ liệu cũ" (03/12 ~11:15, user đồng ý):** sổ tiền có 53 dòng `legacy` (đơn trả trước khi có sổ tiền 30/11, dữ liệu cũ chỉ lưu mã `FT…`, không lưu số tiền → màn hình "Không rõ số tiền"). Đối chiếu file xuất SePay `Lich_su_giao_dich_2026-12-03.xlsx` (40 giao dịch): **27** khớp (26 theo mã tham chiếu, 1 theo mã đơn trong nội dung), số tiền đều bằng giá đơn → điền `amount`, `sepay_id`, `content`, `transfer_at`, ghi chú "lấy từ sao kê SePay (đối chiếu 03/12/2026)"; tổng 13.614.500 đ. 26 dòng còn lại không có trong file → vẫn trống. 13 giao dịch trong file không gắn đơn (chuyển thử 2.000 đ, nội dung tự do, mã đơn đầu năm không còn trong DB) — user: bỏ qua. Sao lưu `db_backup/live-20261203-1114-before-legacy-amounts.sql`, mốc `db_backup/live-20261203-1114-bookmark.txt`, lệnh đã chạy `db_backup/live-20261203-1114-fill-legacy-amounts.sql`; thử trước trên local; `check-payments --remote` không lỗi.
 
+**D8 — admin, lên live 04/12** (user đồng ý), commit `8cfe5bfc..74084265`, chỉ admin:
+- Bảng Đơn hàng: cột ngắn cố định đo theo dữ liệu thật (Mã 128, Loại 86, SL 44, Doanh thu 116 canh phải, Thời gian 150, Thao tác 80), Sản phẩm 17%, Chi nhánh / Khách hàng chia phần còn lại; đo 1366 / 1440 / 1920 không tràn, không cuộn ngang.
+- Soát vé: ô "Chi nhánh soát vé" chỉ để cảnh báo (không gửi lên máy chủ; cho vào / xác nhận luôn theo chi nhánh của đơn); lưu trên máy (localStorage); Super Admin mặc định "Mọi chi nhánh (không cảnh báo)"; nhân viên 1 chi nhánh chỉ thấy tên; khi lệch chi nhánh: viền vàng + nút "Tôi đang soát vé tại <chi nhánh của vé>" + ô thu phóng 2 nhịp / 2 s, nghỉ 1 s, dừng khi nhấn nút hoặc nhấn / focus ô (trước đây danh sách thả xuống trượt theo ô — thấy trong video user).
+- Admin preview `2046007d`, admin live `07649a4d`, `main` / `preview` = `74084265`. Quay lại admin: `caf01d74`.
+
 ---
 
 ## 1. Theo dõi trên live (ngay đầu ngày)
