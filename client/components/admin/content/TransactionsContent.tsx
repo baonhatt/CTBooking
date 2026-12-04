@@ -795,22 +795,24 @@ export default function TransactionsContent({
 
       {/* Bảng dữ liệu đã tối ưu cột */}
       <div className={`${ADMIN_CARD} overflow-hidden`}>
-        {/* Fixed column widths, so long names wrap inside their column; narrow screens scroll sideways */}
+        {/* Short columns have a fixed width; branch, customer and product take what is left, so a wider screen widens
+            only them. Below 1040px the table scrolls sideways */}
         <div className="overflow-x-auto">
-          <Table className="w-full min-w-[1034px] table-fixed">
+          <Table className="w-full min-w-[1040px] table-fixed">
             <TableHeader className={ADMIN_TABLE_HEAD}>
               <TableRow className="hover:bg-transparent border-none">
-                {/* Small columns (type, quantity, actions) are kept narrow; the space goes to the branch,
-                    customer and product, which hold long names */}
-                <TableHead className={`w-[100px] px-2 text-center ${ADMIN_TH}`}>Mã đặt vé</TableHead>
-                <TableHead className={`w-[150px] px-2.5 ${ADMIN_TH}`}>Chi nhánh</TableHead>
-                <TableHead className={`w-[160px] px-2.5 ${ADMIN_TH}`}>Khách hàng</TableHead>
-                <TableHead className={`w-[84px] px-1 text-center ${ADMIN_TH}`}>Loại</TableHead>
-                <TableHead className={`w-[190px] px-2.5 ${ADMIN_TH}`}>Sản phẩm</TableHead>
-                <TableHead className={`w-[40px] whitespace-nowrap px-1 text-center ${ADMIN_TH}`}>SL</TableHead>
-                <TableHead className={`w-[100px] px-2 ${ADMIN_TH}`}>Doanh thu</TableHead>
-                <TableHead className={`w-[138px] px-2 ${ADMIN_TH}`}>Thời gian</TableHead>
-                <TableHead className={`w-[72px] pl-1 pr-3 text-right ${ADMIN_TH}`}>{ADMIN_TEXT.actionColumn}</TableHead>
+                {/* Fixed (measured on real rows 04/12): code, type, quantity, revenue, time, actions. The product takes 17%
+                    (about its old 190px at 1440); branch and customer share the rest, so a wider screen widens only the
+                    three text columns */}
+                <TableHead className={`w-[128px] px-2 text-center ${ADMIN_TH}`}>Mã đặt vé</TableHead>
+                <TableHead className={`px-2.5 ${ADMIN_TH}`}>Chi nhánh</TableHead>
+                <TableHead className={`px-2.5 ${ADMIN_TH}`}>Khách hàng</TableHead>
+                <TableHead className={`w-[86px] px-1 text-center ${ADMIN_TH}`}>Loại</TableHead>
+                <TableHead className={`w-[17%] px-2.5 ${ADMIN_TH}`}>Sản phẩm</TableHead>
+                <TableHead className={`w-[44px] whitespace-nowrap px-1 text-center ${ADMIN_TH}`}>SL</TableHead>
+                <TableHead className={`w-[116px] px-2 text-right ${ADMIN_TH}`}>Doanh thu</TableHead>
+                <TableHead className={`w-[150px] px-2 ${ADMIN_TH}`}>Thời gian</TableHead>
+                <TableHead className={`w-[80px] pl-1 pr-3 text-right ${ADMIN_TH}`}>{ADMIN_TEXT.actionColumn}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -896,7 +898,7 @@ export default function TransactionsContent({
                         <TableCell className="text-center font-semibold text-slate-800 text-xs px-1">
                           {t.ticketCount}
                         </TableCell>
-                        <TableCell className="font-bold text-blue-700 text-xs px-2 whitespace-nowrap">
+                        <TableCell className="font-bold text-blue-700 text-xs px-2 whitespace-nowrap text-right">
                           <div>{formatVnd(t.totalPrice)}</div>
                           {t.voucher_discount_amount && t.voucher_discount_amount > 0 ? (
                             <div className="text-[11px] text-emerald-600 font-medium">

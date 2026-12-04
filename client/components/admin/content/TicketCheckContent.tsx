@@ -54,6 +54,9 @@ import { differenceInDays } from 'date-fns';
 import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import { useSearchParams } from 'react-router-dom';
 
+/** This computer's branch of the ticket check (a counter keeps its branch after a reload) */
+const TICKET_CHECK_BRANCH_KEY = 'cinesphere_ticket_check_branch';
+
 // How the latest confirmation email of an order is shown to staff
 const EMAIL_STATE_LABEL: Record<string, string> = {
   sent: 'đã gửi',
@@ -195,25 +198,45 @@ export default function TicketCheckContent() {
   const [searchParams] = useSearchParams();
   const initCode = searchParams.get('code');
 
-  // Branch state
+  // BRANCH WHERE THE TICKETS ARE CHECKED
+  // Only compared with the ticket's branch to show the "other branch" warning; nothing is sent to the server (paying and
+  // letting in always act on the order itself). Saved on this computer, so a counter keeps its branch after a reload.
+  // The Super Admin starts on "every branch" (no warning); a staff member of one branch has nothing to choose.
+  const isSuperAdmin = useIsSuperAdmin();
   const [branches, setBranches] = useState<any[]>([]);
   const [currentBranchId, setCurrentBranchId] = useState<number | null>(null);
 
-  // Load branch options
+  const chooseBranch = (branchId: number | null) => {
+    setCurrentBranchId(branchId);
+    try {
+      if (branchId) localStorage.setItem(TICKET_CHECK_BRANCH_KEY, String(branchId));
+      else localStorage.removeItem(TICKET_CHECK_BRANCH_KEY);
+    } catch {
+      // Storage blocked (private window): the choice lasts until the page is reloaded
+    }
+  };
+
+  // Load branch options, then the branch saved on this computer if it is still one of them
   useEffect(() => {
     (async () => {
       try {
         const res = await getAdminBranchOptions();
         const items = res?.items || [];
         setBranches(items);
-        if (items.length > 0) {
-          setCurrentBranchId(items[0].id);
+        let savedId: number | null = null;
+        try {
+          savedId = Number(localStorage.getItem(TICKET_CHECK_BRANCH_KEY)) || null;
+        } catch {
+          savedId = null;
         }
+        if (savedId && items.some((branch: any) => Number(branch.id) === savedId)) setCurrentBranchId(savedId);
+        else if (!isSuperAdmin && items.length > 0) setCurrentBranchId(items[0].id);
+        else setCurrentBranchId(null);
       } catch (e) {
         console.error('Failed to load branch options:', e);
       }
     })();
-  }, []);
+  }, [isSuperAdmin]);
 
   // States cho Alert Dialog
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -232,7 +255,6 @@ export default function TicketCheckContent() {
     if (confirmOpen && confirmType === 'payment') setPaymentNote('');
   }, [confirmOpen, confirmType]);
 
-  const isSuperAdmin = useIsSuperAdmin();
   const permissions = useStaffPermissions();
 
   const hasPermission = (module: string, action: string) => {
@@ -411,14 +433,26 @@ export default function TicketCheckContent() {
         actions={
           <>
             {branches.length > 0 && (
-              <div className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 shadow-sm">
+              // Amber ring while the ticket is of another branch: the warning points here to change the branch
+              <div
+                id="div_ticket_check_branch"
+                className={`flex h-10 items-center gap-2 rounded-xl border bg-white px-3 shadow-sm transition-shadow ${
+                  isBranchMismatch ? 'border-amber-400 ring-4 ring-amber-200' : 'border-slate-200'
+                }`}
+              >
                 <Building2 className="h-4 w-4 shrink-0 text-blue-600" />
-                <span className="shrink-0 text-xs font-semibold text-slate-600">Chi nhánh hiện tại:</span>
+                <span className="shrink-0 text-xs font-semibold text-slate-600">Chi nhánh soát vé:</span>
+                {!isSuperAdmin && branches.length === 1 ? (
+                  // One branch: nothing to choose, the name only
+                  <span className="text-xs font-bold text-slate-800">{branches[0].name}</span>
+                ) : (
                 <select
                   value={currentBranchId || ''}
-                  onChange={(e) => setCurrentBranchId(Number(e.target.value))}
+                  onChange={(e) => chooseBranch(e.target.value ? Number(e.target.value) : null)}
+                  aria-label="Chi nhánh soát vé"
                   className="cursor-pointer bg-transparent pr-2 text-xs font-bold text-slate-800 focus:outline-none"
                 >
+                  {isSuperAdmin && <option value="">Mọi chi nhánh (không cảnh báo)</option>}
                   {branches.map((b) => {
                     const bId = b.id;
                     return (
@@ -428,6 +462,7 @@ export default function TicketCheckContent() {
                     );
                   })}
                 </select>
+                )}
               </div>
             )}
             <Button
@@ -526,6 +561,24 @@ export default function TicketCheckContent() {
                 <p className="text-xs sm:text-sm text-amber-800 leading-relaxed">
                   Vé này thuộc <span className="font-black underline bg-amber-200/70 px-1 rounded">{ticketInfo.branch_name || 'một chi nhánh khác'}</span>, nhưng bạn đang tra cứu tại <span className="font-black underline bg-amber-200/70 px-1 rounded">{currentBranchName}</span>. Bạn vẫn xác nhận được nếu khách đúng là chủ vé.
                 </p>
+                {/* Where to change it: the "Chi nhánh soát vé" box at the top (ringed in amber), or one click when the
+                    staff member really is at the ticket's branch */}
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  {branches.some((branch) => Number(branch.id) === Number(ticketInfo.branch_id)) && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 rounded-lg border-amber-400 bg-white text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                      onClick={() => chooseBranch(Number(ticketInfo.branch_id))}
+                    >
+                      Tôi đang soát vé tại {ticketInfo.branch_name || 'chi nhánh của vé'}
+                    </Button>
+                  )}
+                  <span className="text-xs text-amber-800">
+                    hoặc đổi ở ô <span className="font-semibold">Chi nhánh soát vé</span> phía trên (viền vàng).
+                  </span>
+                </div>
               </div>
             </Alert>
           )}
