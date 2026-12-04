@@ -424,8 +424,8 @@ export default function TicketCheckContent() {
       currentBranchId &&
       Number(ticketInfo.branch_id) !== Number(currentBranchId)
   );
-  // The branch box beats until the checker does something: changes the branch (a new key), or clicks any button on the
-  // page (let in, confirm, clear, look up). The same ticket at the same branch then stays still.
+  // The branch box beats until the checker does something: changes the branch (a new key), presses any button on the
+  // page (let in, confirm, clear, look up) or opens the branch box. The same ticket at the same branch then stays still.
   const branchHintKey = isBranchMismatch ? `${ticketInfo?.id ?? ''}_${currentBranchId ?? ''}` : '';
   const [branchHintStoppedKey, setBranchHintStoppedKey] = useState('');
   const isBranchHintBeating = isBranchMismatch && branchHintKey !== branchHintStoppedKey;
@@ -433,8 +433,15 @@ export default function TicketCheckContent() {
   return (
     <div
       className="max-w-7xl mx-auto space-y-8 pb-20 animate-in fade-in duration-500"
-      onClickCapture={(event) => {
-        if (isBranchHintBeating && (event.target as HTMLElement).closest('button')) setBranchHintStoppedKey(branchHintKey);
+      // Stops before the action happens: a press on a button, or on the branch box (its open list follows the box,
+      // so a beating box made the list slide left and right, 04/12), or the keyboard reaching that box
+      onPointerDownCapture={(event) => {
+        if (isBranchHintBeating && (event.target as HTMLElement).closest('button, select')) {
+          setBranchHintStoppedKey(branchHintKey);
+        }
+      }}
+      onFocusCapture={(event) => {
+        if (isBranchHintBeating && (event.target as HTMLElement).tagName === 'SELECT') setBranchHintStoppedKey(branchHintKey);
       }}
     >
       <PageHeader
