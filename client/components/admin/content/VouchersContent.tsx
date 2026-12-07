@@ -913,10 +913,11 @@ export default function VouchersContent(props: Props) {
     }, [isEditOpen, editData, isPermanent, initial_form_snapshot]);
 
     // Called by AdminDialog after the unsaved-changes prompt (if any) was accepted
+    // The form keeps its data while the dialog fades out (clearing it flashed "Thêm voucher VR" and empty fields);
+    // opening the dialog always sets fresh data
     const close_edit_dialog = () => {
         setAskDiscardEdit(false);
         setIsEditOpen(false);
-        setEditData({});
     };
 
     // The footer "Hủy" button: ask first when the form has unsaved changes
@@ -1135,7 +1136,6 @@ export default function VouchersContent(props: Props) {
             }
             setConfirmSaveData(null);
             setIsEditOpen(false);
-            setEditData(null);
             onRefresh();
         } catch (err: any) {
             const message = err.message || 'Không lưu được voucher';
