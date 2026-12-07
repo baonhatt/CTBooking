@@ -53,6 +53,13 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Admin preview `2046007d`, admin live `07649a4d`, `main` / `preview` = `74084265`. Quay lại admin: `caf01d74`.
 - **D9** (04/12, `faea0bba`): từ màn 1700px Chi nhánh dừng ở 16%, Doanh thu 140px, Thời gian 190px (1920: 255 / 401 / 140 / 190; 1440 không đổi). Admin preview `cb2a5e34`, live `fb36415a`; quay lại `07649a4d`.
 
+**Đợt bố cục 07/12/2026 — lên preview + live (user đồng ý sau khi review local)**, `a5ec628a..c60785c7`, không migration, không ghi DB live:
+- `d0c028c3` (phiên "Rà và thiết kế lại bố cục đơn vé"): modal Chi tiết đơn admin (phương án A: mã đơn trên tiêu đề, dải 4 số, Lịch sử đơn từ đơn + sổ tiền + nhật ký + email_logs, "Mở ở Soát vé"); web khách /booking (thẻ Thanh toán dính, form trước), /qr-payment (phone: QR đầu trang + Lưu ảnh QR + Số tiền / Nội dung CK + cảnh báo trong màn đầu; desktop: Hủy / Kiểm tra trên thanh dính), trang kết quả (Xem vé của tôi / Tạo tài khoản theo `has_account` của đơn). API trạng thái đơn thêm `has_account`, `expiry_date` (chỉ đơn đã trả).
+- `e6a964e2..c60785c7` (phiên "Bố cục admin đợt 2"): Soát vé ưu tiên desktop (kết luận + khách + nút trong màn đầu, đơn hết hạn hiện đúng); Việc cần xử lý (API mới `GET /api/admin/unmatched-transfers/:id/suggestions` gợi ý đơn khi gán, cột Nhận/cần ghi chênh, hoàn tiền điền sẵn); Voucher (form 2 cột cân, doanh thu + nhân viên bán); Thư viện media; Chi nhánh (tab thật, số phim/gói/đơn chờ/vé chưa dùng); Lịch chiếu (lưới giờ); Nhật ký (cột Thiết bị, bỏ IP); Khách hàng (Tổng chi); Vai trò; Bảng điều khiển 1024; sửa nhỏ Phim/Gói/Bài viết/Nhân viên/Cài đặt.
+- Preview: backend `5f519173`, admin `b5fbe964`, web `ece2db81`. Live: backend `db00a90f`, admin `641df80f`, web `1b6d13b9`; `main` / `preview` = `c60785c7`. Kiểm: các trang 200, API mới 401 khi chưa đăng nhập, trang QR mới có trên live, `check-payments --remote` không lỗi.
+- Quay lại: backend `37729a49`, admin `fb36415a`, web: bản production trước trên Cloudflare Pages.
+- Còn để ngỏ: (9) email khách rất dài làm bảng Khách hàng tràn nhẹ ở 1440 — đề xuất cắt "…". Dữ liệu giả local (ZZ*, tài khoản `zz-bo-cuc-taikhoan@example.com`, nhân viên id 7) vẫn giữ; lệnh dọn trong `ra-bo-cuc-tong/bao-cao.md` mục 5.5 và `phac-admin-dot2/huong-dan-review.md`.
+
 ---
 
 ## 1. Theo dõi trên live (ngay đầu ngày)
