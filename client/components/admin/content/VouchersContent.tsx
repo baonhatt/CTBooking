@@ -778,11 +778,11 @@ function VoucherConditionsCard({ voucher, branches }: { voucher: VoucherItem; br
                 )}
             </DetailRow>
             <div className="mt-2 border-t border-slate-100 pt-3">
-                <p className="text-xs font-semibold text-slate-500">Ghi chú nội bộ</p>
+                <p className="text-xs font-semibold text-slate-500">Mô tả cho khách</p>
                 {voucher.note ? (
                     <p className="mt-1 whitespace-pre-wrap break-words text-sm italic text-slate-700">{voucher.note}</p>
                 ) : (
-                    <p className="mt-1 text-sm text-slate-400">Không có ghi chú</p>
+                    <p className="mt-1 text-sm text-slate-400">Không có mô tả</p>
                 )}
             </div>
         </section>
