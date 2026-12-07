@@ -198,7 +198,7 @@ logsRouter.get('/api/admin/audit-logs', requireStaffAuth, requirePermission('aud
   }
 });
 
-// One audit line with its saved values and browser: the list leaves them out. Same right as the list.
+// One audit line with its saved values (the list leaves them out) and browser. Same right as the list.
 logsRouter.get('/api/admin/audit-logs/:id', requireStaffAuth, requirePermission('audit_logs', 'view'), async (c) => {
   try {
     const db = drizzle(c.env.cinema_db, { schema });

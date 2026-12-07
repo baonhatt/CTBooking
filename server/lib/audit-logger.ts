@@ -229,6 +229,8 @@ export async function getAuditLogsImpl(
       entityType: auditLogs.entityType,
       entityId: auditLogs.entityId,
       ipAddress: auditLogs.ipAddress,
+      // the browser, shown in words in the "Thiết bị" column
+      userAgent: auditLogs.userAgent,
       createdAt: auditLogs.createdAt,
       oldValues: auditLogs.oldValues,
       newValues: auditLogs.newValues

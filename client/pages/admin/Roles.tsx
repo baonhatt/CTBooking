@@ -274,12 +274,12 @@ export default function RolesPage() {
             <TableSkeleton />
           ) : (
             <Table className="min-w-[1000px] table-fixed">
-              {/* Fixed widths per column (846 px in all); the description takes whatever is left, about 210 px on a
-                  1366 px screen. The level label may wrap; created and updated dates share one column. */}
+              {/* Fixed widths per column (816 px in all); the description takes whatever is left, about 240 px on a
+                  1366 px screen. There is no level column: a default role is named after its level, so the level is
+                  shown under the name only when it differs. Created and updated dates share one column. */}
               <colgroup>
-                <col className="w-[140px]" />
+                <col className="w-[260px]" />
                 <col className="w-[110px]" />
-                <col className="w-[150px]" />
                 <col className="w-[96px]" />
                 <col className="w-[110px]" />
                 <col />
@@ -290,7 +290,6 @@ export default function RolesPage() {
                 <TableRow className="hover:bg-transparent">
                   <TableHead className={ADMIN_TH}>Tên vai trò</TableHead>
                   <TableHead className={ADMIN_TH}>Loại</TableHead>
-                  <TableHead className={ADMIN_TH}>Cấp độ</TableHead>
                   <TableHead className={`text-right ${ADMIN_TH}`}>Nhân viên</TableHead>
                   <TableHead className={ADMIN_TH}>Quyền</TableHead>
                   <TableHead className={ADMIN_TH}>Mô tả</TableHead>
@@ -305,6 +304,11 @@ export default function RolesPage() {
                       <span className="block truncate" title={roleDisplayName(role.name)}>
                         {roleDisplayName(role.name)}
                       </span>
+                      {roleLevelLabel(role.level) !== roleDisplayName(role.name) && (
+                        <span className="block truncate text-xs font-normal text-slate-500">
+                          Cấp độ: {roleLevelLabel(role.level)}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell>
                       {role.isSystem ? (
@@ -313,7 +317,6 @@ export default function RolesPage() {
                         <StatusBadge tone="info">Tùy chỉnh</StatusBadge>
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-normal leading-snug">{roleLevelLabel(role.level)}</TableCell>
                     <TableCell className="text-right tabular-nums">{role.staffCount || 0}</TableCell>
                     <TableCell>
                       Quyền: {role.permissionCount || 0}/{TOTAL_APPLICABLE_PERMISSIONS}

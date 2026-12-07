@@ -82,7 +82,7 @@ describe('audit log list and detail', () => {
     return db;
   }
 
-  it('lists without the saved values or the browser, with the record name worked out on the server', async () => {
+  it('lists without the saved values, with the browser and the record name worked out on the server', async () => {
     const result: any = await getAuditLogsImpl(makeLogsWithValues(), tables, { page: 1, pageSize: 20 });
     const byId = Object.fromEntries(result.items.map((row: any) => [row.id, row]));
 
@@ -90,7 +90,10 @@ describe('audit log list and detail', () => {
     expect(byId[2].entity_name).toBe('');
     expect(byId[3].entity_name).toBe('Lan');
     expect(byId[1].ipAddress).toBe('1.2.3.4');
-    for (const dropped of ['oldValues', 'newValues', 'userAgent', 'entityId']) expect(byId[1]).not.toHaveProperty(dropped);
+    // the browser goes with the line: the list shows it in words ("Thiết bị"); null when none was kept
+    expect(byId[1].userAgent).toBe('Mozilla/5.0');
+    expect(byId[2].userAgent).toBeNull();
+    for (const dropped of ['oldValues', 'newValues', 'entityId']) expect(byId[1]).not.toHaveProperty(dropped);
   });
 
   it('caps the page size at 100', async () => {

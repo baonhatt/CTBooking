@@ -3,10 +3,9 @@ import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { getUserById, setUserActive } from '@/lib/api';
 import type { AdminUserDetail, AdminUserRecentBooking } from '@/lib/api/users';
-import { isOrderItemDiscounted, orderItemLabel, orderItemsOf } from '@/lib/order-items';
-import { OrderItemMovieList } from '@/components/admin/common/OrderItemMovieList';
+import { orderItemName, orderItemsOf } from '@/lib/order-items';
 import { Search, RefreshCw, User, Copy, Lock, LockOpen } from 'lucide-react';
-import { formatVnDateTime, formatVnDate, formatVnd, paymentMethodLabel } from '@/lib/format';
+import { formatVnDateTime, formatVnDate, formatVnd } from '@/lib/format';
 import { useHasStaffPermission } from '@/hooks/useStaffPermission';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
@@ -55,7 +54,7 @@ const LOCK_BUTTON_CLASS =
 const UNLOCK_BUTTON_CLASS =
   'inline-flex h-10 items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 text-sm font-semibold text-emerald-600 transition-all hover:bg-emerald-50';
 
-// How a customer signs in, keyed by the stored login_type in lower case
+// How a customer signs in, keyed by the stored login_type in lower case (the detail names it when it is not Email)
 const LOGIN_TYPE_LABELS: Record<string, string> = { email: 'Email', google: 'Google' };
 
 /** "Email" / "Google" for a stored login_type in any case; an unknown value is shown as stored, no value reads "Email". */
@@ -64,39 +63,24 @@ const getLoginTypeLabel = (loginType?: string) => {
   return LOGIN_TYPE_LABELS[stored.toLowerCase()] || stored;
 };
 
-// One "label ... value" line of the info panels
-function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+// One cell of the account info grid: the label above its value
+function InfoCell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-slate-100 py-2 last:border-b-0">
-      <span className="shrink-0 text-xs font-medium text-slate-500">{label}</span>
-      <span className="min-w-0 break-words text-right text-sm text-slate-900">{children}</span>
+    <div className="min-w-0">
+      <p className="text-xs font-medium text-slate-500">{label}</p>
+      <div className="mt-0.5 break-words text-sm font-medium text-slate-900">{children}</div>
     </div>
   );
+}
+
+/** "VÉ XEM PHIM 1 NGƯỜI ×1, VR 1 ×2": the packages of a recent order on one line, read from the order's lines */
+function recentBookingPackagesText(booking: AdminUserRecentBooking): string {
+  const lines = orderItemsOf(booking);
+  if (lines.length === 0) return 'Không có chi tiết gói vé';
+  return lines.map((line) => `${orderItemName(line)} ×${Number(line.quantity || 0)}`).join(', ');
 }
 
 // A boxed number of the booking statistics
-/**
- * The packages of a recent order, one per line ("Gói A (x2)"), with the movies of each movie line underneath.
- * Read from the order's lines.
- */
-function RecentBookingPackages({ booking }: { booking: AdminUserRecentBooking }) {
-  const lines = orderItemsOf(booking);
-  if (lines.length === 0) {
-    return <>Không có chi tiết gói vé</>;
-  }
-  return (
-    <div className="space-y-1">
-      {lines.map((line, position) => (
-        <div key={line.id ?? position} className="leading-tight">
-          <span>{orderItemLabel(line)}</span>
-          {isOrderItemDiscounted(line) ? <span className="ml-1.5 text-[11px] font-bold text-rose-600">Được giảm</span> : null}
-          <OrderItemMovieList item={line} className="text-xs" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function StatTile({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className={`${ADMIN_CARD} p-4`}>
@@ -282,14 +266,15 @@ export default function UsersContent({
     </RowActions>
   );
 
+  // The name may wrap to a second line (never word by word), so the table fits the screen at 1440 with every column shown
   const renderUserRow = (u: any) => (
     <TableRow key={u.id} className="h-[52px] border-b border-slate-200 transition-colors hover:bg-slate-50">
-      <TableCell>
+      <TableCell className="whitespace-normal">
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-600">
             {u.fullname?.charAt(0).toUpperCase() || <User size={14} />}
           </div>
-          <span className="font-semibold text-slate-900">{u.fullname}</span>
+          <span className="min-w-[9rem] font-semibold text-slate-900">{u.fullname}</span>
         </div>
       </TableCell>
       <TableCell>
@@ -301,17 +286,17 @@ export default function UsersContent({
       <TableCell className="text-center">
         <StatusBadge status={u.is_active ? 'active' : 'locked'} />
       </TableCell>
-      <TableCell>
-        <span className="text-xs font-medium text-slate-600">{getLoginTypeLabel(u.login_type)}</span>
-      </TableCell>
       <TableCell className="text-center text-sm font-semibold text-slate-700">{u.total_bookings ?? 0}</TableCell>
-      <TableCell>
+      <TableCell className="whitespace-nowrap text-right text-sm font-semibold text-slate-900">{formatVnd(u.total_spent ?? 0)}</TableCell>
+      <TableCell className="whitespace-nowrap">
         <span className="text-xs font-medium text-slate-600">
           {u.last_booking_at ? formatVnDateTime(u.last_booking_at) : 'Chưa đặt'}
         </span>
       </TableCell>
-      <TableCell className="hidden 2xl:table-cell">
-        <span className="text-xs font-medium text-slate-600">{formatVnDateTime(u.created_at)}</span>
+      <TableCell className="whitespace-nowrap">
+        <span className="text-xs font-medium text-slate-600" title={formatVnDateTime(u.created_at)}>
+          {formatVnDate(u.created_at)}
+        </span>
       </TableCell>
       <TableCell className="pr-4 text-right">{renderRowActions(u)}</TableCell>
     </TableRow>
@@ -326,17 +311,20 @@ export default function UsersContent({
         <EmptyState title="Chưa có khách hàng nào" />
       );
     }
+    // Cells a little tighter than the default (as on the ticket package list), so the 8 columns fit at 1440
     return (
-      <Table>
+      <Table className="[&_td]:px-3 [&_th]:px-3">
         <TableHeader className={ADMIN_TABLE_HEAD}>
           <TableRow className="border-none hover:bg-transparent">
             <TableHead className={`${ADMIN_TH} py-3`}>Khách hàng</TableHead>
             <TableHead className={`${ADMIN_TH} py-3`}>Email &amp; SĐT</TableHead>
             <TableHead className={`${ADMIN_TH} py-3 text-center`}>Trạng thái</TableHead>
-            <TableHead className={`${ADMIN_TH} py-3`}>Cách đăng nhập</TableHead>
             <TableHead className={`${ADMIN_TH} py-3 text-center`}>Lượt đặt</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3 text-right`} title="Tổng tiền các đơn đã thanh toán">
+              Tổng chi
+            </TableHead>
             <TableHead className={`${ADMIN_TH} py-3`}>Đặt gần nhất</TableHead>
-            <TableHead className={`hidden 2xl:table-cell ${ADMIN_TH} py-3`}>Ngày tạo</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3`}>Ngày tạo</TableHead>
             <TableHead className={`${ADMIN_TH} py-3 pr-4 text-right`}>{ADMIN_TEXT.actionColumn}</TableHead>
           </TableRow>
         </TableHeader>
@@ -358,37 +346,41 @@ export default function UsersContent({
     </button>
   );
 
-  const renderAccountInfo = () => (
-    <div className={`${ADMIN_CARD} p-5`}>
-      <h3 className="mb-2 text-sm font-bold text-slate-800">Thông tin tài khoản</h3>
-      <InfoRow label="Họ và tên">
-        <span className="font-semibold">{userDetails.fullname}</span>
-      </InfoRow>
-      <InfoRow label="Email">
-        <span className="inline-flex items-center gap-1">
-          <span className="break-all">{userDetails.email || 'Chưa cập nhật'}</span>
-          {userDetails.email && renderCopyButton(userDetails.email, 'email')}
-        </span>
-      </InfoRow>
-      <InfoRow label="Số điện thoại">
-        <span className="inline-flex items-center gap-1">
-          <span>{userDetails.phone || 'Chưa cập nhật'}</span>
-          {userDetails.phone && renderCopyButton(userDetails.phone, 'số điện thoại')}
-        </span>
-      </InfoRow>
-      <InfoRow label="Giới tính">
-        {userDetails.gender
-          ? GENDER_LABELS[String(userDetails.gender).toLowerCase()] || userDetails.gender
-          : 'Chưa cập nhật'}
-      </InfoRow>
-      <InfoRow label="Ngày sinh">{userDetails.dob ? formatVnDate(userDetails.dob) : 'Chưa cập nhật'}</InfoRow>
-      <InfoRow label="Cách đăng nhập">{getLoginTypeLabel(userDetails.login_type)}</InfoRow>
-      <InfoRow label="Ngày tạo tài khoản">
-        {userDetails.account_created_at ? formatVnDateTime(userDetails.account_created_at) : '-'}
-      </InfoRow>
-      <InfoRow label="Cập nhật lần cuối">{formatVnDateTime(userDetails.user_updated_at)}</InfoRow>
-    </div>
-  );
+  // ACCOUNT INFO: a 3-column grid (1 on a phone), each label above its value
+  const renderAccountInfo = () => {
+    const genderLabel = userDetails.gender
+      ? GENDER_LABELS[String(userDetails.gender).toLowerCase()] || userDetails.gender
+      : 'Chưa cập nhật';
+    const dobLabel = userDetails.dob ? formatVnDate(userDetails.dob) : 'Chưa cập nhật';
+    const loginTypeLabel = getLoginTypeLabel(userDetails.login_type);
+    return (
+      <div className={`${ADMIN_CARD} p-5`}>
+        <h3 className="mb-3 text-sm font-bold text-slate-800">Thông tin tài khoản</h3>
+        <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-3">
+          <InfoCell label="Họ và tên">{userDetails.fullname}</InfoCell>
+          <InfoCell label="Email">
+            <span className="inline-flex max-w-full items-center gap-1">
+              <span className="min-w-0 break-all">{userDetails.email || 'Chưa cập nhật'}</span>
+              {userDetails.email && renderCopyButton(userDetails.email, 'email')}
+            </span>
+          </InfoCell>
+          <InfoCell label="Số điện thoại">
+            <span className="inline-flex items-center gap-1">
+              <span className="tabular-nums">{userDetails.phone || 'Chưa cập nhật'}</span>
+              {userDetails.phone && renderCopyButton(userDetails.phone, 'số điện thoại')}
+            </span>
+          </InfoCell>
+          <InfoCell label="Giới tính · Ngày sinh">{`${genderLabel} · ${dobLabel}`}</InfoCell>
+          <InfoCell label="Ngày tạo tài khoản">
+            {userDetails.account_created_at ? formatVnDateTime(userDetails.account_created_at) : '-'}
+          </InfoCell>
+          <InfoCell label="Cập nhật lần cuối">{formatVnDateTime(userDetails.user_updated_at)}</InfoCell>
+          {/* Almost every customer signs in by email, so the way in is named only when it is another one */}
+          {loginTypeLabel !== LOGIN_TYPE_LABELS.email && <InfoCell label="Cách đăng nhập">{loginTypeLabel}</InfoCell>}
+        </div>
+      </div>
+    );
+  };
 
   const renderBookingStats = () => (
     <div className="space-y-3">
@@ -406,8 +398,44 @@ export default function UsersContent({
     </div>
   );
 
+  // RECENT ORDERS: one line per order (code, packages, date, amount, status); on a phone the line wraps into 3 rows.
+  // An order that never got a booking code (unpaid, failed) shows its transfer content instead.
+  const renderRecentBookingCode = (booking: AdminUserRecentBooking) => {
+    if (booking.booking_code) return <CodeText>{booking.booking_code}</CodeText>;
+    if (booking.pay_txt_code) {
+      return (
+        <CodeText className="text-slate-500" title="Nội dung chuyển khoản (đơn chưa có mã đặt vé)">
+          {booking.pay_txt_code}
+        </CodeText>
+      );
+    }
+    return '-';
+  };
+
+  const renderRecentBookingRow = (booking: AdminUserRecentBooking, row_no: number) => {
+    const packagesText = recentBookingPackagesText(booking);
+    return (
+      <li
+        key={booking.id ?? row_no}
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 sm:grid-cols-[9.5rem_minmax(0,1fr)_7.5rem_6.5rem_7rem]"
+      >
+        <span className="order-1 min-w-0 truncate text-xs text-slate-800 sm:order-none">{renderRecentBookingCode(booking)}</span>
+        <span className="order-3 col-span-2 min-w-0 truncate text-sm text-slate-800 sm:order-none sm:col-span-1" title={packagesText}>
+          {packagesText}
+        </span>
+        <span className="order-4 whitespace-nowrap text-xs text-slate-500 sm:order-none">{formatVnDateTime(booking.created_at)}</span>
+        <span className="order-5 whitespace-nowrap text-right text-sm font-semibold text-slate-900 sm:order-none">
+          {formatVnd(booking.total_price ?? 0)}
+        </span>
+        <span className="order-2 text-right sm:order-none">
+          <StatusBadge status={booking.payment_status || 'unknown'} />
+        </span>
+      </li>
+    );
+  };
+
   const renderRecentBookings = () => {
-    const bookings: any[] = userDetails.recent_bookings || [];
+    const bookings: AdminUserRecentBooking[] = userDetails.recent_bookings || [];
     return (
       <div className="space-y-3">
         <h3 className="text-sm font-bold text-slate-800">Đơn đặt vé gần đây</h3>
@@ -415,36 +443,7 @@ export default function UsersContent({
           {bookings.length === 0 ? (
             <EmptyState title="Chưa có đơn đặt vé" />
           ) : (
-            <Table>
-              <TableHeader className={ADMIN_TABLE_HEAD}>
-                <TableRow className="border-none hover:bg-transparent">
-                  <TableHead className={`${ADMIN_TH} py-2`}>Mã đặt vé</TableHead>
-                  <TableHead className={`${ADMIN_TH} py-2`}>Phim / gói vé</TableHead>
-                  <TableHead className={`${ADMIN_TH} py-2 text-center`}>Số vé</TableHead>
-                  <TableHead className={`${ADMIN_TH} py-2`}>Thanh toán</TableHead>
-                  <TableHead className={`${ADMIN_TH} py-2 text-center`}>Trạng thái</TableHead>
-                  <TableHead className={`${ADMIN_TH} py-2 text-right`}>Thành tiền</TableHead>
-                  <TableHead className={`${ADMIN_TH} py-2`}>Ngày đặt</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {bookings.map((booking: any, row_no: number) => (
-                  <TableRow key={booking.booking_code || row_no} className="border-b border-slate-100">
-                    <TableCell className="text-xs text-slate-700">{booking.booking_code ? <CodeText>{booking.booking_code}</CodeText> : '-'}</TableCell>
-                    <TableCell className="text-sm font-medium text-slate-900">
-                      <RecentBookingPackages booking={booking} />
-                    </TableCell>
-                    <TableCell className="text-center text-sm text-slate-700">{booking.ticket_count}</TableCell>
-                    <TableCell className="text-sm text-slate-600">{paymentMethodLabel(booking.payment_method)}</TableCell>
-                    <TableCell className="text-center">
-                      <StatusBadge status={booking.payment_status || 'unknown'} />
-                    </TableCell>
-                    <TableCell className="text-right text-sm font-semibold text-slate-900">{formatVnd(booking.total_price ?? 0)}</TableCell>
-                    <TableCell className="text-xs text-slate-600">{formatVnDateTime(booking.created_at)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <ul className="divide-y divide-slate-100">{bookings.map(renderRecentBookingRow)}</ul>
           )}
         </div>
         <p className="text-xs text-slate-500">Hiển thị tối đa 10 đơn mới nhất, gồm cả đơn chưa thanh toán và đã hủy.</p>

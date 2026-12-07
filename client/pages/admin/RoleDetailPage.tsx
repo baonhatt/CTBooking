@@ -30,6 +30,11 @@ import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { ADMIN_BTN_OUTLINE, ADMIN_BTN_PRIMARY, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
 
+// Shorter column titles for the matrix head (the full wording stays in the tooltip and the screen-reader label)
+const MATRIX_HEADER_LABELS: Record<string, string> = {
+  toggle_status: 'Bật/tắt'
+};
+
 interface Role {
   id: number;
   name: string;
@@ -405,12 +410,18 @@ export default function RoleDetailPage() {
           ref={headerRef}
           className="sticky top-0 z-20 rounded-xl border border-slate-200 bg-white/95 p-4 shadow-sm backdrop-blur"
         >
+          {/* "Quay lại" has its own row, so the title and description keep the full width (a phone too) */}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => navigate('/roles')}
+            className="-ml-2 mb-2 h-8 rounded-xl px-2 text-slate-600"
+          >
+            <ArrowLeft className="mr-1 h-4 w-4" />
+            Quay lại
+          </Button>
           <div className="flex flex-wrap justify-between items-center gap-3">
-            <div className="flex items-center gap-3">
-              <Button variant="ghost" size="sm" onClick={() => navigate('/roles')} className="rounded-xl text-slate-600">
-                <ArrowLeft className="mr-1 h-4 w-4" />
-                Quay lại
-              </Button>
+            <div className="flex min-w-0 items-center gap-3">
               {isEditMode ? (
                 <div className="flex flex-wrap items-end gap-3">
                   <div>
@@ -554,9 +565,10 @@ export default function RoleDetailPage() {
                   {matrixActions.map((action) => (
                     <th
                       key={action}
+                      title={ACTION_LABELS[action] || action}
                       className="px-2 py-3 text-center text-xs font-bold text-slate-500 min-w-[72px] max-w-[96px] align-middle leading-tight border-r border-slate-200 last:border-r-0"
                     >
-                      {ACTION_LABELS[action] || action}
+                      {MATRIX_HEADER_LABELS[action] || ACTION_LABELS[action] || action}
                     </th>
                   ))}
                   <th className="px-3 py-3 text-left text-xs font-bold text-slate-500 min-w-[220px] align-middle border-r border-slate-200">

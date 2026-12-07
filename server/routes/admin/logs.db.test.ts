@@ -3,7 +3,7 @@ import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
 import { insertOrderLines } from '../../test-utils/order-rows';
 import { getEmailLogsImpl } from './email-logs';
-import { getUserByIdImpl } from './users';
+import { getUserByIdImpl, getUsersImpl } from './users';
 
 // Email logs and the customer detail on a real in-memory SQLite database.
 
@@ -35,7 +35,7 @@ describe('customer detail', () => {
     insertRows(raw, 'accounts', [{ id: 1, user_id: 3, email: 'an@example.com', password: 'secret-hash', login_type: 'email', is_active: 1, created_at: '2026-01-01' }]);
     insertRows(raw, 'movies', [{ id: 8, title: 'Phim A' }]);
     insertRows(raw, 'bookings', [
-      { id: 50, user_id: 3, booking_code: 'ABCD2345', ticket_count: 3, total_price: 200000, payment_method: 'vietqr', payment_status: 'paid', created_at: '2026-02-01' }
+      { id: 50, user_id: 3, booking_code: 'ABCD2345', pay_txt_code: 'CS501', ticket_count: 3, total_price: 200000, payment_method: 'vietqr', payment_status: 'paid', created_at: '2026-02-01' }
     ]);
     // The movies and packages of the order are its lines, as bought
     insertOrderLines(raw, [
@@ -77,6 +77,7 @@ describe('customer detail', () => {
       {
         id: 50,
         booking_code: 'ABCD2345',
+        pay_txt_code: 'CS501',
         items: expect.any(Array),
         ticket_count: 3,
         total_price: 200000,
@@ -86,5 +87,37 @@ describe('customer detail', () => {
       }
     ]);
     expect(JSON.stringify(detail)).not.toContain('secret-hash');
+  });
+});
+
+describe('customer list', () => {
+  it('gives each customer the money of their paid orders only (total_spent)', async () => {
+    const { db, raw } = makeSqliteDb(['users', 'accounts', 'bookings']);
+    insertRows(raw, 'users', [
+      { id: 3, fullname: 'An', created_at: '2026-01-02', updated_at: '2026-01-02' },
+      { id: 4, fullname: 'Bình', created_at: '2026-01-01', updated_at: '2026-01-01' }
+    ]);
+    insertRows(raw, 'accounts', [
+      { id: 1, user_id: 3, email: 'an@example.com', login_type: 'email', is_active: 1, created_at: '2026-01-02' },
+      { id: 2, user_id: 4, email: 'binh@example.com', login_type: 'email', is_active: 1, created_at: '2026-01-01' }
+    ]);
+    insertRows(raw, 'bookings', [
+      { id: 50, user_id: 3, total_price: 200000, payment_status: 'paid', created_at: '2026-02-01' },
+      { id: 51, user_id: 3, total_price: 80000, payment_status: 'paid', created_at: '2026-02-02' },
+      // not paid: counted as an order, not as money spent
+      { id: 52, user_id: 3, total_price: 500000, payment_status: 'pending', created_at: '2026-02-03' },
+      { id: 53, user_id: 3, total_price: 90000, payment_status: 'cancelled', created_at: '2026-02-04' }
+    ]);
+
+    const result: any = await getUsersImpl(
+      db,
+      { users: schema.users, accounts: schema.accounts, bookings: schema.bookings },
+      { page: 1, pageSize: 20, q: '' }
+    );
+    const byId = Object.fromEntries(result.items.map((row: any) => [row.id, row]));
+
+    expect(byId[3]).toMatchObject({ total_bookings: 4, total_spent: 280000 });
+    // a customer with no order reads 0, not null
+    expect(byId[4]).toMatchObject({ total_bookings: 0, total_spent: 0 });
   });
 });

@@ -414,17 +414,20 @@ export default function DashboardContent({
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      {/* Revenue and Top 5 side by side from 1280px; below that each takes the full width (at 1024 the Top 5 column
+          was too narrow for a package name) */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
         {/* Revenue Focus Card */}
-        <Card className="lg:col-span-2 rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden flex flex-col relative">
+        <Card className="xl:col-span-2 rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden flex flex-col relative">
           {isRevenueLoading && <LoadingOverlay />}
           <CardHeader className="p-6 border-b border-slate-50">
-            <div className="flex items-center justify-between">
+            {/* Title and period buttons never break inside; when the card is narrow the buttons move to their own row */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
                   <TrendingUp size={18} />
                 </div>
-                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2 whitespace-nowrap">
                   Phân tích doanh thu
                   <TooltipProvider>
                     <Tooltip>
@@ -453,7 +456,7 @@ export default function DashboardContent({
                       if (btn.id === 'month' && selectedDate.length !== 7) setSelectedDate(todayVn.slice(0, 7));
                       setDateFilterType(btn.id as any);
                     }}
-                    className={`px-4 py-1.5 rounded-lg text-[11px] font-bold tracking-wide transition-all duration-300 ${
+                    className={`whitespace-nowrap px-4 py-1.5 rounded-lg text-[11px] font-bold tracking-wide transition-all duration-300 ${
                       dateFilterType === btn.id
                         ? 'bg-white text-blue-600 shadow-sm'
                         : 'text-slate-400 hover:text-slate-600'
@@ -606,12 +609,12 @@ export default function DashboardContent({
           </CardContent>
         </Card>
 
-        {/* Top Ticket Packages Period Filtered */}
-        <Card className="rounded-xl border border-slate-200 bg-white shadow-sm flex flex-col relative">
+        {/* Top Ticket Packages Period Filtered: as tall as its list (not stretched to the revenue card beside it) */}
+        <Card className="rounded-xl border border-slate-200 bg-white shadow-sm flex flex-col relative xl:self-start">
           {isTopTicketsLoading && <LoadingOverlay />}
           <CardHeader className="p-6 border-b border-slate-50 space-y-4">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-lg font-bold text-slate-900 flex items-center gap-2 whitespace-nowrap">
                 <Package className="w-5 h-5 text-amber-500" /> Top 5 gói vé
                 <TooltipProvider>
                   <Tooltip>
@@ -624,7 +627,7 @@ export default function DashboardContent({
                   </Tooltip>
                 </TooltipProvider>
               </CardTitle>
-              <span className="text-[11px] font-bold bg-amber-100 text-amber-700 px-2 py-1 rounded-md ">
+              <span className="whitespace-nowrap text-[11px] font-bold bg-amber-100 text-amber-700 px-2 py-1 rounded-md">
                 Theo {topPeriod === 'week' ? 'tuần' : topPeriod === 'month' ? 'tháng' : 'năm'}
               </span>
             </div>
@@ -638,7 +641,7 @@ export default function DashboardContent({
                 <button
                   key={btn.id}
                   onClick={() => setTopPeriod(btn.id)}
-                  className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold tracking-wide transition-all duration-300 ${
+                  className={`flex-1 whitespace-nowrap py-1.5 rounded-lg text-[11px] font-bold tracking-wide transition-all duration-300 ${
                     topPeriod === btn.id
                       ? 'bg-white text-amber-600 shadow-sm border border-amber-100'
                       : 'text-amber-400 hover:text-amber-500 hover:bg-amber-100/30'
@@ -649,7 +652,7 @@ export default function DashboardContent({
               ))}
             </div>
           </CardHeader>
-          <CardContent className="p-4 flex-1 min-h-[320px]">
+          <CardContent className="p-4 flex-1">
             <div className="space-y-2">
               {isTopTicketsLoading ? (
                 Array.from({ length: 5 }).map((_, i) => (

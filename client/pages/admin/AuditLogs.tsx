@@ -5,6 +5,7 @@ import { request } from '@/lib/api/http';
 import { getAuditLogDetailApi } from '@/lib/api/admin-ops';
 import { formatVnDateTime, EMPTY_VALUE } from '@/lib/format';
 import { getAdminBranchOptions } from '@/lib/api/branches';
+import { describeUserAgent } from '@/lib/user-agent';
 import {
   auditChanges,
   auditNote,
@@ -37,7 +38,7 @@ import {
   ADMIN_TEXT
 } from '@/components/admin/common/adminTokens';
 
-/** One line of the list. The saved values and the browser are loaded when the detail opens (AuditLogDetail). */
+/** One line of the list. The saved values are loaded when the detail opens (AuditLogDetail). */
 interface AuditLog {
   id: number;
   staffId: number;
@@ -50,6 +51,8 @@ interface AuditLog {
   /** Code of the order a line about an order or its money is about (booking code, else transfer code); '' otherwise */
   booking_code?: string;
   ipAddress?: string;
+  /** Raw User-Agent of the browser; shown in words (lib/user-agent.ts), the raw text only in the detail */
+  userAgent?: string | null;
   createdAt: string;
 }
 
@@ -58,7 +61,6 @@ interface AuditLogDetail {
   description?: string | null;
   oldValues?: string | null;
   newValues?: string | null;
-  userAgent?: string | null;
 }
 
 interface Staff {
@@ -246,8 +248,10 @@ export default function AuditLogsPage() {
 
   const formatEntityLabel = (log: AuditLog) => {
     const entityLabel = ENTITY_LABELS[log.entityType] || log.entityType;
-    // "Đơn hàng: YSV2WESC"; the internal id is never shown: without a name the label alone is shown
-    const entityName = auditRecordName(log);
+    // "Đơn hàng: YSV2WESC"; the internal id is never shown: without a name the label alone is shown.
+    // A login line is about the person who logged in, so it reads "Nhân viên: <their name>".
+    const loginName = log.action === 'login' ? log.staffFullname : '';
+    const entityName = auditRecordName(log) || loginName;
     return entityName ? `${entityLabel}: ${entityName}` : entityLabel;
   };
 
@@ -270,8 +274,6 @@ export default function AuditLogsPage() {
   };
 
   const logs: AuditLog[] = (logsData as any)?.items || [];
-  // The IP is not recorded on every line (system jobs, older lines): the column shows only when this page has one
-  const showIpColumn = logs.some((log) => Boolean(log.ipAddress));
   const total = (logsData as any)?.total || 0;
   const totalPages = Math.ceil(total / pageSize);
   const staffList = (staffData as any)?.items || [];
@@ -280,8 +282,6 @@ export default function AuditLogsPage() {
     clearStaff();
     navigate('/login');
   };
-
-
 
   const hasFilter = Boolean(search || filterStaff || filterAction || filterEntityType || filterFromDate || filterToDate);
 
@@ -355,7 +355,7 @@ export default function AuditLogsPage() {
 
         {/* Date range: one box, so the two dates stay side by side (on a phone the fields narrow instead of wrapping) */}
         <div className="flex h-10 max-w-full items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
-          <span className="text-[11px] font-medium text-slate-400">Từ</span>
+          <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-slate-400">Từ</span>
           <VnDateInput
             value={filterFromDate}
             onChange={setFilterFromDate}
@@ -363,8 +363,8 @@ export default function AuditLogsPage() {
             inputClassName={DATE_INPUT_CLASS}
             aria-label="Từ ngày"
           />
-          <span className="text-slate-300">—</span>
-          <span className="text-[11px] font-medium text-slate-400">Đến</span>
+          <span className="shrink-0 text-slate-300">—</span>
+          <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-slate-400">Đến</span>
           <VnDateInput
             value={filterToDate}
             onChange={setFilterToDate}
@@ -392,20 +392,23 @@ export default function AuditLogsPage() {
     </div>
   );
 
-  // TABLE
+  // TABLE: the IP and the raw browser text stay in the detail; the list names the device in words.
+  // The "Xem" column (its only action) sticks to the right edge, so it stays in view when a narrow screen scrolls the table.
   const renderLogRow = (log: AuditLog) => (
-    <TableRow key={log.id} className="h-[52px] border-b border-slate-200 transition-colors hover:bg-slate-50">
-      <TableCell className="text-sm text-slate-600">{formatDate(log.createdAt)}</TableCell>
+    <TableRow key={log.id} className="group h-[52px] border-b border-slate-200 transition-colors hover:bg-slate-50">
+      <TableCell className="whitespace-nowrap text-sm text-slate-600">{formatDate(log.createdAt)}</TableCell>
       <TableCell>
         <div className="flex flex-col">
           <span className="font-medium text-slate-900">{log.staffFullname || 'Nhân viên'}</span>
           <span className="text-xs text-slate-500">{log.staffEmail || '-'}</span>
         </div>
       </TableCell>
-      <TableCell>{renderActionBadge(log.action)}</TableCell>
+      <TableCell className="whitespace-nowrap">{renderActionBadge(log.action)}</TableCell>
       <TableCell className="text-sm text-slate-600">{formatEntityLabel(log)}</TableCell>
-      {showIpColumn && <TableCell className="text-sm text-slate-600">{log.ipAddress || EMPTY_VALUE}</TableCell>}
-      <TableCell className="pr-4 text-right">
+      <TableCell className="whitespace-nowrap text-sm text-slate-500">
+        {describeUserAgent(log.userAgent)?.short || EMPTY_VALUE}
+      </TableCell>
+      <TableCell className="sticky right-0 bg-white pr-4 text-right group-hover:bg-slate-50">
         <RowActions>
           <RowActionButton action="view" onClick={() => openDetailDialog(log)} />
         </RowActions>
@@ -430,8 +433,8 @@ export default function AuditLogsPage() {
             <TableHead className={`${ADMIN_TH} py-3`}>Nhân viên</TableHead>
             <TableHead className={`${ADMIN_TH} py-3`}>Hành động</TableHead>
             <TableHead className={`${ADMIN_TH} py-3`}>Đối tượng</TableHead>
-            {showIpColumn && <TableHead className={`${ADMIN_TH} py-3`}>Địa chỉ IP</TableHead>}
-            <TableHead className={`${ADMIN_TH} py-3 pr-4 text-right`}>{ADMIN_TEXT.actionColumn}</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3`}>Thiết bị</TableHead>
+            <TableHead className={`${ADMIN_TH} sticky right-0 bg-slate-50 py-3 pr-4 text-right`}>Xem</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>{logs.map(renderLogRow)}</TableBody>
@@ -462,10 +465,25 @@ export default function AuditLogsPage() {
   );
 
   // DETAIL MODAL
-  const renderInfoItem = (label: string, value: ReactNode, wide = false) => (
-    <div className={wide ? 'col-span-2' : undefined}>
+  // "Chrome 148 trên Windows 10"; the raw User-Agent stays folded under "Chi tiết kỹ thuật" for a technical check
+  const renderDevice = (log: AuditLog) => {
+    const device = describeUserAgent(log.userAgent);
+    if (!device) return EMPTY_VALUE;
+    return (
+      <>
+        <span>{device.full}</span>
+        <details className="mt-1">
+          <summary className="cursor-pointer text-xs font-semibold text-blue-600 hover:text-blue-700">Chi tiết kỹ thuật</summary>
+          <p className="mt-1 break-all text-xs text-slate-500">{log.userAgent}</p>
+        </details>
+      </>
+    );
+  };
+
+  const renderInfoItem = (label: string, value: ReactNode) => (
+    <div className="min-w-0">
       <div className="text-xs font-medium text-slate-500">{label}</div>
-      <div className="mt-0.5 break-all text-sm text-slate-900">{value}</div>
+      <div className="mt-0.5 break-words text-sm text-slate-900">{value}</div>
     </div>
   );
 
@@ -580,9 +598,9 @@ export default function AuditLogsPage() {
       <div className="space-y-4">
         <div className={`${ADMIN_CARD} grid grid-cols-2 gap-4 p-5`}>
           {renderInfoItem('Thời gian', formatDate(selectedLog.createdAt))}
-          {renderInfoItem('Địa chỉ IP', selectedLog.ipAddress || '-')}
-          {renderInfoItem('Trình duyệt / thiết bị', detailLoading ? '...' : selectedDetail?.userAgent || '-', true)}
           {renderInfoItem('Nhân viên', `${selectedLog.staffFullname || 'Nhân viên'} (${selectedLog.staffEmail || '-'})`)}
+          {renderInfoItem('Thiết bị', renderDevice(selectedLog))}
+          {renderInfoItem('Địa chỉ IP', selectedLog.ipAddress || EMPTY_VALUE)}
           {renderInfoItem('Hành động', ACTION_LABELS[selectedLog.action] || selectedLog.action)}
           {renderInfoItem('Đối tượng', formatEntityLabel(selectedLog))}
         </div>

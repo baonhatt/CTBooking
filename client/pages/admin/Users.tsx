@@ -15,7 +15,8 @@ const mapUserRow = (u: any) => ({
   phone: u.phone,
   is_active: u.is_active,
   total_bookings: u.total_bookings,
-  login_type: u.login_type,
+  // money of the paid orders ("Tổng chi")
+  total_spent: Number(u.total_spent || 0),
   last_booking_at: u.last_booking_at,
   created_at: new Date(u.created_at)
 });

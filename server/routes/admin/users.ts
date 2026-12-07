@@ -14,7 +14,11 @@ export async function getUsersImpl(
     .select({
       userId: tables.bookings.user_id,
       count: count(tables.bookings.id).as('count'),
-      lastBookingAt: sql<string | null>`max(${tables.bookings.created_at})`.as('last_booking_at_sq')
+      lastBookingAt: sql<string | null>`max(${tables.bookings.created_at})`.as('last_booking_at_sq'),
+      // Money really paid: paid orders only, the same rule as the detail's "Tổng chi tiêu" and the dashboard's top customers
+      paidTotal: sql<number>`coalesce(sum(CASE WHEN ${tables.bookings.payment_status} = 'paid' THEN ${tables.bookings.total_price} ELSE 0 END), 0)`.as(
+        'paid_total_sq'
+      )
     })
     .from(tables.bookings)
     .groupBy(tables.bookings.user_id)
@@ -42,7 +46,8 @@ export async function getUsersImpl(
       bookings_count: sql<number>`coalesce(max(${bookingCountSq.count}), 0)`.as('bookings_count'),
       // Login type (email / google ...) and the time of the last booking, for the list columns
       login_type_agg: sql<string>`max(${tables.accounts.login_type})`.as('login_type_agg'),
-      last_booking_at: sql<string | null>`max(${bookingCountSq.lastBookingAt})`.as('last_booking_at')
+      last_booking_at: sql<string | null>`max(${bookingCountSq.lastBookingAt})`.as('last_booking_at'),
+      total_spent: sql<number>`coalesce(max(${bookingCountSq.paidTotal}), 0)`.as('total_spent')
     })
     .from(tables.users)
     .innerJoin(tables.accounts, eq(tables.users.id, tables.accounts.user_id))
@@ -70,6 +75,7 @@ export async function getUsersImpl(
     total_bookings: Number(item.bookings_count || 0),
     login_type: item.login_type_agg || 'email',
     last_booking_at: item.last_booking_at || null,
+    total_spent: Number(item.total_spent || 0),
     created_at: item.user.created_at,
     updated_at: item.user.updated_at
   }));
@@ -124,6 +130,8 @@ export async function getUserByIdImpl(
       booking: {
         id: tables.bookings.id,
         booking_code: tables.bookings.booking_code,
+        // the transfer code, shown for an order that never got a booking code (unpaid, cancelled)
+        pay_txt_code: tables.bookings.pay_txt_code,
         ticket_count: tables.bookings.ticket_count,
         total_price: tables.bookings.total_price,
         payment_method: tables.bookings.payment_method,
@@ -174,6 +182,7 @@ export async function getUserByIdImpl(
     recent_bookings: bookings.map((b: any) => ({
       id: b.id,
       booking_code: b.booking_code || '',
+      pay_txt_code: b.pay_txt_code || '',
       items: b.items,
       ticket_count: b.ticket_count,
       total_price: Number(b.total_price),

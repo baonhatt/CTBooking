@@ -19,6 +19,8 @@ export async function getUsers(options?: { page?: number; pageSize?: number; q?:
 export interface AdminUserRecentBooking {
   id: number;
   booking_code: string;
+  /** Transfer content (CS...), shown when the order never got a booking code */
+  pay_txt_code?: string;
   /** The lines of the order (packages as bought, with their movies) */
   items?: OrderItem[];
   ticket_count: number;
