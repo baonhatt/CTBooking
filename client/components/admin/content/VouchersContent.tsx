@@ -932,6 +932,8 @@ export default function VouchersContent(props: Props) {
 
     // A voucher for all branches, for no branch, or for a branch the staff member does not manage can only be changed by
     // the Super Admin. The server enforces this too; here the Save button is locked and the reason shown.
+    const VOUCHER_LOCKED_TEXT =
+        'Chỉ siêu quản trị sửa được voucher này (voucher dùng cho tất cả chi nhánh, chưa gắn chi nhánh, hoặc có chi nhánh bạn không quản lý)';
     const isVoucherLockedForStaff = (voucher: any, managedBranchIds: number[]) => {
         if (isSuperAdmin) return false;
         const scope = branch_scope_of(voucher);
@@ -1784,8 +1786,7 @@ export default function VouchersContent(props: Props) {
         const allTicked = options.length > 0 && options.every((branch) => chosenIds.includes(Number(branch.id)));
         const tick_all = () =>
             update_fields({ all_branches: false, branch_ids: allTicked ? [] : options.map((branch) => Number(branch.id)) });
-        const lockedText =
-            'Chỉ siêu quản trị sửa được voucher này (voucher dùng cho tất cả chi nhánh, chưa gắn chi nhánh, hoặc có chi nhánh bạn không quản lý)';
+        const lockedText = VOUCHER_LOCKED_TEXT;
         const hint = isSuperAdmin
             ? 'Chọn các chi nhánh áp dụng, hoặc để trống (chưa gắn chi nhánh). Chi nhánh mở sau phải chọn thêm.'
             : 'Chọn ít nhất một chi nhánh bạn quản lý. Chi nhánh mở sau phải chọn thêm.';
@@ -2261,6 +2262,9 @@ export default function VouchersContent(props: Props) {
                                 const remaining = limit ? Math.max(0, Number(limit) - used) : null;
                                 const isOutOfQuota = !!limit && used >= Number(limit);
                                 const isLowQuota = !!limit && !isOutOfQuota && used >= Number(limit) * LOW_QUOTA_SHARE;
+                                // Same rule as the movie and package lists: a voucher with a branch the staff member does
+                                // not manage shows its buttons locked (the server refuses the change anyway)
+                                const can_modify = !isVoucherLockedForStaff(v, branchOptions.map((branch) => Number(branch.id)));
                                 return (
                                     <TableRow
                                         key={v.id}
@@ -2413,7 +2417,7 @@ export default function VouchersContent(props: Props) {
                                                 </div>
                                             ) : isTogglingId === v.id ? (
                                                 <Loader2 className="mx-auto h-4 w-4 animate-spin text-slate-400" />
-                                            ) : hasPermission('vouchers', 'toggle_status') ? (
+                                            ) : hasPermission('vouchers', 'toggle_status') && can_modify ? (
                                                 <div className="flex items-center justify-center">
                                                     <Switch
                                                         checked={!!v.is_active}
@@ -2426,29 +2430,36 @@ export default function VouchersContent(props: Props) {
                                                     />
                                                 </div>
                                             ) : (
-                                                <StatusBadge status={v.is_active ? 'active' : 'inactive'} />
+                                                <span title={!can_modify ? VOUCHER_LOCKED_TEXT : undefined}>
+                                                    <StatusBadge status={v.is_active ? 'active' : 'inactive'} />
+                                                </span>
                                             )}
                                         </TableCell>
                                         <TableCell className={`pr-4 ${ADMIN_COL_ACTIONS}`}>
                                             <RowActions>
                                                 <RowActionButton action="view" label={`Xem chi tiết voucher ${v.code}`} onClick={() => openDetail(v)} />
                                                 {!isDeletedView && hasPermission('vouchers', 'edit') && (
-                                                    <RowActionButton action="edit" label={`Chỉnh sửa voucher ${v.code}`} onClick={() => onEdit(v)} />
+                                                    <RowActionButton
+                                                        action="edit"
+                                                        label={can_modify ? `Chỉnh sửa voucher ${v.code}` : VOUCHER_LOCKED_TEXT}
+                                                        disabled={!can_modify}
+                                                        onClick={() => can_modify && onEdit(v)}
+                                                    />
                                                 )}
                                                 {isDeletedView && restoreVoucherApi && onRestore && hasPermission('vouchers', 'restore') && (
                                                     <RowActionButton
                                                         action="restore"
-                                                        label={`Khôi phục voucher ${v.code}`}
-                                                        disabled={isRestoringId === v.id}
-                                                        onClick={() => setVoucherToRestore(v)}
+                                                        label={can_modify ? `Khôi phục voucher ${v.code}` : VOUCHER_LOCKED_TEXT}
+                                                        disabled={!can_modify || isRestoringId === v.id}
+                                                        onClick={() => can_modify && setVoucherToRestore(v)}
                                                     />
                                                 )}
                                                 {!isDeletedView && onDelete && hasPermission('vouchers', 'delete') && (
                                                     <RowActionButton
                                                         action="delete"
-                                                        label={`Xóa voucher ${v.code}`}
-                                                        disabled={isDeletingId === v.id}
-                                                        onClick={() => setVoucherToDelete(v)}
+                                                        label={can_modify ? `Xóa voucher ${v.code}` : VOUCHER_LOCKED_TEXT}
+                                                        disabled={!can_modify || isDeletingId === v.id}
+                                                        onClick={() => can_modify && setVoucherToDelete(v)}
                                                     />
                                                 )}
                                             </RowActions>
@@ -2559,6 +2570,8 @@ export default function VouchersContent(props: Props) {
                         </Button>
                         {selectedVoucher && !isDeletedView && hasPermission('vouchers', 'edit') && (
                             <Button
+                                disabled={isVoucherLockedForStaff(selectedVoucher, branchOptions.map((branch) => Number(branch.id)))}
+                                title={isVoucherLockedForStaff(selectedVoucher, branchOptions.map((branch) => Number(branch.id))) ? VOUCHER_LOCKED_TEXT : undefined}
                                 onClick={() => {
                                     // Edit the list row: the detail copy carries extra read-only fields
                                     const listRow = data.find((row) => row.id === selectedVoucher.id) ?? selectedVoucher;
