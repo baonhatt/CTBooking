@@ -489,7 +489,9 @@ function UsageStat({ voucher }: { voucher: VoucherItem }) {
 // Doanh thu mang về: paid orders that used the voucher (the list figure). The list of deleted vouchers does not
 // count it, so there the card says so instead of showing 0
 function RevenueStat({ voucher }: { voucher: VoucherItem }) {
-    const used = voucher_used_count(voucher);
+    // The paid orders the revenue comes from (the detail count, inside the staff branches). Not used_count: that also
+    // holds the slots of orders still waiting for payment. No line until the detail has loaded
+    const paidOrders = voucher.redemption_total_count;
     if (voucher.total_revenue === undefined || voucher.total_revenue === null) {
         return (
             <DetailStatCard
@@ -505,7 +507,13 @@ function RevenueStat({ voucher }: { voucher: VoucherItem }) {
             label="Doanh thu mang về"
             highlight
             value={<span className="text-emerald-700">{money_text(voucher.total_revenue)}</span>}
-            hint={used > 0 ? `từ ${count_text(used)} đơn đã thanh toán` : 'Chưa có đơn nào'}
+            hint={
+                paidOrders === undefined
+                    ? undefined
+                    : paidOrders > 0
+                      ? `từ ${count_text(paidOrders)} đơn đã thanh toán`
+                      : 'Chưa có đơn nào thanh toán'
+            }
         />
     );
 }
