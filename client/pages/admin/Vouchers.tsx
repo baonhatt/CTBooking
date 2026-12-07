@@ -12,7 +12,7 @@ import { useStaffPermission } from '@/hooks/useStaffPermission';
 import { useStaffStore } from '@/store/staffStore';
 import { useNavigate } from 'react-router-dom';
 import { notify } from '@/components/admin/common/notify';
-import { default_branch_scope } from '@/lib/branch-scope';
+import { default_branch_scope, listed_branches_scope } from '@/lib/branch-scope';
 
 interface VoucherItem {
   id: number;
@@ -205,7 +205,7 @@ export default function VouchersPage() {
       package_ids: [],
       // A Super Admin starts with every branch; a branch staff member with the branch being viewed, else their own
       ...(staff?.isSuperAdmin
-        ? { all_branches: true, branch_ids: [] }
+        ? listed_branches_scope(branches)
         : selectedBranchId && selectedBranchId !== 'all'
           ? { all_branches: false, branch_ids: [Number(selectedBranchId)] }
           : default_branch_scope(false, staffBranchIds)),

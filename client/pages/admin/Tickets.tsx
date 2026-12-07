@@ -7,7 +7,7 @@ import { useStaffStore } from '@/store/staffStore';
 import { useNavigate } from 'react-router-dom';
 import { notify } from '@/components/admin/common/notify';
 import { ConfirmDeleteDialog } from '@/components/admin/dialogs/ConfirmDeleteDialog';
-import { branch_scope_of, default_branch_scope } from '@/lib/branch-scope';
+import { branch_scope_of, default_branch_scope, listed_branches_scope } from '@/lib/branch-scope';
 
 interface TicketPackage {
   id: number;
@@ -170,8 +170,8 @@ export default function TicketsPage() {
 
   const openCreate = () => {
     const defaultType = typeFilter === 'vr' ? 'vr' : 'movie';
-    // A branch staff member starts with their own branch(es); a Super Admin starts with "all branches"
-    const defaultScope = default_branch_scope(isSuperAdmin, staffBranchIds);
+    // A branch staff member starts with their own branch(es); a Super Admin with the list of every branch (never "all")
+    const defaultScope = isSuperAdmin ? listed_branches_scope(branches) : default_branch_scope(false, staffBranchIds);
     setEditData({
       id: 0,
       name: '',

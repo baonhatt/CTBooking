@@ -8,7 +8,7 @@ import { useStaffStore } from '@/store/staffStore';
 import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { notify } from '@/components/admin/common/notify';
-import { branch_scope_of, type BranchScope } from '@/lib/branch-scope';
+import { branch_scope_of, listed_branches_scope, type BranchScope } from '@/lib/branch-scope';
 
 export default function MoviesPage() {
   const navigate = useNavigate();
@@ -150,7 +150,7 @@ export default function MoviesPage() {
         : staffBranchIds && staffBranchIds.length > 0
           ? { all_branches: false, branch_ids: [...staffBranchIds] }
           : staff?.isSuperAdmin
-            ? { all_branches: true, branch_ids: [] }
+            ? listed_branches_scope(branches)
             : { all_branches: false, branch_ids: [] };
 
     setEditData({

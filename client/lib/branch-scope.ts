@@ -66,6 +66,12 @@ export function default_branch_scope(is_super_admin: boolean, staff_branch_ids: 
   return { all_branches: false, branch_ids: [...(staff_branch_ids || [])] };
 }
 
+// Movies, packages and vouchers never use "every branch" (03/12/2026, the server refuses it). A new one for a Super
+// Admin starts with the explicit list of the branches the picker shows: the same ticks the form shows, and what is saved.
+export function listed_branches_scope(branches: Array<{ id: number | string }>): BranchScope {
+  return { all_branches: false, branch_ids: branches.map((branch) => Number(branch.id)).filter((id) => id > 0) };
+}
+
 export function same_branch_scope(left: BranchScope, right: BranchScope): boolean {
   if (left.all_branches !== right.all_branches) return false;
   if (left.all_branches) return true;
