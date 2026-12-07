@@ -29,6 +29,8 @@ import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
 import { getPosts, updatePostApi, deletePostApi, getAdminBranchOptions } from '@/lib/api';
 import { formatVnDate, formatVnDateTime } from '@/lib/format';
 import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
+import { useStaffStore } from '@/store/staffStore';
+import { branch_scope_of, staff_may_modify_scope } from '@/lib/branch-scope';
 
 // Creating, editing and viewing a post all happen on the pages PostCreate and PostEdit; this screen is the list only.
 
@@ -52,6 +54,10 @@ interface PostData {
   updated_by_staff_name?: string | null;
 }
 
+// Shown on the row buttons of a post a branch staff member may not change
+export const POST_LOCKED_TEXT =
+  'Chỉ siêu quản trị sửa được bài viết này (bài dùng cho tất cả chi nhánh, chưa gắn chi nhánh, hoặc có chi nhánh bạn không phụ trách)';
+
 export const PostManagement = () => {
   const navigate = useNavigate();
   const isSuperAdmin = useIsSuperAdmin();
@@ -61,6 +67,9 @@ export const PostManagement = () => {
     if (isSuperAdmin) return true;
     return permissions.some((p) => p.module === module && p.action === action);
   };
+  // A branch staff member changes only posts that belong to their branches alone; the server refuses the rest
+  const staffBranchIds = useStaffStore((state) => state.branchIds);
+  const canModifyPost = (post: PostData) => isSuperAdmin || staff_may_modify_scope(branch_scope_of(post), staffBranchIds);
   const [posts, setPosts] = useState<PostData[]>([]);
   const [branches, setBranches] = useState<Array<{ id: number; name: string }>>([]);
   const [totalPosts, setTotalPosts] = useState(0);
@@ -315,13 +324,28 @@ export const PostManagement = () => {
                       <RowActions>
                         <RowActionButton action="view" label="Xem chi tiết" onClick={() => handleView(post)} />
                         {hasPermission('posts', 'edit') && (
-                          <RowActionButton action="edit" label="Chỉnh sửa" onClick={() => handleEdit(post)} />
+                          <RowActionButton
+                            action="edit"
+                            label={canModifyPost(post) ? 'Chỉnh sửa' : POST_LOCKED_TEXT}
+                            disabled={!canModifyPost(post)}
+                            onClick={() => canModifyPost(post) && handleEdit(post)}
+                          />
                         )}
                         {post.status === 'archived' && hasPermission('posts', 'edit') && (
-                          <RowActionButton action="restore" label="Khôi phục về bản nháp" onClick={() => handleRestore(post)} />
+                          <RowActionButton
+                            action="restore"
+                            label={canModifyPost(post) ? 'Khôi phục về bản nháp' : POST_LOCKED_TEXT}
+                            disabled={!canModifyPost(post)}
+                            onClick={() => canModifyPost(post) && handleRestore(post)}
+                          />
                         )}
                         {hasPermission('posts', 'delete') && (
-                          <RowActionButton action="delete" label="Lưu trữ bài viết" onClick={() => handleDelete(post)} />
+                          <RowActionButton
+                            action="delete"
+                            label={canModifyPost(post) ? 'Lưu trữ bài viết' : POST_LOCKED_TEXT}
+                            disabled={!canModifyPost(post)}
+                            onClick={() => canModifyPost(post) && handleDelete(post)}
+                          />
                         )}
                       </RowActions>
                     </TableCell>

@@ -22,7 +22,9 @@ import { PostRichTextEditor } from '@/components/admin/content/PostRichTextEdito
 import { updatePostApi, getPostById, getAdminBranchOptions } from '@/lib/api';
 import { formatVnDateTime } from '@/lib/format';
 import { uploadDirectToCloudinary } from '@/lib/api/uploads';
-import { branch_scope_of, branch_scope_payload } from '@/lib/branch-scope';
+import { branch_scope_of, branch_scope_payload, staff_may_modify_scope, type BranchScope } from '@/lib/branch-scope';
+import { useStaffStore } from '@/store/staffStore';
+import { POST_LOCKED_TEXT } from '@/components/admin/content/PostManagement';
 
 interface PostData {
   id: number;
@@ -127,6 +129,10 @@ export default function PostEditPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [editData, setEditData] = useState<Partial<PostData> & { imageFile?: File; ogImageFile?: File }>({});
   const [sections, setSections] = useState<SectionState>({ publish: true, images: true, seo: false });
+  // The branches of the post as saved: a branch staff member may change it only when every one of them is theirs
+  const [savedScope, setSavedScope] = useState<BranchScope | null>(null);
+  const staffBranchIds = useStaffStore((state) => state.branchIds);
+  const isLockedForStaff = !isSuperAdmin && savedScope !== null && !staff_may_modify_scope(savedScope, staffBranchIds);
   const initialSnapshotRef = useRef<string>('');
   // Sticky page header: the editor toolbar sticks right under it
   const stickyHeaderRef = useRef<HTMLDivElement>(null);
@@ -254,6 +260,7 @@ export default function PostEditPage() {
       const { post } = await getPostById(id);
       if (post) {
         setEditData(post);
+        setSavedScope(branch_scope_of(post));
         setPostInfo({
           view_count: post.view_count,
           created_at: post.created_at,
@@ -277,6 +284,14 @@ export default function PostEditPage() {
     fetchPost();
   }, [id]);
 
+  // A post opened with ?mode=edit that the staff member may not change is shown read-only
+  useEffect(() => {
+    if (isLockedForStaff && isEditMode) {
+      setIsEditMode(false);
+      setSearchParams({ mode: 'view' });
+    }
+  }, [isLockedForStaff]);
+
   // Auto-generate slug from title
   useEffect(() => {
     if (editData.title && !editData.slug) {
@@ -297,7 +312,7 @@ export default function PostEditPage() {
   }, [editData]);
 
   const handleSave = async (overrideStatus?: 'draft' | 'published' | 'archived') => {
-    if (!isEditMode) return;
+    if (!isEditMode || isLockedForStaff) return;
     if (!editData.title?.trim()) {
       notify.error('Vui lòng nhập tiêu đề');
       return;
@@ -475,7 +490,10 @@ export default function PostEditPage() {
                 ) : (
                   canEdit && (
                     <Button
+                      disabled={isLockedForStaff}
+                      title={isLockedForStaff ? POST_LOCKED_TEXT : undefined}
                       onClick={() => {
+                        if (isLockedForStaff) return;
                         setIsEditMode(true);
                         setSearchParams({ mode: 'edit' });
                       }}

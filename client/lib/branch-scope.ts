@@ -35,6 +35,13 @@ export function branch_scope_status(scope: BranchScope): BranchScopeStatus {
   return scope.branch_ids.length > 0 ? 'specific' : 'none';
 }
 
+// May a staff member limited to these branches change the item? Only when every branch of it is theirs; items of
+// every branch or of no branch are for the Super Admin. Same rule as staffMayModify on the server.
+export function staff_may_modify_scope(scope: BranchScope, staff_branch_ids: number[]): boolean {
+  if (scope.all_branches || scope.branch_ids.length === 0) return false;
+  return scope.branch_ids.every((id) => staff_branch_ids.includes(id));
+}
+
 // Is the item offered at this branch?
 export function scope_covers_branch(scope: BranchScope, branch_id: number | null | undefined): boolean {
   if (scope.all_branches) return true;
