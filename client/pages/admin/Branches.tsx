@@ -60,7 +60,6 @@ import {
   ADMIN_INPUT,
   ADMIN_TEXT
 } from '@/components/admin/common/adminTokens';
-import { Label } from '@/components/ui/label';
 import { formatVnDateTime } from '@/lib/format';
 
 // Shown when staff try to hide the default branch; the same words as the server's refusal
@@ -387,11 +386,14 @@ export default function BranchesPage() {
                 <TableRow className="border-none hover:bg-transparent">
                   <TableHead className={ADMIN_TH}>Tên</TableHead>
                   <TableHead className={ADMIN_TH}>Mã</TableHead>
-                  <TableHead className={ADMIN_TH}>Địa chỉ</TableHead>
-                  <TableHead className={`hidden 2xl:table-cell ${ADMIN_TH}`}>Liên hệ</TableHead>
-                  <TableHead className={`text-center ${ADMIN_TH}`}>Mặc định</TableHead>
+                  <TableHead className={ADMIN_TH}>Địa chỉ & liên hệ</TableHead>
+                  <TableHead className={`text-center ${ADMIN_TH}`}>Phim / Gói</TableHead>
+                  <TableHead className={`text-center ${ADMIN_TH}`}>
+                    <span className="block leading-tight">Đơn chờ /</span>
+                    <span className="block leading-tight">Vé chưa dùng</span>
+                  </TableHead>
                   <TableHead className={`text-center ${ADMIN_TH}`}>Mở cửa</TableHead>
-                  <TableHead className={`text-center ${ADMIN_TH}`}>Trạng thái</TableHead>
+                  <TableHead className={ADMIN_TH}>Trạng thái</TableHead>
                   <TableHead className={`text-right ${ADMIN_TH}`}>Thao tác</TableHead>
                 </TableRow>
               </TableHeader>
@@ -411,26 +413,45 @@ export default function BranchesPage() {
                 {branches.map((branch) => (
                   <TableRow key={branch.id} className="h-[52px]">
                     <TableCell className="whitespace-normal font-medium text-slate-900">
-                      <span className="line-clamp-2 min-w-[140px] max-w-[220px] break-words leading-snug" title={branch.name}>
+                      <span className="line-clamp-2 min-w-[172px] max-w-[240px] break-words leading-snug" title={branch.name}>
                         {branch.name}
                       </span>
+                      {/* The default branch is one row out of many, so a small tag under the name instead of a mostly empty column */}
+                      {branch.is_default && (
+                        <StatusBadge tone="info" className="mt-1 px-2 py-0 text-[11px]">
+                          Mặc định
+                        </StatusBadge>
+                      )}
                     </TableCell>
                     <TableCell className="text-xs text-slate-500">{branch.code}</TableCell>
                     <TableCell className="text-sm text-slate-600">
                       {/* The limit is on the text, not on the cell: a table cell grows to fit text that does not wrap */}
-                      <span className="block max-w-[200px] truncate" title={branch.address || ''}>
+                      <span className="block max-w-[210px] truncate" title={branch.address || ''}>
                         {branch.address || '-'}
                       </span>
-                    </TableCell>
-                    <TableCell className="hidden text-xs text-slate-600 2xl:table-cell">
-                      <div className="flex flex-col gap-0.5">
-                        <span>{branch.phone || '-'}</span>
-                        <span className="max-w-[180px] truncate text-slate-500" title={branch.email || ''}>
-                          {branch.email || ''}
+                      {(branch.phone || branch.email) && (
+                        <span
+                          className="mt-0.5 block max-w-[210px] truncate text-xs text-slate-500"
+                          title={[branch.phone, branch.email].filter(Boolean).join(' · ')}
+                        >
+                          {[branch.phone, branch.email].filter(Boolean).join(' · ')}
                         </span>
-                      </div>
+                      )}
                     </TableCell>
-                    <TableCell className="text-center">{branch.is_default && <StatusBadge tone="success">Mặc định</StatusBadge>}</TableCell>
+                    <TableCell className="text-center text-sm tabular-nums text-slate-700">
+                      <span title={`${branch.movie_count} phim, ${branch.package_count} gói vé`}>
+                        {branch.movie_count} / {branch.package_count}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-center text-sm tabular-nums">
+                      <span title={`${branch.pending_bookings_count} đơn chờ thanh toán, ${branch.paid_unused_count} vé đã thanh toán chưa dùng`}>
+                        <span className={branch.pending_bookings_count > 0 ? 'font-semibold text-amber-600' : 'text-slate-700'}>
+                          {branch.pending_bookings_count}
+                        </span>
+                        <span className="text-slate-400"> / </span>
+                        <span className="text-slate-700">{branch.paid_unused_count}</span>
+                      </span>
+                    </TableCell>
                     <TableCell className="text-center">
                       {/* Opening / closing a branch stays with the Super Admin (the server refuses others) */}
                       {isSuperAdmin ? (
@@ -446,35 +467,12 @@ export default function BranchesPage() {
                         <StatusBadge tone={branch.is_open ? 'success' : 'danger'}>{branch.is_open ? 'Mở cửa' : 'Đóng cửa'}</StatusBadge>
                       )}
                     </TableCell>
-                    <TableCell className="text-center">
-                      <div className="flex items-center justify-center gap-2">
-                        {hasPermission('branches', 'toggle_status') && branch.is_default && branch.is_active ? (
-                          // The default branch cannot be hidden: the switch is locked and its tooltip says why
-                          <span title={DEFAULT_BRANCH_HIDE_MESSAGE} className="inline-flex cursor-not-allowed">
-                            <Switch
-                              checked
-                              aria-label={`Kích hoạt chi nhánh ${branch.name}`}
-                              disabled
-                              className="opacity-60 data-[state=checked]:bg-emerald-500"
-                            />
-                          </span>
-                        ) : hasPermission('branches', 'toggle_status') ? (
-                          <Switch
-                            checked={branch.is_active}
-                            aria-label={`Kích hoạt chi nhánh ${branch.name}`}
-                            onCheckedChange={() => requestToggleActive(branch)}
-                            className="cursor-pointer data-[state=checked]:bg-emerald-500 data-[state=unchecked]:bg-gray-300"
-                          />
-                        ) : (
-                          <Switch
-                            checked={branch.is_active}
-                            aria-label={`Kích hoạt chi nhánh ${branch.name}`}
-                            disabled
-                            className="cursor-not-allowed opacity-40 data-[state=checked]:bg-emerald-500 data-[state=unchecked]:bg-gray-300"
-                          />
-                        )}
-                        <StatusBadge status={branch.is_active ? 'active' : 'inactive'} />
-                      </div>
+                    <TableCell>
+                      <BranchActiveToggle
+                        branch={branch}
+                        canToggle={hasPermission('branches', 'toggle_status')}
+                        onToggle={() => requestToggleActive(branch)}
+                      />
                     </TableCell>
                     <TableCell>
                       <RowActions>
@@ -610,347 +608,305 @@ export default function BranchesPage() {
           />
         }
       >
-          {selectedBranch && (
-            <div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* LEFT COLUMN: OPERATIONAL INFO */}
-                <div className="space-y-6">
-                  {/* Basic Info */}
-                  <Card className={`${ADMIN_CARD} overflow-hidden`}>
-                    <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 flex items-center gap-2">
-                      <Info className="w-4 h-4 text-blue-500" />
-                      <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Thông tin cơ bản</h3>
-                    </div>
-                    <CardContent className="p-4 space-y-4">
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-1">
-                          <Label className="text-[11px] font-medium text-slate-500 uppercase">Tên chi nhánh</Label>
-                          <div className="text-sm font-bold text-slate-900">{selectedBranch.name}</div>
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-[11px] font-medium text-slate-500 uppercase">Mã chi nhánh</Label>
-                          <div className="text-sm text-blue-600 font-bold">{selectedBranch.code}</div>
-                        </div>
-                        <div className="space-y-2 col-span-2">
-                          <Label className="text-[11px] font-medium text-slate-500 uppercase">
-                            Trạng thái hiện tại
-                          </Label>
-                          <div className="flex flex-wrap gap-2 pt-0.5">
-                            {selectedBranch.is_default && (
-                              <Badge className="bg-green-100 text-green-700 hover:bg-green-100 border-none rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase">
-                                Mặc định
-                              </Badge>
-                            )}
-                            <StatusBadge status={selectedBranch.is_active ? 'active' : 'inactive'} />
-                            <Badge
-                              className={`${selectedBranch.is_open ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'} border-none rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase`}
-                            >
-                              {selectedBranch.is_open ? 'Đang mở cửa' : 'Đã đóng cửa'}
-                            </Badge>
-                          </div>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  {/* Statistics */}
-                  <Card className={`${ADMIN_CARD} overflow-hidden`}>
-                    <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 flex items-center gap-2">
-                      <BarChart3 className="w-4 h-4 text-purple-500" />
-                      <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Thống kê hoạt động</h3>
-                    </div>
-                    <CardContent className="p-4">
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="bg-blue-50/50 p-3 rounded-xl border border-blue-100 text-center">
-                          <div className="text-[11px] text-blue-500 uppercase font-black mb-1">Số phim</div>
-                          <div className="text-xl font-black text-blue-700">{selectedBranch.movie_count}</div>
-                        </div>
-                        <div className="bg-purple-50/50 p-3 rounded-xl border border-purple-100 text-center">
-                          <div className="text-[11px] text-purple-500 uppercase font-black mb-1">Số gói vé</div>
-                          <div className="text-xl font-black text-purple-700">{selectedBranch.package_count}</div>
-                        </div>
-                        <div className="bg-green-50/50 p-3 rounded-xl border border-green-100 text-center">
-                          <div className="text-[11px] text-green-500 uppercase font-black mb-1">Tổng lượt đặt vé</div>
-                          <div className="text-xl font-black text-green-700">{selectedBranch.booking_count}</div>
-                        </div>
-                        <div className="bg-rose-50/50 p-3 rounded-xl border border-rose-100 text-center">
-                          <div className="text-[11px] text-rose-500 uppercase font-black mb-1">Đang thanh toán</div>
-                          <div className="text-xl font-black text-rose-700">
-                            {selectedBranch.pending_bookings_count}
-                          </div>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  {/* Contact & System */}
-                  <div className="grid grid-cols-1 gap-6">
-                    {/* Contact Info */}
-                    <Card className={`${ADMIN_CARD} h-fit overflow-hidden`}>
-                      <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-orange-500" />
-                        <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Liên hệ chi nhánh</h3>
-                      </div>
-                      <CardContent className="p-4 space-y-3 text-xs">
-                        <div className="flex items-start gap-3">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                          <div className="space-y-1">
-                            <p className="font-bold text-slate-700 uppercase text-[11px] tracking-tight">Địa chỉ</p>
-                            <p className="text-slate-600 leading-normal">{selectedBranch.address || 'Chưa cập nhật'}</p>
-                          </div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-4 border-t pt-3">
-                          <div className="flex items-start gap-3">
-                            <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                            <div className="space-y-1">
-                              <p className="font-bold text-slate-700 uppercase text-[11px] tracking-tight">Điện thoại</p>
-                              <p className="text-slate-600">{selectedBranch.phone || 'Chưa cập nhật'}</p>
-                            </div>
-                          </div>
-                          <div className="flex items-start gap-3">
-                            <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                            <div className="space-y-1">
-                              <p className="font-bold text-slate-700 uppercase text-[11px] tracking-tight">Email</p>
-                              <p className="text-slate-600 break-all">{selectedBranch.email || 'Chưa cập nhật'}</p>
-                            </div>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
-
-                    {/* System Info */}
-                    <Card className={`${ADMIN_CARD} h-fit overflow-hidden`}>
-                      <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 flex items-center gap-2">
-                        <History className="w-4 h-4 text-slate-500" />
-                        <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Hệ thống</h3>
-                      </div>
-                      <CardContent className="p-4 grid grid-cols-2 gap-4 text-xs">
-                        <div className="space-y-1">
-                          <p className="font-bold text-slate-700 uppercase text-[11px] tracking-tight">Ngày tạo</p>
-                          <p className="text-slate-600 font-medium">
-                            {formatVnDateTime(selectedBranch.created_at)}
-                          </p>
-                          <p className="text-[11px] text-slate-400 italic">
-                            Bởi: {selectedBranch.created_by_staff_name || 'Hệ thống'}
-                          </p>
-                        </div>
-                        <div className="space-y-1">
-                          <p className="font-bold text-slate-700 uppercase text-[11px] tracking-tight">Cập nhật cuối</p>
-                          <p className="text-slate-600 font-medium">
-                            {formatVnDateTime(selectedBranch.updated_at)}
-                          </p>
-                          <p className="text-[11px] text-slate-400 italic">
-                            Bởi: {selectedBranch.updated_by_staff_name || 'Hệ thống'}
-                          </p>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </div>
-
-                {/* RIGHT COLUMN: BUSINESS & FOOTER INFO */}
-                <div className="space-y-6">
-                  {/* Footer Config */}
-                  <Card className={`${ADMIN_CARD} overflow-hidden`}>
-                    <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 flex items-center gap-2">
-                      <Phone className="w-4 h-4 text-cyan-600" />
-                      <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                        Cấu hình chân trang & bản đồ
-                      </h3>
-                    </div>
-                    <CardContent className="p-4 space-y-4">
-                      {selectedBranch.settings ? (
-                        (() => {
-                          try {
-                            const s = JSON.parse(selectedBranch.settings);
-                            return (
-                              <div className="space-y-4">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                  <div className="space-y-1">
-                                    <Label className="text-[11px] font-bold text-slate-500 uppercase">
-                                      Tên công ty hiển thị
-                                    </Label>
-                                    <p className="text-sm font-semibold text-slate-800 leading-tight">
-                                      {s.company_name || '-'}
-                                    </p>
-                                  </div>
-                                  <div className="space-y-1">
-                                    <Label className="text-[11px] font-bold text-slate-500 uppercase">
-                                      Hotline hỗ trợ
-                                    </Label>
-                                    <p className="text-sm font-bold text-cyan-600">{s.hotline || '-'}</p>
-                                  </div>
-                                  <div className="space-y-1 sm:col-span-2">
-                                    <Label className="text-[11px] font-bold text-slate-500 uppercase">
-                                      Địa chỉ Công ty
-                                    </Label>
-                                    <p className="text-sm text-slate-700">{s.company_address || '-'}</p>
-                                  </div>
-                                  <div className="space-y-1">
-                                    <Label className="text-[11px] font-bold text-slate-500 uppercase">
-                                      Địa điểm bản đồ
-                                    </Label>
-                                    <p className="text-sm text-slate-700">{s.map_query || '-'}</p>
-                                  </div>
-                                  <div className="space-y-1">
-                                    <Label className="text-[11px] font-bold text-slate-500 uppercase">
-                                      Link Google Maps
-                                    </Label>
-                                    <p className="text-sm text-slate-700">{s.map_coords || '-'}</p>
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          } catch {
-                            return (
-                              <div className="text-xs text-red-500 italic">
-                                Không đọc được thông tin liên hệ & bản đồ đã lưu. Hãy mở Chỉnh sửa và nhập lại mục Liên hệ & bản đồ.
-                              </div>
-                            );
-                          }
-                        })()
-                      ) : (
-                        <div className="text-center py-6 text-slate-400 italic text-sm">Chưa có cấu hình chân trang</div>
-                      )}
-                    </CardContent>
-                  </Card>
-
-                  {/* Legal Info */}
-                  <Card className={`${ADMIN_CARD} overflow-hidden`}>
-                    <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 flex items-center gap-2">
-                      <Building2 className="w-4 h-4 text-purple-600" />
-                      <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                        Thông tin pháp lý & bổ sung
-                      </h3>
-                    </div>
-                    <CardContent className="p-4">
-                      <div className="space-y-2">
-                        {selectedBranch.settings ? (
-                          (() => {
-                            try {
-                              const s = JSON.parse(selectedBranch.settings);
-                              const extra = s.extra_info?.filter((i: any) => i.value && i.value.trim() !== '') || [];
-                              if (extra.length === 0)
-                                return (
-                                  <div className="text-center py-6 text-slate-400 italic text-sm">
-                                    Chưa có thông tin pháp lý bổ sung
-                                  </div>
-                                );
-                              return extra.map((info: any, idx: number) => (
-                                <div
-                                  key={idx}
-                                  className="flex justify-between items-start gap-4 py-2.5 px-3 bg-slate-50 rounded-xl border border-slate-100"
-                                >
-                                  <span className="text-[11px] text-slate-500 font-bold uppercase tracking-tight mt-0.5 shrink-0">
-                                    {info.label}
-                                  </span>
-                                  <span className="text-xs text-slate-800 font-bold text-right uppercase">
-                                    {info.value}
-                                  </span>
-                                </div>
-                              ));
-                            } catch {
-                              return null;
-                            }
-                          })()
-                        ) : (
-                          <div className="text-center py-6 text-slate-400 italic text-sm">Chưa có cấu hình bổ sung</div>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                  {/* Banners Preview */}
-                  <Card className={`${ADMIN_CARD} overflow-hidden`}>
-                    <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <ImageIcon className="w-4 h-4 text-indigo-600" />
-                        <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                          Ảnh banner trang chủ
-                        </h3>
-                      </div>
-                      {(() => {
-                        let banners: string[] = [];
-                        try {
-                          if (selectedBranch.banner_images) {
-                            banners = Array.isArray(selectedBranch.banner_images)
-                              ? selectedBranch.banner_images
-                              : JSON.parse(selectedBranch.banner_images);
-                          }
-                        } catch {}
-                        return (
-                          <Badge variant="secondary" className="text-[11px] font-bold">
-                            {banners.length} ảnh
-                          </Badge>
-                        );
-                      })()}
-                    </div>
-                    <CardContent className="p-4">
-                      {(() => {
-                        let banners: string[] = [];
-                        try {
-                          if (selectedBranch.banner_images) {
-                            banners = Array.isArray(selectedBranch.banner_images)
-                              ? selectedBranch.banner_images
-                              : JSON.parse(selectedBranch.banner_images);
-                          }
-                        } catch {}
-                        if (banners.length === 0) {
-                          return (
-                            <div className="text-center py-6 text-slate-400 italic text-sm">
-                              Chưa có ảnh banner riêng. Đầu trang chủ đang hiện ảnh bìa của phim mới nhất ở chi nhánh này.
-                            </div>
-                          );
-                        }
-                        return (
-                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                            {banners.map((url, idx) => (
-                              <div
-                                key={idx}
-                                className="relative group rounded-xl overflow-hidden border border-slate-200 aspect-[16/9] bg-slate-900 shadow-xs"
-                              >
-                                <img
-                                  src={optimizeCloudinaryUrl(url, 600) || url}
-                                  alt={`Banner ${idx + 1}`}
-                                  className="w-full h-full object-cover transition-transform group-hover:scale-105"
-                                />
-                                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                  <a
-                                    href={url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="p-1.5 bg-white/90 hover:bg-white text-slate-800 rounded-lg shadow-sm"
-                                    title="Xem ảnh gốc"
-                                  >
-                                    <ExternalLink className="w-3.5 h-3.5" />
-                                  </a>
-                                </div>
-                                <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/60 backdrop-blur-xs text-[11px] font-bold text-white">
-                                  #{idx + 1}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        );
-                      })()}
-                    </CardContent>
-                  </Card>
-                </div>
-              </div>
-            </div>
-          )}
+        {selectedBranch && <BranchDetailBody branch={selectedBranch} />}
       </AdminDialog>
     </AdminLayout>
   );
 }
 
-// Sections of the branch form, in page order, for the navigation bar at the top of the form
-const BRANCH_FORM_SECTIONS = [
-  { id: 'branch_section_basic', label: 'Thông tin chung' },
-  { id: 'branch_section_banner', label: 'Banner' },
-  { id: 'branch_section_footer', label: 'Liên hệ & bản đồ' },
-  { id: 'branch_section_payment', label: 'Vé & thanh toán' },
-  { id: 'branch_section_legal', label: 'Pháp lý' },
-  { id: 'branch_section_status', label: 'Trạng thái' }
+// BRANCH DETAIL (view dialog)
+// In this part, in order: the map link helper, the small layout pieces, then the body. The address details used to be in
+// three places over two boxes; they are now one "Địa chỉ & liên hệ" box, with the map as a link instead of raw coordinates.
+
+/** Settings JSON of a branch: {} when empty, null when it cannot be read */
+function parseBranchSettings(settings?: string): Record<string, any> | null {
+  if (!settings) return {};
+  try {
+    return JSON.parse(settings) || {};
+  } catch {
+    return null;
+  }
+}
+
+/** Banner URLs of a branch (a JSON list, or already a list) */
+function parseBannerImages(value: Branch['banner_images']): string[] {
+  if (!value) return [];
+  if (Array.isArray(value)) return value;
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * A Google Maps link to open in a new tab, built the way the customer footer reads the same settings: "lat,lng"
+ * coordinates, then a pasted Google Maps URL, then the place name. Null when there is nothing to show.
+ */
+function googleMapsLinkFrom(settings: Record<string, any>): string | null {
+  const coords = String(settings.map_coords || '').trim();
+  const coordMatch = coords.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+  if (coordMatch) return `https://www.google.com/maps?q=${coordMatch[1]},${coordMatch[2]}`;
+  if (/^https:\/\//i.test(coords)) return coords;
+  const query = String(settings.map_query || '').trim();
+  if (query && !/^https?:\/\//i.test(query)) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  return null;
+}
+
+// A titled box of the detail dialog
+function DetailCard({ icon, title, extra, children }: { icon: React.ReactNode; title: string; extra?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <Card className={`${ADMIN_CARD} overflow-hidden`}>
+      <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-4 py-2">
+        <div className="flex items-center gap-2">
+          {icon}
+          <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">{title}</h3>
+        </div>
+        {extra}
+      </div>
+      <CardContent className="p-4">{children}</CardContent>
+    </Card>
+  );
+}
+
+// One label + value pair of the detail dialog
+function DetailItem({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+  return (
+    <div className={`min-w-0 space-y-1 ${className || ''}`}>
+      <p className="text-[11px] font-bold uppercase tracking-tight text-slate-500">{label}</p>
+      <div className="text-sm text-slate-700">{children}</div>
+    </div>
+  );
+}
+
+function BranchDetailBody({ branch }: { branch: Branch }) {
+  const settings = parseBranchSettings(branch.settings);
+  const banners = parseBannerImages(branch.banner_images);
+  const mapLink = settings ? googleMapsLinkFrom(settings) : null;
+  const legalRows = (settings?.extra_info || []).filter((row: any) => String(row?.value || '').trim());
+  const notSet = <span className="italic text-slate-400">Chưa cập nhật</span>;
+
+  return (
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+      {/* LEFT COLUMN: WHO THE BRANCH IS, ITS FIGURES, WHO CHANGED IT */}
+      <div className="space-y-6">
+        <DetailCard icon={<Info className="h-4 w-4 text-blue-500" />} title="Thông tin cơ bản">
+          <div className="grid grid-cols-2 gap-4">
+            <DetailItem label="Tên chi nhánh">
+              <span className="font-bold text-slate-900">{branch.name}</span>
+            </DetailItem>
+            <DetailItem label="Mã chi nhánh">
+              <span className="font-bold text-blue-600">{branch.code}</span>
+            </DetailItem>
+            <DetailItem label="Trạng thái hiện tại" className="col-span-2">
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                {branch.is_default && <StatusBadge tone="info">Mặc định</StatusBadge>}
+                <StatusBadge status={branch.is_active ? 'active' : 'inactive'} />
+                <StatusBadge tone={branch.is_open ? 'success' : 'danger'}>{branch.is_open ? 'Đang mở cửa' : 'Đã đóng cửa'}</StatusBadge>
+              </div>
+            </DetailItem>
+          </div>
+        </DetailCard>
+
+        <DetailCard icon={<BarChart3 className="h-4 w-4 text-purple-500" />} title="Thống kê hoạt động">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-3 text-center">
+              <div className="mb-1 text-[11px] font-black uppercase text-blue-500">Số phim</div>
+              <div className="text-xl font-black text-blue-700">{branch.movie_count}</div>
+            </div>
+            <div className="rounded-xl border border-purple-100 bg-purple-50/50 p-3 text-center">
+              <div className="mb-1 text-[11px] font-black uppercase text-purple-500">Số gói vé</div>
+              <div className="text-xl font-black text-purple-700">{branch.package_count}</div>
+            </div>
+            <div className="rounded-xl border border-green-100 bg-green-50/50 p-3 text-center">
+              <div className="mb-1 text-[11px] font-black uppercase text-green-500">Tổng lượt đặt vé</div>
+              <div className="text-xl font-black text-green-700">{branch.booking_count}</div>
+            </div>
+            <div className="rounded-xl border border-rose-100 bg-rose-50/50 p-3 text-center">
+              <div className="mb-1 text-[11px] font-black uppercase text-rose-500">Đang thanh toán</div>
+              <div className="text-xl font-black text-rose-700">{branch.pending_bookings_count}</div>
+            </div>
+          </div>
+        </DetailCard>
+
+        <DetailCard icon={<History className="h-4 w-4 text-slate-500" />} title="Hệ thống">
+          <div className="grid grid-cols-2 gap-4">
+            <DetailItem label="Ngày tạo">
+              <p className="font-medium">{formatVnDateTime(branch.created_at)}</p>
+              <p className="text-[11px] italic text-slate-400">Bởi: {branch.created_by_staff_name || 'Hệ thống'}</p>
+            </DetailItem>
+            <DetailItem label="Cập nhật cuối">
+              <p className="font-medium">{formatVnDateTime(branch.updated_at)}</p>
+              <p className="text-[11px] italic text-slate-400">Bởi: {branch.updated_by_staff_name || 'Hệ thống'}</p>
+            </DetailItem>
+          </div>
+        </DetailCard>
+      </div>
+
+      {/* RIGHT COLUMN: WHERE TO FIND THE BRANCH, ITS COMPANY, ITS BANNERS */}
+      <div className="space-y-6">
+        <DetailCard icon={<MapPin className="h-4 w-4 text-orange-500" />} title="Địa chỉ & liên hệ">
+          {settings === null && (
+            <p className="mb-3 text-xs italic text-red-500">
+              Không đọc được thông tin liên hệ & bản đồ đã lưu. Hãy mở Chỉnh sửa và nhập lại mục Liên hệ & bản đồ.
+            </p>
+          )}
+          <div className="space-y-4">
+            <DetailItem label="Địa chỉ chi nhánh">{branch.address || notSet}</DetailItem>
+            <DetailItem label="Địa chỉ công ty">{settings?.company_address || notSet}</DetailItem>
+            <DetailItem label="Bản đồ">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                {settings?.map_query && <span>{settings.map_query}</span>}
+                {mapLink ? (
+                  <a
+                    href={mapLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:text-blue-700 hover:underline"
+                  >
+                    Mở bản đồ <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                ) : (
+                  !settings?.map_query && notSet
+                )}
+              </div>
+            </DetailItem>
+            <div className="grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
+              <DetailItem label="Điện thoại">
+                {branch.phone ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Phone className="h-3.5 w-3.5 text-slate-400" />
+                    {branch.phone}
+                  </span>
+                ) : (
+                  notSet
+                )}
+              </DetailItem>
+              <DetailItem label="Hotline hỗ trợ">
+                {settings?.hotline ? <span className="font-semibold text-cyan-700">{settings.hotline}</span> : notSet}
+              </DetailItem>
+              {/* Its own full row: in half a row a normal email address broke over two lines */}
+              <DetailItem label="Email" className="col-span-2">
+                {branch.email ? (
+                  <span className="inline-flex max-w-full items-center gap-1.5">
+                    <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <span className="[overflow-wrap:anywhere]">{branch.email}</span>
+                  </span>
+                ) : (
+                  notSet
+                )}
+              </DetailItem>
+            </div>
+          </div>
+        </DetailCard>
+
+        <DetailCard icon={<Building2 className="h-4 w-4 text-purple-600" />} title="Công ty & pháp lý">
+          <div className="space-y-3">
+            <DetailItem label="Tên công ty hiển thị">
+              {settings?.company_name ? <span className="font-semibold text-slate-800">{settings.company_name}</span> : notSet}
+            </DetailItem>
+            {legalRows.length === 0 ? (
+              <p className="text-sm italic text-slate-400">Chưa có thông tin pháp lý bổ sung</p>
+            ) : (
+              <div className="space-y-2">
+                {legalRows.map((row: any, rowIndex: number) => (
+                  <div
+                    key={rowIndex}
+                    className="flex items-start justify-between gap-4 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5"
+                  >
+                    <span className="mt-0.5 shrink-0 text-[11px] font-bold uppercase tracking-tight text-slate-500">{row.label}</span>
+                    <span className="text-right text-xs font-bold uppercase text-slate-800">{row.value}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </DetailCard>
+
+        <DetailCard
+          icon={<ImageIcon className="h-4 w-4 text-indigo-600" />}
+          title="Ảnh banner trang chủ"
+          extra={
+            <Badge variant="secondary" className="text-[11px] font-bold">
+              {banners.length} ảnh
+            </Badge>
+          }
+        >
+          {banners.length === 0 ? (
+            <div className="py-6 text-center text-sm italic text-slate-400">
+              Chưa có ảnh banner riêng. Đầu trang chủ đang hiện ảnh bìa của phim mới nhất ở chi nhánh này.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {banners.map((url, bannerIndex) => (
+                <div
+                  key={bannerIndex}
+                  className="group relative aspect-[16/9] overflow-hidden rounded-xl border border-slate-200 bg-slate-900 shadow-xs"
+                >
+                  <img
+                    src={optimizeCloudinaryUrl(url, 600) || url}
+                    alt={`Banner ${bannerIndex + 1}`}
+                    className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-lg bg-white/90 p-1.5 text-slate-800 shadow-sm hover:bg-white"
+                      title="Xem ảnh gốc"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                  <span className="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-bold text-white backdrop-blur-xs">
+                    #{bannerIndex + 1}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </DetailCard>
+      </div>
+    </div>
+  );
+}
+
+// ACTIVE STATUS IN THE LIST: one control, the switch with its word next to it (it used to be a switch plus a badge).
+// Staff without the right see the word only; the default branch's switch is locked, since it must stay active.
+function BranchActiveToggle({ branch, canToggle, onToggle }: { branch: Branch; canToggle: boolean; onToggle: () => void }) {
+  if (!canToggle) return <StatusBadge status={branch.is_active ? 'active' : 'inactive'} />;
+  const isLocked = branch.is_default && branch.is_active;
+  return (
+    <label
+      title={isLocked ? DEFAULT_BRANCH_HIDE_MESSAGE : undefined}
+      className={`inline-flex items-center gap-2 whitespace-nowrap ${isLocked ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+    >
+      <Switch
+        checked={branch.is_active}
+        disabled={isLocked}
+        aria-label={`Kích hoạt chi nhánh ${branch.name}`}
+        onCheckedChange={onToggle}
+        className={`data-[state=checked]:bg-emerald-500 data-[state=unchecked]:bg-gray-300 ${isLocked ? 'opacity-60' : 'cursor-pointer'}`}
+      />
+      <span className={`text-xs font-semibold ${branch.is_active ? 'text-emerald-700' : 'text-slate-500'}`}>
+        {branch.is_active ? 'Hoạt động' : 'Ngừng'}
+      </span>
+    </label>
+  );
+}
+
+// Sections of the branch form, in page order, for the tabs at the top of the form
+type BranchFormSection = 'basic' | 'banner' | 'footer' | 'payment' | 'legal' | 'status';
+
+const BRANCH_FORM_SECTIONS: Array<{ id: BranchFormSection; label: string }> = [
+  { id: 'basic', label: 'Thông tin chung' },
+  { id: 'banner', label: 'Banner' },
+  { id: 'footer', label: 'Liên hệ & bản đồ' },
+  { id: 'payment', label: 'Vé & thanh toán' },
+  { id: 'legal', label: 'Pháp lý' },
+  { id: 'status', label: 'Trạng thái' }
 ];
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -1043,6 +999,28 @@ function PullFromDefaultButton({ busy, onClick }: { busy: boolean; onClick: () =
       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CopyPlus className="h-3.5 w-3.5" />}
       <span>Lấy từ chi nhánh mặc định</span>
     </button>
+  );
+}
+
+// One tab panel of the branch form. Hidden panels stay mounted, so switching tabs never drops what was typed.
+function BranchFormPanel({
+  section,
+  activeSection,
+  children
+}: {
+  section: BranchFormSection;
+  activeSection: BranchFormSection;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      role="tabpanel"
+      id={`branch_panel_${section}`}
+      aria-labelledby={`branch_tab_${section}`}
+      hidden={section !== activeSection}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -1229,26 +1207,57 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
   const isFormDirty = JSON.stringify(formData) !== loadedFormJsonRef.current;
   const formRef = useRef<HTMLFormElement>(null);
 
-  // INLINE VALIDATION: a message under the field as soon as the value cannot be right (empty is allowed)
+  // FORM CHECKS, PER TAB: a wrong value shows its message at once; an empty required field only after a save attempt
+  const [activeSection, setActiveSection] = useState<BranchFormSection>('basic');
+  const [isSubmitAttempted, setIsSubmitAttempted] = useState(false);
   const emailError = formData.email.trim() && !EMAIL_PATTERN.test(formData.email.trim()) ? 'Email không hợp lệ' : '';
   const phoneError = getPhoneError(formData.phone);
   const hotlineError = getPhoneError(settingsData.hotline);
-  const hasFormError = Boolean(emailError || phoneError || hotlineError);
+  const nameError = isSubmitAttempted && !formData.name.trim() ? 'Nhập tên chi nhánh' : '';
+  const codeError = isSubmitAttempted && !formData.code.trim() ? 'Nhập mã chi nhánh' : '';
+  // Only the Super Admin edits the ticket life (the field is locked for the others), so only they are held to it
+  const expiryDays = Number(settingsData.ticket_expiry_days);
+  const expiryError =
+    isSuperAdmin && !(Number.isInteger(expiryDays) && expiryDays >= 1 && expiryDays <= 365) ? 'Nhập từ 1 đến 365 ngày' : '';
 
-  // Scrolls the dialog body itself, under the sticky section buttons. scrollIntoView used to scroll the dialog box too
-  // (title pushed out, blank band under the footer); with the box now overflow-clip it does not scroll at all.
-  const scrollToSection = (sectionId: string) => {
-    const section = document.getElementById(sectionId);
-    const body = section?.closest<HTMLElement>('.overflow-y-auto');
-    if (!section || !body) return;
-    const navHeight = body.querySelector('nav')?.getBoundingClientRect().height || 0;
-    const top = section.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - navHeight - 8;
-    body.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  // Which tabs hold an error. The form does not use the browser's own checks: they cannot reach a field on a hidden tab.
+  const errorsBySection = (checkRequired: boolean): Record<BranchFormSection, boolean> => ({
+    basic: Boolean(emailError || phoneError || (checkRequired && (!formData.name.trim() || !formData.code.trim()))),
+    banner: false,
+    footer: Boolean(hotlineError),
+    payment: Boolean(expiryError),
+    legal: false,
+    status: false
+  });
+  const sectionErrors = errorsBySection(isSubmitAttempted);
+  const errorSectionLabels = BRANCH_FORM_SECTIONS.filter((section) => sectionErrors[section.id]).map((section) => section.label);
+
+  // TABS: one section at a time; the others stay mounted (hidden), so what was typed there is kept
+  const selectSection = (section: BranchFormSection) => {
+    setActiveSection(section);
+    formRef.current?.closest<HTMLElement>('.overflow-y-auto')?.scrollTo({ top: 0 });
+    // On a phone the tab row scrolls sideways: bring the chosen tab (e.g. the one with the error) into the middle
+    const tab = document.getElementById(`branch_tab_${section}`);
+    const tabList = tab?.parentElement;
+    if (tab && tabList) tabList.scrollTo({ left: tab.offsetLeft - (tabList.clientWidth - tab.offsetWidth) / 2 });
+  };
+
+  // Left / right arrows move between tabs, as in any tab list
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, tabIndex: number) => {
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const nextSection = BRANCH_FORM_SECTIONS[(tabIndex + step + BRANCH_FORM_SECTIONS.length) % BRANCH_FORM_SECTIONS.length];
+    selectSection(nextSection.id);
+    document.getElementById(`branch_tab_${nextSection.id}`)?.focus();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (hasFormError) {
+    setIsSubmitAttempted(true);
+    const firstErrorSection = BRANCH_FORM_SECTIONS.find((section) => errorsBySection(true)[section.id]);
+    if (firstErrorSection) {
+      selectSection(firstErrorSection.id);
       notify.error('Vui lòng sửa các ô báo lỗi trước khi lưu');
       return;
     }
@@ -1311,24 +1320,52 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
           onSubmit={() => formRef.current?.requestSubmit()}
           submitText={data.id === 0 ? ADMIN_TEXT.create : ADMIN_TEXT.save}
           busy={isLoading}
+          leading={
+            errorSectionLabels.length > 0 ? (
+              <p role="alert" className="text-xs font-medium text-red-600">
+                Có lỗi ở mục: {errorSectionLabels.join(', ')}
+              </p>
+            ) : undefined
+          }
         />
       }
     >
-        <form ref={formRef} onSubmit={handleSubmit}>
-          {/* SECTION NAVIGATION: the form is long, so each button scrolls to one section */}
-          <nav className="sticky top-0 z-10 flex gap-2 overflow-x-auto border-b bg-white px-6 py-2" aria-label="Các mục của biểu mẫu">
-            {BRANCH_FORM_SECTIONS.map((section) => (
-              <button
-                key={section.id}
-                type="button"
-                onClick={() => scrollToSection(section.id)}
-                className="px-3 py-1 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 rounded-full whitespace-nowrap transition-colors"
-              >
-                {section.label}
-              </button>
-            ))}
-          </nav>
-          <div className="space-y-4 bg-slate-50/60 p-6">
+        {/* The minimum height keeps the dialog from jumping in size when a short tab (Trạng thái) is picked */}
+        <form ref={formRef} onSubmit={handleSubmit} noValidate className="sm:min-h-[510px]">
+          {/* SECTION TABS: one section shown at a time; a red dot marks a tab that holds an error */}
+          <div
+            role="tablist"
+            aria-label="Các mục của biểu mẫu"
+            className="sticky top-0 z-10 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-200 bg-white px-4 sm:px-6"
+          >
+            {BRANCH_FORM_SECTIONS.map((section, tabIndex) => {
+              const isActive = activeSection === section.id;
+              return (
+                <button
+                  key={section.id}
+                  id={`branch_tab_${section.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls={`branch_panel_${section.id}`}
+                  tabIndex={isActive ? 0 : -1}
+                  onClick={() => selectSection(section.id)}
+                  onKeyDown={(event) => handleTabKeyDown(event, tabIndex)}
+                  className={`-mb-px inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors ${
+                    isActive ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {section.label}
+                  {sectionErrors[section.id] && (
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-red-500">
+                      <span className="sr-only">(có lỗi)</span>
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div className="space-y-4 bg-slate-50/60 p-4 sm:p-6">
             {superAdminOnly && (
               <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                 <Info className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1339,10 +1376,10 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
               </p>
             )}
             {/* SECTION 1: BASIC INFO */}
-            <div id="branch_section_basic" className="scroll-mt-14">
+            <BranchFormPanel section="basic" activeSection={activeSection}>
               <FormSection title="Thông tin chi nhánh" icon={<Info className="h-4 w-4 text-blue-600" />}>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  <FormField label="Tên chi nhánh" required className="md:col-span-2">
+                  <FormField label="Tên chi nhánh" required error={nameError}>
                     <Input
                       type="text"
                       value={formData.name}
@@ -1355,6 +1392,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                   <FormField
                     label="Mã chi nhánh"
                     required
+                    error={codeError}
                     helper={
                       data.id !== 0 ? 'Mã chi nhánh được khóa sau khi tạo vì các vé và đơn đang dùng mã này.' : undefined
                     }
@@ -1390,6 +1428,15 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       placeholder="Nhập số điện thoại..."
                     />
                   </FormField>
+                  <FormField label="Email" error={emailError}>
+                    <Input
+                      type="email"
+                      value={formData.email}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      className={ADMIN_INPUT}
+                      placeholder="email@chinhanh.com"
+                    />
+                  </FormField>
                   <FormField label="Địa chỉ" className="md:col-span-2">
                     <Input
                       type="text"
@@ -1399,21 +1446,12 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       placeholder="Nhập địa chỉ chi nhánh..."
                     />
                   </FormField>
-                  <FormField label="Email" error={emailError} className="md:col-span-2">
-                    <Input
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      className={ADMIN_INPUT}
-                      placeholder="email@chinhanh.com"
-                    />
-                  </FormField>
                 </div>
               </FormSection>
-            </div>
+            </BranchFormPanel>
 
             {/* SECTION: HERO BANNER CAROUSEL */}
-            <div id="branch_section_banner" className="scroll-mt-14">
+            <BranchFormPanel section="banner" activeSection={activeSection}>
               <FormSection title="Ảnh banner chi nhánh (trình chiếu ở trang chủ)" icon={<ImageIcon className="h-4 w-4 text-indigo-600" />}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-slate-500">
@@ -1548,10 +1586,10 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                   )}
                 </div>
               </FormSection>
-            </div>
+            </BranchFormPanel>
 
             {/* SECTION 2: FOOTER CONFIG */}
-            <div id="branch_section_footer" className="scroll-mt-14">
+            <BranchFormPanel section="footer" activeSection={activeSection}>
               <FormSection
                 title="Cấu hình chân trang (liên hệ & bản đồ)"
                 icon={<Phone className="h-4 w-4 text-cyan-600" />}
@@ -1680,10 +1718,10 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                   </FormField>
                 </div>
               </FormSection>
-            </div>
+            </BranchFormPanel>
 
             {/* SECTION 3: TICKET & PAYMENT CONFIG */}
-            <div id="branch_section_payment" className="scroll-mt-14">
+            <BranchFormPanel section="payment" activeSection={activeSection}>
               <FormSection
                 title="Cấu hình vé & thanh toán"
                 icon={<CreditCard className="h-4 w-4 text-purple-600" />}
@@ -1693,6 +1731,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                   <FormField
                     label="Thời hạn sử dụng vé (ngày)"
                     helper="Số ngày vé có hiệu lực sau khi thanh toán"
+                    error={expiryError}
                     className="md:col-span-2"
                   >
                     <Input
@@ -1701,7 +1740,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       max="365"
                       value={settingsData.ticket_expiry_days}
                       onChange={(e) => handleSettingsChange('ticket_expiry_days', parseInt(e.target.value) || 10)}
-                      className={ADMIN_INPUT}
+                      className={`${ADMIN_INPUT} md:max-w-xs`}
                       placeholder="10"
                     />
                   </FormField>
@@ -1763,10 +1802,10 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                   </FormField>
                 </fieldset>
               </FormSection>
-            </div>
+            </BranchFormPanel>
 
             {/* SECTION 4: LEGAL INFO */}
-            <div id="branch_section_legal" className="scroll-mt-14">
+            <BranchFormPanel section="legal" activeSection={activeSection}>
               <FormSection
                 title="Thông tin pháp lý"
                 icon={<Building2 className="h-4 w-4 text-purple-600" />}
@@ -1784,7 +1823,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                     <Plus className="mr-1 h-3.5 w-3.5" /> Thêm thông tin
                   </Button>
                 </div>
-                <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-100 bg-slate-50/50 p-4 lg:grid-cols-2">
                   {settingsData.extra_info?.map((info: any, idx: number) => (
                     <div
                       key={idx}
@@ -1823,7 +1862,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                     </div>
                   ))}
                   {(!settingsData.extra_info || settingsData.extra_info.length === 0) && (
-                    <div className="py-6 text-center">
+                    <div className="py-6 text-center lg:col-span-2">
                       <p className="text-sm italic text-slate-400">
                         Chưa có thông tin pháp lý. Bấm nút phía trên để thêm.
                       </p>
@@ -1832,10 +1871,10 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                 </div>
                 </fieldset>
               </FormSection>
-            </div>
+            </BranchFormPanel>
 
             {/* SECTION 5: STATUS */}
-            <div id="branch_section_status" className="scroll-mt-14">
+            <BranchFormPanel section="status" activeSection={activeSection}>
               <FormSection title="Trạng thái" icon={<Info className="h-4 w-4 text-blue-600" />}>
                 <fieldset disabled={superAdminOnly} className="flex flex-wrap gap-x-8 gap-y-4 disabled:opacity-60">
                   <div className="flex items-center gap-3">
@@ -1875,7 +1914,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                   </div>
                 </fieldset>
               </FormSection>
-            </div>
+            </BranchFormPanel>
           </div>
 
         </form>

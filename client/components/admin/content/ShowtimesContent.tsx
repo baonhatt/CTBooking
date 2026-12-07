@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
-import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
+import { RowActionButton } from '@/components/admin/common/RowActionButton';
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { EmptyState, InlineLoading } from '@/components/admin/common/EmptyState';
@@ -34,7 +34,7 @@ import {
   type ShowtimeItem
 } from '@/lib/api/showtimes';
 import { formatVnDateTime } from '@/lib/format';
-import { formatDurationMinutes } from '@shared/duration';
+import { formatDurationClock, formatDurationMinutes } from '@shared/duration';
 
 // loading: waiting for the branch list; ready: loaded (the list may be empty); error: the branch list failed to load
 export type BranchesStatus = 'loading' | 'ready' | 'error';
@@ -61,6 +61,14 @@ function minutesBetween(start: string, end: string): number {
   const [sh, sm] = start.split(':').map(Number);
   const [eh, em] = end.split(':').map(Number);
   return eh * 60 + em - (sh * 60 + sm);
+}
+
+// A length in a small space: "4p32" for 4 min 32 s, "30p" for whole minutes ("4p32 / 30p" on a slot card)
+function formatDurationShort(minutes: number | null | undefined): string {
+  const clock = formatDurationClock(minutes);
+  if (!clock) return '';
+  const [wholeMinutes, seconds] = clock.split(':');
+  return seconds === '00' ? `${wholeMinutes}p` : `${wholeMinutes}p${seconds}`;
 }
 
 // Minutes since midnight, for comparing two times of the same day
@@ -371,31 +379,84 @@ export default function ShowtimesContent({
       start_time: slot.start_time,
       end_time: slot.end_time
     });
-    document.getElementById(`showtime_row_${slot.id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    // The form sits beside the grid from lg and above it on a phone: the cursor in its first field brings it into view there.
+    // After the render, since staff who may edit but not add only get the form once a slot is being edited.
+    window.setTimeout(() => document.getElementById(FORM_FIELD_IDS.movie_id)?.focus(), 0);
   };
 
-  const timeline = useMemo(() => {
-    const rows: Array<{ type: 'slot'; slot: ShowtimeItem } | { type: 'gap'; minutes: number; key: string }> = [];
-    items.forEach((slot, index) => {
-      if (index > 0) {
-        const gap = minutesBetween(items[index - 1].end_time, slot.start_time);
-        if (gap > 0) {
-          rows.push({ type: 'gap', minutes: gap, key: `gap-${items[index - 1].id}` });
-        }
-      }
-      rows.push({ type: 'slot', slot });
-    });
-    return rows;
-  }, [items]);
-
-  // The list rows: with a search text only the slots whose movie matches (gaps hidden, they would be misleading)
-  const visibleRows = useMemo(() => {
+  // The slot cards: each slot with the free minutes before it (a gap in the day), then the movie search
+  const slotCards = useMemo(() => {
     const keyword = slotSearch.trim().toLowerCase();
-    if (!keyword) return timeline;
-    return timeline.filter(
-      (row) => row.type === 'slot' && (row.slot.movie_title || '').toLowerCase().includes(keyword)
+    return items
+      .map((slot, slotIndex) => ({
+        slot,
+        gapBefore: slotIndex > 0 ? minutesBetween(items[slotIndex - 1].end_time, slot.start_time) : 0
+      }))
+      .filter(({ slot }) => !keyword || (slot.movie_title || '').toLowerCase().includes(keyword));
+  }, [items, slotSearch]);
+
+  // One slot of the grid: times, movie, "movie length / slot length", Sửa / Xóa. The buttons show on hover or keyboard
+  // focus (always on a touch screen, and on the slot being edited); they stay in the tab order the whole time.
+  const renderSlotCard = ({ slot, gapBefore }: { slot: ShowtimeItem; gapBefore: number }) => {
+    const isEditingSlot = editing?.id === slot.id;
+    const slotMinutes = minutesBetween(slot.start_time, slot.end_time);
+    const movieLength = formatDurationShort(slot.movie_duration_min);
+    return (
+      <li
+        key={slot.id}
+        id={`showtime_row_${slot.id}`}
+        title={slot.updated_at ? `Cập nhật lần cuối: ${formatVnDateTime(slot.updated_at)}` : undefined}
+        className={`group min-w-0 rounded-lg border px-2.5 py-2 transition-colors ${
+          isEditingSlot ? 'border-blue-400 bg-blue-50 ring-2 ring-blue-200' : 'border-slate-200 bg-white hover:border-blue-200'
+        }`}
+      >
+        <div className="text-sm font-black tabular-nums text-blue-700">
+          {slot.start_time}–{slot.end_time}
+        </div>
+        <div className="truncate text-[13px] font-semibold text-slate-800" title={slot.movie_title || undefined}>
+          {slot.movie_title || 'Phim không xác định'}
+        </div>
+        <div className="flex items-center justify-between gap-1">
+          <span
+            className="text-[11px] tabular-nums text-slate-400"
+            title={
+              movieLength
+                ? `Phim dài ${formatDurationMinutes(slot.movie_duration_min)}, suất dài ${slotMinutes} phút`
+                : `Suất dài ${slotMinutes} phút`
+            }
+          >
+            {movieLength ? `${movieLength} / ${slotMinutes}p` : `${slotMinutes}p`}
+          </span>
+          <div
+            className={`flex shrink-0 items-center gap-0.5 transition-opacity ${
+              isEditingSlot
+                ? 'opacity-100'
+                : 'opacity-0 focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
+            }`}
+          >
+            {hasPermission('showtimes', 'edit') && (
+              <RowActionButton
+                action="edit"
+                label={`Sửa suất ${slot.start_time} – ${slot.end_time}`}
+                onClick={() => openEdit(slot)}
+                className="h-6 w-6"
+              />
+            )}
+            {hasPermission('showtimes', 'delete') && (
+              <RowActionButton
+                action="delete"
+                label={`Xóa suất ${slot.start_time} – ${slot.end_time}`}
+                onClick={() => setDeleteTarget(slot)}
+                className="h-6 w-6"
+              />
+            )}
+          </div>
+        </div>
+        {slot.movie_deleted && <div className="text-[11px] font-medium text-red-600">Phim đã xóa</div>}
+        {gapBefore > 0 && <div className="text-[11px] font-medium text-amber-600">Trống {gapBefore} phút trước suất</div>}
+      </li>
     );
-  }, [timeline, slotSearch]);
+  };
 
   const canShowForm = hasPermission('showtimes', 'create') || (!!editing && hasPermission('showtimes', 'edit'));
   const canCopy = hasPermission('showtimes', 'create') && hasPermission('showtimes', 'delete') && branches.length > 1;
@@ -407,6 +468,12 @@ export default function ShowtimesContent({
     const hasLoadFailed = failedBranchIds.includes(branch.id);
     const opensAt = slots[0]?.start_time;
     const closesAt = slots[slots.length - 1]?.end_time;
+    // A failed load or an empty schedule shows a badge instead of the hours
+    const stateBadge = hasLoadFailed ? (
+      <StatusBadge tone="danger">Lỗi tải</StatusBadge>
+    ) : slots.length === 0 ? (
+      <StatusBadge tone="warning">Chưa có lịch</StatusBadge>
+    ) : null;
     return (
       <div key={branch.id} className="flex items-center hover:bg-slate-50/90 transition-colors">
         <button
@@ -419,30 +486,36 @@ export default function ShowtimesContent({
             <MapPin className="w-4 h-4" />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="font-semibold text-slate-800 truncate flex items-center gap-2">
-              <span className="truncate" title={branch.name}>
+            {/* The name may take two lines: on a phone one line cut it to "HCM | CN ..." */}
+            <div className="flex items-start gap-2">
+              <span className="line-clamp-2 break-words font-semibold leading-snug text-slate-800" title={branch.name}>
                 {branch.name}
               </span>
-              {branch.is_active === false && (
-                <StatusBadge status="inactive" className="shrink-0" />
-              )}
+              {branch.is_active === false && <StatusBadge status="inactive" className="shrink-0" />}
             </div>
             <div className="text-xs text-slate-400 mt-0.5 truncate" title={branch.address || undefined}>
               {branch.address || branch.code || 'Chi nhánh'}
             </div>
+            {/* On a phone the hours and slot count go under the name, so the name keeps the row's width */}
+            <div className="mt-1 sm:hidden">
+              {stateBadge ?? (
+                <span className="text-xs tabular-nums">
+                  <span className="font-bold text-blue-700">
+                    {opensAt} – {closesAt}
+                  </span>
+                  <span className="text-slate-400"> · {slots.length} suất</span>
+                </span>
+              )}
+            </div>
           </div>
-          <div className="shrink-0 text-right">
-            {hasLoadFailed ? (
-              <StatusBadge tone="danger">Lỗi tải</StatusBadge>
-            ) : slots.length > 0 ? (
+          <div className="hidden shrink-0 text-right sm:block">
+            {stateBadge ?? (
               <>
                 <div className="text-sm font-bold tabular-nums text-blue-700">
                   {opensAt} – {closesAt}
                 </div>
                 <div className="text-[11px] text-slate-400">{slots.length} suất</div>
               </>
-            ) : (
-              <StatusBadge tone="warning">Chưa có lịch</StatusBadge>
             )}
           </div>
           <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
@@ -536,10 +609,11 @@ export default function ShowtimesContent({
         subtitle="Thêm lần lượt các suất trong ngày. Suất mới sẽ tự điền giờ bắt đầu bằng giờ kết thúc suất trước."
         footer={<AdminDialogFooter onCancel={closeEditor} cancelText={ADMIN_TEXT.close} busy={isSaving} />}
       >
-        {/* Below lg: form first, then the list. From lg: list on the left (3/5), sticky form panel on the right (2/5). */}
-        <div className={`grid grid-cols-1 gap-4 ${hasRightPanel ? 'lg:grid-cols-5' : ''}`}>
+        {/* Below lg: form first, then the slot grid. From lg: the grid on the left, the form panel (320px, sticky) on the
+            right. The modal body is the only scroll area; the grid has no scroll of its own. */}
+        <div className={`grid grid-cols-1 gap-4 ${hasRightPanel ? 'lg:grid-cols-[minmax(0,1fr)_320px]' : ''}`}>
           {/* LEFT: THE SLOTS OF THE DAY */}
-          <div className={`order-2 lg:order-1 ${hasRightPanel ? 'lg:col-span-3' : ''}`}>
+          <div className="order-2 min-w-0 lg:order-1">
             <div className={`${ADMIN_CARD} overflow-hidden`}>
               {editorBranch && failedBranchIds.includes(editorBranch.id) ? (
                 <EmptyState
@@ -561,21 +635,17 @@ export default function ShowtimesContent({
                 />
               ) : (
                 <div>
-                  {/* List header: title, count badge, time range summary, search */}
-                  <div className="space-y-2 border-b border-slate-100 bg-slate-50 px-4 py-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-semibold text-slate-700">Các suất trong ngày</p>
-                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-blue-700">
-                          {items.length} suất
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-xs text-slate-500">
-                        <Clock className="w-3.5 h-3.5" />
-                        {items[0].start_time} – {items[items.length - 1].end_time}
-                      </div>
-                    </div>
-                    <div className="relative">
+                  {/* Grid header: title, count badge, time range summary, search */}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-slate-100 bg-slate-50 px-4 py-3">
+                    <p className="text-sm font-semibold text-slate-700">Các suất trong ngày</p>
+                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-blue-700">
+                      {items.length} suất
+                    </span>
+                    <span className="flex items-center gap-1.5 text-xs text-slate-500">
+                      <Clock className="h-3.5 w-3.5" />
+                      {items[0].start_time} – {items[items.length - 1].end_time}
+                    </span>
+                    <div className="relative w-full sm:ml-auto sm:w-56">
                       <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
                       <Input
                         id="fmi_showtime_search"
@@ -588,70 +658,17 @@ export default function ShowtimesContent({
                       />
                     </div>
                   </div>
-                  {/* Own scroll area so the modal body does not scroll twice */}
-                  <div className="max-h-[54vh] divide-y divide-slate-100 overflow-y-auto">
-                    {visibleRows.length === 0 && (
-                      <EmptyState
-                        icon={<Search className="h-6 w-6" />}
-                        title="Không có suất khớp tìm kiếm"
-                        action={<ClearFiltersButton onClick={() => setSlotSearch('')} />}
-                      />
-                    )}
-                    {visibleRows.map((row) => {
-                      if (row.type === 'gap') {
-                        return (
-                          <div
-                            key={row.key}
-                            className="px-4 py-1.5 text-[11px] font-medium text-amber-600 bg-amber-50/70"
-                          >
-                            Trống {row.minutes} phút
-                          </div>
-                        );
-                      }
-                      const slot = row.slot;
-                      const isEditingRow = editing?.id === slot.id;
-                      const updatedTip = slot.updated_at ? `Cập nhật lần cuối: ${formatVnDateTime(slot.updated_at)}` : undefined;
-                      return (
-                        <div
-                          key={slot.id}
-                          id={`showtime_row_${slot.id}`}
-                          className={`flex items-center gap-3 px-4 py-3 ${
-                            isEditingRow ? 'bg-blue-50 ring-2 ring-inset ring-blue-300' : ''
-                          }`}
-                          title={updatedTip}
-                        >
-                          <div className="w-[118px] shrink-0 font-black tabular-nums text-blue-700">
-                            {slot.start_time} – {slot.end_time}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="font-semibold text-slate-800 truncate" title={slot.movie_title || undefined}>
-                              {slot.movie_title || 'Phim không xác định'}
-                            </div>
-                            <div className="text-[11px] text-slate-400 mt-0.5">
-                              {minutesBetween(slot.start_time, slot.end_time)} phút
-                              {slot.movie_deleted ? ' · phim đã xóa' : ''}
-                            </div>
-                          </div>
-                          <RowActions>
-                            {hasPermission('showtimes', 'edit') && (
-                              <RowActionButton
-                                action="edit"
-                                label={`Sửa suất ${slot.start_time} – ${slot.end_time}`}
-                                onClick={() => openEdit(slot)}
-                              />
-                            )}
-                            {hasPermission('showtimes', 'delete') && (
-                              <RowActionButton
-                                action="delete"
-                                label={`Xóa suất ${slot.start_time} – ${slot.end_time}`}
-                                onClick={() => setDeleteTarget(slot)}
-                              />
-                            )}
-                          </RowActions>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  {slotCards.length === 0 ? (
+                    <EmptyState
+                      icon={<Search className="h-6 w-6" />}
+                      title="Không có suất khớp tìm kiếm"
+                      action={<ClearFiltersButton onClick={() => setSlotSearch('')} />}
+                    />
+                  ) : (
+                    <ul aria-label="Các suất trong ngày" className="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 xl:grid-cols-4">
+                      {slotCards.map(renderSlotCard)}
+                    </ul>
+                  )}
                 </div>
               )}
             </div>
@@ -659,7 +676,7 @@ export default function ShowtimesContent({
 
           {/* RIGHT: ADD / EDIT FORM + COPY (sticky on lg+) */}
           {hasRightPanel && (
-            <div className="order-1 lg:order-2 lg:col-span-2 lg:self-start lg:sticky lg:top-0 space-y-3">
+            <div className="order-1 space-y-3 lg:sticky lg:top-0 lg:order-2 lg:self-start">
               {/* Staff who can edit but not create still need the form while editing a slot */}
               {canShowForm && (
                 <div
