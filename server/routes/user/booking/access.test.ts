@@ -153,6 +153,7 @@ describe('bookingStatusPayload', () => {
     expect(payload.booking_code).toBe('ABCD2345');
     expect(Object.keys(payload).sort()).toEqual([
       'booking_code',
+      'has_account',
       'id',
       'payment_expires_at',
       'payment_status',
@@ -160,6 +161,19 @@ describe('bookingStatusPayload', () => {
       'status'
     ]);
     expect(JSON.stringify(payload)).not.toMatch(/Nguyen|0900000000|guest@example|CS482913057741/);
+  });
+
+  it('says whether a paid order belongs to an account (yes/no only), as the ticket email does', () => {
+    expect(bookingStatusPayload(booking({ payment_status: 'paid', user_id: 12 }) as any).has_account).toBe(true);
+    expect(bookingStatusPayload(booking({ payment_status: 'paid', user_id: null }) as any).has_account).toBe(false);
+    expect('has_account' in bookingStatusPayload(booking({ payment_status: 'pending', user_id: 12 }) as any)).toBe(false);
+  });
+
+  it('gives the ticket expiry only for a paid order that has one', () => {
+    const paid = bookingStatusPayload(booking({ payment_status: 'paid', expiry_date: '2026-12-17T02:07:00.000Z' }) as any);
+    expect(paid.expiry_date).toBe('2026-12-17T02:07:00.000Z');
+    expect('expiry_date' in bookingStatusPayload(booking({ payment_status: 'paid', expiry_date: null }) as any)).toBe(false);
+    expect('expiry_date' in bookingStatusPayload(booking({ payment_status: 'pending', expiry_date: '2026-12-17T02:07:00.000Z' }) as any)).toBe(false);
   });
 
   it('gives no ticket code for a paid order that has none yet', () => {

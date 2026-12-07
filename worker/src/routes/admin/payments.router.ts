@@ -194,7 +194,9 @@ paymentsRouter.get(
           vouchers: (schema as any).vouchers,
           staffs: schema.staffs,
           // the order's money rows and its bank reference
-          payments: schema.payments
+          payments: schema.payments,
+          // the emails sent for the order ("Lịch sử đơn")
+          email_logs: schema.email_logs
         },
         id,
         restrictBranchIds

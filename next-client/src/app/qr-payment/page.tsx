@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,7 @@ import {
     RefreshCcw,
     ArrowLeft,
     Check,
-    QrCode,
+    Download,
     Info
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -23,7 +23,7 @@ import UserLayout from '@/layouts/UserLayout';
 import BookingSteps, { BOOKING_STEP } from '@/components/user/BookingSteps';
 import { buildUrl } from '@/lib/api/http';
 import { getPublicBranches } from '@/lib/api/branches';
-import { DEFAULT_HOTLINE, openingHoursText, readBranchHotline, SUPPORT_HOURS_TEXT } from '@/lib/branch-hotline';
+import { DEFAULT_HOTLINE, openingHoursText, readBranchHotline, SUPPORT_HOURS_TEXT } from '@/lib/branch-hotline';
 import { getPublicSchedule } from '@/lib/api/schedule';
 import { copyText } from '@/lib/clipboard';
 import { fetchBookingStatus, cancelBookingByToken } from '@/lib/api/booking';
@@ -47,6 +47,7 @@ import {
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { orderItemsOf } from '@/lib/order-items';
 import { OrderLinesList, OrderTotals } from '@/components/user/OrderLines';
+import { buildQrPngFile, saveQrFile } from '@/lib/save-qr-image';
 
 /** The bank account a payment goes to, taken from the branch's own configuration. */
 interface BankInfo {
@@ -127,6 +128,87 @@ async function resolveBankInfo(data: any): Promise<BankInfo | null> {
     }
 }
 
+/** The saved QR picture's file name, with the order's payment reference. */
+function qrFileName(data: any): string {
+    return `cinesphere-qr-${data?.pay_txt_code || 'thanh-toan'}.png`;
+}
+
+/** One line of the transfer details: what it is, its value and a copy button. */
+interface CopyRowItem {
+    label: string;
+    value: string;
+    copy: string;
+    // Said in the "copied" toast and the button's label
+    copyLabel: string;
+    // Shown in the code font: what is typed character by character (account number, transfer content)
+    code?: boolean;
+    // The two lines a transfer must match exactly (amount and content) get a highlight
+    highlight?: boolean;
+}
+
+/**
+ * The copy rows. Desktop: one line each, label in a fixed column, value, small "Sao chép" button.
+ * Phone: the label sits above the value so long values keep their width, and the button is a full touch target.
+ */
+function CopyRowList({
+    rows,
+    copiedText,
+    onCopy,
+    className = ''
+}: {
+    rows: CopyRowItem[];
+    copiedText: string | null;
+    onCopy: (row: CopyRowItem) => void;
+    className?: string;
+}) {
+    return (
+        <div className={`rounded-xl border border-white/10 overflow-hidden divide-y divide-white/[0.06] ${className}`}>
+            {rows.map((row) => {
+                const isCopied = copiedText === row.copy;
+                return (
+                    <div
+                        key={row.label}
+                        className={`grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[130px_minmax(0,1fr)_auto] items-center gap-x-3 px-3 sm:px-3.5 py-1 sm:py-1.5 min-h-[48px] ${row.highlight ? 'bg-emerald-500/[0.08]' : ''}`}
+                    >
+                        <span className="col-start-1 row-start-1 text-xs sm:text-[13px] text-gray-400">{row.label}</span>
+                        <span
+                            className={`col-start-1 row-start-2 sm:col-start-2 sm:row-start-1 min-w-0 break-words text-sm text-white ${row.code ? 'code-text' : 'font-semibold tabular-nums'}`}
+                        >
+                            {row.value}
+                        </span>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            aria-label={`Sao chép ${row.copyLabel}`}
+                            onClick={() => onCopy(row)}
+                            className="col-start-2 row-start-1 row-span-2 sm:col-start-3 sm:row-span-1 h-11 sm:h-9 min-w-[76px] px-3 gap-1 rounded-lg bg-transparent border-cyan-300/35 text-xs font-bold text-cyan-300 hover:bg-cyan-500/10 hover:text-cyan-200"
+                        >
+                            {isCopied ? (
+                                <>
+                                    <Check className="text-emerald-400 animate-in zoom-in" />
+                                    Đã chép
+                                </>
+                            ) : (
+                                'Sao chép'
+                            )}
+                        </Button>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
+/** A card title as on /booking: sentence case after a blue bar. */
+function SectionTitle({ children }: { children: ReactNode }) {
+    return (
+        <span className="flex items-center gap-2.5 text-base font-bold text-white">
+            <span className="w-1.5 h-6 shrink-0 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full" />
+            <span>{children}</span>
+        </span>
+    );
+}
+
 export default function QRPaymentPage() {
     const router = useRouter();
     const [paymentData, setPaymentData] = useState<any>(null);
@@ -149,6 +231,9 @@ export default function QRPaymentPage() {
     const [headerOffset, setHeaderOffset] = useState(85);
     // The branch's hotline read from the public branch list, when the saved order does not carry one
     const [listedHotline, setListedHotline] = useState('');
+    // "Lưu ảnh QR" (phone): the PNG is built ahead, so the share sheet opens straight from the tap (Safari needs that)
+    const qrFileRef = useRef<File | null>(null);
+    const [isSavingQr, setIsSavingQr] = useState(false);
 
     const paymentDataRef = useRef<any>(null);
     // Set when the payment is over (paid, cancelled, expired): the countdown and the status checks stop.
@@ -319,6 +404,23 @@ export default function QRPaymentPage() {
         };
     }, []);
 
+    // Build the QR picture ahead on a phone, where the "Lưu ảnh QR" button shows
+    useEffect(() => {
+        qrFileRef.current = null;
+        if (!qrCodeUrl || !window.matchMedia('(max-width: 639px)').matches) return;
+        let isCancelled = false;
+        buildQrPngFile(qrCodeUrl, qrFileName(paymentDataRef.current))
+            .then((file) => {
+                if (!isCancelled) qrFileRef.current = file;
+            })
+            .catch(() => {
+                // Built again on the tap, which reports the failure
+            });
+        return () => {
+            isCancelled = true;
+        };
+    }, [qrCodeUrl]);
+
     // The order's branch hotline, as on the result page: the saved order first, else the branch's public record
     const savedHotline = readBranchHotline(paymentData?.branch_phone, paymentData?.branch_settings);
     useEffect(() => {
@@ -453,6 +555,21 @@ export default function QRPaymentPage() {
         }
     };
 
+    const handleSaveQr = async () => {
+        if (!qrCodeUrl || isSavingQr) return;
+        setIsSavingQr(true);
+        try {
+            const file = qrFileRef.current || (await buildQrPngFile(qrCodeUrl, qrFileName(paymentData)));
+            qrFileRef.current = file;
+            const outcome = await saveQrFile(file);
+            if (outcome === 'downloaded') toast.success('Đã lưu ảnh QR');
+        } catch {
+            toast.error('Không lưu được ảnh, bạn nhấn giữ vào mã QR để lưu');
+        } finally {
+            setIsSavingQr(false);
+        }
+    };
+
     const handleCheckPayment = async () => {
         const { bookingId, orderToken } = orderIdentity();
         if (!bookingId || !orderToken) {
@@ -532,26 +649,45 @@ export default function QRPaymentPage() {
         );
     }
 
+    // The transfer details. Amount and content come first: a transfer must match them exactly.
+    const payCode = String(paymentData?.pay_txt_code || '');
+    const keyRows: CopyRowItem[] = [
+        { label: 'Số tiền', value: amountText, copy: String(amountNumber), copyLabel: 'số tiền', highlight: true },
+        { label: 'Nội dung CK', value: payCode, copy: payCode, copyLabel: 'nội dung chuyển khoản', code: true, highlight: true }
+    ];
+    const accountRows: CopyRowItem[] = [
+        { label: 'Số tài khoản', value: bankInfo.accountNumber || '—', copy: bankInfo.accountNumber, copyLabel: 'số tài khoản', code: true },
+        { label: 'Ngân hàng', value: bankInfo.bankName || '—', copy: bankInfo.bankName, copyLabel: 'ngân hàng' },
+        { label: 'Chủ tài khoản', value: bankInfo.accountName || '—', copy: bankInfo.accountName, copyLabel: 'chủ tài khoản' }
+    ];
+    const copyRow = (row: CopyRowItem) => copyToClipboard(row.copy, row.copyLabel);
+
     return (
         <UserLayout className="bg-[#050915]" hideFooter>
             <div className="relative min-h-screen pb-28 sm:pb-20">
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(30,58,138,0.2),transparent_70%)] pointer-events-none" />
 
-                <div className="relative z-10 max-w-5xl mx-auto px-4 pt-28 sm:pt-36">
-                    <div className="py-4 px-1">
+                {/* Phone: little room above the steps, so the QR card (QR, amount, content, warning) fits the first screen */}
+                <div className="relative z-10 max-w-5xl mx-auto px-4 pt-[60px] sm:pt-36">
+                    <div className="py-1 sm:py-4 px-1">
                         <BookingSteps current={BOOKING_STEP.payment} />
                     </div>
 
-                    {/* Countdown and status: sticks under the site header */}
-                    <div className="sticky z-50 mb-4 -mx-1 px-1" style={{ top: headerOffset }}>
-                        <div className="bg-[#0f172a]/90 backdrop-blur-xl border border-white/15 px-4 py-2 rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.5)]">
-                            <div className="flex items-center justify-between gap-3">
-                                <div className="flex items-center gap-2 min-w-0">
-                                    <Loader2 className="w-4 h-4 animate-spin text-blue-400 shrink-0" />
-                                    <span className="text-xs font-bold text-gray-300">Đang chờ thanh toán...</span>
+                    {/* Countdown, status and (from sm up) the two actions: sticks under the site header, always in sight */}
+                    <div className="sticky z-50 mb-3 sm:mb-4 -mx-1 px-1" style={{ top: headerOffset }}>
+                        <div className="bg-[#0f172a]/90 backdrop-blur-xl border border-white/15 px-3 sm:px-4 py-1.5 sm:py-2.5 rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.5)]">
+                            <div className="flex items-center gap-3">
+                                <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <Loader2 className="w-4 h-4 animate-spin text-blue-400 shrink-0" />
+                                        <span className="truncate text-xs sm:text-sm font-bold text-gray-200">Đang chờ thanh toán...</span>
+                                    </div>
+                                    <p className="hidden md:block text-xs text-gray-500 mt-0.5">
+                                        Hãy chuyển khoản trước khi hết giờ. Trang tự cập nhật khi nhận được tiền.
+                                    </p>
                                 </div>
                                 <div
-                                    className={`flex items-center gap-2 px-3 py-1 rounded-xl border ${isLowTime ? 'bg-red-500/10 border-red-500/30' : 'bg-white/5 border-white/15'}`}
+                                    className={`shrink-0 flex items-center gap-2 px-3 py-1 rounded-xl border ${isLowTime ? 'bg-red-500/10 border-red-500/30' : 'bg-white/5 border-white/15'}`}
                                 >
                                     <span className="text-xs text-gray-400">Còn</span>
                                     <span
@@ -560,8 +696,31 @@ export default function QRPaymentPage() {
                                         {formatTime(timeLeft)}
                                     </span>
                                 </div>
+                                {/* On a phone these two live in the fixed bar at the bottom */}
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    onClick={openCancelDialog}
+                                    className="hidden sm:inline-flex h-11 px-4 shrink-0 rounded-xl bg-white/5 border border-white/15 text-sm font-bold text-gray-300 hover:bg-white/10 hover:text-red-400 active:scale-95"
+                                >
+                                    Hủy đơn
+                                </Button>
+                                <Button
+                                    type="button"
+                                    onClick={handleCheckPayment}
+                                    disabled={isChecking}
+                                    className="hidden sm:inline-flex h-11 px-5 shrink-0 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-sm font-bold text-white shadow-none active:scale-95"
+                                >
+                                    {isChecking ? (
+                                        <>
+                                            <Loader2 className="animate-spin" />
+                                            Đang kiểm tra...
+                                        </>
+                                    ) : (
+                                        'Kiểm tra thanh toán'
+                                    )}
+                                </Button>
                             </div>
-                            <p className="text-xs text-gray-500 mt-1">Hãy chuyển khoản trước khi hết giờ. Trang tự cập nhật khi nhận được tiền.</p>
                             {isLowTime && (
                                 <p className="text-xs text-red-300 mt-1">
                                     Sắp hết giờ. Nếu chưa chuyển, hãy chuyển ngay; chuyển sau khi hết giờ sẽ không được xác nhận tự động. Nếu đã chuyển, hãy giữ trang này mở để chờ xác nhận.
@@ -570,118 +729,98 @@ export default function QRPaymentPage() {
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 lg:gap-8">
-                        {/* CỘT TRÁI: SỐ TIỀN + MÃ QR */}
-                        <div className="lg:col-span-2 space-y-4">
+                    <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 sm:gap-6 lg:gap-8 items-start">
+                        {/* LEFT: THE QR. On a phone this card also holds the amount, the content and a short warning. */}
+                        <div className="lg:col-span-2">
                             <Card className="bg-[#1a2744] border-white/[0.22] text-white overflow-hidden shadow-2xl rounded-2xl">
-                                <CardHeader className="bg-white/5 border-b border-white/5 py-4">
-                                    <CardTitle className="text-base font-bold flex items-center gap-2 uppercase tracking-wide">
-                                        <QrCode className="w-4 h-4 text-blue-400" />
-                                        Quét mã VietQR
+                                <CardHeader className="bg-white/[0.06] border-b border-white/[0.14] py-3 px-4 sm:py-4 sm:px-5">
+                                    <CardTitle className="flex items-center justify-between gap-3 text-base leading-6">
+                                        <SectionTitle>Quét mã VietQR</SectionTitle>
+                                        <span className="sm:hidden text-lg font-black text-emerald-400 tabular-nums whitespace-nowrap">
+                                            {amountText}
+                                        </span>
                                     </CardTitle>
                                 </CardHeader>
-                                <CardContent className="pt-5 pb-5 px-5">
-                                    <div className="text-center mb-4">
+                                <CardContent className="px-4 pt-3 pb-4 sm:p-5">
+                                    <div className="hidden sm:block text-center mb-4">
                                         <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Số tiền cần chuyển</p>
                                         <p className="text-3xl font-black text-emerald-400 tabular-nums tracking-tight">{amountText}</p>
                                     </div>
-                                    <div className="bg-white p-3 rounded-2xl mb-4 shadow-[0_0_40px_rgba(255,255,255,0.05)] border-4 border-white/10">
+                                    <div className="bg-white p-2 sm:p-3 rounded-2xl flex justify-center sm:border-4 sm:border-white/10 shadow-[0_0_40px_rgba(255,255,255,0.05)]">
                                         {qrFailed ? (
-                                            <div className="aspect-square flex items-center justify-center text-center text-sm text-gray-700 p-4">
-                                                Không tải được mã QR. Hãy chuyển khoản thủ công theo phần "Thông tin chuyển khoản" bên dưới.
+                                            <div className="h-[232px] sm:h-auto sm:aspect-square flex items-center justify-center text-center text-sm text-gray-700 p-4">
+                                                Không tải được mã QR. Hãy chuyển khoản thủ công theo phần &quot;Thông tin chuyển khoản&quot; bên dưới.
                                             </div>
                                         ) : qrCodeUrl ? (
+                                            // Phone: a fixed height keeps the card inside the first screen; desktop: the column's width
                                             <img
                                                 src={qrCodeUrl}
                                                 alt="Mã QR chuyển khoản VietQR"
                                                 onError={() => setQrFailed(true)}
-                                                className="w-full h-auto rounded-lg"
+                                                className="h-[232px] w-auto sm:h-auto sm:w-full rounded-lg"
                                             />
                                         ) : (
-                                            <div className="aspect-square bg-gray-800 animate-pulse rounded-lg" />
+                                            <div className="h-[232px] aspect-[540/640] sm:h-auto sm:w-full bg-gray-800 animate-pulse rounded-lg" />
                                         )}
                                     </div>
-                                    <div className="flex items-center justify-center gap-2.5 text-xs text-amber-200/90 bg-amber-500/10 py-3 px-4 rounded-xl border border-amber-500/20 shadow-sm">
-                                        <Info className="w-4 h-4 text-amber-400 shrink-0" />
-                                        <span className="font-bold tracking-tight">
-                                            Chuyển đúng {amountText} trong một lần và giữ nguyên nội dung chuyển khoản. Chuyển sai số tiền, chia nhiều lần hoặc chuyển sau khi hết giờ thì vé không được xác nhận tự động mà phải chờ nhân viên kiểm tra.
+
+                                    {/* Phone: save the QR, to pick it in the banking app's "scan from image" */}
+                                    {!qrFailed && (
+                                        <div className="sm:hidden mt-2 flex items-center gap-3">
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                onClick={handleSaveQr}
+                                                disabled={!qrCodeUrl || isSavingQr}
+                                                className="h-11 px-3 shrink-0 rounded-xl bg-transparent border-cyan-300/40 text-sm font-bold text-cyan-300 hover:bg-cyan-500/10 hover:text-cyan-200"
+                                            >
+                                                {isSavingQr ? <Loader2 className="animate-spin" /> : <Download />}
+                                                Lưu ảnh QR
+                                            </Button>
+                                            <span className="text-xs leading-4 text-gray-400">Mở app ngân hàng, chọn quét từ ảnh</span>
+                                        </div>
+                                    )}
+
+                                    {/* Phone: the two lines a transfer must match, right under the QR */}
+                                    <CopyRowList rows={keyRows} copiedText={copiedText} onCopy={copyRow} className="sm:hidden mt-2" />
+                                    <p className="sm:hidden mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[13px] leading-[18px] text-amber-200">
+                                        Chuyển đúng <b className="text-amber-100">{amountText}</b> trong một lần, giữ nguyên nội dung chuyển khoản.
+                                    </p>
+
+                                    {/* Desktop: the full warning */}
+                                    <div className="hidden sm:flex mt-4 items-start gap-2.5 text-[13px] leading-relaxed text-amber-200/90 bg-amber-500/10 py-3 px-4 rounded-xl border border-amber-500/20">
+                                        <Info className="w-4 h-4 mt-0.5 text-amber-400 shrink-0" />
+                                        <span>
+                                            Chuyển đúng <b className="text-amber-100">{amountText}</b> trong một lần và giữ nguyên nội dung chuyển khoản.
+                                            Chuyển sai số tiền, chia nhiều lần hoặc chuyển sau khi hết giờ thì vé không được xác nhận tự động mà phải chờ
+                                            nhân viên kiểm tra.
                                         </span>
                                     </div>
                                 </CardContent>
                             </Card>
                         </div>
 
-                        {/* CỘT PHẢI: CHI TIẾT & HÀNH ĐỘNG */}
-                        <div className="lg:col-span-3 space-y-6">
-                            {/* THÔNG TIN CHUYỂN KHOẢN: always visible, for paying from a banking app on the same phone */}
-                            <div className="bg-[#1a2744] border border-white/[0.22] rounded-2xl p-4 shadow-xl space-y-3">
-                                <div>
-                                    <h2 className="text-sm font-black uppercase tracking-wider text-blue-400">
-                                        Thông tin chuyển khoản
-                                    </h2>
-                                    <p className="text-xs text-gray-400 mt-1">
-                                        Nếu bạn chuyển khoản bằng ứng dụng ngân hàng trên chính điện thoại này: sao chép từng dòng rồi dán vào ứng dụng.
-                                    </p>
-                                </div>
-                                {[
-                                    { label: 'Ngân hàng', value: bankInfo.bankName || '—', copy: bankInfo.bankName },
-                                    { label: 'Số tài khoản', value: bankInfo.accountNumber || '—', copy: bankInfo.accountNumber, mono: true },
-                                    { label: 'Chủ tài khoản', value: bankInfo.accountName || '—', copy: bankInfo.accountName },
-                                    { label: 'Số tiền', value: amountText, copy: String(amountNumber), bold: true },
-                                    {
-                                        label: 'Nội dung chuyển khoản',
-                                        value: `${paymentData?.pay_txt_code || ''}`,
-                                        copy: `${paymentData?.pay_txt_code || ''}`,
-                                        mono: true,
-                                        bold: true
-                                    }
-                                ].map((item) => (
-                                    <div
-                                        key={item.label}
-                                        className="flex justify-between items-center gap-3 p-3 rounded-xl bg-white/5 border border-white/5"
-                                    >
-                                        <div className="flex-1 min-w-0">
-                                            <div className="text-xs font-bold text-gray-400 uppercase tracking-tight mb-1">
-                                                {item.label}
-                                            </div>
-                                            <div
-                                                // Mono only for what is typed character by character (account number, transfer content)
-                                                className={`text-sm break-all ${item.mono ? 'code-text' : 'tabular-nums font-bold'} ${item.bold ? 'text-blue-200' : 'text-white'}`}
-                                            >
-                                                {item.value}
-                                            </div>
-                                        </div>
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            aria-label={`Sao chép ${item.label.toLowerCase()}`}
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                copyToClipboard(item.copy, item.label.toLowerCase());
-                                            }}
-                                            className="h-11 w-11 min-h-[44px] min-w-[44px] p-0 text-gray-300 hover:bg-blue-500/10 hover:text-blue-400 transition-all rounded-full shrink-0"
-                                        >
-                                            {copiedText === item.copy ? (
-                                                <Check className="w-5 h-5 text-emerald-400 animate-in zoom-in" />
-                                            ) : (
-                                                <Copy className="w-5 h-5" />
-                                            )}
-                                        </Button>
-                                    </div>
-                                ))}
-                            </div>
+                        {/* RIGHT: TRANSFER DETAILS, ORDER, HELP */}
+                        <div className="lg:col-span-3 space-y-4 sm:space-y-6">
+                            {/* For paying from a banking app on the same device: copy each line into the app */}
+                            <Card className="bg-[#1a2744] border-white/[0.22] text-white overflow-hidden shadow-xl rounded-2xl">
+                                <CardHeader className="bg-white/[0.06] border-b border-white/[0.14] py-3 px-4 sm:py-4 sm:px-5">
+                                    <CardTitle className="text-base leading-6">
+                                        <SectionTitle>Thông tin chuyển khoản</SectionTitle>
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent className="p-4 sm:p-5 space-y-3">
+                                    <p className="text-xs sm:text-[13px] text-gray-400">Chuyển bằng app ngân hàng: sao chép từng dòng rồi dán vào app.</p>
+                                    {/* Desktop: all five lines. Phone: the amount and content are already in the QR card. */}
+                                    <CopyRowList rows={[...keyRows, ...accountRows]} copiedText={copiedText} onCopy={copyRow} className="hidden sm:block" />
+                                    <CopyRowList rows={accountRows} copiedText={copiedText} onCopy={copyRow} className="sm:hidden" />
+                                </CardContent>
 
-                            {/* Accordion Container */}
-                            <div className="bg-[#1a2744] border border-white/[0.22] rounded-2xl overflow-hidden shadow-xl">
-                                <Accordion type="multiple" defaultValue={[]} className="w-full">
-                                    {/* 1. THÔNG TIN VÉ */}
-                                    <AccordionItem value="item-1" className="border-white/10 px-4">
+                                {/* Order details, folded */}
+                                <Accordion type="multiple" defaultValue={[]} className="w-full border-t border-white/10">
+                                    <AccordionItem value="order-details" className="border-b-0 px-4 sm:px-5">
                                         <AccordionTrigger className="hover:no-underline py-4">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-sm font-black uppercase tracking-wider text-emerald-400">
-                                                    Chi tiết đơn hàng
-                                                </span>
-                                            </div>
+                                            <SectionTitle>Chi tiết đơn hàng</SectionTitle>
                                         </AccordionTrigger>
                                         <AccordionContent className="pt-2 pb-5 space-y-4">
                                             {isLoadingDetails ? (
@@ -700,14 +839,12 @@ export default function QRPaymentPage() {
                                                         voucherCode={paymentData?.voucher_code}
                                                         voucherDescription={paymentData?.voucher_details?.description}
                                                     />
-
                                                 </div>
                                             )}
                                         </AccordionContent>
                                     </AccordionItem>
-
                                 </Accordion>
-                            </div>
+                            </Card>
 
                             {/* HOW IT WORKS */}
                             <div className="bg-gradient-to-br from-blue-500/10 to-emerald-500/5 border border-white/10 rounded-2xl overflow-hidden shadow-lg">
@@ -741,46 +878,17 @@ export default function QRPaymentPage() {
                                     </a>
                                 </div>
                             </div>
-
-                            {/* Action Bar for Desktop */}
-                            <div className="hidden lg:flex items-center justify-end gap-3 pt-4 border-t border-white/10 mt-2">
-                                <Button
-                                    onClick={openCancelDialog}
-                                    variant="ghost"
-                                    className="w-auto h-14 px-6 bg-white/5 border border-white/10 text-gray-400 hover:bg-white/10 hover:text-red-400 rounded-2xl transition-all duration-300 flex items-center justify-center shrink-0 active:scale-95 shadow-none group"
-                                >
-                                    <XCircle className="w-5 h-5 mr-2 group-hover:scale-110 transition-transform" />
-                                    <span className="font-bold text-sm">Hủy đơn</span>
-                                </Button>
-
-                                <Button
-                                    onClick={handleCheckPayment}
-                                    disabled={isChecking}
-                                    className="w-full lg:w-60 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white h-14 text-base font-bold rounded-2xl transition-all duration-300 shadow-none transform active:scale-95"
-                                >
-                                    {isChecking ? (
-                                        <>
-                                            <Loader2 className="w-6 h-6 mr-2 animate-spin" />
-                                            <span>Đang kiểm tra...</span>
-                                        </>
-                                    ) : (
-                                        <span className="flex items-center justify-center gap-2">
-                                            Kiểm tra thanh toán <Check className="w-6 h-6" />
-                                        </span>
-                                    )}
-                                </Button>
-                            </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            {/* FIXED ACTION BARS - Mobile */}
-            <div className="sm:hidden fixed bottom-0 left-0 right-0 px-4 py-4 pb-7 bg-[#050915] border-t border-white/10 z-[60] flex items-center gap-3 shadow-[0_-10px_40px_rgba(0,0,0,0.8)]">
+            {/* FIXED ACTION BAR - Phone (from sm up the two actions sit in the countdown bar) */}
+            <div className="sm:hidden fixed bottom-0 left-0 right-0 px-4 pt-3 pb-5 bg-[#050915] border-t border-white/10 z-[60] flex items-center gap-3 shadow-[0_-10px_40px_rgba(0,0,0,0.8)]">
                 <Button
                     onClick={openCancelDialog}
                     aria-label="Hủy đơn"
-                    className="h-14 px-4 bg-white/5 border border-white/10 text-gray-300 hover:text-red-400 hover:bg-red-500/10 rounded-2xl transition-all duration-300 flex items-center justify-center gap-2 shrink-0 active:scale-95 shadow-none"
+                    className="h-12 px-4 bg-white/5 border border-white/10 text-gray-300 hover:text-red-400 hover:bg-red-500/10 rounded-2xl transition-all duration-300 flex items-center justify-center gap-2 shrink-0 active:scale-95 shadow-none"
                 >
                     <XCircle className="w-5 h-5" />
                     <span className="font-bold text-sm">Hủy đơn</span>
@@ -789,7 +897,7 @@ export default function QRPaymentPage() {
                 <Button
                     onClick={handleCheckPayment}
                     disabled={isChecking}
-                    className="flex-1 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white h-14 text-base font-bold rounded-2xl transition-all duration-300 shadow-none transform active:scale-95"
+                    className="flex-1 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white h-12 text-base font-bold rounded-2xl transition-all duration-300 shadow-none transform active:scale-95"
                 >
                     {isChecking ? (
                         <>
@@ -797,9 +905,7 @@ export default function QRPaymentPage() {
                             <span>Đang kiểm tra...</span>
                         </>
                     ) : (
-                        <span className="flex items-center justify-center gap-2">
-                            Kiểm tra thanh toán <Check className="w-6 h-6" />
-                        </span>
+                        <span>Kiểm tra thanh toán</span>
                     )}
                 </Button>
             </div>

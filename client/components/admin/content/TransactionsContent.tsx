@@ -14,12 +14,10 @@ import { getTransactionById, exportTransactions } from '@/lib/api';
 import { EMPTY_VALUE, formatVnd, formatVnDateTime, paymentMethodLabel } from '@/lib/format';
 import { exportTransactionsData } from '@/lib/exportUtils';
 import {
+  ArrowRight,
   CheckCheck,
-  CheckIcon,
-  Clock,
   Copy,
   TicketIcon,
-  UserIcon,
   Search,
   Loader2,
   RefreshCw,
@@ -34,7 +32,7 @@ import {
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { vi } from 'date-fns/locale';
-import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
+import { useStaffPermission, useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
 import { StatusBadge, type StatusTone } from '@/components/admin/common/StatusBadge';
@@ -54,13 +52,18 @@ import {
   ADMIN_TEXT
 } from '@/components/admin/common/adminTokens';
 import { voucherScopeLabel } from '@shared/booking-invoice';
-import { OrderItemsTable } from '@/components/admin/common/OrderItemsTable';
+import { OrderItemMovieList } from '@/components/admin/common/OrderItemMovieList';
+import { formatDurationMinutes } from '@shared/duration';
 import { RefundSummary } from '@/components/admin/common/RefundFields';
 import {
   type OrderItem,
   discountKindOfItems,
+  isOrderItemDiscounted,
   movieLinesOf,
+  orderItemGross,
   orderItemLabel,
+  orderItemName,
+  orderItemTotal,
   orderItemsOf,
   orderItemsQuantity,
   vrLinesOf
@@ -225,17 +228,6 @@ interface OrderMoneyRow {
   created_at: string;
 }
 
-/** What a staff member last did on an order (audit_logs.action of the order, or of one of its money rows) */
-const ORDER_ACTION_LABELS: Record<string, string> = {
-  confirm_payment: 'xác nhận thanh toán',
-  cancel_payment: 'hủy thanh toán',
-  check_in: 'soát vé',
-  force_checkin: 'vẫn cho vào dù vé đã hết hạn',
-  resend_booking_email: 'gửi lại email vé',
-  action_item_resolved: 'xử lý khoản tiền',
-  unmatched_transfer_matched: 'gán chuyển khoản'
-};
-
 const MONEY_SOURCE_LABEL: Record<string, string> = {
   sepay: 'Chuyển khoản',
   manual: 'Xác nhận tay',
@@ -263,40 +255,435 @@ const moneyRowState = (row: OrderMoneyRow): { text: string; tone: StatusTone } =
   return row.resolved_at ? { text: `${text} · đã xử lý`, tone: 'neutral' } : { text: `${text} · chờ xử lý`, tone: 'warning' };
 };
 
+// ============================================================
+// ORDER DETAIL DIALOG ("Chi tiết đơn", layout A)
+//   header: "Đơn" + the order code + copy + status, branch and booking time under it
+//   strip:  Tổng tiền | Đã nhận | Soát vé / Hạn dùng / Hạn thanh toán / Ngày hủy | Nội dung CK (2 x 2 on a phone)
+//   left:   Gói đã mua (one row per line, totals) and Các khoản tiền của đơn
+//   right:  Khách hàng and Lịch sử đơn (timeline from the server, a hollow dot for the next expected step)
+// ============================================================
+
+/** The one label style of the dialog: small, sentence case, slate-500 */
+const DETAIL_LABEL = 'text-xs font-medium text-slate-500';
+/** A white card with a thin border */
+const DETAIL_CARD = 'rounded-xl border border-slate-200 bg-white px-4 py-3.5';
+/** The heading above a card ("Gói đã mua", "Khách hàng" ...) */
+const DETAIL_SECTION_TITLE = 'mb-2 text-[13px] font-bold text-slate-700';
+/** A row inside a card, with a thin line between rows: the text on the left, the amount or badge on the right */
+const DETAIL_ROW =
+  'grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 border-t border-slate-100 py-2.5 first:border-t-0 first:pt-0 last:pb-0';
+/** The borders between the four cells of the strip: a 2 x 2 grid on a phone, one row from sm */
+const STRIP_CELL_BORDERS = ['', 'border-l', 'border-t sm:border-l sm:border-t-0', 'border-l border-t sm:border-t-0'];
+/** The kind tag before a package name */
+const LINE_KIND_TAG = {
+  movie: 'bg-blue-50 text-blue-700',
+  vr: 'bg-violet-50 text-violet-700'
+};
+/** The dot of a history step; the others are blue */
+const HISTORY_DOT: Record<string, string> = {
+  money_issue: 'bg-amber-500',
+  cancel_payment: 'bg-red-500',
+  cancelled: 'bg-red-500',
+  payment_expired: 'bg-slate-400'
+};
+
+/** One step of "Lịch sử đơn" as the transaction detail receives it (oldest first) */
+interface OrderHistoryStep {
+  at: string;
+  kind: string;
+  text: string;
+  staff_name: string | null;
+  detail: string | null;
+}
+
+/** One cell of the strip under the header */
+interface SummaryCell {
+  label: string;
+  value: React.ReactNode;
+  note?: React.ReactNode;
+  /** Size and colour of the value; text-sm semibold when left out */
+  valueClass?: string;
+}
+
+/** "07/12 09:07": the dialog's date and time without the year, for the small lines of the strip */
+const formatShortDateTime = (value?: string | null) => formatVnDateTime(value).replace(/\/\d{4}/, '');
+
+/** "07/12" */
+const formatShortDate = (value?: string | null) => formatShortDateTime(value).split(' ')[0];
+
+/** The parts that have a value, joined with " · " */
+const joinParts = (...parts: Array<string | null | undefined | false>) => parts.filter(Boolean).join(' · ');
+
+/** A code in the code font with a copy button next to it; says so when the clipboard refuses */
+function CopyableText({ text, label, className }: { text: string; label: string; className?: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      notify.copied(label);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // The clipboard can be blocked (no permission, not https), so say so instead of claiming success
+      notify.error('Không sao chép được, hãy chọn và sao chép thủ công');
+    }
+  };
+
+  return (
+    // flex-wrap: in a narrow cell (the strip on a phone) the copy button moves under the code before the code is cut
+    <span className={`inline-flex min-w-0 max-w-full flex-wrap items-center gap-1 ${className || ''}`}>
+      <CodeText className="min-w-0 break-all">{text}</CodeText>
+      <button
+        type="button"
+        onClick={handleCopy}
+        title={`Sao chép ${label}`}
+        aria-label={`Sao chép ${label}`}
+        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-blue-600"
+      >
+        {copied ? <CheckCheck className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+      </button>
+    </span>
+  );
+}
+
+// ---------- SUMMARY STRIP ----------
+
+function OrderSummaryStrip({ cells }: { cells: SummaryCell[] }) {
+  return (
+    <div className="mb-5 grid grid-cols-2 overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid-cols-4">
+      {cells.map((cell, position) => (
+        <div key={cell.label} className={`min-w-0 border-slate-200 px-3 py-3 sm:px-4 ${STRIP_CELL_BORDERS[position]}`}>
+          <p className={DETAIL_LABEL}>{cell.label}</p>
+          <div className={`mt-0.5 break-words ${cell.valueClass || 'text-sm font-semibold text-slate-900'}`}>{cell.value}</div>
+          {cell.note ? <div className="mt-0.5 text-xs text-slate-500">{cell.note}</div> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** "Đã nhận": the money accepted for the order (its matched money rows), or "Chưa nhận" */
+function receivedCellOf(details: any): SummaryCell {
+  const rows: OrderMoneyRow[] = Array.isArray(details.payment_rows) ? details.payment_rows : [];
+  const matched = rows.filter((row) => row.result === 'matched' && row.amount !== null);
+  const method = paymentMethodLabel(details.payment_info?.payment_method);
+  const receivedClass = 'text-xl font-bold text-emerald-700';
+  if (matched.length > 0) {
+    const last = matched[matched.length - 1];
+    const how = last.source === 'sepay' ? method : MONEY_SOURCE_LABEL[last.source] || method;
+    return {
+      label: 'Đã nhận',
+      value: formatVnd(matched.reduce((sum, row) => sum + Number(row.amount || 0), 0)),
+      valueClass: receivedClass,
+      note: joinParts(how, formatShortDateTime(last.transfer_at || last.created_at))
+    };
+  }
+  // An order paid before money rows were kept has none: it was paid in full
+  if (details.payment_info?.payment_status === 'paid') {
+    return {
+      label: 'Đã nhận',
+      value: formatVnd(details.booking_details?.total_price),
+      valueClass: receivedClass,
+      note: joinParts(method, details.payment_info?.paid_at && formatShortDateTime(details.payment_info.paid_at))
+    };
+  }
+  return { label: 'Đã nhận', value: 'Chưa nhận', valueClass: 'text-sm font-medium text-slate-400' };
+}
+
+/** What is left of a paid ticket's validity, in the words the dialog always used */
+function daysLeftNote(paymentInfo: any): React.ReactNode {
+  if (paymentInfo?.expired) return <span className="font-semibold text-red-600">Đã hết hạn sử dụng</span>;
+  const daysLeft = paymentInfo?.days_left;
+  if (daysLeft === null || daysLeft === undefined) return null;
+  if (daysLeft === 0) return <span className="font-medium text-orange-600">Hết hạn hôm nay</span>;
+  return <span className={`font-medium ${daysLeft <= 2 ? 'text-orange-600' : 'text-emerald-700'}`}>còn {daysLeft} ngày</span>;
+}
+
+/** The third cell follows the order's state: checked in, paid and waiting, closed, or waiting for the money */
+function stateCellOf(details: any): SummaryCell {
+  const paymentInfo = details.payment_info || {};
+  const bookingDetails = details.booking_details || {};
+  const status = paymentInfo.payment_status;
+  if (bookingDetails.is_used) {
+    return {
+      label: 'Soát vé',
+      value: formatVnDateTime(bookingDetails.checked_in_at),
+      note: joinParts(bookingDetails.checked_in_by_staff_name, paymentInfo.expiry_date && `hạn tới ${formatShortDate(paymentInfo.expiry_date)}`)
+    };
+  }
+  if (status === 'paid') {
+    return { label: 'Hạn dùng', value: formatVnDateTime(paymentInfo.expiry_date), note: daysLeftNote(paymentInfo) };
+  }
+  if (status === 'failed' || status === 'cancelled') {
+    return {
+      label: 'Ngày hủy',
+      value: formatVnDateTime(bookingDetails.closed_at || bookingDetails.updated_at),
+      valueClass: 'text-sm font-semibold text-red-600'
+    };
+  }
+  return {
+    label: 'Hạn thanh toán',
+    value: formatVnDateTime(details.payment_expires_at),
+    note: status === 'expired' ? 'đã quá hạn' : null
+  };
+}
+
+function summaryCellsOf(details: any): SummaryCell[] {
+  const discount = Number(details.voucher_info?.voucher_discount_amount || 0);
+  const transferText = details.booking_details?.pay_txt_code || details.payment_info?.transaction_id || '';
+  return [
+    {
+      label: 'Tổng tiền',
+      value: formatVnd(details.booking_details?.total_price),
+      valueClass: 'text-xl font-bold text-slate-900',
+      note: discount > 0 ? `đã trừ voucher ${formatVnd(discount)}` : null
+    },
+    receivedCellOf(details),
+    stateCellOf(details),
+    {
+      label: 'Nội dung CK',
+      value: transferText ? <CopyableText text={transferText} label="nội dung chuyển khoản" /> : EMPTY_VALUE,
+      valueClass: 'text-[13px] font-semibold text-slate-900'
+    }
+  ];
+}
+
+// ---------- PACKAGES ----------
+
+/** One line of the order: kind, name and line total, then code · unit price × quantity · length, and its movies */
+function OrderLineRow({ item }: { item: OrderItem }) {
+  const isVr = item.package_type === 'vr';
+  const discounted = isOrderItemDiscounted(item);
+  const meta = joinParts(
+    item.package_code,
+    `${formatVnd(item.unit_price)} × ${Number(item.quantity || 0)}`,
+    isVr && formatDurationMinutes(item.duration_min)
+  );
+  return (
+    <div className={DETAIL_ROW}>
+      <p className="min-w-0 break-words text-sm font-semibold text-slate-900">
+        <span className={`mr-1.5 rounded px-1.5 py-px text-[11px] font-bold ${LINE_KIND_TAG[isVr ? 'vr' : 'movie']}`}>
+          {isVr ? 'VR' : 'Phim'}
+        </span>
+        {orderItemName(item)}
+      </p>
+      <p className="flex flex-col items-end whitespace-nowrap text-right text-sm font-semibold text-slate-900">
+        {discounted ? <span className="text-xs font-normal text-slate-400 line-through">{formatVnd(orderItemGross(item))}</span> : null}
+        {formatVnd(orderItemTotal(item))}
+      </p>
+      <div className="col-span-2 text-xs text-slate-500">
+        {meta}
+        {discounted ? <span className="text-emerald-700"> · được giảm {formatVnd(item.voucher_discount_amount)}</span> : null}
+        <OrderItemMovieList item={item} />
+      </div>
+    </div>
+  );
+}
+
+/** "Tạm tính" and the voucher only for an order with a voucher, then "Tổng tiền" */
+function OrderTotals({ details, items }: { details: any; items: OrderItem[] }) {
+  const voucher = details.voucher_info || {};
+  const hasVoucher = Boolean(voucher.voucher_code || voucher.sale_name);
+  const discount = Number(voucher.voucher_discount_amount || 0);
+  const total = Number(details.booking_details?.total_price || 0);
+  const subtotal = Number(details.booking_details?.original_total_price || 0) || total + discount;
+  const saleLabel = voucher.sale_name ? `${voucher.sale_name}${voucher.sale_email ? ` (${voucher.sale_email})` : ''}` : 'Voucher chung';
+  return (
+    <div className="mt-2.5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 border-t border-dashed border-slate-300 pt-2.5 text-sm">
+      {hasVoucher ? (
+        <>
+          <span className="text-slate-600">Tạm tính</span>
+          <span className="whitespace-nowrap text-right text-slate-700">{formatVnd(subtotal)}</span>
+          <span className="min-w-0 text-slate-600">
+            {discount > 0 ? voucherScopeLabel(discountKindOfItems(items)) : 'Giảm giá'}
+            {voucher.voucher_code ? (
+              <>
+                {' · '}
+                <CodeText className="text-xs text-purple-700">{voucher.voucher_code}</CodeText>
+              </>
+            ) : null}
+          </span>
+          <span className="whitespace-nowrap text-right font-medium text-emerald-700">
+            {discount > 0 ? `-${formatVnd(discount)}` : formatVnd(0)}
+          </span>
+          <span className="col-span-2 text-xs text-slate-500">Nhân viên bán hàng phụ trách: {saleLabel}</span>
+        </>
+      ) : null}
+      <span className="text-base font-bold text-slate-900">Tổng tiền</span>
+      <span className="whitespace-nowrap text-right text-base font-bold text-slate-900">{formatVnd(total)}</span>
+    </div>
+  );
+}
+
+// ---------- MONEY ROWS ----------
+
+/** Every money row of the order (reconciliation with the bank statement), one row each, the state badge on the right */
 function OrderMoneyRows({ rows }: { rows: OrderMoneyRow[] }) {
   return (
-    <div className="p-6">
-      <p className="text-[11px] text-slate-400 uppercase font-bold mb-3">Các khoản tiền của đơn</p>
-      <div className="space-y-2">
-        {rows.map((row, index) => {
-          const state = moneyRowState(row);
-          return (
-            <div key={index} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/50 px-3 py-2 text-[13px]">
-              <span className="text-slate-700">
-                <span className="font-bold">{row.amount === null ? 'Không rõ số tiền' : formatVnd(row.amount)}</span>
-                {' · '}
-                {MONEY_SOURCE_LABEL[row.source] || row.source}
-                {row.bank_ref ? (
-                  <>
-                    {' '}
-                    · mã GD <CodeText>{row.bank_ref}</CodeText>
-                  </>
-                ) : (
-                  ''
-                )}
-                {row.transfer_at || row.created_at ? ` · ${formatVnDateTime(row.transfer_at || row.created_at)}` : ''}
-              </span>
-              <StatusBadge tone={state.tone}>{state.text}</StatusBadge>
-              {row.note && <span className="w-full text-xs text-slate-500">{row.note}</span>}
-              {row.refund_amount ? (
-                <span className="w-full text-xs">
-                  <RefundSummary refund={{ amount: row.refund_amount, at: row.refunded_at || null, bank_ref: row.refund_bank_ref || null }} />
-                </span>
+    <div className={DETAIL_CARD}>
+      {rows.map((row, index) => {
+        const state = moneyRowState(row);
+        return (
+          <div key={index} className={`${DETAIL_ROW} text-[13px]`}>
+            {/* On a phone the badge goes under the text, so the bank reference keeps the row's full width */}
+            <p className="col-span-2 min-w-0 break-words text-slate-700 sm:col-span-1">
+              <span className="font-bold text-slate-900">{row.amount === null ? 'Không rõ số tiền' : formatVnd(row.amount)}</span>
+              {' · '}
+              {MONEY_SOURCE_LABEL[row.source] || row.source}
+              {row.bank_ref ? (
+                <>
+                  {' · mã GD '}
+                  {/* break-words: the whole code moves to the next line, it is cut only when longer than a line */}
+                  <CodeText className="break-words text-xs">{row.bank_ref}</CodeText>
+                </>
               ) : null}
-            </div>
-          );
-        })}
-      </div>
+            </p>
+            <StatusBadge
+              tone={state.tone}
+              className="col-span-2 h-fit max-w-[11rem] justify-self-start whitespace-normal text-center leading-snug sm:col-span-1 sm:justify-self-auto"
+            >
+              {state.text}
+            </StatusBadge>
+            <p className="col-span-2 text-xs text-slate-500">{joinParts(formatVnDateTime(row.transfer_at || row.created_at), row.note)}</p>
+            {row.refund_amount ? (
+              <div className="col-span-2 text-xs">
+                <RefundSummary refund={{ amount: row.refund_amount, at: row.refunded_at || null, bank_ref: row.refund_bank_ref || null }} />
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------- CUSTOMER ----------
+
+function CustomerCard({ user }: { user: any }) {
+  // An order without an account (guest checkout) has no sign-in email
+  const isGuest = !user?.email_auth;
+  const termClass = `${DETAIL_LABEL} pt-0.5`;
+  return (
+    <div className={DETAIL_CARD}>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
+        <dt className={termClass}>Họ tên</dt>
+        <dd className="break-words font-medium text-slate-900">
+          {user?.fullname || EMPTY_VALUE}
+          {isGuest ? (
+            <span className="ml-1.5 inline-flex rounded-full border border-slate-200 bg-slate-100 px-2 py-px text-[11px] font-medium text-slate-600">
+              vãng lai
+            </span>
+          ) : null}
+        </dd>
+        <dt className={termClass}>Email</dt>
+        <dd className="break-all font-medium">
+          {user?.email ? (
+            <a href={`mailto:${user.email}`} className="text-blue-600 hover:underline">
+              {user.email}
+            </a>
+          ) : (
+            EMPTY_VALUE
+          )}
+        </dd>
+        {/* The sign-in email only when it is not the same address as the order email */}
+        {!isGuest && !isSameEmail(user.email_auth, user.email) ? (
+          <>
+            <dt className={termClass}>Email tài khoản</dt>
+            <dd className="break-all font-medium text-slate-900">{user.email_auth}</dd>
+          </>
+        ) : null}
+        <dt className={termClass}>Điện thoại</dt>
+        <dd className="font-medium text-slate-900">{user?.phone || EMPTY_VALUE}</dd>
+      </dl>
+    </div>
+  );
+}
+
+// ---------- HISTORY ----------
+
+/** The step the order waits for, shown as a hollow last dot: the payment of an unpaid order, the check-in of a paid one */
+function nextStepOf(details: any): { text: string; detail: string | null } | null {
+  const status = details.payment_info?.payment_status;
+  if (status === 'pending') {
+    return {
+      text: 'Chờ khách thanh toán',
+      detail: details.payment_expires_at ? `hạn thanh toán tới ${formatVnDateTime(details.payment_expires_at)}` : null
+    };
+  }
+  if (status === 'paid' && !details.booking_details?.is_used && !details.payment_info?.expired) {
+    const expiry = details.payment_info?.expiry_date;
+    return { text: 'Chưa soát vé', detail: expiry ? `hạn dùng tới ${formatVnDateTime(expiry)}` : null };
+  }
+  return null;
+}
+
+function HistoryItem({
+  text,
+  when,
+  staffName,
+  detail,
+  dotClass,
+  hollow = false,
+  isLast
+}: {
+  text: string;
+  when: string | null;
+  staffName: string | null;
+  detail: string | null;
+  dotClass?: string;
+  hollow?: boolean;
+  isLast: boolean;
+}) {
+  const parts: React.ReactNode[] = [];
+  if (when) parts.push(when);
+  if (staffName) parts.push(<span className="text-slate-700">{staffName}</span>);
+  if (detail) parts.push(detail);
+  return (
+    <li className={`relative pl-5 ${isLast ? '' : 'pb-3'}`}>
+      <span
+        aria-hidden
+        className={`absolute left-1 top-1.5 h-2 w-2 rounded-full ${hollow ? 'border-[1.5px] border-slate-400 bg-white' : dotClass || 'bg-blue-600'}`}
+      />
+      {isLast ? null : <span aria-hidden className="absolute bottom-0 left-[7.5px] top-4 w-px bg-slate-200" />}
+      <p className={`text-sm font-medium ${hollow ? 'text-slate-500' : 'text-slate-900'}`}>{text}</p>
+      {parts.length > 0 ? (
+        <p className="text-xs text-slate-500">
+          {parts.map((part, position) => (
+            <React.Fragment key={position}>
+              {position > 0 ? ' · ' : null}
+              {part}
+            </React.Fragment>
+          ))}
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
+function OrderHistoryCard({ details }: { details: any }) {
+  const steps: OrderHistoryStep[] = Array.isArray(details.history) ? details.history : [];
+  const next = nextStepOf(details);
+  if (steps.length === 0 && !next) {
+    return <div className={`${DETAIL_CARD} text-sm text-slate-400`}>Chưa có lịch sử</div>;
+  }
+  return (
+    <div className={DETAIL_CARD}>
+      <ol>
+        {steps.map((step, position) => (
+          <HistoryItem
+            key={`${step.at}-${position}`}
+            text={step.text}
+            when={formatVnDateTime(step.at)}
+            staffName={step.staff_name}
+            detail={step.detail}
+            dotClass={HISTORY_DOT[step.kind]}
+            isLast={!next && position === steps.length - 1}
+          />
+        ))}
+        {next ? <HistoryItem text={next.text} when={null} staffName={null} detail={next.detail} hollow isLast /> : null}
+      </ol>
     </div>
   );
 }
@@ -390,105 +777,20 @@ export default function TransactionsContent({
   const detailQuantity = orderItemsQuantity(detailItems) || Number(txDetails?.booking_details?.ticket_count || 0);
   const isVrOnlyDetail =
     detailMovieLines.length === 0 && (detailVrLines.length > 0 || txDetails?.booking_type === 'vr');
-
-  // Voucher and sale attribution, shown inside the price section so the discount reads next to the amounts
-  const renderVoucherSummary = () => {
-    const voucher = txDetails?.voucher_info;
-    if (!voucher?.voucher_code && !voucher?.sale_name) return null;
-    const discountAmount = Number(voucher.voucher_discount_amount || 0);
-    const saleLabel = voucher.sale_name
-      ? `${voucher.sale_name}${voucher.sale_email ? ` (${voucher.sale_email})` : ''}`
-      : 'Voucher chung';
-    return (
-      <div className="grid grid-cols-3 gap-3 border-t border-purple-200/40 pt-3">
-        <InfoRow
-          label="Mã voucher"
-          value={voucher.voucher_code ? <CodeText>{voucher.voucher_code}</CodeText> : EMPTY_VALUE}
-          bold
-          color="text-purple-700"
-        />
-        <InfoRow
-          label={discountAmount > 0 ? voucherScopeLabel(discountKindOfItems(detailItems)) : 'Giảm giá'}
-          value={discountAmount > 0 ? `-${formatVnd(discountAmount)}` : formatVnd(0)}
-          bold
-          color="text-emerald-700"
-        />
-        <InfoRow label="Nhân viên bán hàng phụ trách" value={saleLabel} bold color="text-blue-700" />
-      </div>
-    );
-  };
+  // "3 vé", "2 lượt" (VR only) or "3 vé / lượt" (both kinds)
+  const detailQuantityLabel = `${detailQuantity} ${
+    isVrOnlyDetail ? 'lượt' : detailVrLines.length > 0 ? 'vé / lượt' : 'vé'
+  }`;
+  // The order's code in the title: the booking code, or the payment reference of an order not paid yet (no booking code)
+  const detailBookingCode: string = txDetails?.booking_details?.booking_code || '';
+  const detailTitleCode: string = detailBookingCode || txDetails?.booking_details?.pay_txt_code || '';
 
   const handleViewDetails = (tx: Tx) => {
     setSelectedTxId(Number(tx.id));
     setIsDetailsOpen(true);
   };
-  const SectionHeader = ({ color, title, icon }) => (
-    <div className={`flex items-center gap-2 ${color} mb-2`}>
-      {icon}
-      <h3 className="font-semibold text-xs text-gray-500">{title}</h3>
-    </div>
-  );
-
-  // Thêm dấu "?" sau tên các thuộc tính để TypeScript hiểu chúng không bắt buộc
-  const InfoRow = ({
-    label,
-    value,
-    color = 'text-gray-800',
-    bold,
-    large
-  }: {
-    label: string;
-    value: any;
-    color?: string;
-    bold?: boolean;
-    large?: boolean;
-  }) => (
-    <div>
-      <p className="text-xs text-gray-400 font-medium leading-tight">{label}</p>
-      <p
-        className={`
-      ${large ? 'text-2xl font-black' : 'text-sm'}
-      ${bold ? 'font-bold' : 'font-medium'}
-      ${color} mt-0.5
-    `}
-      >
-        {value || '---'}
-      </p>
-    </div>
-  );
-
-  // One date format for the whole screen, always in Vietnam time
-  const formatDate = (date) => formatVnDateTime(date);
-  const CopyableText = ({ text, label }: { text: string; label?: string }) => {
-    const [copied, setCopied] = useState(false);
-
-    const handleCopy = async () => {
-      if (!text) return;
-      try {
-        await navigator.clipboard.writeText(text);
-        setCopied(true);
-        notify.copied(label || '');
-        setTimeout(() => setCopied(false), 2000);
-      } catch {
-        // The clipboard can be blocked (no permission, not https), so say so instead of claiming success
-        notify.error('Không sao chép được, hãy chọn và sao chép thủ công');
-      }
-    };
-
-    return (
-      <span
-        onClick={handleCopy}
-        className="group inline-flex cursor-pointer items-center gap-2 transition-all hover:opacity-80"
-      >
-        <CodeText>{text}</CodeText>
-        {copied ? (
-          <CheckCheck size={14} className="text-emerald-500" />
-        ) : (
-          <Copy size={14} className="text-slate-400 group-hover:text-blue-500" />
-        )}
-      </span>
-    );
-  };
+  // "Mở ở Soát vé" in the dialog footer, for staff who may check tickets in
+  const canOpenTicketCheck = useStaffPermission('ticket_check', 'scan');
   const isSuperAdmin = useIsSuperAdmin();
   const permissions = useStaffPermissions();
   const canExport =
@@ -982,286 +1284,107 @@ export default function TransactionsContent({
         totalLabel={`${transactionsLength} đơn`}
       />
 
-      {/* --- MODAL CHI TIẾT ĐƠN --- */}
+      {/* --- MODAL CHI TIẾT ĐƠN (layout A) --- */}
       <AdminDialog
         open={isDetailsOpen}
         onClose={() => setIsDetailsOpen(false)}
         mode="view"
         size="lg"
-        title="Chi tiết đơn"
-        titleExtra={renderTxStatusBadge()}
-        footer={<AdminDialogFooter onCancel={() => setIsDetailsOpen(false)} cancelText={ADMIN_TEXT.close} />}
-      >
-        <div>
-            {isLoadingDetails ? (
-              <InlineLoading />
-            ) : detailsError ? (
-              <div className="rounded-xl border border-red-100 bg-red-50 py-12 text-center text-sm font-semibold text-red-600">
-                {detailsError}
-              </div>
-            ) : txDetails ? (
-              <div className="space-y-8">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                  {/* Cột 1: Khách Hàng */}
-                  <div className="space-y-4">
-                    <SectionHeader color="text-blue-600" title="Khách hàng" icon={<UserIcon size={16} />} />
-                    <div className="bg-slate-50 rounded-xl p-5 border border-slate-100 space-y-4 shadow-sm">
-                      <InfoRow label="Họ và tên" value={txDetails.user?.fullname} bold />
-                      <InfoRow label="Email" value={txDetails.user?.email} color="text-blue-600" />
-                      {/* The sign-in email only when it is not the same address as the order email */}
-                      {isSameEmail(txDetails.user?.email_auth, txDetails.user?.email) ? null : (
-                        <InfoRow label="Email tài khoản" value={txDetails.user?.email_auth || 'Khách vãng lai'} />
-                      )}
-                      <div className="flex flex-wrap justify-between items-end border-t border-slate-200/60 pt-3 gap-2">
-                        <InfoRow label="Số điện thoại" value={txDetails.user?.phone} />
-                        <InfoRow
-                          label="Chi nhánh"
-                          value={
-                            txDetails.branch?.name ? <BranchName name={txDetails.branch.name} /> : 'Chưa có chi nhánh'
-                          }
-                          color="text-slate-900"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Cột 2: Gói & Phim HOẶC Gói VR */}
-                  <div className="space-y-4">
-                    {isVrOnlyDetail ? (
-                      <>
-                        <SectionHeader color="text-purple-600" title="Trải nghiệm VR" icon={<Gamepad2 size={16} />} />
-                        <div className="bg-purple-50/40 rounded-xl p-5 border border-purple-100 space-y-4 shadow-sm">
-                          <InfoRow label="Tổng gói VR" value={`${detailVrLines.length} loại`} bold />
-                          <OrderItemsTable items={detailVrLines} kind="vr" />
-                          {renderVoucherSummary()}
-                          <div className="flex justify-between items-end border-t border-purple-200/30 pt-3">
-                            <InfoRow
-                              label="Tổng lượt chơi"
-                              value={detailQuantity}
-                              large
-                              color="text-purple-700"
-                            />
-                            <div className="text-right">
-                              <p className="text-[11px] text-purple-600 uppercase font-bold">Tổng tiền</p>
-                              <p className="text-2xl font-bold text-slate-900">
-                                {formatVnd(txDetails.booking_details?.total_price)}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <SectionHeader
-                          color="text-amber-600"
-                          title={detailVrLines.length > 0 ? 'Gói vé & VR combo' : 'Gói & phim'}
-                          icon={<TicketIcon size={16} />}
-                        />
-                        <div className="bg-blue-50/40 rounded-xl p-5 border border-blue-100 space-y-4 shadow-sm">
-                          <OrderItemsTable items={detailMovieLines} kind="movie" />
-                          {/* VR lines bought with the movie packages (combo) */}
-                          {detailVrLines.length > 0 && (
-                            <div className="space-y-1.5 border-t border-blue-200/30 pt-3">
-                              <p className="text-[11px] text-gray-500 font-bold uppercase">Gói VR đi kèm:</p>
-                              <OrderItemsTable items={detailVrLines} kind="vr" />
-                            </div>
-                          )}
-
-                          {renderVoucherSummary()}
-                          <div className="flex justify-between items-end border-t border-blue-200/30 pt-3">
-                            <InfoRow
-                              label="Số lượng vé"
-                              value={detailQuantity}
-                              large
-                              color="text-blue-700"
-                            />
-                            <div className="text-right flex flex-col items-end">
-                              <p className="text-[11px] text-blue-600 uppercase font-bold">Tổng tiền</p>
-                              {txDetails.voucher_info?.voucher_discount_amount > 0 && (
-                                <p className="text-[13px] line-through text-slate-400 font-medium">
-                                  {formatVnd(txDetails.booking_details?.original_total_price)}
-                                </p>
-                              )}
-                              <p className="text-2xl font-bold text-slate-900">
-                                {formatVnd(txDetails.booking_details?.total_price)}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Phần 3: Thanh toán & đối soát (the order state is in the dialog title only) */}
-                <div className="space-y-4">
-                  <SectionHeader
-                    color="text-emerald-600"
-                    title="Thanh toán & đối soát"
-                    icon={<CheckIcon size={16} />}
-                  />
-                  <div
-                    className={`bg-white rounded-xl border shadow-sm divide-y divide-slate-100 overflow-hidden ${
-                      txDetails.payment_info?.expired ? 'border-red-200' : 'border-slate-200'
-                    }`}
-                  >
-                    {/* Hàng 1: Mã đặt vé & Đối soát */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 p-6 gap-8">
-                      <div>
-                        <p className="text-[11px] text-slate-400 uppercase font-bold mb-2">Phương thức</p>
-                        <span className="text-[14px] font-bold text-slate-700">
-                          {paymentMethodLabel(txDetails.payment_info?.payment_method)}
-                        </span>
-                      </div>
-
-                      <div className="md:border-x md:px-8">
-                        <p className="text-[11px] text-slate-400 uppercase font-bold mb-2 whitespace-nowrap">
-                          Mã đặt vé
-                        </p>
-                        <div
-                          className={`flex items-center gap-2 ${
-                            txDetails.payment_info?.expired && !txDetails.booking_details?.is_used
-                              ? 'opacity-40 grayscale pointer-events-none' // Làm mờ và chặn tương tác khi hết hạn
-                              : ''
-                          }`}
-                        >
-                          {txDetails.booking_details?.booking_code ? (
-                            <CopyableText text={txDetails.booking_details.booking_code} label="mã đặt vé" />
-                          ) : (
-                            <span className="text-xs text-slate-400 font-medium italic">Chưa phát hành</span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col md:items-end">
-                        <p className="text-[11px] text-slate-400 uppercase font-bold mb-2">
-                          Nội dung chuyển khoản (Đối soát)
-                        </p>
-                        <div className="bg-slate-100 text-slate-600 px-3 py-2 rounded border border-slate-200 text-[12px]">
-                          <CopyableText
-                            text={
-                              txDetails.booking_details?.pay_txt_code || txDetails.payment_info?.transaction_id || ''
-                            }
-                            label="nội dung chuyển khoản"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Hàng 2: every money row of the order (reconciliation with the bank statement) */}
-                    {Array.isArray(txDetails.payment_rows) && txDetails.payment_rows.length > 0 && (
-                      <OrderMoneyRows rows={txDetails.payment_rows} />
-                    )}
-
-                    {/* Hàng 3: Timeline, the same three dates for every status */}
-                    {(() => {
-                      const paymentStatus = txDetails.payment_info?.payment_status;
-                      const isUsed = txDetails.booking_details?.is_used;
-                      const updatedAt = txDetails.booking_details?.updated_at;
-                      const isStopped = ['failed', 'cancelled'].includes(paymentStatus);
-
-                      return (
-                        <>
-                          <div className="grid grid-cols-3 p-6 gap-3 bg-slate-50/30 text-center">
-                            <InfoRow label="Ngày tạo" value={formatDate(txDetails.booking_details?.created_at)} />
-                            <InfoRow label="Thanh toán" value={formatDate(txDetails.payment_info?.paid_at)} />
-                            <InfoRow
-                              label={isStopped ? 'Ngày hủy' : 'Cập nhật'}
-                              value={formatDate((isStopped && txDetails.booking_details?.closed_at) || updatedAt)}
-                              color={isStopped ? 'text-red-600' : 'text-gray-800'}
-                            />
-                          </div>
-
-                          {/* Used: expiry, when it was used and who confirmed it */}
-                          {isUsed && (
-                            <div className="grid grid-cols-3 p-6 pt-0 gap-3 bg-slate-50/30 text-center">
-                              <InfoRow
-                                label="Hạn dùng"
-                                value={formatDate(txDetails.payment_info?.expiry_date)}
-                                color="text-red-500"
-                              />
-                              <InfoRow
-                                label="Thời điểm sử dụng"
-                                value={formatDate(txDetails.booking_details?.checked_in_at)}
-                                color="text-blue-600"
-                                bold
-                              />
-                              <InfoRow
-                                label="Nhân viên soát vé"
-                                value={txDetails.booking_details?.checked_in_by_staff_name || '-'}
-                                color="text-green-600"
-                              />
-                            </div>
-                          )}
-
-                          {/* Paid and not used: expiry and days left */}
-                          {!isUsed && paymentStatus === 'paid' && (
-                            <div className="grid grid-cols-2 p-6 pt-0 gap-3 bg-slate-50/30 text-center">
-                              <InfoRow
-                                label="Hạn dùng"
-                                value={formatDate(txDetails.payment_info?.expiry_date)}
-                                color="text-red-500"
-                              />
-                              <InfoRow
-                                label="Còn lại"
-                                value={
-                                  txDetails.payment_info?.expired
-                                    ? 'Đã hết hạn sử dụng'
-                                    : txDetails.payment_info?.days_left === 0
-                                      ? 'Hết hạn hôm nay'
-                                      : txDetails.payment_info?.days_left === null
-                                        ? '---'
-                                        : `${txDetails.payment_info?.days_left} ngày`
-                                }
-                                color={
-                                  txDetails.payment_info?.expired
-                                    ? 'text-red-600 font-black'
-                                    : (txDetails.payment_info?.days_left ?? 0) <= 2
-                                      ? 'text-orange-500'
-                                      : 'text-emerald-600'
-                                }
-                                bold
-                              />
-                            </div>
-                          )}
-                        </>
-                      );
-                    })()}
-                  </div>
-                </div>
-              </div>
+        flushBody
+        title={
+          txDetails && detailTitleCode ? (
+            <span className="inline-flex flex-wrap items-center gap-x-2">
+              Đơn
+              <CopyableText text={detailTitleCode} label={detailBookingCode ? 'mã đặt vé' : 'nội dung chuyển khoản'} />
+            </span>
+          ) : (
+            'Chi tiết đơn'
+          )
+        }
+        titleExtra={txDetails ? renderTxStatusBadge() : null}
+        subtitle={
+          txDetails ? (
+            // The dot stays after the branch, so a phone wraps the booking time onto its own line without a leading dot
+            <span className="inline-flex flex-wrap items-baseline gap-x-1.5 text-[13px]">
+              {txDetails.branch?.name ? (
+                <span className="inline-flex items-baseline gap-x-1.5">
+                  <BranchName name={txDetails.branch.name} layout="inline" />
+                  <span aria-hidden>·</span>
+                </span>
+              ) : null}
+              <span>đặt trên web lúc {formatVnDateTime(txDetails.booking_details?.created_at)}</span>
+            </span>
+          ) : undefined
+        }
+        footer={
+          <>
+            {canOpenTicketCheck && detailBookingCode ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsDetailsOpen(false);
+                  navigate('/ticket-check?code=' + encodeURIComponent(detailBookingCode));
+                }}
+                className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-1.5`}
+              >
+                Mở ở Soát vé
+                <ArrowRight className="h-4 w-4" />
+              </button>
             ) : null}
+            <AdminDialogFooter onCancel={() => setIsDetailsOpen(false)} cancelText={ADMIN_TEXT.close} />
+          </>
+        }
+      >
+        <div className="px-4 py-5 sm:p-6">
+          {isLoadingDetails ? (
+            <InlineLoading />
+          ) : detailsError ? (
+            <div className="rounded-xl border border-red-100 bg-red-50 py-12 text-center text-sm font-semibold text-red-600">
+              {detailsError}
+            </div>
+          ) : txDetails ? (
+            <>
+              <OrderSummaryStrip cells={summaryCellsOf(txDetails)} />
 
-            {/* Tracking Information */}
-            {txDetails?.tracking && (
-              <div className="mt-6 p-5 bg-slate-50/30 rounded-xl border border-slate-200">
-                <h4 className="text-sm font-semibold text-slate-700 mb-4 flex items-center gap-2">
-                  <Clock size={16} />
-                  Thông tin tạo & cập nhật
-                </h4>
-                <div className="grid grid-cols-2 gap-4">
-                  <InfoRow label="Tạo bởi" value={txDetails.tracking.created_by_staff_name || 'Khách (đặt trên web)'} />
-                  <InfoRow
-                    label="Cập nhật bởi"
-                    value={
-                      txDetails.tracking.updated_by_staff_name
-                        ? `${txDetails.tracking.updated_by_staff_name}${
-                            ORDER_ACTION_LABELS[txDetails.tracking.updated_action || ''] ? ` (${ORDER_ACTION_LABELS[txDetails.tracking.updated_action]})` : ''
-                          }`
-                        : '-'
-                    }
-                  />
-                  <InfoRow
-                    label="Xác nhận thanh toán tay"
-                    value={
-                      txDetails.booking_details?.confirmed_by_staff_name ||
-                      txDetails.booking_details?.confirmed_by_staff?.fullname ||
-                      '-'
-                    }
-                  />
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-[3fr_2fr]">
+                {/* Left: what was bought and the money of the order */}
+                <div className="min-w-0 space-y-5">
+                  <section>
+                    <h3 className={DETAIL_SECTION_TITLE}>Gói đã mua · {detailQuantityLabel}</h3>
+                    <div className={DETAIL_CARD}>
+                      {detailItems.length === 0 ? (
+                        <p className="text-sm text-slate-400">Không có chi tiết gói</p>
+                      ) : (
+                        [...detailMovieLines, ...detailVrLines].map((item, position) => (
+                          <OrderLineRow key={item.id ?? position} item={item} />
+                        ))
+                      )}
+                      <OrderTotals details={txDetails} items={detailItems} />
+                    </div>
+                  </section>
+
+                  {Array.isArray(txDetails.payment_rows) && txDetails.payment_rows.length > 0 ? (
+                    <section>
+                      <h3 className={DETAIL_SECTION_TITLE}>Các khoản tiền của đơn</h3>
+                      <OrderMoneyRows rows={txDetails.payment_rows} />
+                    </section>
+                  ) : null}
+                </div>
+
+                {/* Right: who ordered and what happened to the order */}
+                <div className="min-w-0 space-y-5">
+                  <section>
+                    <h3 className={DETAIL_SECTION_TITLE}>Khách hàng</h3>
+                    <CustomerCard user={txDetails.user} />
+                  </section>
+                  <section>
+                    <h3 className={DETAIL_SECTION_TITLE}>Lịch sử đơn</h3>
+                    <OrderHistoryCard details={txDetails} />
+                  </section>
                 </div>
               </div>
-            )}
+            </>
+          ) : null}
         </div>
       </AdminDialog>
     </div>

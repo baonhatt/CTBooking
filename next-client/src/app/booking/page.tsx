@@ -90,6 +90,20 @@ function branchTicketExpiryDays(settings: unknown): number {
   return Number.isInteger(days) && days >= 1 && days <= 365 ? days : DEFAULT_TICKET_EXPIRY_DAYS;
 }
 
+/**
+ * An amount in VND the way this page shows money: the number in the text's own size and weight, the ₫ sign a bit
+ * smaller and in normal weight right after it, never wrapped onto its own line. `sign` puts a minus in front (discounts).
+ */
+function Money({ amount, sign = '' }: { amount: number; sign?: '' | '-' }) {
+  return (
+    <span className="whitespace-nowrap">
+      {sign}
+      {Number(amount || 0).toLocaleString('vi-VN')}
+      <span className="ml-0.5 text-[0.85em] font-medium">₫</span>
+    </span>
+  );
+}
+
 export default function BookingPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -151,7 +165,7 @@ export default function BookingPage() {
   const [showEmailConfirmDialog, setShowEmailConfirmDialog] = useState(false);
   const [showPaymentConfirmDialog, setShowPaymentConfirmDialog] = useState(false);
   const [directBookingItem, setDirectBookingItem] = useState<any | null>(null);
-  // Movies of the package: a compact row on mobile (tap to open), always open on desktop
+  // Movies of the package: a compact strip of small posters on every screen; a tap opens the full list
   const [isMoviesOpen, setIsMoviesOpen] = useState(false);
 
   // Prefetch target routes
@@ -767,49 +781,27 @@ export default function BookingPage() {
             </div>
           )}
 
-          {/* Header Title Bar */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 mb-6 sm:mb-8 pb-5 sm:pb-6 border-b border-white/10">
-            <div>
-              <div className="flex items-start sm:items-center gap-3 sm:gap-4">
-                <span className="shrink-0 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl bg-gradient-to-br from-cyan-500/20 to-blue-500/20 border border-cyan-500/30 text-cyan-400 shadow-[0_0_20px_rgba(6,182,212,0.2)]">
-                  <ShoppingCart className="w-5 h-5 sm:w-6 sm:h-6" />
-                </span>
-                <div className="space-y-1.5 sm:space-y-2">
-                  <h1 className="text-xl sm:text-3xl font-black text-white tracking-wide flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 items-start">
-                    <span>Xác nhận đơn hàng</span>
-                    {hasSelectedItems && (
-                      <span className="text-xs sm:text-xs font-bold px-2.5 py-1 sm:px-3 sm:py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
-                        {selectedItems.length} gói đã chọn
-                      </span>
-                    )}
-                  </h1>
-                  <p className="text-xs sm:text-sm text-slate-400">
-                    Chi nhánh:{' '}
-                    <span className="text-cyan-300 font-semibold">
-                      {selectedBranch?.name || 'Cinesphere Mega Mall'}
-                    </span>
-                  </p>
-                  {selectedBranch?.address && (
-                    <p className="text-xs sm:text-sm text-slate-400">
-                      {selectedBranch.address}
-                      {branchHours ? ` · Mở cửa ${branchHours.opensAt} – ${branchHours.closesAt}` : ''}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-
+          {/* TITLE BAR: title, branch line and "edit cart" on one row on desktop; stacked on phone
+              (md: the title takes its own row, the branch line and the button share the next one) */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-5 sm:mb-6 pb-4 sm:pb-5 border-b border-white/10">
+            <h1 className="w-full lg:w-auto shrink-0 text-xl sm:text-3xl font-black text-white tracking-wide">
+              Xác nhận đơn hàng
+            </h1>
+            <p className="flex-1 min-w-0 text-xs sm:text-sm text-slate-400 leading-relaxed">
+              Chi nhánh{' '}
+              <span className="text-cyan-300 font-semibold">{selectedBranch?.name || 'Cinesphere Mega Mall'}</span>
+              {selectedBranch?.address ? ` · ${selectedBranch.address}` : ''}
+              {branchHours ? ` · Mở cửa ${branchHours.opensAt} – ${branchHours.closesAt}` : ''}
+            </p>
             {hasSelectedItems && (
-              <div className="hidden md:flex items-center gap-3">
-                <Button
-                  variant="outline"
-                  onClick={openCart}
-                  className="h-11 text-xs px-5 border-white/15 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white rounded-xl font-bold flex items-center justify-center gap-2 transition-all"
-                >
-                  <ShoppingCart className="w-4 h-4 text-cyan-400" />
-                  <span>Chỉnh sửa giỏ hàng</span>
-                </Button>
-              </div>
+              <Button
+                variant="outline"
+                onClick={openCart}
+                className="hidden md:flex ml-auto shrink-0 h-11 text-xs px-5 border-white/15 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white rounded-xl font-bold items-center justify-center gap-2 transition-all"
+              >
+                <ShoppingCart className="w-4 h-4 text-cyan-400" />
+                <span>Chỉnh sửa giỏ hàng</span>
+              </Button>
             )}
           </div>
 
@@ -830,7 +822,12 @@ export default function BookingPage() {
                     <div className="text-base sm:text-lg font-bold text-white flex items-center justify-between">
                       <h2 className="flex items-center gap-2.5 text-base sm:text-lg font-bold text-white">
                         <span className="w-1.5 h-6 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full" />
-                        <span>Chi tiết gói đã chọn</span>
+                        <span>Gói đã chọn</span>
+                        {hasSelectedItems && (
+                          <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
+                            {selectedItems.length} gói
+                          </span>
+                        )}
                       </h2>
                     </div>
                   </CardHeader>
@@ -939,7 +936,9 @@ export default function BookingPage() {
                                     </span>
                                   </div>
                                   <p className="text-xs text-slate-400 flex items-center gap-2">
-                                    <span>Đơn giá: {item.price.toLocaleString('vi-VN')} ₫</span>
+                                    <span>
+                                      Đơn giá: <Money amount={item.price} />
+                                    </span>
                                   </p>
                                   {featuresOfItem(item).length > 0 && (
                                     <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
@@ -1003,7 +1002,7 @@ export default function BookingPage() {
                                 {/* Total Line Money */}
                                 <div className="text-right min-w-[100px]">
                                   <p className="text-sm sm:text-base font-black text-white">
-                                    {lineTotal.toLocaleString('vi-VN')} ₫
+                                    <Money amount={lineTotal} />
                                   </p>
                                 </div>
 
@@ -1033,24 +1032,29 @@ export default function BookingPage() {
                       </div>
                     )}
 
-                    {/* Movies of the selected package(s): compact row on mobile (tap to open), full row of posters on desktop */}
+                    {/* MOVIES OF THE PACKAGE(S): a compact strip on every screen (a few small overlapping posters, the
+                        count and a toggle; 3 posters and an icon-only toggle on phone so the line never wraps).
+                        The toggle opens the full row of posters and the link to the full schedule. */}
                     {movieItems.length > 0 && availableMovies.length > 0 && (
-                      <div className="pt-3 lg:pt-4 border-t border-white/10 space-y-3">
+                      <div className="pt-3 border-t border-white/10 space-y-3">
                         <button
                           type="button"
                           onClick={() => setIsMoviesOpen(!isMoviesOpen)}
                           aria-expanded={isMoviesOpen}
-                          className="lg:hidden w-full min-h-[44px] flex items-center justify-between gap-3 text-left"
+                          aria-controls="booking-package-movies"
+                          className="group w-full min-h-[44px] flex items-center justify-between gap-3 text-left"
                         >
                           <span className="flex items-center gap-3 min-w-0">
-                            <span className="flex -space-x-3 shrink-0">
-                              {availableMovies.slice(0, 4).map((m: any) => (
+                            <span className="flex -space-x-2 shrink-0">
+                              {availableMovies.slice(0, 6).map((m: any, movieIndex: number) => (
                                 <img
                                   key={m.id}
                                   src={optimizeCloudinaryUrl(m.cover_image, 80)}
                                   alt=""
                                   loading="lazy"
-                                  className="w-8 h-11 rounded-md object-cover border-2 border-[#1a2744] bg-slate-950"
+                                  className={`w-8 h-11 rounded-md object-cover border-2 border-[#1a2744] bg-slate-950 ${
+                                    movieIndex >= 3 ? 'hidden sm:block' : ''
+                                  }`}
                                 />
                               ))}
                             </span>
@@ -1058,43 +1062,44 @@ export default function BookingPage() {
                               Phim trong gói <span className="text-cyan-300 font-semibold">· {availableMovies.length} phim</span>
                             </span>
                           </span>
-                          <ChevronDown
-                            className={`w-5 h-5 text-cyan-300 shrink-0 transition-transform duration-300 ${isMoviesOpen ? 'rotate-180' : ''}`}
-                          />
+                          <span className="flex items-center gap-1 shrink-0 text-xs font-medium text-slate-300 group-hover:text-cyan-300 transition-colors">
+                            <span className="hidden sm:inline">{isMoviesOpen ? 'Thu gọn' : 'Xem danh sách'}</span>
+                            <ChevronDown
+                              aria-hidden="true"
+                              className={`w-5 h-5 text-cyan-300 transition-transform duration-300 ${isMoviesOpen ? 'rotate-180' : ''}`}
+                            />
+                          </span>
                         </button>
-                        <div className="hidden lg:flex items-center justify-between gap-3">
-                          <p className="text-sm font-bold text-white">
-                            Phim trong gói <span className="text-cyan-300 font-semibold">· {availableMovies.length} phim</span>
-                          </p>
+                        <div id="booking-package-movies" className={isMoviesOpen ? 'space-y-2' : 'hidden'}>
+                          <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
+                            {availableMovies.map((m: any) => (
+                              <div key={m.id} className="w-[84px] sm:w-24 shrink-0 snap-start space-y-1.5">
+                                <div className="aspect-[2/3] rounded-lg overflow-hidden border border-white/[0.22] bg-slate-950">
+                                  <img
+                                    src={optimizeCloudinaryUrl(m.cover_image, 200)}
+                                    alt={m.title}
+                                    loading="lazy"
+                                    className="w-full h-full object-cover"
+                                    onError={(e) => {
+                                      (e.target as HTMLImageElement).src =
+                                        'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=400&q=80';
+                                    }}
+                                  />
+                                </div>
+                                <p className="text-xs font-semibold text-slate-200 leading-tight line-clamp-2">{m.title}</p>
+                              </div>
+                            ))}
+                          </div>
                           {/* Opening hours come from the showtimes, so a branch without showtimes has no schedule to show */}
                           {branchHours && (
                             <button
                               type="button"
                               onClick={() => window.dispatchEvent(new CustomEvent('open-movie-schedule'))}
-                              className="text-xs text-slate-300 hover:text-cyan-300 transition-colors font-medium"
+                              className="min-h-[44px] text-xs text-slate-300 hover:text-cyan-300 transition-colors font-medium"
                             >
                               Xem lịch chiếu đầy đủ &rarr;
                             </button>
                           )}
-                        </div>
-                        <div className={`${isMoviesOpen ? 'flex' : 'hidden'} lg:flex gap-3 overflow-x-auto pb-2 snap-x`}>
-                          {availableMovies.map((m: any) => (
-                            <div key={m.id} className="w-[84px] sm:w-24 shrink-0 snap-start space-y-1.5">
-                              <div className="aspect-[2/3] rounded-lg overflow-hidden border border-white/[0.22] bg-slate-950">
-                                <img
-                                  src={optimizeCloudinaryUrl(m.cover_image, 200)}
-                                  alt={m.title}
-                                  loading="lazy"
-                                  className="w-full h-full object-cover"
-                                  onError={(e) => {
-                                    (e.target as HTMLImageElement).src =
-                                      'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=400&q=80';
-                                  }}
-                                />
-                              </div>
-                              <p className="text-xs font-semibold text-slate-200 leading-tight line-clamp-2">{m.title}</p>
-                            </div>
-                          ))}
                         </div>
                       </div>
                     )}
@@ -1151,91 +1156,94 @@ export default function BookingPage() {
                       )}
                     </div>
 
-                    {/* SĐT */}
-                    <div className="space-y-1.5">
-                      <Label htmlFor="booking-phone" className="text-xs font-semibold text-slate-300">
-                        Số điện thoại <span className="text-cyan-400">*</span>
-                      </Label>
-                      <Input
-                        id="booking-phone"
-                        name="phone"
-                        type="tel"
-                        autoComplete="tel"
-                        value={phone}
-                        maxLength={10}
-                        inputMode="numeric"
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          if (!/^\d*$/.test(val)) return;
-                          setPhone(val);
-                          if (val && !val.startsWith('0')) {
-                            setPhoneError('Số điện thoại phải bắt đầu bằng số 0');
-                          } else {
-                            setPhoneError('');
-                          }
-                        }}
-                        placeholder="VD: 0912345678"
-                        className={`h-11 bg-[#0e1730] border-white/[0.2] placeholder:text-slate-400 focus:border-cyan-400 text-base md:text-sm rounded-xl ${
-                          phoneError || formErrors.phone ? 'border-orange-500/50' : ''
-                        }`}
-                      />
-                      {(phoneError || formErrors.phone) && (
-                        <p className="text-orange-400 text-xs animate-pulse">{phoneError || formErrors.phone}</p>
-                      )}
-                    </div>
+                    {/* Phone and email: one row from sm up, one column on phone */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-3">
+                      {/* SĐT */}
+                      <div className="space-y-1.5 min-w-0">
+                        <Label htmlFor="booking-phone" className="text-xs font-semibold text-slate-300">
+                          Số điện thoại <span className="text-cyan-400">*</span>
+                        </Label>
+                        <Input
+                          id="booking-phone"
+                          name="phone"
+                          type="tel"
+                          autoComplete="tel"
+                          value={phone}
+                          maxLength={10}
+                          inputMode="numeric"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (!/^\d*$/.test(val)) return;
+                            setPhone(val);
+                            if (val && !val.startsWith('0')) {
+                              setPhoneError('Số điện thoại phải bắt đầu bằng số 0');
+                            } else {
+                              setPhoneError('');
+                            }
+                          }}
+                          placeholder="VD: 0912345678"
+                          className={`h-11 bg-[#0e1730] border-white/[0.2] placeholder:text-slate-400 focus:border-cyan-400 text-base md:text-sm rounded-xl ${
+                            phoneError || formErrors.phone ? 'border-orange-500/50' : ''
+                          }`}
+                        />
+                        {(phoneError || formErrors.phone) && (
+                          <p className="text-orange-400 text-xs animate-pulse">{phoneError || formErrors.phone}</p>
+                        )}
+                      </div>
 
-                    {/* Email */}
-                    <div className="space-y-1.5">
-                      <Label htmlFor="booking-email" className="text-xs font-semibold text-slate-300">
-                        Email nhận mã đặt vé <span className="text-cyan-400">*</span>
-                      </Label>
-                      <Input
-                        id="booking-email"
-                        name="email"
-                        type="email"
-                        autoComplete="email"
-                        inputMode="email"
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        value={email}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setEmail(val);
-                          if (!val) {
-                            setEmailError('');
-                            setEmailSuggestion(null);
-                          } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
-                            setEmailError('Email không hợp lệ');
-                            setEmailSuggestion(null);
-                          } else {
-                            setEmailError('');
-                            setEmailSuggestion(suggestEmailFix(val));
-                          }
-                        }}
-                        placeholder="you@email.com"
-                        className={`h-11 bg-[#0e1730] border-white/[0.2] placeholder:text-slate-400 focus:border-cyan-400 text-base md:text-sm rounded-xl ${
-                          emailError || formErrors.email ? 'border-orange-500/50' : ''
-                        }`}
-                      />
-                      {(emailError || formErrors.email) && (
-                        <p className="text-orange-400 text-xs animate-pulse">{emailError || formErrors.email}</p>
-                      )}
-                      {!emailError && emailSuggestion && (
-                        <p className="text-xs text-amber-300 flex flex-wrap items-center gap-x-1">
-                          Có phải bạn muốn dùng
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEmail(emailSuggestion);
+                      {/* Email */}
+                      <div className="space-y-1.5 min-w-0">
+                        <Label htmlFor="booking-email" className="text-xs font-semibold text-slate-300">
+                          Email nhận mã đặt vé <span className="text-cyan-400">*</span>
+                        </Label>
+                        <Input
+                          id="booking-email"
+                          name="email"
+                          type="email"
+                          autoComplete="email"
+                          inputMode="email"
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          value={email}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setEmail(val);
+                            if (!val) {
+                              setEmailError('');
                               setEmailSuggestion(null);
-                            }}
-                            className="min-h-[44px] font-bold underline break-all"
-                          >
-                            {emailSuggestion}
-                          </button>
-                          ?
-                        </p>
-                      )}
+                            } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+                              setEmailError('Email không hợp lệ');
+                              setEmailSuggestion(null);
+                            } else {
+                              setEmailError('');
+                              setEmailSuggestion(suggestEmailFix(val));
+                            }
+                          }}
+                          placeholder="you@email.com"
+                          className={`h-11 bg-[#0e1730] border-white/[0.2] placeholder:text-slate-400 focus:border-cyan-400 text-base md:text-sm rounded-xl ${
+                            emailError || formErrors.email ? 'border-orange-500/50' : ''
+                          }`}
+                        />
+                        {(emailError || formErrors.email) && (
+                          <p className="text-orange-400 text-xs animate-pulse">{emailError || formErrors.email}</p>
+                        )}
+                        {!emailError && emailSuggestion && (
+                          <p className="text-xs text-amber-300 flex flex-wrap items-center gap-x-1">
+                            Có phải bạn muốn dùng
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEmail(emailSuggestion);
+                                setEmailSuggestion(null);
+                              }}
+                              className="min-h-[44px] font-bold underline break-all"
+                            >
+                              {emailSuggestion}
+                            </button>
+                            ?
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </CardContent>
                 </Card>
@@ -1244,9 +1252,13 @@ export default function BookingPage() {
                 )}
               </div>
 
-              {/* ================= RIGHT COLUMN: PAYMENT & NOTES, sticky on desktop (5 cols) ================= */}
+              {/* ================= RIGHT COLUMN: PAYMENT (sticky on desktop) & NOTES (5 cols) =================
+                  The payment card is alone in the first grid row next to the left column, so on desktop it stays
+                  below the fixed site header for as long as the left column scrolls; the notes sit in the second
+                  row under it and never push it off the screen. */}
               {selectedItems.length > 0 && (
-              <div className="contents lg:block lg:col-span-5 lg:space-y-6 [@media(min-width:1024px)_and_(min-height:740px)]:sticky [@media(min-width:1024px)_and_(min-height:740px)]:top-28">
+              <>
+              <div className="contents lg:block lg:col-span-5 [@media(min-width:1024px)_and_(min-height:740px)]:sticky [@media(min-width:1024px)_and_(min-height:740px)]:top-28">
                 {/* 2. PAYMENT CARD: voucher + order summary + terms (one box) */}
                 <Card className="order-3 lg:order-none bg-[#1a2744] border border-white/[0.22] rounded-2xl overflow-hidden shadow-2xl">
                   <CardHeader className="bg-white/[0.06] border-b border-white/[0.14] py-3 px-4 sm:py-4 sm:px-5">
@@ -1272,7 +1284,7 @@ export default function BookingPage() {
                                 {appliedVoucher?.voucher_details?.code?.toUpperCase() || voucherCode.toUpperCase()}
                               </p>
                               <p className="text-xs text-emerald-300 font-bold">
-                                Đã giảm: -{voucherDiscount.toLocaleString('vi-VN')} ₫
+                                Đã giảm: <Money amount={voucherDiscount} sign="-" />
                               </p>
                               {appliedVoucher?.voucher_details?.description && (
                                 <p className="text-xs text-emerald-400 mt-1 line-clamp-2" title={appliedVoucher.voucher_details.description}>
@@ -1325,27 +1337,24 @@ export default function BookingPage() {
                     </div>
                     </div>
 
-                    {/* Movie Subtotal */}
-                    {movieSubtotal > 0 && (
-                      <div className="flex justify-between items-center text-slate-300">
-                        <span className="flex items-center gap-1.5">
-                          <Film className="w-3.5 h-3.5 text-cyan-400" />
-                          Gói vé phim 8K ({totalMovieCount} gói)
+                    {/* ORDER LINES: each selected package by its own name, "<name> × <qty>", with its line price */}
+                    {selectedItems.map((item) => (
+                      <div key={item.id} className="flex justify-between items-start gap-3 text-slate-300">
+                        <span className="flex items-start gap-1.5 min-w-0">
+                          {item.type === 'movie' ? (
+                            <Film className="w-3.5 h-3.5 mt-0.5 shrink-0 text-cyan-400" />
+                          ) : (
+                            <Gamepad2 className="w-3.5 h-3.5 mt-0.5 shrink-0 text-purple-400" />
+                          )}
+                          <span className="break-words">
+                            {item.name} × {item.quantity}
+                          </span>
                         </span>
-                        <span className="font-semibold text-white">{movieSubtotal.toLocaleString('vi-VN')} ₫</span>
-                      </div>
-                    )}
-
-                    {/* VR Subtotal */}
-                    {vrSubtotal > 0 && (
-                      <div className="flex justify-between items-center text-slate-300">
-                        <span className="flex items-center gap-1.5">
-                          <Gamepad2 className="w-3.5 h-3.5 text-purple-400" />
-                          Gói trải nghiệm VR ({totalVrCount} lượt)
+                        <span className="shrink-0 font-semibold text-white">
+                          <Money amount={item.price * item.quantity} />
                         </span>
-                        <span className="font-semibold text-white">{vrSubtotal.toLocaleString('vi-VN')} ₫</span>
                       </div>
-                    )}
+                    ))}
 
                     {/* Voucher Discount */}
                     {voucherDiscount > 0 && (
@@ -1354,7 +1363,9 @@ export default function BookingPage() {
                           <Tag className="w-3.5 h-3.5" />
                           Giảm giá voucher ({appliedVoucher?.voucher_details?.code?.toUpperCase()})
                         </span>
-                        <span className="font-bold">-{voucherDiscount.toLocaleString('vi-VN')} ₫</span>
+                        <span className="shrink-0 font-bold">
+                          <Money amount={voucherDiscount} sign="-" />
+                        </span>
                       </div>
                     )}
 
@@ -1366,7 +1377,7 @@ export default function BookingPage() {
                       </div>
                       <div className="text-right">
                         <p className="text-2xl sm:text-3xl font-black bg-gradient-to-r from-cyan-300 via-cyan-400 to-blue-400 bg-clip-text text-transparent drop-shadow-[0_0_20px_rgba(6,182,212,0.35)]">
-                          {totalPrice.toLocaleString('vi-VN')} ₫
+                          <Money amount={totalPrice} />
                         </p>
                       </div>
                     </div>
@@ -1428,20 +1439,21 @@ export default function BookingPage() {
                     </div>
                   </CardContent>
                 </Card>
-
-                {/* 3. NOTES: always visible, small text without a box */}
-                <div className="order-4 lg:order-none px-1 space-y-2">
-                  <h4 className="text-slate-200 font-bold text-xs sm:text-sm flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 text-cyan-400" />
-                    Lưu ý khi đến rạp
-                  </h4>
-                  <ul className="grid grid-cols-1 gap-y-1.5 text-xs sm:text-sm text-slate-300 list-inside list-disc">
-                    <li>Vui lòng đến trước suất bạn muốn xem 10–15 phút.</li>
-                    <li>Đưa mã đặt vé cho nhân viên tại quầy để nhận vé và vào xem.</li>
-                    <li>Phòng chiếu trang bị hệ thống âm thanh vòm &amp; Hologram 8K.</li>
-                  </ul>
-                </div>
               </div>
+
+              {/* 3. NOTES: always visible, small text without a box (desktop: right column, second grid row) */}
+              <div className="order-4 lg:order-none lg:col-start-8 lg:col-span-5 px-1 space-y-2">
+                <h4 className="text-slate-200 font-bold text-xs sm:text-sm flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-cyan-400" />
+                  Lưu ý khi đến rạp
+                </h4>
+                <ul className="grid grid-cols-1 gap-y-1.5 text-xs sm:text-sm text-slate-300 list-inside list-disc">
+                  <li>Vui lòng đến trước suất bạn muốn xem 10–15 phút.</li>
+                  <li>Đưa mã đặt vé cho nhân viên tại quầy để nhận vé và vào xem.</li>
+                  <li>Phòng chiếu trang bị hệ thống âm thanh vòm &amp; Hologram 8K.</li>
+                </ul>
+              </div>
+              </>
               )}
             </div>
           )}
@@ -1458,7 +1470,9 @@ export default function BookingPage() {
                 <p className="text-xs text-slate-400 uppercase font-bold truncate">
                   Tổng ({selectedItems.reduce((s, i) => s + i.quantity, 0)} gói)
                 </p>
-                <p className="text-lg font-black text-cyan-300 leading-tight">{totalPrice.toLocaleString('vi-VN')} ₫</p>
+                <p className="text-lg font-black text-cyan-300 leading-tight">
+                  <Money amount={totalPrice} />
+                </p>
               </div>
               <Button
                 type="button"

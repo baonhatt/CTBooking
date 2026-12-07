@@ -99,6 +99,10 @@ export interface BookingStatus {
   booking_code?: string | null;
   /** The order had closed (cancelled/expired) when the bank transfer arrived; staff will confirm it by hand */
   payment_received_late?: boolean;
+  /** Paid orders only: the order belongs to an account (the result page then offers "Xem vé của tôi") */
+  has_account?: boolean;
+  /** Paid orders only, when the order has one: until when the ticket can be used */
+  expiry_date?: string;
 }
 
 /** `httpStatus` is null when the server could not be reached at all (offline, timeout). */

@@ -9,7 +9,7 @@ import {
   getRevenue7DaysImpl,
   topTicketsRange
 } from './dashboard';
-import { listTransactionsImpl, getTransactionByIdImpl } from './payments';
+import { listTransactionsImpl, getTransactionByIdImpl, buildOrderHistory } from './payments';
 
 // These tests run the real SQL on an in-memory SQLite database, so the WHERE clauses are really exercised.
 
@@ -606,5 +606,162 @@ describe('transaction detail', () => {
     // the text form was checked on a local copy of the database.)
     const afterMoneyRow: any = await getTransactionByIdImpl(detailDb.db, { ...tables, auditLogs: (schema as any).auditLogs, staffs: (schema as any).staffs, payments: (schema as any).payments }, 701);
     expect(afterMoneyRow.tracking).toEqual({ created_by_staff_name: null, updated_by_staff_name: 'Nhan vien C', updated_action: 'action_item_resolved' });
+  });
+
+  it('tells the history of the order, oldest first: created, money, emails and staff actions, without internal ids', async () => {
+    const detailDb = makeSqliteDb([...TABLES, 'auditLogs', 'staffs', 'payments', 'email_logs']);
+    insertRows(detailDb.raw, 'branches', [{ id: 1, name: 'CN 1', code: 'CN1', created_at: 'x', updated_at: 'x' }]);
+    insertRows(detailDb.raw, 'bookings', [
+      booking({
+        id: 702,
+        email: 'khach@example.com',
+        total_price: 550000,
+        created_at: '2026-12-07T02:06:00.000Z',
+        paid_at: '2026-12-07T02:07:00.000Z',
+        checked_in_at: '2026-12-08T12:32:00.000Z'
+      })
+    ]);
+    insertRows(detailDb.raw, 'payments', [
+      {
+        id: 41,
+        booking_id: 702,
+        source: 'sepay',
+        sepay_id: 'S41',
+        amount: 550000,
+        result: 'matched',
+        transfer_at: '2026-12-07T02:07:00.000Z',
+        created_at: '2026-12-07T02:07:05.000Z'
+      },
+      {
+        id: 42,
+        booking_id: 702,
+        source: 'sepay',
+        sepay_id: 'S42',
+        amount: 550000,
+        result: 'duplicate',
+        issue: 'duplicate',
+        transfer_at: '2026-12-07T02:14:00.000Z',
+        created_at: '2026-12-07T02:14:05.000Z'
+      },
+      // another order's money is not part of this history
+      { id: 43, booking_id: 703, source: 'sepay', sepay_id: 'S43', amount: 1000, result: 'matched', created_at: '2026-12-07T02:20:00.000Z' }
+    ]);
+    insertRows(detailDb.raw, 'email_logs', [
+      {
+        id: 51,
+        recipient: 'khach@example.com',
+        subject: 'Vé',
+        email_type: 'booking_confirmation',
+        status: 'sent',
+        booking_id: 702,
+        sent_at: '2026-12-07T02:07:30.000Z',
+        created_at: '2026-12-07T02:07:10.000Z',
+        updated_at: 'x'
+      },
+      {
+        id: 52,
+        recipient: 'khach@example.com',
+        subject: 'Vé',
+        email_type: 'booking_confirmation',
+        status: 'failed',
+        booking_id: 702,
+        sent_at: null,
+        created_at: '2026-12-08T03:15:02.000Z',
+        updated_at: 'x'
+      }
+    ]);
+    insertRows(detailDb.raw, 'auditLogs', [
+      { id: 11, staff_fullname: 'Lê Minh', action: 'resend_booking_email', entity_type: 'booking', entity_id: '702', created_at: '2026-12-08T03:15:00.000Z' },
+      { id: 12, staff_fullname: 'Trần Thu Hà', action: 'check_in', entity_type: 'booking', entity_id: '702', created_at: '2026-12-08T12:32:00.000Z' },
+      {
+        id: 13,
+        staff_fullname: 'Ngô Lan',
+        action: 'action_item_resolved',
+        entity_type: 'payment',
+        entity_id: '42',
+        new_values: '{"note":"đã hoàn tiền","how":"handled"}',
+        created_at: '2026-12-08T13:00:00.000Z'
+      },
+      // a staff action that is not part of an order's history, and one on another order
+      { id: 14, staff_fullname: 'Lê Minh', action: 'update', entity_type: 'booking', entity_id: '702', created_at: '2026-12-08T13:10:00.000Z' },
+      { id: 15, staff_fullname: 'Lê Minh', action: 'check_in', entity_type: 'booking', entity_id: '703', created_at: '2026-12-08T13:20:00.000Z' }
+    ]);
+    const historyTables = {
+      ...tables,
+      auditLogs: (schema as any).auditLogs,
+      staffs: (schema as any).staffs,
+      payments: (schema as any).payments,
+      email_logs: (schema as any).email_logs
+    };
+
+    const detail: any = await getTransactionByIdImpl(detailDb.db, historyTables, 702);
+
+    expect(detail.history).toEqual([
+      { at: '2026-12-07T02:06:00.000Z', kind: 'created', text: 'Tạo đơn', staff_name: null, detail: 'khách đặt trên web' },
+      { at: '2026-12-07T02:07:00.000Z', kind: 'paid', text: 'Đã thanh toán 550.000 đ', staff_name: null, detail: 'SePay tự xác nhận' },
+      { at: '2026-12-07T02:07:30.000Z', kind: 'email', text: 'Gửi email vé', staff_name: null, detail: 'tới khach@example.com · đã gửi' },
+      { at: '2026-12-07T02:14:00.000Z', kind: 'money_issue', text: 'Chuyển trùng 550.000 đ', staff_name: null, detail: 'chờ xử lý' },
+      { at: '2026-12-08T03:15:02.000Z', kind: 'email', text: 'Gửi lại email vé', staff_name: 'Lê Minh', detail: 'gửi lỗi' },
+      { at: '2026-12-08T12:32:00.000Z', kind: 'check_in', text: 'Soát vé', staff_name: 'Trần Thu Hà', detail: null },
+      { at: '2026-12-08T13:00:00.000Z', kind: 'resolved', text: 'Xử lý khoản tiền', staff_name: 'Ngô Lan', detail: 'đã hoàn tiền' }
+    ]);
+    // The old fields stay for the other screens
+    expect(detail.payment_rows).toHaveLength(2);
+    expect(detail.booking_details.checked_in_by_staff_name).toBe('Trần Thu Hà');
+
+    // Without the email table the history leaves the emails out, and the resend stays a step of its own
+    const { email_logs: _emailLogs, ...withoutEmailTable } = historyTables;
+    const withoutEmails: any = await getTransactionByIdImpl(detailDb.db, withoutEmailTable, 702);
+    expect(withoutEmails.history.filter((step: any) => step.kind === 'email')).toEqual([
+      { at: '2026-12-08T03:15:00.000Z', kind: 'email', text: 'Gửi lại email vé', staff_name: 'Lê Minh', detail: null }
+    ]);
+  });
+
+  it('pairs a staff confirmation with the money row it wrote, and tells a cancelled or expired order', () => {
+    const paidByHand = buildOrderHistory({
+      booking: { created_at: '2026-11-30 09:00:00', payment_status: 'paid' },
+      moneyRows: [
+        { source: 'manual', amount: 200000, result: 'matched', issue: null, staff_name: 'Nhan vien A', created_at: '2026-11-30 10:00:01' }
+      ],
+      auditLogs: [
+        {
+          action: 'confirm_payment',
+          entityType: 'booking',
+          staffFullname: 'Nhan vien A',
+          createdAt: '2026-11-30 10:00:00',
+          newValues: '{"note":"khách trả tiền mặt"}'
+        }
+      ],
+      emailLogs: []
+    });
+    expect(paidByHand).toEqual([
+      { at: '2026-11-30T09:00:00.000Z', kind: 'created', text: 'Tạo đơn', staff_name: null, detail: 'khách đặt trên web' },
+      {
+        at: '2026-11-30T10:00:00.000Z',
+        kind: 'paid',
+        text: 'Đã thanh toán 200.000 đ',
+        staff_name: 'Nhan vien A',
+        detail: 'xác nhận tay · khách trả tiền mặt'
+      }
+    ]);
+
+    const cancelled = buildOrderHistory({
+      booking: { created_at: '2026-11-30T09:00:00.000Z', payment_status: 'cancelled', closed_at: '2026-11-30T11:00:00.000Z' },
+      moneyRows: [],
+      auditLogs: [],
+      emailLogs: []
+    });
+    expect(cancelled.map((step) => step.text)).toEqual(['Tạo đơn', 'Đã hủy đơn']);
+
+    const expired = buildOrderHistory({
+      booking: { created_at: '2026-11-30T09:00:00.000Z', payment_status: 'expired', payment_expires_at: '2026-11-30T09:15:00.000Z' },
+      moneyRows: [],
+      auditLogs: [],
+      emailLogs: []
+    });
+    expect(expired.map((step) => [step.at, step.text])).toEqual([
+      ['2026-11-30T09:00:00.000Z', 'Tạo đơn'],
+      ['2026-11-30T09:15:00.000Z', 'Hết hạn thanh toán']
+    ]);
   });
 });

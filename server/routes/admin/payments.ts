@@ -235,8 +235,7 @@ export async function listTransactionsImpl(
  * The money rows of one order as the transaction detail shows them (no row ids, no staff ids). Empty when the
  * payments table is not passed.
  */
-async function moneyRowsForScreen(anyDb: any, tables: { payments?: any }, bookingId: number) {
-  const rows = await loadOrderPayments(anyDb, tables, bookingId);
+function moneyRowsForScreen(rows: any[]) {
   return rows.map((row: any) => ({
     source: row.source,
     amount: row.amount === null || row.amount === undefined ? null : Number(row.amount),
@@ -257,6 +256,209 @@ async function moneyRowsForScreen(anyDb: any, tables: { payments?: any }, bookin
   }));
 }
 
+// ============================================================
+// ORDER HISTORY ("Lịch sử đơn" in the transaction detail)
+// ============================================================
+
+/** One step of an order's history, oldest first. The text never holds an internal id. */
+export type OrderHistoryEntry = {
+  /** When it happened (ISO, UTC) */
+  at: string;
+  /** created | paid | money_issue | confirm_payment | cancel_payment | check_in | force_checkin | email | resolved
+   *  | transfer_matched | cancelled | payment_expired */
+  kind: string;
+  text: string;
+  staff_name: string | null;
+  detail: string | null;
+};
+
+/** Staff actions on an order (or on its money rows / emails) that the history shows */
+const HISTORY_AUDIT_ACTIONS = [
+  'confirm_payment',
+  'cancel_payment',
+  'check_in',
+  'force_checkin',
+  'resend_booking_email',
+  'action_item_resolved',
+  'unmatched_transfer_matched'
+];
+
+/** Why a money row needed staff, in the words of the "Các khoản tiền của đơn" badges */
+const MONEY_ISSUE_WORDS: Record<string, string> = {
+  insufficient: 'Chuyển thiếu',
+  overpaid: 'Chuyển dư',
+  late: 'Tiền về sau hạn',
+  duplicate: 'Chuyển trùng',
+  unmatched: 'Chuyển khoản chưa khớp',
+  ignored: 'Bỏ qua khoản tiền'
+};
+
+/** How money got matched without a staff member */
+const AUTO_MATCH_WORDS: Record<string, string> = {
+  sepay: 'SePay tự xác nhận',
+  free: 'đơn 0 đ',
+  legacy: 'dữ liệu cũ'
+};
+
+const EMAIL_STATUS_WORDS: Record<string, string> = {
+  sent: 'đã gửi',
+  failed: 'gửi lỗi',
+  pending: 'đang gửi'
+};
+
+/** A resend audit line and the email it queued are written within this time of each other */
+const RESEND_EMAIL_MATCH_MS = 5 * 60 * 1000;
+
+/** A stored time as an instant. SQLite's CURRENT_TIMESTAMP ("2026-11-30 10:00:00") is UTC without a zone mark. */
+function historyInstant(raw: unknown): Date | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  const text = String(raw).trim();
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(text) ? `${text.replace(' ', 'T')}Z` : text;
+  const instant = new Date(normalized);
+  return Number.isNaN(instant.getTime()) ? null : instant;
+}
+
+const vndText = (amount: unknown) => `${Number(amount || 0).toLocaleString('vi-VN')} đ`;
+
+/** The staff note kept in an audit line's new values (confirm / resolve / assign), or null */
+function auditNote(log: { newValues?: string | null }): string | null {
+  if (!log.newValues) return null;
+  try {
+    const values = JSON.parse(log.newValues);
+    const note = typeof values?.note === 'string' ? values.note.trim() : '';
+    return note || null;
+  } catch {
+    return null;
+  }
+}
+
+const joinDetail = (...parts: Array<string | null | undefined>) => parts.filter(Boolean).join(' · ') || null;
+
+/**
+ * The history of one order, oldest first, from what is stored: the order itself (created, checked in, closed), its
+ * money rows, the staff actions in the audit log and the emails sent for it. A staff confirmation and the money row it
+ * wrote are one step; a resend and the email it queued are one step.
+ */
+export function buildOrderHistory(source: {
+  booking: {
+    created_at?: string | null;
+    payment_status?: string | null;
+    checked_in_at?: string | null;
+    closed_at?: string | null;
+    payment_expires_at?: string | null;
+    email?: string | null;
+  };
+  moneyRows: any[];
+  auditLogs: Array<{ action: string; entityType: string; staffFullname: string | null; createdAt: string; newValues?: string | null }>;
+  emailLogs: Array<{ email_type: string; status: string; recipient: string | null; sent_at: string | null; created_at: string }>;
+}): OrderHistoryEntry[] {
+  const steps: Array<OrderHistoryEntry & { instant: Date; order: number }> = [];
+  const add = (rawAt: unknown, kind: string, text: string, staffName: string | null, detail: string | null) => {
+    const instant = historyInstant(rawAt);
+    if (!instant) return;
+    steps.push({ at: instant.toISOString(), kind, text, staff_name: staffName || null, detail, instant, order: steps.length });
+  };
+  const { booking } = source;
+
+  add(booking.created_at, 'created', 'Tạo đơn', null, 'khách đặt trên web');
+
+  // Staff confirmations pair with the money row they accepted or wrote (the row keeps the staff name)
+  const confirmLogs = source.auditLogs.filter((log) => log.action === 'confirm_payment');
+  const claimedConfirms = new Set<number>();
+  for (const row of source.moneyRows) {
+    const amount = row.amount === null || row.amount === undefined ? 'không rõ số tiền' : vndText(row.amount);
+    const arrivedAt = row.transfer_at || row.created_at;
+    const problem = row.issue && row.issue !== 'wrong_account' ? row.issue : row.result !== 'matched' ? row.result : null;
+    if (problem) {
+      const waiting = row.result !== 'matched' && !row.resolved_at ? 'chờ xử lý' : null;
+      add(arrivedAt, 'money_issue', `${MONEY_ISSUE_WORDS[problem] || 'Khoản tiền cần xử lý'} ${amount}`, null, waiting);
+    }
+    if (row.result !== 'matched') continue;
+
+    const byStaff = row.source === 'manual' || Boolean(problem);
+    if (!byStaff) {
+      const wrongAccount = row.issue === 'wrong_account' ? 'sai tài khoản chi nhánh' : null;
+      add(arrivedAt, 'paid', `Đã thanh toán ${amount}`, null, joinDetail(AUTO_MATCH_WORDS[row.source] || null, wrongAccount));
+      continue;
+    }
+    const confirmIndex = confirmLogs.findIndex(
+      (log, index) => !claimedConfirms.has(index) && (!row.staff_name || log.staffFullname === row.staff_name)
+    );
+    const confirm = confirmIndex >= 0 ? confirmLogs[confirmIndex] : null;
+    if (confirm) claimedConfirms.add(confirmIndex);
+    add(
+      confirm?.createdAt || row.resolved_at || row.created_at,
+      'paid',
+      `Đã thanh toán ${amount}`,
+      row.staff_name || confirm?.staffFullname || null,
+      joinDetail(row.source === 'manual' ? 'xác nhận tay' : 'nhân viên nhận khoản chuyển khoản', confirm ? auditNote(confirm) : row.note)
+    );
+  }
+
+  // Emails of the order; a resend in the audit log names who asked for the email sent right after it
+  const resendLogs = source.auditLogs.filter((log) => log.action === 'resend_booking_email');
+  const claimedResends = new Set<number>();
+  const emails = [...source.emailLogs].sort(
+    (first, second) => (historyInstant(first.created_at)?.getTime() || 0) - (historyInstant(second.created_at)?.getTime() || 0)
+  );
+  let ticketEmailCount = 0;
+  for (const email of emails) {
+    const isTicket = email.email_type === 'booking_confirmation';
+    const queuedAt = historyInstant(email.created_at)?.getTime() || 0;
+    const resendIndex = resendLogs.findIndex((log, index) => {
+      const askedAt = historyInstant(log.createdAt)?.getTime();
+      return !claimedResends.has(index) && askedAt !== undefined && Math.abs(queuedAt - askedAt) <= RESEND_EMAIL_MATCH_MS;
+    });
+    if (resendIndex >= 0) claimedResends.add(resendIndex);
+    const isResend = isTicket && (resendIndex >= 0 || ticketEmailCount > 0);
+    if (isTicket) ticketEmailCount += 1;
+    const otherRecipient = !isResend || (email.recipient && email.recipient !== booking.email) ? email.recipient : null;
+    add(
+      email.sent_at || email.created_at,
+      'email',
+      isTicket ? (isResend ? 'Gửi lại email vé' : 'Gửi email vé') : 'Gửi email',
+      resendIndex >= 0 ? resendLogs[resendIndex].staffFullname : null,
+      joinDetail(otherRecipient ? `tới ${otherRecipient}` : null, EMAIL_STATUS_WORDS[email.status] || email.status)
+    );
+  }
+
+  // The other staff actions
+  let checkInLogged = false;
+  let cancelLogged = false;
+  source.auditLogs.forEach((log) => {
+    const staffName = log.staffFullname || null;
+    if (log.action === 'confirm_payment') {
+      if (!claimedConfirms.has(confirmLogs.indexOf(log))) add(log.createdAt, 'confirm_payment', 'Xác nhận thanh toán', staffName, auditNote(log));
+    } else if (log.action === 'cancel_payment') {
+      cancelLogged = true;
+      add(log.createdAt, 'cancel_payment', 'Hủy thanh toán', staffName, auditNote(log));
+    } else if (log.action === 'check_in' || log.action === 'force_checkin') {
+      checkInLogged = true;
+      const forced = log.action === 'force_checkin';
+      add(log.createdAt, log.action, forced ? 'Soát vé (vé đã hết hạn, vẫn cho vào)' : 'Soát vé', staffName, null);
+    } else if (log.action === 'resend_booking_email') {
+      if (!claimedResends.has(resendLogs.indexOf(log))) add(log.createdAt, 'email', 'Gửi lại email vé', staffName, null);
+    } else if (log.action === 'action_item_resolved') {
+      const what = log.entityType === 'email_log' ? 'Xử lý email lỗi' : 'Xử lý khoản tiền';
+      add(log.createdAt, 'resolved', what, staffName, auditNote(log));
+    } else if (log.action === 'unmatched_transfer_matched') {
+      add(log.createdAt, 'transfer_matched', 'Gán chuyển khoản vào đơn', staffName, auditNote(log));
+    }
+  });
+
+  // What the order itself records when no audit line tells it
+  if (booking.checked_in_at && !checkInLogged) add(booking.checked_in_at, 'check_in', 'Soát vé', null, null);
+  const status = String(booking.payment_status || '').toLowerCase();
+  if ((status === 'cancelled' || status === 'failed') && !cancelLogged) add(booking.closed_at, 'cancelled', 'Đã hủy đơn', null, null);
+  if (status === 'expired') {
+    add(booking.closed_at || booking.payment_expires_at, 'payment_expired', 'Hết hạn thanh toán', null, null);
+  }
+
+  return steps
+    .sort((first, second) => first.instant.getTime() - second.instant.getTime() || first.order - second.order)
+    .map(({ at, kind, text, staff_name, detail }) => ({ at, kind, text, staff_name, detail }));
+}
+
 export async function getTransactionByIdImpl(
   anyDb: any,
   tables: {
@@ -270,6 +472,8 @@ export async function getTransactionByIdImpl(
     vouchers?: any;
     staffs?: any;
     payments?: any;
+    /** The emails sent for the order, for its history; without it the history leaves emails out */
+    email_logs?: any;
   },
   id: number,
   restrictToBranchIds: number[] | null = null
@@ -352,9 +556,7 @@ export async function getTransactionByIdImpl(
   const ofThisOrder = eq(tables.auditLogs.entityId, String(id));
   // The latest staff action on the order ("Cập nhật bởi"): on the order itself, or on one of its money rows ("Đã xử lý"
   // in Đơn cần xử lý is written for the money row, entity "payment")
-  const orderMoneyRows: Array<{ id: number }> = tables.payments
-    ? await anyDb.select({ id: tables.payments.id }).from(tables.payments).where(eq(tables.payments.booking_id, id))
-    : [];
+  const orderMoneyRows: any[] = await loadOrderPayments(anyDb, tables, id);
   const ofThisOrderMoney =
     orderMoneyRows.length > 0
       ? and(
@@ -378,6 +580,45 @@ export async function getTransactionByIdImpl(
         .orderBy(desc(tables.auditLogs.createdAt))
         .limit(1)
     : [];
+
+  // The emails of the order (ticket emails and their resends) and every staff action the history shows: on the order,
+  // on its money rows and on its emails ("Đã xử lý" of a failed email is written for the email row, entity "email_log")
+  const orderEmails: any[] = tables.email_logs
+    ? await anyDb
+        .select({
+          id: tables.email_logs.id,
+          email_type: tables.email_logs.email_type,
+          status: tables.email_logs.status,
+          recipient: tables.email_logs.recipient,
+          sent_at: tables.email_logs.sent_at,
+          created_at: tables.email_logs.created_at
+        })
+        .from(tables.email_logs)
+        .where(eq(tables.email_logs.booking_id, id))
+    : [];
+  const ofThisOrderEmails =
+    orderEmails.length > 0
+      ? and(
+          eq(tables.auditLogs.entityType, 'email_log'),
+          inArray(tables.auditLogs.entityId, [...orderEmails.map((email) => email.id), ...orderEmails.map((email) => String(email.id))])
+        )
+      : undefined;
+  const historyLogs = await anyDb
+    .select({
+      action: tables.auditLogs.action,
+      entityType: tables.auditLogs.entityType,
+      staffFullname: tables.auditLogs.staffFullname,
+      createdAt: tables.auditLogs.createdAt,
+      newValues: tables.auditLogs.newValues
+    })
+    .from(tables.auditLogs)
+    .where(
+      and(
+        inArray(tables.auditLogs.action, HISTORY_AUDIT_ACTIONS),
+        or(...[and(orderLog, ofThisOrder), ofThisOrderMoney, ofThisOrderEmails].filter(Boolean))
+      )
+    )
+    .orderBy(asc(tables.auditLogs.createdAt), asc(tables.auditLogs.id));
 
   // 5. The lines of the order (packages as bought, with their movies)
   const bType = booking.booking_type || 'movie';
@@ -456,7 +697,14 @@ export async function getTransactionByIdImpl(
       closed_at: booking.closed_at || null
     },
     // Every money row of the order (reconciliation): amounts, references, what became of each
-    payment_rows: await moneyRowsForScreen(anyDb, tables, id),
+    payment_rows: moneyRowsForScreen(orderMoneyRows),
+    // "Lịch sử đơn": every step of the order, oldest first (no internal ids in the text)
+    history: buildOrderHistory({
+      booking,
+      moneyRows: orderMoneyRows,
+      auditLogs: historyLogs,
+      emailLogs: orderEmails
+    }),
     payment_info: {
       payment_method: booking.payment_method,
       payment_status: booking.payment_status,

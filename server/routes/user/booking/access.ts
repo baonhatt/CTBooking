@@ -67,6 +67,8 @@ export function bookingStatusPayload(booking: {
   payment_expires_at?: string | null;
   booking_code?: string | null;
   money_waiting?: unknown;
+  user_id?: number | null;
+  expiry_date?: string | null;
 }) {
   const paymentStatus = String(booking.payment_status || 'pending').toLowerCase();
   const payload: Record<string, unknown> = {
@@ -82,6 +84,13 @@ export function bookingStatusPayload(booking: {
   }
   if (paymentStatus === 'paid' && booking.booking_code) {
     payload.booking_code = booking.booking_code;
+  }
+  // A paid order of an account: the result page offers "Xem vé của tôi" instead of "Tạo tài khoản" (same rule as the
+  // ticket email, confirmation-email.ts). Only this yes/no is sent, never the account itself.
+  if (paymentStatus === 'paid') {
+    payload.has_account = booking.user_id != null;
+    // "Dùng được tới" on the result page (the ticket email says it too); only when the order has one
+    if (booking.expiry_date) payload.expiry_date = booking.expiry_date;
   }
   return payload;
 }
