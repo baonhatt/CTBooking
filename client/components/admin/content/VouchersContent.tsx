@@ -17,13 +17,14 @@ import {
     RotateCcw,
     Loader2,
     Search,
-    Check,
     Copy,
     ArrowUp,
     ArrowDown,
-    ArrowUpDown
+    ArrowUpDown,
+    Info,
+    Lock
 } from 'lucide-react';
-import { formatToVNDatetimeLocal, vnDatetimeLocalToUTC } from '@/lib/utils';
+import { cn, formatToVNDatetimeLocal, vnDatetimeLocalToUTC } from '@/lib/utils';
 import { isAfter, isBefore } from 'date-fns';
 import { formatVnd, formatVnDate, formatVnDateTime } from '@/lib/format';
 import { request } from '@/lib/api/http';
@@ -33,10 +34,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { BranchMultiSelect } from '@/components/admin/BranchMultiSelect';
+import { BranchMultiSelect, branch_tick_all_label } from '@/components/admin/BranchMultiSelect';
 import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
 import { BranchTag, short_branch_name } from '@/components/admin/BranchTag';
 import { branch_scope_of, branch_scope_payload, branch_scope_status, scope_covers_branch, type BranchScope } from '@/lib/branch-scope';
@@ -62,10 +62,12 @@ import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState'
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { CODE_TEXT, CodeText } from '@/components/admin/common/CodeText';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
+import { SuffixInput } from '@/components/admin/common/SuffixInput';
 import { VnDateTimeInput } from '@/components/admin/common/VnDateTimeInput';
 import { notify } from '@/components/admin/common/notify';
 import {
     ADMIN_INPUT,
+    ADMIN_TEXTAREA,
     ADMIN_BTN_OUTLINE,
     ADMIN_BTN_PRIMARY,
     ADMIN_CARD,
@@ -154,9 +156,9 @@ interface Props {
     onSortChange?: (sortKey: string) => void;
 }
 
-// Required fields of the voucher form: the order they are checked and focused in (top to bottom on screen)
+// Required fields of the voucher form: the order they are checked and focused in (left column, then right column)
 type VoucherField = 'code' | 'name' | 'discount_value' | 'valid_until' | 'packages' | 'branch_ids';
-const VOUCHER_FIELD_ORDER: VoucherField[] = ['code', 'name', 'discount_value', 'valid_until', 'packages', 'branch_ids'];
+const VOUCHER_FIELD_ORDER: VoucherField[] = ['name', 'code', 'discount_value', 'valid_until', 'branch_ids', 'packages'];
 const VOUCHER_FIELD_IDS: Record<VoucherField, string> = {
     code: 'fmi_voucher_code',
     name: 'fmi_voucher_name',
@@ -170,10 +172,14 @@ const VOUCHER_KEY_TO_FIELD: Record<string, VoucherField> = {
     code: 'code',
     name: 'name',
     discount_value: 'discount_value',
+    // "Theo % / Theo số tiền": the old amount error (1 to 100) no longer applies
+    discount_type: 'discount_value',
     valid_from: 'valid_until',
     valid_until: 'valid_until',
     all_packages: 'packages',
     package_ids: 'packages',
+    // Another scope shows another package list (or none)
+    scope: 'packages',
     all_branches: 'branch_ids',
     branch_ids: 'branch_ids'
 };
@@ -186,6 +192,43 @@ const LOW_QUOTA_SHARE = 0.9;
 
 // The package pick-list of the form gets a name filter from this many packages on
 const PACKAGE_FILTER_MIN_COUNT = 6;
+// While packages are picked the form is as tall as the dialog allows (90% of the screen less 192px: dialog
+// header (77px), footer (66px) and padding (48px), plus 1px for rounding), so the package list fills the right column
+// instead of the dialog scrolling. Same idea as the package form.
+const PICKING_FORM_MIN_HEIGHT_CLASS = 'lg:min-h-[calc(90vh-192px)]';
+// Lowest height of the package list (about 5 rows); above that it takes whatever the right column has left
+const PACKAGE_LIST_MIN_HEIGHT = 140;
+// Room kept on the right of a number box for its unit: "đ" / "%" (32px), "lượt" (44px). In the 3-column grid at
+// 1440 a box is 161px wide, so "Không giới hạn" (99px) still fits next to the unit.
+const UNIT_ROOM_MONEY = 'pr-8';
+const UNIT_ROOM_COUNT = 'pr-11';
+
+// The switch at the top of the form: which orders the voucher discounts
+type VoucherScope = 'all' | 'movie' | 'vr';
+const VOUCHER_SCOPE_OPTIONS: Array<{ value: VoucherScope; label: string; icon: React.ReactNode; activeClass: string }> = [
+    { value: 'all', label: 'Cả phim và VR', icon: <TicketIcon className="h-3.5 w-3.5" />, activeClass: 'bg-white text-indigo-700 shadow-sm' },
+    { value: 'movie', label: 'Chỉ phim', icon: <Film className="h-3.5 w-3.5" />, activeClass: 'bg-white text-blue-700 shadow-sm' },
+    { value: 'vr', label: 'Chỉ VR', icon: <Gamepad2 className="h-3.5 w-3.5" />, activeClass: 'bg-purple-600 text-white shadow-sm' }
+];
+// The line under the form title, by scope
+const VOUCHER_SCOPE_SUBTITLE: Record<VoucherScope, string> = {
+    all: 'Cả phim và VR: dùng cho mọi gói phim và VR ở chi nhánh đã chọn',
+    movie: 'Chỉ phim: chỉ giảm cho các gói phim đã chọn',
+    vr: 'Chỉ VR: chỉ giảm cho các gói VR đã chọn'
+};
+// The package card of a voucher limited to one type
+const PACKAGE_SECTION_TEXT: Record<'movie' | 'vr', { title: string; hint: string; empty: string }> = {
+    movie: {
+        title: 'Gói phim áp dụng',
+        hint: 'Bỏ chọn hết = chưa áp dụng gói phim nào',
+        empty: 'Không có gói phim — vui lòng tạo ít nhất 1 gói phim trước'
+    },
+    vr: {
+        title: 'Gói VR áp dụng',
+        hint: 'Bỏ chọn hết = chưa áp dụng gói VR nào',
+        empty: 'Không có gói VR — vui lòng tạo ít nhất 1 gói VR trước'
+    }
+};
 
 // Lower case without Vietnamese accents, so "ve xem" finds "VÉ XEM PHIM"
 const fold_text = (text: string): string =>
@@ -195,15 +238,80 @@ const fold_text = (text: string): string =>
         .replace(/đ/gi, 'd')
         .toLowerCase();
 
-// Red text under a form field
+// Red text under a form field (same as the error of FormField)
 function FieldError({ message }: { message?: string }) {
     if (!message) return null;
     return (
-        <p role="alert" className="text-[11px] text-red-600 mt-1">
+        <p role="alert" className="text-xs font-medium text-red-600">
             {message}
         </p>
     );
 }
+
+// ⓘ next to a card title: the hint shows on hover, so it takes no line of the form
+function InfoHint({ text }: { text: string }) {
+    return (
+        <span title={text} aria-label={text} className="inline-flex cursor-help text-slate-400 hover:text-slate-600">
+            <Info className="h-3.5 w-3.5" />
+        </span>
+    );
+}
+
+// A small two-way switch in a card title ("Theo % | Theo số tiền"), like "Mọi phim | Chọn phim" of the package form
+function TitleSwitch<T extends string>({
+    label,
+    value,
+    options,
+    onChange
+}: {
+    label: string;
+    value: T;
+    options: Array<{ value: T; text: string }>;
+    onChange: (value: T) => void;
+}) {
+    return (
+        <div className="inline-flex gap-0.5 rounded-lg bg-slate-100 p-0.5" role="radiogroup" aria-label={label}>
+            {options.map((option) => (
+                <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={value === option.value}
+                    tabIndex={value === option.value ? 0 : -1}
+                    onClick={() => onChange(option.value)}
+                    className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold normal-case tracking-normal transition-colors ${
+                        value === option.value ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                >
+                    {option.text}
+                </button>
+            ))}
+        </div>
+    );
+}
+
+// A switch in a box as tall as an input ("Hoạt động", like the package form)
+function SwitchBox({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+    return (
+        <label
+            htmlFor={id}
+            className="flex h-10 cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3"
+        >
+            <span className="truncate text-sm text-slate-700">{label}</span>
+            <Switch id={id} checked={checked} onCheckedChange={onChange} className="shrink-0" />
+        </label>
+    );
+}
+
+// Digits typed in a number box; '' when there are none
+const digits_of = (text: string): string => text.replace(/[^\d]/g, '');
+// A whole number shown with dots (50.000); '' for nothing or 0 when zero_is_empty
+const grouped_number = (value: unknown, zero_is_empty = true): string => {
+    if (value === undefined || value === null || value === '') return '';
+    const number = Number(value);
+    if (isNaN(number) || (zero_is_empty && number === 0)) return '';
+    return number.toLocaleString('vi-VN');
+};
 
 // A voucher is "permanent" when it has neither a start nor an end date
 const is_voucher_permanent = (voucher: any): boolean => {
@@ -1358,76 +1466,528 @@ export default function VouchersContent(props: Props) {
         setPage(1);
     };
 
-    // The validity card of the form. With a package card the right column is the long one, so the card moves under
-    // the discount card on the left; the two columns then end close to each other.
-    const render_validity_section = () => (
-        <FormSection
-            title="Thời gian hiệu lực"
-            icon={<CalendarDays size={14} className="text-indigo-500" />}
-            className="space-y-3"
-            action={
-                <div className="flex items-center space-x-2 bg-indigo-50/70 hover:bg-indigo-50 px-2.5 py-1 rounded-lg border border-indigo-100 transition-colors">
-                    <Checkbox
-                        id="voucher-is-permanent"
-                        checked={isPermanent}
-                        onCheckedChange={(checked) => {
-                            const nextPermanent = !!checked;
-                            setIsPermanent(nextPermanent);
-                            if (nextPermanent) {
-                                setEditData({
-                                    ...editData,
-                                    valid_from: null,
-                                    valid_until: null
-                                });
+    // ==== FORM PARTS (create / edit dialog) ====
+    // In order: the scope switch next to the title, then the left column (info, discount & validity) and the right
+    // column (branches, packages). Each part is one function so the dialog below reads like the form.
+
+    const form_scope: VoucherScope = VOUCHER_SCOPE_SUBTITLE[editData?.scope as VoucherScope] ? editData.scope : 'all';
+
+    // Next to the dialog title: Cả phim và VR | Chỉ phim | Chỉ VR. Changing it while editing keeps the package choice;
+    // packages that do not fit the new scope are dropped once the list loads.
+    const render_scope_switch = () => (
+        <div className="-my-1 ml-auto flex items-center gap-2">
+            <span className="hidden text-xs font-semibold text-slate-500 sm:inline">Phạm vi</span>
+            <div className="inline-flex flex-wrap gap-0.5 rounded-lg bg-slate-100 p-0.5" role="radiogroup" aria-label="Phạm vi áp dụng">
+                {VOUCHER_SCOPE_OPTIONS.map((option) => (
+                    <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={form_scope === option.value}
+                        // Only the chosen scope is in the Tab order, so the dialog opens with the focus on it
+                        tabIndex={form_scope === option.value ? 0 : -1}
+                        onClick={() => {
+                            if (form_scope !== option.value) update_fields({ scope: option.value });
+                        }}
+                        className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            form_scope === option.value ? option.activeClass : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                    >
+                        <span className="hidden sm:inline-flex">{option.icon}</span>
+                        {option.label}
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+
+    // Buttons inside the code box: copy; on a new voucher also ✎ "Nhập mã thủ công" (🔒 locks it again) and ✨ "Tự tạo"
+    const render_code_field = () => {
+        const isNew = !editData?.id;
+        const code_button = (label: string, icon: React.ReactNode, onClick: () => void) => (
+            <button
+                type="button"
+                onClick={onClick}
+                title={label}
+                aria-label={label}
+                className="rounded-md p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-800"
+            >
+                {icon}
+            </button>
+        );
+        // Room on the right for 0, 1, 2 or 3 buttons
+        const suffix_padding = ['pr-3', 'pr-10', 'pr-16', 'pr-24'];
+        const button_count = (editData?.code ? 1 : 0) + (isNew ? 1 : 0) + (isNew && isCodeEditable ? 1 : 0);
+        return (
+            <FormField label="Mã voucher" htmlFor="fmi_voucher_code" required error={fieldErrors.code}>
+                <SuffixInput
+                    id="fmi_voucher_code"
+                    aria-invalid={!!fieldErrors.code}
+                    hasError={!!fieldErrors.code}
+                    placeholder="Ví dụ: VR20OFF"
+                    value={editData?.code || ''}
+                    onChange={(e) => update_fields({ code: e.target.value.replace(/[^a-zA-Z0-9_\-]/g, '') })}
+                    disabled={!isCodeEditable}
+                    maxLength={30}
+                    suffixWidthClass={suffix_padding[button_count]}
+                    className={`uppercase ${CODE_TEXT} ${!isCodeEditable ? 'bg-slate-100 text-slate-600 disabled:opacity-100' : ''}`}
+                    suffix={
+                        <>
+                            {isNew &&
+                                isCodeEditable &&
+                                code_button('Tự tạo mã', <Sparkles className="h-3.5 w-3.5 text-purple-600" />, () =>
+                                    update_fields({ code: generateRandomCode() })
+                                )}
+                            {isNew &&
+                                code_button(
+                                    isCodeEditable ? 'Khóa mã' : 'Nhập mã thủ công',
+                                    isCodeEditable ? <Lock className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />,
+                                    () => setIsCodeEditable(!isCodeEditable)
+                                )}
+                            {editData?.code && code_button('Sao chép mã', <Copy className="h-3.5 w-3.5" />, () => handleCopyCode(editData.code))}
+                        </>
+                    }
+                />
+            </FormField>
+        );
+    };
+
+    // Name | code, then sales person | description (the description is shown to the customer when the code is applied)
+    const render_info_section = () => (
+        <FormSection title="Thông tin voucher" className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FormField label="Tên chương trình" htmlFor="fmi_voucher_name" required error={fieldErrors.name}>
+                    <Input
+                        id="fmi_voucher_name"
+                        aria-invalid={!!fieldErrors.name}
+                        placeholder="Ví dụ: Khai trương VR giảm 20%"
+                        value={editData?.name || ''}
+                        onChange={(e) => update_fields({ name: e.target.value })}
+                        className={`${ADMIN_INPUT} ${fieldErrors.name ? 'border-red-500' : ''}`}
+                        maxLength={150}
+                    />
+                </FormField>
+                {render_code_field()}
+            </div>
+            <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+                <FormField label="Nhân viên bán hàng" htmlFor="fmi_voucher_sale_staff">
+                    <Select
+                        value={editData?.sale_staff_id ? String(editData.sale_staff_id) : 'none'}
+                        onValueChange={(val) => {
+                            if (val === 'none') {
+                                setEditData({ ...editData, sale_staff_id: null, sale_name: null, sale_email: null });
                             } else {
+                                const selected = staffList.find((s) => String(s.id) === val);
                                 setEditData({
                                     ...editData,
-                                    valid_from: editData?.valid_from || getTodayStartIso(),
-                                    valid_until: editData?.valid_until || getTodayEndIso()
+                                    sale_staff_id: Number(val),
+                                    sale_name: selected?.fullname || null,
+                                    sale_email: selected?.email || null
                                 });
                             }
                         }}
-                    />
-                    <label
-                        htmlFor="voucher-is-permanent"
-                        className="text-xs font-bold text-indigo-700 cursor-pointer select-none"
                     >
-                        Không thời hạn
-                    </label>
-                </div>
-            }
-        >
-            <div
-                className={`grid grid-cols-2 gap-3 transition-opacity ${isPermanent ? 'opacity-40 pointer-events-none' : ''}`}
-            >
-                <FormField label="Bắt đầu từ" htmlFor="fmi_voucher_valid_from">
-                    <VnDateTimeInput
-                        id="fmi_voucher_valid_from"
-                        disabled={isPermanent}
-                        value={toLocalDatetimeString(editData?.valid_from)}
-                        onChange={(dt) => {
-                            update_fields({ valid_from: dt ? fromLocalDatetimeString(dt) : null });
-                        }}
-                        inputClassName={ADMIN_INPUT}
-                    />
+                        <SelectTrigger id="fmi_voucher_sale_staff" className={`${ADMIN_INPUT} bg-white`} title="Ghi nhận doanh số theo nhân viên">
+                            <SelectValue placeholder="Chọn nhân viên bán hàng" />
+                        </SelectTrigger>
+                        <SelectContent className="rounded-xl">
+                            <SelectItem value="none">Không gán (voucher chung)</SelectItem>
+                            {staffList.map((st) => (
+                                <SelectItem key={st.id} value={String(st.id)}>
+                                    {st.fullname} ({st.email})
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 </FormField>
-                <FormField label="Hết hạn" htmlFor="fmi_voucher_valid_until" error={fieldErrors.valid_until}>
-                    <VnDateTimeInput
-                        id="fmi_voucher_valid_until"
-                        aria-invalid={!!fieldErrors.valid_until}
-                        disabled={isPermanent}
-                        value={toLocalDatetimeString(editData?.valid_until)}
-                        onChange={(dt) => {
-                            update_fields({ valid_until: dt ? fromLocalDatetimeString(dt) : null });
-                        }}
-                        inputClassName={ADMIN_INPUT}
+                <FormField label="Mô tả cho khách" htmlFor="fmi_voucher_note">
+                    <textarea
+                        id="fmi_voucher_note"
+                        rows={2}
+                        placeholder="Khách thấy khi áp mã (tùy chọn)"
+                        value={(editData?.note !== undefined ? editData.note : editData?.description) || ''}
+                        onChange={(e) => setEditData({ ...editData, note: e.target.value, description: e.target.value })}
+                        className={cn(ADMIN_TEXTAREA, 'min-h-16')}
                     />
                 </FormField>
             </div>
-            <p className="text-[11px] text-slate-400">
-                {isPermanent
-                    ? 'Voucher dùng được ngay và không có hạn.'
-                    : 'Voucher bắt đầu và kết thúc theo ngày giờ đã chọn ở trên.'}
+        </FormSection>
+    );
+
+    // "Không thời hạn" on: no dates (the boxes fade); off: the dates come back (today when there were none)
+    const set_permanent = (nextPermanent: boolean) => {
+        setIsPermanent(nextPermanent);
+        if (nextPermanent) {
+            setEditData({ ...editData, valid_from: null, valid_until: null });
+        } else {
+            setEditData({
+                ...editData,
+                valid_from: editData?.valid_from || getTodayStartIso(),
+                valid_until: editData?.valid_until || getTodayEndIso()
+            });
+        }
+    };
+
+    // Amounts and limits in one grid (3 columns from 1280px, 2 below), the active switch, then the validity row
+    const render_discount_section = () => {
+        const isPercent = editData?.discount_type !== 'fixed';
+        return (
+            <FormSection
+                title="Giảm giá & hiệu lực"
+                className="space-y-4"
+                action={
+                    <TitleSwitch
+                        label="Loại giảm giá"
+                        value={isPercent ? 'percent' : 'fixed'}
+                        options={[
+                            { value: 'percent', text: 'Theo %' },
+                            { value: 'fixed', text: 'Theo số tiền' }
+                        ]}
+                        onChange={(discount_type) => update_fields({ discount_type })}
+                    />
+                }
+            >
+                <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
+                    <FormField label="Mức giảm" htmlFor="fmi_voucher_discount_value" required error={fieldErrors.discount_value}>
+                        <SuffixInput
+                            id="fmi_voucher_discount_value"
+                            aria-invalid={!!fieldErrors.discount_value}
+                            hasError={!!fieldErrors.discount_value}
+                            inputMode="numeric"
+                            placeholder={isPercent ? '1 – 100' : 'Ví dụ: 50.000'}
+                            value={grouped_number(editData?.discount_value)}
+                            onChange={(e) => update_fields({ discount_value: Number(digits_of(e.target.value)) })}
+                            className="font-semibold text-slate-800"
+                            suffix={isPercent ? '%' : 'đ'}
+                            suffixWidthClass={UNIT_ROOM_MONEY}
+                        />
+                    </FormField>
+                    {/* The cap only exists for a percent discount */}
+                    {isPercent && (
+                        <FormField label="Giảm tối đa" htmlFor="fmi_voucher_max_discount">
+                            <SuffixInput
+                                id="fmi_voucher_max_discount"
+                                inputMode="numeric"
+                                placeholder="Không giới hạn"
+                                value={grouped_number(editData?.max_discount)}
+                                onChange={(e) => {
+                                    const amount = Number(digits_of(e.target.value));
+                                    update_fields({ max_discount: amount > 0 ? amount : null });
+                                }}
+                                suffix="đ"
+                                suffixWidthClass={UNIT_ROOM_MONEY}
+                            />
+                        </FormField>
+                    )}
+                    <FormField label="Đơn tối thiểu" htmlFor="fmi_voucher_min_order_value">
+                        <SuffixInput
+                            id="fmi_voucher_min_order_value"
+                            inputMode="numeric"
+                            placeholder="Không yêu cầu"
+                            value={grouped_number(editData?.min_order_value)}
+                            onChange={(e) => update_fields({ min_order_value: Number(digits_of(e.target.value)) })}
+                            suffix="đ"
+                            suffixWidthClass={UNIT_ROOM_MONEY}
+                        />
+                    </FormField>
+                    {/* Keeps the limits on their own row of three when there is no cap */}
+                    {!isPercent && <div className="hidden xl:block" aria-hidden="true" />}
+                    <FormField label="Tổng lượt dùng" htmlFor="fmi_voucher_usage_limit">
+                        <SuffixInput
+                            id="fmi_voucher_usage_limit"
+                            inputMode="numeric"
+                            placeholder="Không giới hạn"
+                            value={editData?.usage_limit ?? ''}
+                            onChange={(e) => {
+                                const digits = digits_of(e.target.value);
+                                update_fields({ usage_limit: digits === '' ? null : Number(digits) });
+                            }}
+                            title="Tổng số lượt của mọi khách"
+                            suffix="lượt"
+                            suffixWidthClass={UNIT_ROOM_COUNT}
+                        />
+                    </FormField>
+                    <FormField label="Mỗi khách dùng" htmlFor="fmi_voucher_per_user_limit">
+                        <SuffixInput
+                            id="fmi_voucher_per_user_limit"
+                            inputMode="numeric"
+                            placeholder="1"
+                            value={editData?.per_user_limit ?? 1}
+                            onChange={(e) => {
+                                const count = Number(digits_of(e.target.value));
+                                update_fields({ per_user_limit: count > 0 ? count : 1 });
+                            }}
+                            suffix="lượt"
+                            suffixWidthClass={UNIT_ROOM_COUNT}
+                        />
+                    </FormField>
+                    <FormField label="Trạng thái" htmlFor="fmi_voucher_is_active">
+                        <SwitchBox
+                            id="fmi_voucher_is_active"
+                            label="Hoạt động"
+                            checked={!!(editData?.is_active ?? true)}
+                            onChange={(is_active) => update_fields({ is_active })}
+                        />
+                    </FormField>
+                </div>
+
+                <div>
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                        <Label htmlFor="fmi_voucher_valid_from" className="text-sm font-medium text-slate-700">
+                            Hiệu lực
+                        </Label>
+                        <label htmlFor="fmi_voucher_is_permanent" className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                            Không thời hạn
+                            <Switch id="fmi_voucher_is_permanent" checked={isPermanent} onCheckedChange={set_permanent} />
+                        </label>
+                    </div>
+                    {/* From → until on one row; on a phone one under the other */}
+                    <div
+                        className={`grid grid-cols-1 items-start gap-2 transition-opacity sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] ${
+                            isPermanent ? 'pointer-events-none opacity-40' : ''
+                        }`}
+                    >
+                        <VnDateTimeInput
+                            id="fmi_voucher_valid_from"
+                            aria-label="Bắt đầu từ"
+                            title="Bắt đầu từ"
+                            disabled={isPermanent}
+                            value={toLocalDatetimeString(editData?.valid_from)}
+                            onChange={(dt) => update_fields({ valid_from: dt ? fromLocalDatetimeString(dt) : null })}
+                            inputClassName={ADMIN_INPUT}
+                        />
+                        <span className="hidden pt-2.5 text-slate-400 sm:block" aria-hidden="true">
+                            →
+                        </span>
+                        <VnDateTimeInput
+                            id="fmi_voucher_valid_until"
+                            aria-label="Hết hạn"
+                            title="Hết hạn"
+                            aria-invalid={!!fieldErrors.valid_until}
+                            disabled={isPermanent}
+                            value={toLocalDatetimeString(editData?.valid_until)}
+                            onChange={(dt) => update_fields({ valid_until: dt ? fromLocalDatetimeString(dt) : null })}
+                            inputClassName={ADMIN_INPUT}
+                        />
+                    </div>
+                    {fieldErrors.valid_until && <p className="mt-1.5 text-xs font-medium text-red-600">{fieldErrors.valid_until}</p>}
+                </div>
+            </FormSection>
+        );
+    };
+
+    // Branches in two columns, "Đã chọn x/N · Chọn tất cả" in the title. Read-only for a staff member who may not edit it.
+    const render_branch_section = () => {
+        const options: Array<{ id: number; name: string }> = branchOptions.length > 0 ? branchOptions : branches;
+        const scope = branch_scope_of(editData);
+        const chosenIds = scope.all_branches ? options.map((branch) => Number(branch.id)) : scope.branch_ids;
+        const allTicked = options.length > 0 && options.every((branch) => chosenIds.includes(Number(branch.id)));
+        const tick_all = () =>
+            update_fields({ all_branches: false, branch_ids: allTicked ? [] : options.map((branch) => Number(branch.id)) });
+        const lockedText =
+            'Chỉ siêu quản trị sửa được voucher này (voucher dùng cho tất cả chi nhánh, chưa gắn chi nhánh, hoặc có chi nhánh bạn không quản lý)';
+        const hint = isSuperAdmin
+            ? 'Chọn các chi nhánh áp dụng, hoặc để trống (chưa gắn chi nhánh). Chi nhánh mở sau phải chọn thêm.'
+            : 'Chọn ít nhất một chi nhánh bạn quản lý. Chi nhánh mở sau phải chọn thêm.';
+        const errorText = fieldErrors.branch_ids || (isEditLocked ? lockedText : '');
+        return (
+            <FormSection
+                title={
+                    <>
+                        Chi nhánh áp dụng
+                        {!isSuperAdmin && <span className="-ml-1.5 text-red-500">*</span>}
+                        <InfoHint text={hint} />
+                    </>
+                }
+                action={
+                    !isEditLocked &&
+                    options.length > 0 && (
+                        <span className="flex items-center gap-2 text-xs">
+                            <span className="text-slate-500">
+                                Đã chọn {chosenIds.length}/{options.length}
+                            </span>
+                            {options.length > 1 && (
+                                <button type="button" onClick={tick_all} className="font-semibold text-blue-600 hover:underline">
+                                    {branch_tick_all_label(allTicked, options.length)}
+                                </button>
+                            )}
+                        </span>
+                    )
+                }
+            >
+                <div id="div_voucher_branch_ids" tabIndex={-1} className="outline-none">
+                    {isEditLocked ? (
+                        // Read-only summary: the staff member cannot change branches they do not manage
+                        <BranchIdsBadge
+                            all_branches={editData?.all_branches}
+                            branch_ids={editData?.branch_ids}
+                            branches={branches}
+                            className="text-[11px]"
+                        />
+                    ) : (
+                        <BranchMultiSelect
+                            branches={options}
+                            value={scope}
+                            // The package choice is kept; packages not sold at the new branches are dropped once the list loads
+                            onChange={(next) => update_fields({ ...next })}
+                            // No "every branch" for a voucher: a branch opened later is ticked by hand
+                            allowAll={false}
+                            columns={2}
+                            showTickAll={false}
+                        />
+                    )}
+                </div>
+                {errorText && <p className="mt-2 text-xs font-medium text-red-600">{errorText}</p>}
+            </FormSection>
+        );
+    };
+
+    // "Chỉ phim" / "Chỉ VR": the packages of that type at the chosen branches. The list fills the rest of the right column.
+    const render_package_section = () => {
+        const text = PACKAGE_SECTION_TEXT[form_scope as 'movie' | 'vr'] || PACKAGE_SECTION_TEXT.vr;
+
+        // "Tất cả gói" ticks every row; unticking one row turns it into a list of the others
+        const packageChoice = package_choice_of(editData);
+        const isAllChecked = packageChoice.all_packages;
+        const appliedList: number[] = isAllChecked ? vrPackages.map((p: any) => Number(p.id)) : packageChoice.package_ids;
+        const shownIds = new Set(vrPackages.map((p: any) => Number(p.id)));
+        const chosenShownCount = appliedList.filter((id) => shownIds.has(id)).length;
+        const set_chosen_packages = (package_ids: number[]) =>
+            update_fields({ all_packages: false, package_ids: Array.from(new Set(package_ids.map(Number))) });
+
+        // Several branches at once: list the packages branch by branch (a package shared by several branches keeps a tag)
+        const voucherBranches = branch_scope_of(editData);
+        const show_branch_groups = voucherBranches.all_branches || voucherBranches.branch_ids.length > 1;
+        // A long list gets a name filter; the filter only narrows what is shown, never the choice itself
+        const show_package_filter = vrPackages.length >= PACKAGE_FILTER_MIN_COUNT;
+        const filter_text = show_package_filter ? fold_text(packageFilter.trim()) : '';
+        const shown_packages = filter_text ? vrPackages.filter((pkg: any) => fold_text(pkg.name).includes(filter_text)) : vrPackages;
+        const branch_list = branchOptions.length > 0 ? branchOptions : branches;
+        const package_groups = group_items_by_branch(shown_packages, (pkg: any) => branch_scope_of(pkg), branch_list);
+        const toggle_package_group = (items: any[]) => {
+            const group_ids: number[] = items.map((pkg: any) => Number(pkg.id));
+            const whole_group_ticked = group_ids.every((id) => appliedList.includes(id));
+            const next_applied = whole_group_ticked
+                ? appliedList.filter((id: number) => !group_ids.includes(id))
+                : [...appliedList, ...group_ids.filter((id) => !appliedList.includes(id))];
+            set_chosen_packages(next_applied);
+        };
+        const render_package_row = (pkg: any, show_tag: boolean) => {
+            const applied = appliedList.includes(Number(pkg.id));
+            return (
+                <div key={pkg.id} className="flex h-7 items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-slate-50">
+                    <Checkbox
+                        id={`vrpkg-apply-${pkg.id}`}
+                        checked={applied}
+                        onCheckedChange={(checked) => {
+                            const nextApplied = checked
+                                ? [...appliedList, Number(pkg.id)]
+                                : appliedList.filter((id: number) => id !== Number(pkg.id));
+                            set_chosen_packages(nextApplied);
+                        }}
+                    />
+                    <label
+                        htmlFor={`vrpkg-apply-${pkg.id}`}
+                        className={`min-w-0 flex-1 cursor-pointer truncate text-sm ${applied ? 'font-semibold text-slate-900' : 'text-slate-700'}`}
+                        title={pkg.name}
+                    >
+                        {pkg.name}
+                    </label>
+                    {show_tag && <BranchTag all_branches={pkg.all_branches} branch_ids={pkg.branch_ids} branches={branch_list} />}
+                    <span className="shrink-0 whitespace-nowrap text-xs text-slate-400">{formatMoney(pkg.price)}</span>
+                </div>
+            );
+        };
+
+        return (
+            <FormSection
+                title={
+                    <>
+                        {text.title}
+                        <InfoHint text={text.hint} />
+                    </>
+                }
+                className="flex flex-1 flex-col"
+                action={
+                    vrPackages.length > 0 && (
+                        <span className="flex items-center gap-3 text-xs">
+                            <span className="font-semibold text-blue-600">
+                                Đã chọn {chosenShownCount}/{vrPackages.length}
+                            </span>
+                            <label htmlFor="vrpkg-apply-all" className="flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700">
+                                <Checkbox
+                                    id="vrpkg-apply-all"
+                                    checked={isAllChecked}
+                                    onCheckedChange={(checked) => update_fields({ all_packages: !!checked, package_ids: [] })}
+                                />
+                                Tất cả gói
+                            </label>
+                        </span>
+                    )
+                }
+            >
+                <div className="flex min-h-0 flex-1 flex-col gap-2">
+                    {show_package_filter && (
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                            <Input
+                                id="fmi_voucher_package_filter"
+                                value={packageFilter}
+                                onChange={(e) => setPackageFilter(e.target.value)}
+                                placeholder="Lọc gói theo tên..."
+                                aria-label="Lọc gói theo tên"
+                                className={`${ADMIN_INPUT} pl-9`}
+                            />
+                        </div>
+                    )}
+                    {/* Grows to fill the column (no taller than the left column needs), never lower than PACKAGE_LIST_MIN_HEIGHT */}
+                    <div
+                        id="div_voucher_packages"
+                        tabIndex={-1}
+                        className={`flex-1 basis-0 overflow-y-auto rounded-xl border border-slate-200 bg-white px-1.5 pb-1.5 outline-none ${
+                            show_branch_groups ? '' : 'pt-1.5'
+                        }`}
+                        style={{ minHeight: PACKAGE_LIST_MIN_HEIGHT }}
+                    >
+                        {vrPackages.length === 0 ? (
+                            <p className="py-6 text-center text-sm text-slate-400">
+                                {branch_scope_status(voucherBranches) === 'none' ? 'Chọn chi nhánh áp dụng để xem các gói' : text.empty}
+                            </p>
+                        ) : shown_packages.length === 0 ? (
+                            <p className="py-6 text-center text-sm text-slate-400">Không có gói nào khớp với từ lọc</p>
+                        ) : show_branch_groups ? (
+                            package_groups.map((group) => (
+                                <div key={group.key}>
+                                    <BranchGroupHeader
+                                        label={group.label}
+                                        count={group.items.length}
+                                        all_selected={group.items.every((pkg: any) => appliedList.includes(Number(pkg.id)))}
+                                        on_toggle={() => toggle_package_group(group.items)}
+                                    />
+                                    {group.items.map((pkg: any) => render_package_row(pkg, group.key === 'multi'))}
+                                </div>
+                            ))
+                        ) : (
+                            shown_packages.map((pkg: any) => render_package_row(pkg, false))
+                        )}
+                    </div>
+                    {!isAllChecked && appliedList.length === 0 && (
+                        <p className="rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-700">
+                            Chưa chọn gói nào: hãy chọn gói áp dụng hoặc chọn "Tất cả gói"
+                        </p>
+                    )}
+                    <FieldError message={fieldErrors.packages} />
+                </div>
+            </FormSection>
+        );
+    };
+
+    // "Cả phim và VR": every package applies, so the card only says so
+    const render_all_packages_note = () => (
+        <FormSection title="Gói áp dụng">
+            <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                Dùng cho mọi gói phim và gói VR ở chi nhánh đã chọn, gồm cả gói thêm sau này. Muốn giới hạn gói, chọn{' '}
+                <b>Chỉ phim</b> hoặc <b>Chỉ VR</b> ở đầu form.
             </p>
         </FormSection>
     );
@@ -1913,26 +2473,9 @@ export default function VouchersContent(props: Props) {
                 dirty={isDirty}
                 busy={isSaving}
                 icon={<TicketIcon className="h-5 w-5" />}
-                title={
-                    editData?.id
-                        ? editData?.scope === 'movie'
-                            ? 'Chỉnh sửa voucher phim'
-                            : editData?.scope === 'all'
-                                ? 'Chỉnh sửa voucher cả phim và VR'
-                                : 'Chỉnh sửa voucher VR'
-                        : editData?.scope === 'movie'
-                            ? 'Thêm voucher phim'
-                            : editData?.scope === 'all'
-                                ? 'Thêm voucher'
-                                : 'Thêm voucher VR'
-                }
-                subtitle={
-                    editData?.scope === 'movie'
-                        ? 'Chỉ phim: mức giảm, giới hạn và chi nhánh'
-                        : editData?.scope === 'all'
-                            ? 'Cả phim và VR: mức giảm, giới hạn và chi nhánh'
-                            : 'Chỉ VR: mức giảm, giới hạn và chi nhánh'
-                }
+                title={editData?.id ? 'Chỉnh sửa voucher' : 'Thêm voucher'}
+                titleExtra={render_scope_switch()}
+                subtitle={VOUCHER_SCOPE_SUBTITLE[form_scope]}
                 footer={
                     <AdminDialogFooter
                         onCancel={request_close_edit}
@@ -1941,567 +2484,24 @@ export default function VouchersContent(props: Props) {
                         busy={isSaving}
                         submitDisabled={isEditLocked}
                         leading={
-                            <div className="flex items-center gap-2 text-xs text-slate-500">
-                                {editData?.scope === 'movie' ? (
-                                    <Badge variant="outline" className="border-blue-200 bg-blue-50 text-[11px] font-semibold text-blue-700">
-                                        <Film className="mr-1 inline h-3 w-3" /> Phạm vi: Chỉ phim
-                                    </Badge>
-                                ) : editData?.scope === 'all' ? (
-                                    <Badge variant="outline" className="border-indigo-200 bg-indigo-50 text-[11px] font-semibold text-indigo-700">
-                                        <TicketIcon className="mr-1 inline h-3 w-3" /> Phạm vi: Cả phim và VR
-                                    </Badge>
-                                ) : (
-                                    <Badge variant="outline" className="border-purple-200 bg-purple-50 text-[11px] font-semibold text-purple-700">
-                                        <Gamepad2 className="mr-1 inline h-3 w-3" /> Phạm vi: Chỉ VR
-                                    </Badge>
-                                )}
-                                <span className="hidden md:inline">
-                                    {editData?.id
-                                        ? `Cập nhật lần cuối: ${formatVnDateTime(editData.updated_at)}`
-                                        : 'Voucher mới: mã sẽ được viết hoa tự động'}
-                                </span>
-                            </div>
+                            <span className="hidden text-xs text-slate-500 md:inline">
+                                {editData?.id
+                                    ? `Cập nhật lần cuối: ${formatVnDateTime(editData.updated_at)}`
+                                    : 'Voucher mới: mã sẽ được viết hoa tự động'}
+                            </span>
                         }
                     />
                 }
             >
-                <div>
-                    <div>
-                        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                            {/* Cột trái: Thông tin cơ bản & Giảm giá */}
-                            <div className="space-y-4">
-                                {/* Basic Info Card */}
-                                <FormSection
-                                    title="Thông tin voucher"
-                                    icon={<Sparkles size={14} className="text-purple-500" />}
-                                    className="space-y-4"
-                                >
-                                    {/* Code and scope share a row: the code (with its buttons) takes the wider part */}
-                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                                    <FormField label="Mã voucher" htmlFor="fmi_voucher_code" required error={fieldErrors.code}>
-                                        <div className="flex gap-2 items-center">
-                                            <Input
-                                                id="fmi_voucher_code"
-                                                aria-invalid={!!fieldErrors.code}
-                                                placeholder="Ví dụ: VR20OFF"
-                                                value={editData?.code || ''}
-                                                onChange={(e) => update_fields({ code: e.target.value.replace(/[^a-zA-Z0-9_\-]/g, '') })}
-                                                disabled={!isCodeEditable}
-                                                className={`${ADMIN_INPUT} min-w-0 flex-1 uppercase ${CODE_TEXT} ${!isCodeEditable ? 'bg-gray-100 text-gray-600' : ''}`}
-                                                maxLength={30}
-                                            />
-                                            {editData?.code && (
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="icon"
-                                                    onClick={() => handleCopyCode(editData.code)}
-                                                    className="h-10 rounded-xl w-10 shrink-0 text-gray-500 hover:text-gray-800"
-                                                    title="Sao chép mã"
-                                                >
-                                                    <Copy className="w-3.5 h-3.5" />
-                                                </Button>
-                                            )}
-                                            {/* Only allow editing code on NEW vouchers: show pencil + auto-gen */}
-                                            {(!editData?.id || editData.id === 0) && (
-                                                <>
-                                                    <Button
-                                                        type="button"
-                                                        variant="outline"
-                                                        size="icon"
-                                                        onClick={() => setIsCodeEditable(!isCodeEditable)}
-                                                        className="h-10 rounded-xl w-10 shrink-0"
-                                                        title={isCodeEditable ? 'Khóa mã' : 'Nhập mã thủ công'}
-                                                    >
-                                                        <Pencil className="w-3.5 h-3.5" />
-                                                    </Button>
-                                                    {isCodeEditable && (
-                                                        <Button
-                                                            type="button"
-                                                            variant="outline"
-                                                            onClick={() => update_fields({ code: generateRandomCode() })}
-                                                            className="h-10 rounded-xl px-2.5 gap-1.5 border-purple-200 text-purple-700 hover:bg-purple-50 shrink-0"
-                                                        >
-                                                            <Sparkles className="w-3.5 h-3.5" />
-                                                            Tự tạo
-                                                        </Button>
-                                                    )}
-                                                </>
-                                            )}
-                                        </div>
-                                    </FormField>
-
-                                    <FormField label="Phạm vi áp dụng" required>
-                                        <Select
-                                            value={editData?.scope || 'all'}
-                                            onValueChange={(val) => {
-                                                // The package choice is kept; packages that do not fit the new type are dropped once the list loads
-                                                update_fields({ scope: val });
-                                            }}
-                                        >
-                                            <SelectTrigger className={ADMIN_INPUT}>
-                                                <SelectValue placeholder="Chọn phạm vi áp dụng" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="all">Cả phim và VR</SelectItem>
-                                                <SelectItem value="vr">Chỉ VR</SelectItem>
-                                                <SelectItem value="movie">Chỉ phim</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </FormField>
-                                    </div>
-
-                                    <FormField label="Tên chương trình" htmlFor="fmi_voucher_name" required error={fieldErrors.name}>
-                                        <Input
-                                            id="fmi_voucher_name"
-                                            aria-invalid={!!fieldErrors.name}
-                                            placeholder="Ví dụ: Khai trương VR giảm 20%"
-                                            value={editData?.name || ''}
-                                            onChange={(e) => update_fields({ name: e.target.value })}
-                                            className={ADMIN_INPUT}
-                                            maxLength={150}
-                                        />
-                                    </FormField>
-
-                                    <FormField label="Nhân viên bán hàng phụ trách" helper="Ghi nhận doanh số theo nhân viên">
-                                        <Select
-                                            value={editData?.sale_staff_id ? String(editData.sale_staff_id) : 'none'}
-                                            onValueChange={(val) => {
-                                                if (val === 'none') {
-                                                    setEditData({ ...editData, sale_staff_id: null, sale_name: null, sale_email: null });
-                                                } else {
-                                                    const selected = staffList.find((s) => String(s.id) === val);
-                                                    setEditData({
-                                                        ...editData,
-                                                        sale_staff_id: Number(val),
-                                                        sale_name: selected?.fullname || null,
-                                                        sale_email: selected?.email || null
-                                                    });
-                                                }
-                                            }}
-                                        >
-                                            <SelectTrigger className={`${ADMIN_INPUT} bg-white`}>
-                                                <SelectValue placeholder="Chọn nhân viên bán hàng phụ trách" />
-                                            </SelectTrigger>
-                                            <SelectContent className="rounded-xl">
-                                                <SelectItem value="none">Không gán nhân viên (voucher chung)</SelectItem>
-                                                {staffList.map((st) => (
-                                                    <SelectItem key={st.id} value={String(st.id)}>
-                                                        {st.fullname} ({st.email})
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </FormField>
-
-                                    <FormField label="Ghi chú / Mô tả (tùy chọn)">
-                                        <Textarea
-                                            placeholder="Mô tả ngắn gọn về voucher hoặc ghi chú nội bộ..."
-                                            value={editData?.note !== undefined ? editData.note : editData?.description || ''}
-                                            onChange={(e) => setEditData({ ...editData, note: e.target.value, description: e.target.value })}
-                                            rows={2}
-                                            className="min-h-[60px] w-full text-xs resize-none"
-                                        />
-                                    </FormField>
-                                </FormSection>
-
-                                {/* Discount Card */}
-                                <FormSection
-                                    title="Cấu hình giảm giá"
-                                    icon={<Percent size={15} className="text-purple-600" />}
-                                    className="space-y-4 border-purple-100 bg-purple-50/20"
-                                >
-
-                                    {/* Discount Type Tabs */}
-                                    <div className="flex gap-2 p-1 bg-purple-100/60 rounded-xl">
-                                        <button
-                                            type="button"
-                                            onClick={() => setEditData({ ...editData, discount_type: 'percent' })}
-                                            className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${editData?.discount_type !== 'fixed'
-                                                    ? 'bg-white text-purple-700 shadow-sm border border-purple-200/80'
-                                                    : 'text-purple-700/70 hover:text-purple-900'
-                                                }`}
-                                        >
-                                            <Percent className="w-4 h-4" /> Theo %
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setEditData({ ...editData, discount_type: 'fixed' })}
-                                            className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 ${editData?.discount_type === 'fixed'
-                                                    ? 'bg-white text-emerald-700 shadow-sm border border-emerald-200/80'
-                                                    : 'text-emerald-700/70 hover:text-emerald-900'
-                                                }`}
-                                        >
-                                            <CircleDollarSign className="w-4 h-4" /> Theo VND
-                                        </button>
-                                    </div>
-
-                                    {/* Amount, cap and minimum order on one row (the cap only exists for a percent discount) */}
-                                    <div className={`grid grid-cols-1 gap-3 ${editData?.discount_type === 'percent' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-                                        <FormField
-                                            label={`Giá trị giảm (${editData?.discount_type === 'fixed' ? 'đ' : '%'})`}
-                                            htmlFor="fmi_voucher_discount_value"
-                                            required
-                                            error={fieldErrors.discount_value}
-                                        >
-                                            <Input
-                                                id="fmi_voucher_discount_value"
-                                                aria-invalid={!!fieldErrors.discount_value}
-                                                type="text"
-                                                placeholder={editData?.discount_type === 'fixed' ? 'Ví dụ: 50000' : 'Từ 1 đến 100'}
-                                                value={
-                                                    editData?.discount_value !== undefined && editData?.discount_value !== null
-                                                        ? Number(editData.discount_value).toLocaleString('vi-VN')
-                                                        : ''
-                                                }
-                                                onChange={(e) => {
-                                                    const v = Number(e.target.value.replace(/[^\d]/g, ''));
-                                                    update_fields({ discount_value: isNaN(v) ? 0 : v });
-                                                }}
-                                                className={`${ADMIN_INPUT} font-bold text-slate-800`}
-                                            />
-                                        </FormField>
-
-                                        {editData?.discount_type === 'percent' ? (
-                                            <FormField label="Giảm tối đa / đơn" htmlFor="fmi_voucher_max_discount">
-                                                <Input
-                                                    id="fmi_voucher_max_discount"
-                                                    type="text"
-                                                    placeholder="Không giới hạn"
-                                                    value={editData?.max_discount ? Number(editData.max_discount).toLocaleString('vi-VN') : ''}
-                                                    onChange={(e) => {
-                                                        const v = Number(e.target.value.replace(/[^\d]/g, ''));
-                                                        setEditData({
-                                                            ...editData,
-                                                            max_discount: isNaN(v) || v <= 0 ? null : v
-                                                        });
-                                                    }}
-                                                    className={`${ADMIN_INPUT} text-slate-800`}
-                                                />
-                                            </FormField>
-                                        ) : null}
-
-                                        <FormField label="Đơn tối thiểu (đ)" htmlFor="fmi_voucher_min_order_value">
-                                            <Input
-                                                id="fmi_voucher_min_order_value"
-                                                type="text"
-                                                placeholder="Không yêu cầu"
-                                                value={editData?.min_order_value ? Number(editData.min_order_value).toLocaleString('vi-VN') : ''}
-                                                onChange={(e) => {
-                                                    const v = Number(e.target.value.replace(/[^\d]/g, ''));
-                                                    setEditData({
-                                                        ...editData,
-                                                        min_order_value: isNaN(v) || v <= 0 ? 0 : v
-                                                    });
-                                                }}
-                                                className={`${ADMIN_INPUT} text-slate-800`}
-                                            />
-                                        </FormField>
-                                    </div>
-
-                                    {/* Usage limits: part of the same card, under the amounts */}
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <FormField label="Tổng lượt dùng (mọi khách)" htmlFor="fmi_voucher_usage_limit">
-                                            <Input
-                                                id="fmi_voucher_usage_limit"
-                                                placeholder="Không giới hạn"
-                                                value={editData?.usage_limit ?? ''}
-                                                onChange={(e) => {
-                                                    const v = e.target.value;
-                                                    setEditData({
-                                                        ...editData,
-                                                        usage_limit: v === '' ? null : Number(v)
-                                                    });
-                                                }}
-                                                type="number"
-                                                min="0"
-                                                className={ADMIN_INPUT}
-                                            />
-                                        </FormField>
-                                        <FormField label="Số lượt mỗi khách" htmlFor="fmi_voucher_per_user_limit">
-                                            <Input
-                                                id="fmi_voucher_per_user_limit"
-                                                placeholder="Mặc định 1"
-                                                value={editData?.per_user_limit ?? 1}
-                                                onChange={(e) => {
-                                                    const v = Number(e.target.value);
-                                                    setEditData({
-                                                        ...editData,
-                                                        per_user_limit: isNaN(v) || v <= 0 ? 1 : v
-                                                    });
-                                                }}
-                                                type="number"
-                                                min="1"
-                                                className={ADMIN_INPUT}
-                                            />
-                                        </FormField>
-                                    </div>
-                                </FormSection>
-
-                                {show_package_section && render_validity_section()}
-                            </div>
-
-                            {/* Cột phải: Hiệu lực / Chi nhánh / Áp dụng gói */}
-                            <div className="space-y-4">
-                                {/* Without a package card the right column is short: the validity card sits on top of it */}
-                                {!show_package_section && render_validity_section()}
-
-                                {/* Branches */}
-                                <FormSection
-                                    title="Chi nhánh & cài đặt"
-                                    icon={<Film size={14} className="text-blue-500" />}
-                                    className="space-y-3"
-                                >
-                                    <FormField
-                                        label="Chi nhánh áp dụng"
-                                        required
-                                        error={
-                                            fieldErrors.branch_ids ||
-                                            (isEditLocked
-                                                ? 'Chỉ siêu quản trị sửa được voucher này (voucher dùng cho tất cả chi nhánh, chưa gắn chi nhánh, hoặc có chi nhánh bạn không quản lý)'
-                                                : undefined)
-                                        }
-                                        helper={
-                                            isSuperAdmin
-                                                ? 'Chọn các chi nhánh áp dụng, hoặc để trống (chưa gắn chi nhánh). Chi nhánh mở sau phải chọn thêm.'
-                                                : 'Chọn ít nhất một chi nhánh bạn quản lý'
-                                        }
-                                    >
-                                        <div id="div_voucher_branch_ids" tabIndex={-1} className="outline-none">
-                                        {isEditLocked ? (
-                                            // Read-only summary: the staff member cannot change branches they do not manage
-                                            <BranchIdsBadge
-                                                all_branches={editData?.all_branches}
-                                                branch_ids={editData?.branch_ids}
-                                                branches={branches}
-                                                className="text-[11px]"
-                                            />
-                                        ) : (
-                                            <BranchMultiSelect
-                                                branches={branchOptions.length > 0 ? branchOptions : branches}
-                                                value={branch_scope_of(editData)}
-                                                // The package choice is kept; packages not sold at the new branches are dropped once the list loads
-                                                onChange={(scope) => update_fields({ ...scope })}
-                                                // No "every branch" for a voucher: a branch opened later is ticked by hand
-                                                allowAll={false}
-                                                className="rounded-lg text-xs"
-                                            />
-                                        )}
-                                        </div>
-                                    </FormField>
-
-                                    <div className="flex items-center justify-between pt-3 border-t border-slate-100">
-                                        <div>
-                                            <Label htmlFor="fmi_voucher_is_active" className="text-xs font-semibold text-gray-700 block">Kích hoạt</Label>
-                                            <p className="text-[11px] text-slate-400">Bật để khách dùng được mã này</p>
-                                        </div>
-                                        <Switch
-                                            id="fmi_voucher_is_active"
-                                            checked={!!(editData?.is_active ?? true)}
-                                            onCheckedChange={(v) => setEditData({ ...editData, is_active: v })}
-                                            className="data-[state=checked]:bg-green-500 data-[state=unchecked]:bg-gray-300"
-                                        />
-                                    </div>
-                                </FormSection>
-
-                                {/* Applied Ticket Packages based on Scope (only for vr / movie, hidden for 'all') */}
-                                {show_package_section
-                                    ? (() => {
-                                        const scopeType = editData?.scope || 'vr';
-                                        const scopeConfig = {
-                                            vr: {
-                                                title: 'Áp dụng cho gói VR cụ thể',
-                                                hint: 'Bỏ chọn hết = chưa áp dụng gói VR nào',
-                                                empty: 'Không có gói VR — vui lòng tạo ít nhất 1 gói VR trước',
-                                                icon: <Gamepad2 size={14} className="text-purple-500" />
-                                            },
-                                            movie: {
-                                                title: 'Áp dụng cho gói phim cụ thể',
-                                                hint: 'Bỏ chọn hết = chưa áp dụng gói phim nào',
-                                                empty: 'Không có gói phim — vui lòng tạo ít nhất 1 gói phim trước',
-                                                icon: <Film size={14} className="text-blue-500" />
-                                            }
-                                        }[scopeType as 'vr' | 'movie'] || {
-                                            title: 'Áp dụng cho gói VR cụ thể',
-                                            hint: 'Bỏ chọn hết = chưa áp dụng gói VR nào',
-                                            empty: 'Không có gói VR — vui lòng tạo ít nhất 1 gói VR trước',
-                                            icon: <Gamepad2 size={14} className="text-purple-500" />
-                                        };
-
-                                        // "Tất cả gói" ticks every row; unticking one row turns it into a list of the others
-                                        const packageChoice = package_choice_of(editData);
-                                        const isAllChecked = packageChoice.all_packages;
-                                        const appliedList: number[] = isAllChecked
-                                            ? vrPackages.map((p: any) => Number(p.id))
-                                            : packageChoice.package_ids;
-                                        const mode: 'all' | 'whitelist' = isAllChecked ? 'all' : 'whitelist';
-                                        const set_chosen_packages = (package_ids: number[]) =>
-                                            update_fields({ all_packages: false, package_ids: Array.from(new Set(package_ids.map(Number))) });
-
-                                        // Several branches at once: list the packages branch by branch (a package shared by several branches keeps a tag)
-                                        const voucherBranches = branch_scope_of(editData);
-                                        const show_branch_groups = voucherBranches.all_branches || voucherBranches.branch_ids.length > 1;
-                                        // A long list gets a name filter; the filter only narrows what is shown, never the choice itself
-                                        const show_package_filter = vrPackages.length >= PACKAGE_FILTER_MIN_COUNT;
-                                        const filter_text = show_package_filter ? fold_text(packageFilter.trim()) : '';
-                                        const shown_packages = filter_text
-                                            ? vrPackages.filter((pkg: any) => fold_text(pkg.name).includes(filter_text))
-                                            : vrPackages;
-                                        const package_groups = group_items_by_branch(
-                                            shown_packages,
-                                            (pkg: any) => branch_scope_of(pkg),
-                                            branchOptions.length > 0 ? branchOptions : branches
-                                        );
-                                        const toggle_package_group = (items: any[]) => {
-                                            const group_ids: number[] = items.map((pkg: any) => Number(pkg.id));
-                                            const whole_group_ticked = group_ids.every((id) => appliedList.includes(id));
-                                            const next_applied = whole_group_ticked
-                                                ? appliedList.filter((id: number) => !group_ids.includes(id))
-                                                : [...appliedList, ...group_ids.filter((id) => !appliedList.includes(id))];
-                                            set_chosen_packages(next_applied);
-                                        };
-                                        const render_package_row = (pkg: any, show_tag: boolean) => {
-                                            const applied = appliedList.includes(Number(pkg.id));
-                                            return (
-                                                <div
-                                                    key={pkg.id}
-                                                    className="flex items-center space-x-2 p-1.5 rounded-lg border border-transparent transition-colors hover:bg-slate-50"
-                                                >
-                                                    <div>
-                                                        <Checkbox
-                                                            id={`vrpkg-apply-${pkg.id}`}
-                                                            checked={applied}
-                                                            onCheckedChange={(checked) => {
-                                                                const nextApplied = checked
-                                                                    ? [...appliedList, Number(pkg.id)]
-                                                                    : appliedList.filter((id: number) => id !== Number(pkg.id));
-                                                                set_chosen_packages(nextApplied);
-                                                            }}
-                                                        />
-                                                    </div>
-                                                    <label
-                                                        htmlFor={`vrpkg-apply-${pkg.id}`}
-                                                        className={`min-w-0 text-xs font-medium leading-none cursor-pointer flex-1 truncate ${
-                                                            applied ? 'text-slate-800 font-semibold' : 'text-slate-700'
-                                                        }`}
-                                                        title={pkg.name}
-                                                    >
-                                                        {pkg.name}
-                                                        <span className="ml-1 text-[11px] text-slate-400">({formatMoney(pkg.price)})</span>
-                                                    </label>
-                                                    {show_tag && (
-                                                        <BranchTag
-                                                            all_branches={pkg.all_branches}
-                                                            branch_ids={pkg.branch_ids}
-                                                            branches={branchOptions.length > 0 ? branchOptions : branches}
-                                                        />
-                                                    )}
-                                                </div>
-                                            );
-                                        };
-
-                                        return (
-                                            <FormSection
-                                                title={scopeConfig.title}
-                                                icon={scopeConfig.icon}
-                                                className="space-y-3"
-                                                action={
-                                                    mode === 'whitelist' ? (
-                                                        <Badge
-                                                            variant="outline"
-                                                            className="shrink-0 text-[11px] border-green-300 bg-green-50 text-green-700 px-2 py-0 rounded-full"
-                                                        >
-                                                            <Check className="mr-1 inline h-3 w-3" />
-                                                            Chỉ áp dụng {appliedList.length} gói
-                                                        </Badge>
-                                                    ) : (
-                                                        <Badge
-                                                            variant="outline"
-                                                            className="shrink-0 text-[11px] border-slate-300 bg-slate-50 text-slate-600 px-2 py-0 rounded-full"
-                                                        >
-                                                            Áp dụng mọi gói
-                                                        </Badge>
-                                                    )
-                                                }
-                                            >
-                                                {show_package_filter && (
-                                                    <div className="relative">
-                                                        <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                                                        <Input
-                                                            id="fmi_voucher_package_filter"
-                                                            value={packageFilter}
-                                                            onChange={(e) => setPackageFilter(e.target.value)}
-                                                            placeholder="Lọc gói theo tên..."
-                                                            aria-label="Lọc gói theo tên"
-                                                            className={`${ADMIN_INPUT} h-9 pl-8 text-xs`}
-                                                        />
-                                                    </div>
-                                                )}
-
-                                                {/* Grows with its rows up to 320px, then scrolls */}
-                                                <div
-                                                    id="div_voucher_packages"
-                                                    tabIndex={-1}
-                                                    className="border border-slate-200 rounded-xl p-2.5 max-h-80 overflow-y-auto space-y-1.5 bg-white"
-                                                >
-                                                    {vrPackages.length === 0 ? (
-                                                        <p className="text-xs text-gray-400 text-center py-6">
-                                                            {branch_scope_status(voucherBranches) === 'none'
-                                                                ? 'Chọn chi nhánh áp dụng để xem các gói'
-                                                                : scopeConfig.empty}
-                                                        </p>
-                                                    ) : (
-                                                        <>
-                                                            <div className="flex items-center space-x-2 p-1.5 rounded-lg border border-transparent transition-colors mb-2 bg-slate-50 hover:bg-slate-100">
-                                                                <div>
-                                                                    <Checkbox
-                                                                        id="vrpkg-apply-all"
-                                                                        checked={isAllChecked}
-                                                                        onCheckedChange={(checked) => {
-                                                                            update_fields({ all_packages: !!checked, package_ids: [] });
-                                                                        }}
-                                                                    />
-                                                                </div>
-                                                                <label
-                                                                    htmlFor="vrpkg-apply-all"
-                                                                    className="text-xs font-semibold leading-none cursor-pointer flex-1 text-slate-800"
-                                                                >
-                                                                    Tất cả gói
-                                                                </label>
-                                                            </div>
-                                                            {shown_packages.length === 0 ? (
-                                                                <p className="py-3 text-center text-xs text-slate-400">Không có gói nào khớp với từ lọc</p>
-                                                            ) : show_branch_groups ? (
-                                                                package_groups.map((group) => (
-                                                                    <div key={group.key}>
-                                                                        <BranchGroupHeader
-                                                                            label={group.label}
-                                                                            count={group.items.length}
-                                                                            all_selected={group.items.every((pkg: any) => appliedList.includes(pkg.id))}
-                                                                            on_toggle={() => toggle_package_group(group.items)}
-                                                                        />
-                                                                        {group.items.map((pkg: any) => render_package_row(pkg, group.key === 'multi'))}
-                                                                    </div>
-                                                                ))
-                                                            ) : (
-                                                                shown_packages.map((pkg: any) => render_package_row(pkg, false))
-                                                            )}
-                                                        </>
-                                                    )}
-                                                </div>
-                                                <p className="text-[11px] text-slate-500">{scopeConfig.hint}</p>
-                                                {mode === 'whitelist' && appliedList.length === 0 && (
-                                                    <p className="rounded-md bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-700">
-                                                        Chưa chọn gói nào: hãy chọn gói áp dụng hoặc chọn "Tất cả gói"
-                                                    </p>
-                                                )}
-                                                <FieldError message={fieldErrors.packages} />
-                                            </FormSection>
-                                        );
-                                    })()
-                                    : null}
-                            </div>
-                        </div>
+                <div className={`grid grid-cols-1 gap-5 lg:grid-cols-2 ${show_package_section ? PICKING_FORM_MIN_HEIGHT_CLASS : ''}`}>
+                    <div className="space-y-4">
+                        {render_info_section()}
+                        {render_discount_section()}
+                    </div>
+                    {/* A column of its own height: the package list takes what is left, down to the bottom of the left column */}
+                    <div className="flex flex-col gap-4">
+                        {render_branch_section()}
+                        {show_package_section ? render_package_section() : render_all_packages_note()}
                     </div>
                 </div>
             </AdminDialog>
