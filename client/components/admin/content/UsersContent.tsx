@@ -55,6 +55,31 @@ const UNLOCK_BUTTON_CLASS =
   'inline-flex h-10 items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 text-sm font-semibold text-emerald-600 transition-all hover:bg-emerald-50';
 
 // How a customer signs in, keyed by the stored login_type in lower case (the detail names it when it is not Email)
+// The e-mail column never grows past this width: a long address is cut with "…" (full address on hover and in the detail)
+const EMAIL_CELL_MAX_WIDTH = 'max-w-[13rem]';
+// A domain up to this length stays whole after the cut name ("zz-khach-co-dia…@example.com"); longer ones are cut at the end
+const EMAIL_KEEP_DOMAIN_UP_TO = 24;
+
+/** One line of e-mail in the customer table: the name part is cut first, so the @domain stays readable */
+function EmailInCell({ email }: { email?: string | null }) {
+  const address = String(email || '');
+  const at = address.lastIndexOf('@');
+  const domain = at > 0 ? address.slice(at) : '';
+  if (!domain || domain.length > EMAIL_KEEP_DOMAIN_UP_TO) {
+    return (
+      <span className={`block truncate text-sm font-medium text-slate-700 ${EMAIL_CELL_MAX_WIDTH}`} title={address}>
+        {address}
+      </span>
+    );
+  }
+  return (
+    <span className={`flex min-w-0 text-sm font-medium text-slate-700 ${EMAIL_CELL_MAX_WIDTH}`} title={address}>
+      <span className="truncate">{address.slice(0, at)}</span>
+      <span className="shrink-0">{domain}</span>
+    </span>
+  );
+}
+
 const LOGIN_TYPE_LABELS: Record<string, string> = { email: 'Email', google: 'Google' };
 
 /** "Email" / "Google" for a stored login_type in any case; an unknown value is shown as stored, no value reads "Email". */
@@ -266,7 +291,7 @@ export default function UsersContent({
     </RowActions>
   );
 
-  // The name may wrap to a second line (never word by word), so the table fits the screen at 1440 with every column shown
+  // The name may wrap to a second line (never word by word), so the table fits the screen at 1366 and 1440 with every column shown
   const renderUserRow = (u: any) => (
     <TableRow key={u.id} className="h-[52px] border-b border-slate-200 transition-colors hover:bg-slate-50">
       <TableCell className="whitespace-normal">
@@ -274,12 +299,12 @@ export default function UsersContent({
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-600">
             {u.fullname?.charAt(0).toUpperCase() || <User size={14} />}
           </div>
-          <span className="min-w-[9rem] font-semibold text-slate-900">{u.fullname}</span>
+          <span className="min-w-[8rem] font-semibold text-slate-900">{u.fullname}</span>
         </div>
       </TableCell>
       <TableCell>
         <div className="flex flex-col gap-0.5">
-          <span className="text-sm font-medium text-slate-700">{u.email}</span>
+          <EmailInCell email={u.email} />
           <span className="text-[11px] tabular-nums text-slate-500">{u.phone}</span>
         </div>
       </TableCell>
