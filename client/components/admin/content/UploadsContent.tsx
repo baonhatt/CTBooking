@@ -16,9 +16,11 @@ import { getAdminBranchOptions } from '@/lib/api/branches';
 import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
 import { BranchMultiSelect } from '@/components/admin/BranchMultiSelect';
 import {
+  branch_scope_of,
   branch_scope_payload,
   branch_scope_status,
   default_branch_scope,
+  staff_may_modify_scope,
   type BranchScope
 } from '@/lib/branch-scope';
 import { formatVnDateTime } from '@/lib/format';
@@ -78,6 +80,10 @@ import {
   ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 
+// Shown when the file a new upload would replace is not fully the branch staff member's
+const MEDIA_LOCKED_TEXT =
+  'Tệp đang dùng ở vị trí này là tệp dùng chung (tất cả chi nhánh hoặc có chi nhánh bạn không phụ trách): chỉ siêu quản trị thay được';
+
 export default function UploadsContent() {
   const hasPermission = useHasStaffPermission();
   // The server enforces these rights; hiding the buttons avoids offering actions that would fail
@@ -90,6 +96,9 @@ export default function UploadsContent() {
   const [mediaBranchScope, setMediaBranchScope] = useState<BranchScope>(() =>
     default_branch_scope(isSuperAdmin, staffBranchIds)
   );
+  // A branch staff member may replace only a file fully inside their branches (the server refuses the rest with 403)
+  const may_replace_media = (item: { all_branches?: unknown; branch_ids?: unknown }) =>
+    isSuperAdmin || staff_may_modify_scope(branch_scope_of(item), staffBranchIds);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [openConfirm, setOpenConfirm] = useState(false);
@@ -459,6 +468,10 @@ export default function UploadsContent() {
           // Target the 6th item (index 5) or the last one if fewer than 6 but logic says >=6
           const target = sorted[5] || sorted[items.length - 1];
 
+          if (target && !may_replace_media(target)) {
+            notify.error(`${MEDIA_LOCKED_TEXT} (tệp thứ 6 của mục ${getSectionLabel(section)})`);
+            return;
+          }
           if (target) {
             setPendingTargetId(target.id);
             setConfirmMessage(
@@ -472,6 +485,10 @@ export default function UploadsContent() {
         // hero_section or technology_section1 -> single item
         if (items.length > 0) {
           const target = items[0];
+          if (!may_replace_media(target)) {
+            notify.error(`${MEDIA_LOCKED_TEXT} (mục ${getSectionLabel(section)})`);
+            return;
+          }
           setPendingTargetId(target.id);
           setConfirmMessage(`Mục ${getSectionLabel(section)} đã có dữ liệu. Tải lên sẽ thay nội dung cũ.`);
           setOpenConfirm(true);
@@ -669,8 +686,13 @@ export default function UploadsContent() {
     .filter((m) => m.section === section)
     .sort((a, b) => (a.display_order || 0) - (b.display_order || 0) || media_time(b) - media_time(a));
   // Same rule as checkAndPrepareUpload: the two banners hold one file, the technology list up to 6
-  const slot_rule_text =
-    section === 'technology_section2'
+  // A full position whose file to replace is not fully the staff member's cannot take an upload
+  const slot_limit = section === 'technology_section2' ? 6 : 1;
+  const slot_target = slot_media.length >= slot_limit ? slot_media[slot_limit - 1] : null;
+  const is_slot_locked = !!slot_target && !may_replace_media(slot_target);
+  const slot_rule_text = is_slot_locked
+    ? `${MEDIA_LOCKED_TEXT}.`
+    : section === 'technology_section2'
       ? 'Tối đa 6 tệp: khi đã đủ 6, tệp mới sẽ thay tệp thứ 6.'
       : 'Vị trí này dùng 1 tệp: tải tệp mới lên sẽ thay thế tệp đang có.';
 
@@ -1001,7 +1023,8 @@ export default function UploadsContent() {
 
             <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4">
               <Button
-                disabled={!can_upload || !files.length || has_active_upload}
+                disabled={!can_upload || !files.length || has_active_upload || is_slot_locked}
+                title={is_slot_locked ? MEDIA_LOCKED_TEXT : undefined}
                 onClick={checkAndPrepareUpload}
                 className={`${ADMIN_BTN_PRIMARY} gap-2 disabled:cursor-not-allowed disabled:opacity-50`}
               >
