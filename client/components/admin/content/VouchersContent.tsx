@@ -518,7 +518,7 @@ function ValidityStat({ voucher }: { voucher: VoucherItem }) {
     return (
         <DetailStatCard
             label="Hiệu lực"
-            value={<span className="whitespace-nowrap text-[15px] text-slate-900">{validity_range_text(voucher)}</span>}
+            value={<span className="text-[15px] text-slate-900 sm:whitespace-nowrap">{validity_range_text(voucher)}</span>}
             hint={time_state === 'ended' ? <span className="font-semibold text-red-600">{hint}</span> : hint}
         />
     );
