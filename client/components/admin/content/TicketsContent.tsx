@@ -1,34 +1,27 @@
 import React, { useState } from 'react';
 import {
-  Banknote,
   Check,
-  Clock,
-  FileText,
   History,
   Loader2,
   RefreshCw,
   Pencil,
   Trash2,
-  Info,
   Ticket as TicketIcon,
   Plus,
   Gamepad2,
   Film,
-  Users,
-  Sparkles,
   SortDesc,
   SortAsc
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import { Switch } from '@/components/ui/switch';
-import { CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { Label } from '@/components/ui/label';
 import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
-import { branch_scope_of, branch_scope_payload } from '@/lib/branch-scope';
+import { branch_scope_label, branch_scope_of, branch_scope_payload, branch_scope_status } from '@/lib/branch-scope';
+import { splitBranchName } from '@/components/admin/BranchName';
 import { HiddenBranchesLabel } from './PackageHiddenBranches';
 import { PackageTypeTitle, TicketPackageForm, TICKET_FIELD_ORDER, cover_file_error } from './TicketPackageForm';
 import { chip_list_of } from '@/components/admin/common/ChipInput';
@@ -896,15 +889,16 @@ export default function TicketsContent(props: Props) {
         onConfirm={close_edit_dialog}
       />
 
-      {/* DETAIL DIALOG */}
+      {/* DETAIL DIALOG: package name, code and status in the header; the body is PackageDetailBody (end of this file) */}
       <AdminDialog
         open={isDetailDialogOpen}
         onClose={() => setIsDetailDialogOpen(false)}
         mode="view"
         size="lg"
         icon={selectedTicket?.type === 'vr' ? <Gamepad2 className="h-5 w-5" /> : <TicketIcon className="h-5 w-5" />}
-        title={selectedTicket?.type === 'vr' ? 'Chi tiết gói trải nghiệm VR' : 'Chi tiết gói vé phim'}
-        subtitle={selectedTicket?.name}
+        title={selectedTicket?.name || (selectedTicket?.type === 'vr' ? 'Chi tiết gói trải nghiệm VR' : 'Chi tiết gói vé phim')}
+        titleExtra={selectedTicket ? <PackageDetailTitleExtra ticket={selectedTicket} /> : undefined}
+        subtitle={selectedTicket ? package_detail_subtitle(selectedTicket) : undefined}
         footer={
           <>
             <Button variant="outline" onClick={() => setIsDetailDialogOpen(false)} className={ADMIN_BTN_OUTLINE}>
@@ -924,254 +918,9 @@ export default function TicketsContent(props: Props) {
           </>
         }
       >
-          {selectedTicket && (
-            <div className="space-y-4">
-              {detailLoadError && (
-                <div className="text-xs text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
-                  Không tải được người tạo, người sửa và danh sách phim của gói. Đóng và mở lại để thử lại.
-                </div>
-              )}
-              {/* Cover image (VR hero card; movie packages show the cover when one was set) */}
-              {selectedTicket.cover_image && (
-                <div className="relative w-full h-48 rounded-2xl overflow-hidden border border-purple-200 shadow-sm group">
-                  <img
-                    src={selectedTicket.cover_image}
-                    alt={selectedTicket.name}
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent flex items-end p-5">
-                    <div className="text-white">
-                      <div className="flex items-center gap-2 mb-1">
-                        <Badge className="flex items-center gap-1 border-none bg-purple-600 text-xs font-bold text-white">
-                          {selectedTicket.type === 'vr' ? (
-                            <>
-                              <Gamepad2 className="h-3 w-3" /> TRẢI NGHIỆM VR
-                            </>
-                          ) : (
-                            <>
-                              <Film className="h-3 w-3" /> VÉ PHIM
-                            </>
-                          )}
-                        </Badge>
-                        {selectedTicket.vr_genre && (
-                          <span className="text-xs font-semibold bg-white/20 px-2 py-0.5 rounded-full backdrop-blur-sm">
-                            {selectedTicket.vr_genre}
-                          </span>
-                        )}
-                      </div>
-                      <h2 className="text-xl font-black">{selectedTicket.name}</h2>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {/* Basic Info */}
-                <div className={ADMIN_CARD}>
-                  <CardHeader className="pb-2 px-4 pt-4">
-                    <CardTitle className="text-xs font-bold text-slate-700 flex items-center gap-2">
-                      <Info className="w-3.5 h-3.5 text-blue-500" />
-                      Thông tin cơ bản
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-4 pb-4">
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <Label className="text-[11px] font-bold uppercase text-gray-400 block">Mã gói</Label>
-                        <div className="text-xs bg-slate-100 px-2 py-1 rounded w-fit">
-                          {selectedTicket.code ? <CodeText>{selectedTicket.code}</CodeText> : EMPTY_VALUE}
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] font-bold uppercase text-gray-400 block">Phân loại</Label>
-                        <div>
-                          {selectedTicket.type === 'vr' ? (
-                            <Badge className="bg-purple-100 text-purple-700 border-purple-200 text-xs">Gói VR</Badge>
-                          ) : (
-                            <Badge className="bg-blue-100 text-blue-700 border-blue-200 text-xs">Vé phim</Badge>
-                          )}
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] font-bold uppercase text-gray-400 block">Trạng thái</Label>
-                        <div>
-                          <StatusBadge status={selectedTicket.is_active ? 'active' : 'inactive'} />
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] font-bold uppercase text-gray-400 block">Thứ tự hiển thị</Label>
-                        <div className="text-xs">{selectedTicket.display_order ?? EMPTY_VALUE}</div>
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] font-bold uppercase text-gray-400 block">Đối tượng</Label>
-                        <div>
-                          <Badge
-                            className={
-                              selectedTicket.is_member_only
-                                ? 'bg-amber-100 text-amber-700 border-amber-200 text-xs'
-                                : 'bg-slate-100 text-slate-600 border-slate-200 text-xs'
-                            }
-                          >
-                            {selectedTicket.is_member_only ? 'Chỉ thành viên' : 'Mọi khách hàng'}
-                          </Badge>
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </div>
-
-                {/* Pricing & Stats */}
-                <div className={ADMIN_CARD}>
-                  <CardHeader className="pb-2 px-4 pt-4">
-                    <CardTitle className="text-xs font-bold text-slate-700 flex items-center gap-2">
-                      <Banknote className="w-3.5 h-3.5 text-emerald-500" />
-                      Giá & thông số
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-4 pb-4">
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <Label className="text-[11px] font-bold uppercase text-gray-400 block">Giá niêm yết</Label>
-                        <div className="text-base font-black text-emerald-600">
-                          {formatVnd(selectedTicket.price)}
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] font-bold uppercase text-gray-400 block">Chi nhánh</Label>
-                        <div>
-                          <BranchIdsBadge
-                            all_branches={selectedTicket.all_branches}
-                            branch_ids={selectedTicket.branch_ids}
-                            branches={branches || []}
-                          />
-                          {selectedTicket.type !== 'vr' && <HiddenBranchesLabel branches={selectedTicket.hidden_at_branches} />}
-                        </div>
-                      </div>
-                      {selectedTicket.type === 'vr' ? (
-                        <>
-                          <div className="space-y-1">
-                            <Label className="text-[11px] font-bold uppercase text-gray-400 block">Thời lượng</Label>
-                            <div className="text-xs font-bold text-purple-700 flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              {formatDurationMinutes(selectedTicket.duration_min) || EMPTY_VALUE}
-                            </div>
-                          </div>
-                          <div className="space-y-1">
-                            <Label className="text-[11px] font-bold uppercase text-gray-400 block">Số người chơi</Label>
-                            <div className="text-xs font-bold text-slate-700 flex items-center gap-1">
-                              <Users className="w-3 h-3 text-slate-400" />
-                              {players_label(selectedTicket.min_players, selectedTicket.max_players)}
-                            </div>
-                          </div>
-                        </>
-                      ) : null}
-                    </div>
-                  </CardContent>
-                </div>
-
-                {/* Description */}
-                <div className={`${ADMIN_CARD} md:col-span-2`}>
-                  <CardHeader className="pb-2 px-4 pt-4">
-                    <CardTitle className="text-xs font-bold text-slate-700 flex items-center gap-2">
-                      <FileText className="w-3.5 h-3.5 text-slate-500" />
-                      Mô tả chi tiết
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-4 pb-4">
-                    <div className="text-xs leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100 text-slate-700">
-                      {selectedTicket.description || EMPTY_VALUE}
-                    </div>
-                  </CardContent>
-                </div>
-
-                {/* Movies of the package */}
-                {selectedTicket.type !== 'vr' && (
-                  <div className={`${ADMIN_CARD} md:col-span-2`}>
-                    <CardHeader className="pb-2 px-4 pt-4">
-                      <CardTitle className="text-xs font-bold text-slate-700 flex items-center gap-2">
-                        <Film className="w-3.5 h-3.5 text-blue-500" />
-                        Phim áp dụng
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="px-4 pb-4">
-                      <div className="flex flex-wrap gap-1.5">
-                        {selectedTicket.movie_scope === 'all_at_branch' ? (
-                          <span className="text-xs font-medium text-slate-600">Mọi phim chiếu ở chi nhánh bán gói (gồm cả phim thêm sau này)</span>
-                        ) : selectedTicket.movies && selectedTicket.movies.length > 0 ? (
-                          selectedTicket.movies.map((movie) => (
-                            <Badge
-                              key={movie.id}
-                              variant="outline"
-                              className="bg-blue-50 text-blue-700 border-blue-200 text-xs max-w-[260px] truncate"
-                              title={movie.title}
-                            >
-                              {movie.title}
-                            </Badge>
-                          ))
-                        ) : (
-                          <span className="text-xs text-gray-400">
-                            {selectedTicket.movie_ids && selectedTicket.movie_ids.length > 0
-                              ? `${selectedTicket.movie_ids.length} phim (đang tải tên phim)`
-                              : EMPTY_VALUE}
-                          </span>
-                        )}
-                      </div>
-                    </CardContent>
-                  </div>
-                )}
-
-                {/* Features & Audit */}
-                <div className={`${ADMIN_CARD} md:col-span-2`}>
-                  <CardHeader className="pb-2 px-4 pt-4">
-                    <CardTitle className="text-xs font-bold text-slate-700 flex items-center gap-2">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                      Tính năng & thông tin tạo
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-4 pb-4 space-y-3">
-                    <div className="flex flex-wrap gap-1.5">
-                      {selectedTicket.features && selectedTicket.features.length > 0 ? (
-                        selectedTicket.features.map((feature, idx) => (
-                          <Badge
-                            key={idx}
-                            variant="outline"
-                            className="bg-slate-50 text-slate-700 border-slate-200 text-xs flex items-center w-fit"
-                          >
-                            <Check className="mr-1 h-3 w-3 text-emerald-600" />
-                            {feature}
-                          </Badge>
-                        ))
-                      ) : (
-                        <span className="text-xs text-gray-400">Không có tính năng đặc biệt</span>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
-                      <div>
-                        Ngày tạo:{' '}
-                        <span className="font-semibold text-slate-700">{formatVnDateTime(selectedTicket.created_at)}</span>
-                      </div>
-                      <div>
-                        Tạo bởi:{' '}
-                        <span className="font-semibold text-slate-700">
-                          {selectedTicket.created_by_staff_name || '-'}
-                        </span>
-                      </div>
-                      <div>
-                        Cập nhật:{' '}
-                        <span className="font-semibold text-slate-700">{formatVnDateTime(selectedTicket.updated_at)}</span>
-                      </div>
-                      <div>
-                        Người sửa:{' '}
-                        <span className="font-semibold text-slate-700">
-                          {selectedTicket.updated_by_staff_name || '-'}
-                        </span>
-                      </div>
-                    </div>
-                  </CardContent>
-                </div>
-              </div>
-            </div>
-          )}
+        {selectedTicket && (
+          <PackageDetailBody ticket={selectedTicket} branches={branches || []} loadError={detailLoadError} />
+        )}
       </AdminDialog>
 
       {/* TOGGLE STATUS CONFIRM */}
@@ -1230,5 +979,356 @@ export default function TicketsContent(props: Props) {
         }}
       />
     </div>
+  );
+}
+
+/* ================================================================================================================
+ * PACKAGE DETAIL (read-only dialog)
+ *
+ * In this section, in order:
+ *   package_type_label / audience_label / sale_status_label - the words the detail uses for type, audience and status
+ *   package_detail_subtitle  - "Vé phim · Mọi khách hàng" under the title
+ *   PackageDetailTitleExtra  - code chip + status chip next to the title
+ *   PackageDetailBody        - the whole body: stat cards, info card + movies (or VR) card, system info
+ *   DetailStatCards          - the 4 cards on top (price, branch, movies or duration, display)
+ *   PackageInfoCard          - type, audience, features, description (and the cover of a movie package)
+ *   PackageMoviesCard        - one compact row per movie, or one line for "every movie at the branch"
+ *   VrExperienceCard         - cover, genre and players of a VR package
+ *   SystemInfoBox            - created / edited at and by
+ * ================================================================================================================ */
+
+// Section title inside the detail cards (same look as "Chi tiết phim")
+const DETAIL_SECTION_TITLE = 'text-[11px] font-bold uppercase tracking-wider text-slate-500';
+
+function package_type_label(type?: string): string {
+  return type === 'vr' ? 'Trải nghiệm VR' : 'Vé phim';
+}
+
+function audience_label(is_member_only?: boolean): string {
+  return is_member_only ? 'Chỉ thành viên' : 'Mọi khách hàng';
+}
+
+// What a customer sees: an active package is on sale, a turned-off one is hidden
+function sale_status_label(is_active?: boolean): string {
+  return is_active ? 'Đang bán' : 'Ẩn';
+}
+
+function package_detail_subtitle(ticket: TicketPackage): string {
+  return `${package_type_label(ticket.type)} · ${audience_label(ticket.is_member_only)}`;
+}
+
+function PackageDetailTitleExtra({ ticket }: { ticket: TicketPackage }) {
+  return (
+    <>
+      {ticket.code && (
+        <span className="rounded-md bg-violet-50 px-1.5 py-0.5 text-xs text-violet-700">
+          <CodeText>{ticket.code}</CodeText>
+        </span>
+      )}
+      <StatusBadge tone={ticket.is_active ? 'success' : 'neutral'}>{sale_status_label(ticket.is_active)}</StatusBadge>
+    </>
+  );
+}
+
+type PackageDetailBodyProps = {
+  ticket: TicketPackage;
+  branches: { id: number; name: string }[];
+  // The detail request failed: creator, editor and movie titles are missing
+  loadError: boolean;
+};
+
+function PackageDetailBody({ ticket, branches, loadError }: PackageDetailBodyProps) {
+  const isVr = ticket.type === 'vr';
+  return (
+    <div className="space-y-4">
+      {loadError && (
+        <div className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-600">
+          Không tải được người tạo, người sửa và danh sách phim của gói. Đóng và mở lại để thử lại.
+        </div>
+      )}
+      <DetailStatCards ticket={ticket} branches={branches} />
+      {/* items-start: the info card is only as tall as its content, never stretched to the movie list */}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <PackageInfoCard ticket={ticket} />
+        {isVr ? <VrExperienceCard ticket={ticket} /> : <PackageMoviesCard ticket={ticket} loadError={loadError} />}
+      </div>
+      <SystemInfoBox ticket={ticket} />
+    </div>
+  );
+}
+
+/* ---------- Stat cards ---------- */
+
+type DetailStatCardProps = {
+  label: string;
+  // Small grey line under the value
+  hint?: React.ReactNode;
+  // Colour of the value (green price, slate when empty...)
+  valueClassName?: string;
+  children: React.ReactNode;
+};
+
+function DetailStatCard({ label, hint, valueClassName = 'text-slate-800', children }: DetailStatCardProps) {
+  return (
+    <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+      <p className="mb-1 text-[11px] font-black uppercase text-slate-400">{label}</p>
+      <div className={`min-w-0 text-lg font-bold leading-snug ${valueClassName}`}>{children}</div>
+      {hint && <div className="mt-0.5 text-xs text-slate-500">{hint}</div>}
+    </div>
+  );
+}
+
+function DetailStatCards({ ticket, branches }: { ticket: TicketPackage; branches: { id: number; name: string }[] }) {
+  const isVr = ticket.type === 'vr';
+  return (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <DetailStatCard label="Giá" valueClassName="text-emerald-600" hint="Giá niêm yết">
+        {formatVnd(ticket.price)}
+      </DetailStatCard>
+      <BranchStatCard ticket={ticket} branches={branches} />
+      {isVr ? <VrDurationStatCard ticket={ticket} /> : <MovieCountStatCard ticket={ticket} />}
+      <DetailStatCard
+        label="Hiển thị"
+        valueClassName={ticket.is_active ? 'text-emerald-600' : 'text-slate-400'}
+        hint={
+          ticket.display_order === null || ticket.display_order === undefined
+            ? 'Chưa đặt thứ tự'
+            : `Thứ tự ${ticket.display_order} trên trang khách`
+        }
+      >
+        {sale_status_label(ticket.is_active)}
+      </DetailStatCard>
+    </div>
+  );
+}
+
+// One branch: region chip + name. Several: "N chi nhánh" with the names under it. All / none: the scope label.
+function BranchStatCard({ ticket, branches }: { ticket: TicketPackage; branches: { id: number; name: string }[] }) {
+  const scope = branch_scope_of(ticket);
+  const status = branch_scope_status(scope);
+  const label = branch_scope_label(scope, branches);
+  const hiddenLabel = ticket.type !== 'vr' ? <HiddenBranchesLabel branches={ticket.hidden_at_branches} /> : null;
+
+  if (status !== 'specific') {
+    return (
+      <DetailStatCard label="Chi nhánh" valueClassName={status === 'none' ? 'text-amber-600' : 'text-slate-800'} hint={hiddenLabel}>
+        {label}
+      </DetailStatCard>
+    );
+  }
+
+  if (scope.branch_ids.length === 1) {
+    const { region, place } = splitBranchName(label);
+    return (
+      <DetailStatCard label="Chi nhánh" hint={hiddenLabel}>
+        <span className="flex min-w-0 items-center gap-2" title={label}>
+          {region && (
+            <span className="shrink-0 rounded-md bg-slate-100 px-1.5 text-[11px] font-bold uppercase leading-5 text-slate-500">
+              {region}
+            </span>
+          )}
+          <span className="line-clamp-2 text-base leading-snug">{place}</span>
+        </span>
+      </DetailStatCard>
+    );
+  }
+
+  return (
+    <DetailStatCard
+      label="Chi nhánh"
+      hint={
+        <>
+          <span className="line-clamp-2" title={label}>
+            {label}
+          </span>
+          {hiddenLabel}
+        </>
+      }
+    >
+      {scope.branch_ids.length} chi nhánh
+    </DetailStatCard>
+  );
+}
+
+function MovieCountStatCard({ ticket }: { ticket: TicketPackage }) {
+  if (ticket.movie_scope === 'all_at_branch') {
+    return (
+      <DetailStatCard label="Phim áp dụng" hint="ở chi nhánh bán gói">
+        Mọi phim
+      </DetailStatCard>
+    );
+  }
+  const movieCount = ticket.movies?.length ?? ticket.movie_ids?.length ?? 0;
+  return (
+    <DetailStatCard
+      label="Phim áp dụng"
+      valueClassName={movieCount > 0 ? 'text-slate-800' : 'text-slate-400'}
+      hint={movieCount > 0 ? 'chọn riêng' : undefined}
+    >
+      {movieCount > 0 ? `${movieCount} phim` : 'Chưa chọn phim'}
+    </DetailStatCard>
+  );
+}
+
+// VR packages have no movies: the third card shows the length of one session and the number of players
+function VrDurationStatCard({ ticket }: { ticket: TicketPackage }) {
+  const duration = formatDurationMinutes(ticket.duration_min);
+  return (
+    <DetailStatCard
+      label="Thời lượng"
+      valueClassName={duration ? 'text-purple-700' : 'text-slate-400'}
+      hint={players_label(ticket.min_players, ticket.max_players)}
+    >
+      {duration || EMPTY_VALUE}
+    </DetailStatCard>
+  );
+}
+
+/* ---------- Info card (left) ---------- */
+
+// One "label left, value right" row of the info card
+function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-1.5 text-sm">
+      <span className="shrink-0 text-slate-500">{label}</span>
+      <span className="min-w-0 text-right font-medium text-slate-800">{children}</span>
+    </div>
+  );
+}
+
+function FeatureList({ features }: { features?: string[] }) {
+  if (!features || features.length === 0) return <span className="font-normal text-slate-400">Không có</span>;
+  return (
+    <span className="flex flex-wrap justify-end gap-1.5">
+      {features.map((feature, index) => (
+        <span
+          key={`${index}-${feature}`}
+          className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs font-medium text-slate-700"
+        >
+          <Check className="mr-1 h-3 w-3 text-emerald-600" />
+          {feature}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function PackageInfoCard({ ticket }: { ticket: TicketPackage }) {
+  // A VR package shows its cover in the VR card on the right
+  const showCover = ticket.type !== 'vr' && !!ticket.cover_image;
+  return (
+    <section className={`${ADMIN_CARD} p-4`}>
+      <h3 className={`mb-2 ${DETAIL_SECTION_TITLE}`}>Thông tin gói</h3>
+      <InfoRow label="Loại">{package_type_label(ticket.type)}</InfoRow>
+      <InfoRow label="Đối tượng">
+        <span className={ticket.is_member_only ? 'text-amber-700' : undefined}>{audience_label(ticket.is_member_only)}</span>
+      </InfoRow>
+      <InfoRow label="Tính năng">
+        <FeatureList features={ticket.features} />
+      </InfoRow>
+      <div className="mt-2 border-t border-slate-100 pt-3">
+        <p className="mb-1 text-xs font-semibold text-slate-500">Mô tả</p>
+        {ticket.description ? (
+          <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">{ticket.description}</p>
+        ) : (
+          <p className="text-sm italic text-slate-400">Chưa có mô tả.</p>
+        )}
+      </div>
+      {showCover && (
+        <div className="mt-3 border-t border-slate-100 pt-3">
+          <p className="mb-2 text-xs font-semibold text-slate-500">Ảnh bìa</p>
+          <img src={ticket.cover_image} alt={ticket.name} className="h-32 w-full rounded-lg border border-slate-200 object-cover" />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ---------- Movies card (right, movie packages) ---------- */
+
+function PackageMoviesCard({ ticket, loadError }: { ticket: TicketPackage; loadError: boolean }) {
+  const coversAllMovies = ticket.movie_scope === 'all_at_branch';
+  const movies = ticket.movies;
+  const movieIdCount = ticket.movie_ids?.length ?? 0;
+  return (
+    <section className={`${ADMIN_CARD} p-4`}>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h3 className={DETAIL_SECTION_TITLE}>Phim áp dụng</h3>
+        {!coversAllMovies && movies && movies.length > 0 && (
+          <span className="rounded-full bg-slate-100 px-2 text-[11px] font-semibold leading-5 text-slate-600">{movies.length}</span>
+        )}
+      </div>
+      {coversAllMovies ? (
+        <p className="pt-1 text-sm text-slate-600">
+          Gói dùng được cho mọi phim đang chiếu ở chi nhánh đã chọn, gồm cả phim thêm sau này.
+        </p>
+      ) : movies && movies.length > 0 ? (
+        <ul className="divide-y divide-slate-100">
+          {movies.map((movie) => (
+            <li key={movie.id} className="flex items-center gap-2.5 py-1.5">
+              {/* The detail API sends only the titles, so a film icon marks each row */}
+              <Film className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+              <span className="min-w-0 truncate text-sm text-slate-700" title={movie.title}>
+                {movie.title}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="pt-1 text-sm text-slate-400">
+          {movieIdCount === 0
+            ? 'Chưa chọn phim nào.'
+            : loadError
+              ? `${movieIdCount} phim (không tải được tên phim)`
+              : `${movieIdCount} phim (đang tải tên phim)`}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/* ---------- VR card (right, VR packages) ---------- */
+
+function VrExperienceCard({ ticket }: { ticket: TicketPackage }) {
+  return (
+    <section className={`${ADMIN_CARD} p-4`}>
+      <h3 className={`mb-2 ${DETAIL_SECTION_TITLE}`}>Trải nghiệm VR</h3>
+      {ticket.cover_image ? (
+        <img src={ticket.cover_image} alt={ticket.name} className="mb-2 h-40 w-full rounded-lg border border-slate-200 object-cover" />
+      ) : (
+        <div className="mb-2 flex h-24 items-center justify-center rounded-lg bg-slate-100 text-xs text-slate-400">
+          Chưa có ảnh bìa
+        </div>
+      )}
+      <InfoRow label="Thể loại">
+        {ticket.vr_genre || <span className="font-normal text-slate-400">{EMPTY_VALUE}</span>}
+      </InfoRow>
+      <InfoRow label="Số người chơi">{players_label(ticket.min_players, ticket.max_players)}</InfoRow>
+    </section>
+  );
+}
+
+/* ---------- System info (bottom) ---------- */
+
+function SystemInfoCell({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className="truncate text-sm font-semibold text-slate-700">{value}</p>
+    </div>
+  );
+}
+
+function SystemInfoBox({ ticket }: { ticket: TicketPackage }) {
+  return (
+    <section>
+      <h3 className={`mb-2 ${DETAIL_SECTION_TITLE}`}>Thông tin hệ thống</h3>
+      <div className="grid grid-cols-2 gap-4 rounded-xl bg-slate-50 p-4 md:grid-cols-4">
+        <SystemInfoCell label="Tạo lúc" value={formatVnDateTime(ticket.created_at)} />
+        <SystemInfoCell label="Người tạo" value={ticket.created_by_staff_name || EMPTY_VALUE} />
+        <SystemInfoCell label="Sửa lần cuối" value={formatVnDateTime(ticket.updated_at)} />
+        <SystemInfoCell label="Người sửa" value={ticket.updated_by_staff_name || EMPTY_VALUE} />
+      </div>
+    </section>
   );
 }
