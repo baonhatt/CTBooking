@@ -497,6 +497,9 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
   const extra = order && transfer ? extra_of(transfer.amount, order.total_price) : 0;
   const refund_error = extra > 0 ? refund_problem(refund, extra, 'extra') : '';
   const picked_from_list = suggestions.items.some((item) => item.pay_txt_code === pay_code);
+  const is_order_paid = !!order && order.payment_status.toLowerCase() === 'paid';
+  // Assign only to an order that was found and is not paid yet: until the lookup answers, the extra to refund is unknown
+  const can_assign = pay_code.trim() !== '' && note.trim().length >= 3 && !!order && !lookup_error && !is_order_paid;
 
   useEffect(() => {
     set_pay_code('');
@@ -554,7 +557,7 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
           onSubmit={submit}
           submitText={pay_code ? `Gán vào ${pay_code}` : 'Gán & xác nhận'}
           busy={busy}
-          submitDisabled={pay_code.trim() === '' || note.trim().length < 3}
+          submitDisabled={!can_assign}
         />
       }
     >
@@ -574,7 +577,7 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
             </p>
           )}
           {lookup_error && <p className="text-xs text-red-600">{lookup_error}</p>}
-          {order && order.payment_status.toLowerCase() === 'paid' && (
+          {is_order_paid && order && (
             <p className="text-xs font-semibold text-red-600">Đơn {order.pay_code} đã thanh toán rồi.</p>
           )}
           {order && <AmountCheck received={transfer.amount} needed={order.total_price} />}
