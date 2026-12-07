@@ -1346,7 +1346,7 @@ export default function TransactionsContent({
             <>
               <OrderSummaryStrip cells={summaryCellsOf(txDetails)} />
 
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-[3fr_2fr]">
+              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                 {/* Left: what was bought and the money of the order */}
                 <div className="min-w-0 space-y-5">
                   <section>

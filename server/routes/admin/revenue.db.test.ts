@@ -763,5 +763,22 @@ describe('transaction detail', () => {
       ['2026-11-30T09:00:00.000Z', 'Tạo đơn'],
       ['2026-11-30T09:15:00.000Z', 'Hết hạn thanh toán']
     ]);
+
+    // Closed before migration 0007 (no closed_at): the cancel step takes the order's last change, as the strip does
+    const cancelledBefore0007 = buildOrderHistory({
+      booking: {
+        created_at: '2026-11-30 05:29:00',
+        payment_status: 'cancelled',
+        closed_at: null,
+        updated_at: '2026-11-30 05:30:00'
+      },
+      moneyRows: [],
+      auditLogs: [],
+      emailLogs: []
+    });
+    expect(cancelledBefore0007.map((step) => [step.at, step.text])).toEqual([
+      ['2026-11-30T05:29:00.000Z', 'Tạo đơn'],
+      ['2026-11-30T05:30:00.000Z', 'Đã hủy đơn']
+    ]);
   });
 });

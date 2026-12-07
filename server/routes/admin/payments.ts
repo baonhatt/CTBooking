@@ -347,6 +347,8 @@ export function buildOrderHistory(source: {
     closed_at?: string | null;
     payment_expires_at?: string | null;
     email?: string | null;
+    /** Orders closed before migration 0007 (30/11/2026) have no closed_at: their last change is the closing */
+    updated_at?: string | null;
   };
   moneyRows: any[];
   auditLogs: Array<{ action: string; entityType: string; staffFullname: string | null; createdAt: string; newValues?: string | null }>;
@@ -449,9 +451,12 @@ export function buildOrderHistory(source: {
   // What the order itself records when no audit line tells it
   if (booking.checked_in_at && !checkInLogged) add(booking.checked_in_at, 'check_in', 'Soát vé', null, null);
   const status = String(booking.payment_status || '').toLowerCase();
-  if ((status === 'cancelled' || status === 'failed') && !cancelLogged) add(booking.closed_at, 'cancelled', 'Đã hủy đơn', null, null);
+  // Same time as the "Ngày hủy" cell of the detail strip: closed_at, else the order's last change (closed before 0007)
+  if ((status === 'cancelled' || status === 'failed') && !cancelLogged) {
+    add(booking.closed_at || booking.updated_at, 'cancelled', 'Đã hủy đơn', null, null);
+  }
   if (status === 'expired') {
-    add(booking.closed_at || booking.payment_expires_at, 'payment_expired', 'Hết hạn thanh toán', null, null);
+    add(booking.closed_at || booking.payment_expires_at || booking.updated_at, 'payment_expired', 'Hết hạn thanh toán', null, null);
   }
 
   return steps
