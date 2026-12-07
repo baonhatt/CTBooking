@@ -147,6 +147,7 @@ export interface OrderIssue {
   id: number; // the payments row id
   reason: string; // the old audit action name of the issue (REASON_OF_ISSUE): the screen's labels and colours use it
   reason_label: string;
+  /** A short note next to the label, '' when the label says it all (never the code, amounts or reference again) */
   details: string;
   created_at: string;
   booking_id: number;
@@ -178,11 +179,32 @@ const REASON_LABELS: Record<string, string> = {
   sepay_late_payment: 'Tiền về sau hạn',
   sepay_insufficient: 'Chuyển thiếu tiền',
   sepay_overpaid: 'Chuyển dư tiền',
-  sepay_duplicate: 'Chuyển trùng (đơn đã thanh toán)',
+  sepay_duplicate: 'Chuyển trùng',
   sepay_wrong_account: 'Sai tài khoản chi nhánh'
 };
 
-const money = (value: unknown) => `${Math.round(Number(value) || 0).toLocaleString('vi-VN')} ₫`;
+/** Issues whose row note starts with why the webhook left it for staff (a staff note is added after " | ") */
+const ISSUES_WITH_REASON_NOTE = ['late', 'wrong_account'];
+const STAFF_NOTE_SEPARATOR = ' | ';
+
+/**
+ * The row note split into why the money waits (written by the webhook) and the staff member's note (added when the row
+ * was closed), so the list shows each once: the reason next to the label, the staff note in the result.
+ */
+function splitRowNote(row: { issue: string; note: unknown; resolved_at: unknown }) {
+  const note = String(row.note || '').trim();
+  if (!row.resolved_at) return { reason: note, staff: '' };
+  const separator = ISSUES_WITH_REASON_NOTE.includes(row.issue) ? note.indexOf(STAFF_NOTE_SEPARATOR) : -1;
+  if (separator < 0) return { reason: '', staff: note };
+  return { reason: note.slice(0, separator), staff: note.slice(separator + STAFF_NOTE_SEPARATOR.length) };
+}
+
+/** The webhook's reason shortened for the list: the branch account of a wrong-account row, else the reason as it is */
+function shortReason(issue: string, reason: string): string {
+  if (issue === 'duplicate') return 'đơn đã thanh toán';
+  const branchAccount = issue === 'wrong_account' ? reason.match(/khác tài khoản của chi nhánh \(([^)]+)\)/) : null;
+  return branchAccount ? `TK chi nhánh: ${branchAccount[1]}` : reason;
+}
 
 /** The money rows of "Đơn cần xử lý" a staff member may see: open ones, and those handled in the lookback window */
 function orderMoneyConditions(tables: Tables, restrictToBranchIds: number[] | null, onlyOpen: boolean) {
@@ -229,12 +251,12 @@ async function readOrderIssues(db: any, tables: Tables, restrictToBranchIds: num
 
   return rows.map((row: any) => {
     const reason = REASON_OF_ISSUE[row.issue] || String(row.issue);
-    const label = REASON_LABELS[reason] || reason;
+    const note = splitRowNote(row);
     return {
       id: Number(row.id),
       reason,
-      reason_label: label,
-      details: `${label}: đơn ${row.pay_txt_code || ''} nhận ${money(row.amount)}, giá đơn ${money(row.total_price)} (mã giao dịch ${row.bank_ref || 'không có'}).${row.note ? ' ' + row.note : ''}`,
+      reason_label: REASON_LABELS[reason] || reason,
+      details: shortReason(row.issue, note.reason),
       created_at: row.created_at,
       booking_id: Number(row.booking_id),
       pay_txt_code: row.pay_txt_code || '',
@@ -251,7 +273,7 @@ async function readOrderIssues(db: any, tables: Tables, restrictToBranchIds: num
         ? {
             by: row.staff_name || '',
             at: row.resolved_at,
-            note: row.note || '',
+            note: note.staff,
             // a wrong-account row is matched from the start: closing it is always "handled"
             how: row.result === 'matched' && row.issue !== 'wrong_account' ? 'confirmed' : 'handled',
             refund: row.refund_amount ? { amount: Number(row.refund_amount), at: row.refunded_at, bank_ref: row.refund_bank_ref || null } : null

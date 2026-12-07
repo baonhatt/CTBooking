@@ -28,7 +28,8 @@ import { confirmBookingImpl } from '../../../../server/routes/admin/confirm-book
 import {
   listUnmatchedTransfersImpl,
   assignUnmatchedTransferImpl,
-  ignoreUnmatchedTransferImpl
+  ignoreUnmatchedTransferImpl,
+  suggestOrdersForTransferImpl
 } from '../../../../server/routes/admin/unmatched-transfers';
 import {
   listOrderIssuesImpl,
@@ -297,6 +298,28 @@ paymentsRouter.get('/api/admin/unmatched-transfers', requireStaffAuth, requirePe
     return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
+
+// The unpaid orders a transfer may belong to (assign dialog): only for staff who may assign it
+paymentsRouter.get(
+  '/api/admin/unmatched-transfers/:id/suggestions',
+  requireStaffAuth,
+  requirePermission('ticket_check', 'validate'),
+  async (c) => {
+    try {
+      const db = drizzle(c.env.cinema_db, { schema });
+      const r: any = await suggestOrdersForTransferImpl(
+        db,
+        getD1Tables(schema),
+        { id: Number(c.req.param('id')), q: c.req.query('q') },
+        getRestrictBranchIds(c)
+      );
+      return c.json({ ...r, status: r.status >= 400 ? 'error' : 'success' }, r.status);
+    } catch (err: any) {
+      logSystemError('unmatched-transfers-suggestions', err);
+      return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
+    }
+  }
+);
 
 paymentsRouter.post(
   '/api/admin/unmatched-transfers/:id/assign',

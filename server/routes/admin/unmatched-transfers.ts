@@ -1,4 +1,5 @@
-import { and, count, desc, eq, inArray, like, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, like, lte, or, sql } from 'drizzle-orm';
+import * as schema from '../../../shared/schema';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { readRefund, readStaffNote, refundText, staffFields } from '../../lib/payment-ledger';
@@ -18,12 +19,45 @@ import { loadBranchPaymentAccounts } from '../../lib/catalog-lists';
  * account of no branch, or with no account number from SePay, is for the Super Admin only. Rows of other branches are
  * answered "not found" (404), as if they did not exist.
  *
- * In this file, in order: branch scope, list, count of open ones (the red alert in the admin sidebar), assign, set aside.
+ * In this file, in order: branch scope, list, count of open ones (the red alert in the admin sidebar), the orders a
+ * transfer may belong to (suggestions in the assign dialog), assign, set aside.
  */
 
 const MAX_PAGE_SIZE = 50;
 const NOTE_MIN_LENGTH = 3;
 const NOTE_MAX_LENGTH = 300;
+
+// The orders suggested in the assign dialog (suggestOrdersForTransferImpl)
+/** Order states a transfer can still pay (assigning refuses a paid order) */
+const UNPAID_STATUSES = ['pending', 'expired', 'failed'];
+/** Orders made up to this many days before the transfer are suggested; a search looks further back */
+const SUGGEST_DAYS_BEFORE = 3;
+const SEARCH_DAYS_BEFORE = 30;
+/** Orders made a little after the bank time still count (the bank's and the server's clocks differ) */
+const AFTER_TRANSFER_MINUTES = 60;
+/** Most orders read and ranked for one dialog */
+const MAX_CANDIDATE_ROWS = 300;
+const MAX_SUGGESTIONS = 5;
+const SEARCH_MIN_LENGTH = 2;
+/** A number in the transfer text this close to an order's code (digits added, missing or wrong) is "Mã gần giống" */
+const NEAR_CODE_MAX_EDITS = 2;
+/** "Đặt X phút trước khi chuyển" up to this many minutes */
+const RECENT_ORDER_MINUTES = 120;
+/**
+ * An order made shortly before at the right branch is suggested on its own only when the money is this close to its
+ * price (share of the price): a transfer far above or below it is other money
+ */
+const CLOSE_AMOUNT_SHARE = 0.5;
+/** Weight of each reason in the ranking (the highest total comes first) */
+const SUGGEST_SCORE = {
+  code_exact: 100,
+  code_near: 60,
+  phone: 50,
+  same_amount: 40,
+  recent: 20,
+  same_branch: 15,
+  after_transfer: -10
+};
 
 /** The tabs of the screen and the payments result each one shows */
 const STATUS_RESULT: Record<string, string> = { open: 'unmatched', matched: 'matched', ignored: 'ignored' };
@@ -138,6 +172,257 @@ async function readTransfer(db: any, tables: Tables, id: number, restrictToBranc
     .limit(1);
   if (!row) return null;
   return transferInScope(row, await staffAccountKeys(db, restrictToBranchIds)) ? row : null;
+}
+
+// ============================================================
+// ORDER SUGGESTIONS (assign dialog)
+// ============================================================
+
+/** Why an order may be the one the transfer pays: a chip in the dialog. tone 'match' speaks for it, 'note' informs. */
+export type SuggestionReason = {
+  kind:
+    | 'code_exact'
+    | 'code_near'
+    | 'phone'
+    | 'same_amount'
+    | 'amount_diff'
+    | 'same_branch'
+    | 'other_branch'
+    | 'recent'
+    | 'after_transfer';
+  label: string;
+  tone: 'match' | 'note';
+};
+
+const formatMoney = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} đ`;
+const MINUTE_MS = 60 * 1000;
+
+/** The edit distance of two short digit strings (insert, delete, change one digit = 1) */
+export function digitEdits(from: string, to: string): number {
+  let previous = Array.from({ length: to.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= from.length; row += 1) {
+    const current = [row];
+    for (let column = 1; column <= to.length; column += 1) {
+      const change = from[row - 1] === to[column - 1] ? 0 : 1;
+      current.push(Math.min(previous[column] + 1, current[column - 1] + 1, previous[column - 1] + change));
+    }
+    previous = current;
+  }
+  return previous[to.length];
+}
+
+/**
+ * The numbers a customer wrote in the transfer text, as digit strings: each run of digits, and runs split only by a
+ * space, dot or dash joined ("CS 9000 0000 0202" -> 900000000202).
+ */
+export function transferNumbers(content: unknown): string[] {
+  const text = String(content || '');
+  const runs = text.match(/\d+/g) || [];
+  const joined = (text.match(/\d(?:[\s.-]?\d)+/g) || []).map((part) => part.replace(/\D/g, ''));
+  return [...new Set([...runs, ...joined])];
+}
+
+/** How the closest number of the transfer text differs from the order's code digits, or null when none is close */
+function codeReason(numbers: string[], payCode: string): SuggestionReason | null {
+  const code = String(payCode || '').toUpperCase().replace(/^CS/, '');
+  if (!/^\d+$/.test(code)) return null;
+  let best: { edits: number; lengthDiff: number } | null = null;
+  for (const number of numbers) {
+    if (Math.abs(number.length - code.length) > NEAR_CODE_MAX_EDITS) continue;
+    const edits = digitEdits(number, code);
+    if (edits > NEAR_CODE_MAX_EDITS || (best && edits >= best.edits)) continue;
+    best = { edits, lengthDiff: number.length - code.length };
+  }
+  if (!best) return null;
+  if (best.edits === 0) return { kind: 'code_exact', label: 'Đúng mã đơn', tone: 'match' };
+  const { edits, lengthDiff } = best;
+  const how =
+    lengthDiff < 0 && edits === -lengthDiff
+      ? `thiếu ${edits} số`
+      : lengthDiff > 0 && edits === lengthDiff
+        ? `thừa ${edits} số`
+        : lengthDiff === 0
+          ? `sai ${edits} số`
+          : `lệch ${edits} số`;
+  return { kind: 'code_near', label: `Mã gần giống (${how})`, tone: 'match' };
+}
+
+/** The 9 last digits of a Vietnamese phone number (without 0 / 84 in front), or '' when too short to compare */
+function phoneCore(phone: unknown): string {
+  const digits = String(phone || '').replace(/\D/g, '');
+  return digits.length >= 9 ? digits.slice(-9) : '';
+}
+
+type SuggestionInput = {
+  transfer: { amount: unknown; content: unknown; money_at: string | null };
+  /** The branches whose bank account the money reached ([] = none known) */
+  receivingBranchIds: number[];
+  order: { pay_txt_code: unknown; phone: unknown; total_price: unknown; branch_id: unknown; created_at: unknown };
+};
+
+/**
+ * Why one unpaid order may be the one this transfer pays, with its rank. strong: the order is worth suggesting
+ * without a search (the code, the phone, the amount, or ordered shortly before at the right branch for about its price).
+ */
+export function rankSuggestion({ transfer, receivingBranchIds, order }: SuggestionInput) {
+  const reasons: SuggestionReason[] = [];
+  let score = 0;
+  const add = (reason: SuggestionReason | null, points: number) => {
+    if (!reason) return;
+    reasons.push(reason);
+    score += points;
+  };
+  const numbers = transferNumbers(transfer.content);
+
+  const code = codeReason(numbers, String(order.pay_txt_code || ''));
+  add(code, code?.kind === 'code_exact' ? SUGGEST_SCORE.code_exact : SUGGEST_SCORE.code_near);
+  const phone = phoneCore(order.phone);
+  const hasPhone = !!phone && numbers.some((number) => number.includes(phone));
+  add(hasPhone ? { kind: 'phone', label: 'Nội dung có SĐT khách', tone: 'match' } : null, SUGGEST_SCORE.phone);
+
+  const difference = Math.round(Number(transfer.amount) || 0) - Math.round(Number(order.total_price) || 0);
+  if (difference === 0) add({ kind: 'same_amount', label: 'Cùng số tiền', tone: 'match' }, SUGGEST_SCORE.same_amount);
+  else {
+    const label = `Lệch tiền: ${difference < 0 ? 'thiếu' : 'dư'} ${formatMoney(Math.abs(difference))}`;
+    add({ kind: 'amount_diff', label, tone: 'note' }, 0);
+  }
+
+  const sameBranch = receivingBranchIds.includes(Number(order.branch_id));
+  if (sameBranch) add({ kind: 'same_branch', label: 'Cùng chi nhánh', tone: 'match' }, SUGGEST_SCORE.same_branch);
+  else if (receivingBranchIds.length) add({ kind: 'other_branch', label: 'Khác chi nhánh', tone: 'note' }, 0);
+
+  const transferMs = Date.parse(String(transfer.money_at || ''));
+  const orderMs = Date.parse(String(order.created_at || ''));
+  const timesKnown = Number.isFinite(transferMs) && Number.isFinite(orderMs);
+  const minutesBefore = timesKnown ? Math.round((transferMs - orderMs) / MINUTE_MS) : null;
+  const recent = minutesBefore !== null && minutesBefore >= 0 && minutesBefore <= RECENT_ORDER_MINUTES;
+  if (recent) {
+    const label = `Đặt ${Math.max(1, minutesBefore as number)} phút trước khi chuyển`;
+    add({ kind: 'recent', label, tone: 'match' }, SUGGEST_SCORE.recent);
+  } else if (minutesBefore !== null && minutesBefore < 0) {
+    add({ kind: 'after_transfer', label: 'Đặt sau lúc chuyển', tone: 'note' }, SUGGEST_SCORE.after_transfer);
+  }
+
+  const closeAmount = Math.abs(difference) <= (Number(order.total_price) || 0) * CLOSE_AMOUNT_SHARE;
+  const rightBranch = sameBranch || !receivingBranchIds.length;
+  const strong = !!code || hasPhone || difference === 0 || (recent && rightBranch && closeAmount);
+  return { reasons, score, strong, minutesBefore, amountGap: Math.abs(difference) };
+}
+
+/** The branches whose bank account (branch_payment_accounts) received the money, with their names */
+async function receivingBranches(db: any, transfer: any): Promise<Array<{ id: number; name: string }>> {
+  const keys = [transfer.account_number, transfer.sub_account].map(accountKey).filter(Boolean);
+  if (!keys.length) return [];
+  const accountsTable = schema.branch_payment_accounts;
+  const accounts = await db
+    .select({ branch_id: accountsTable.branch_id })
+    .from(accountsTable)
+    .where(inArray(sqlAccountKey(accountsTable.account_number), keys));
+  const ids = [...new Set(accounts.map((row: any) => Number(row.branch_id)))] as number[];
+  const names = await branchNames(db, ids);
+  return ids.map((id) => ({ id, name: names.get(id) || '' }));
+}
+
+async function branchNames(db: any, ids: number[]): Promise<Map<number, string>> {
+  if (!ids.length) return new Map();
+  const branches = schema.branches;
+  const rows = await db
+    .select({ id: branches.id, name: branches.name })
+    .from(branches)
+    .where(inArray(branches.id, ids));
+  return new Map(rows.map((row: any) => [Number(row.id), String(row.name || '')]));
+}
+
+/** The words of a search, for the order's code, booking code, phone or name */
+function searchCondition(bookings: any, search: string) {
+  const pattern = `%${search}%`;
+  const digits = search.replace(/\D/g, '');
+  const codePattern = `%${search.toUpperCase()}%`;
+  const conditions = [like(bookings.pay_txt_code, codePattern), like(bookings.booking_code, codePattern), like(bookings.name, pattern)];
+  if (digits.length >= SEARCH_MIN_LENGTH) conditions.push(like(bookings.phone, `%${digits}%`));
+  return or(...conditions);
+}
+
+/**
+ * The unpaid orders this transfer may belong to, best first, each with the reasons (chips) and no internal id. Without
+ * a search: the orders of the last few days that something speaks for (code, phone, amount, time). With a search (code
+ * CS..., booking code, phone, name): every matching unpaid order of the last weeks, ranked the same way. Staff of some
+ * branches see only the transfers into their branches' accounts (else 404) and only their branches' orders (B36).
+ */
+export async function suggestOrdersForTransferImpl(
+  db: any,
+  tables: Tables,
+  args: { id: number; q?: unknown },
+  restrictToBranchIds: number[] | null = null
+) {
+  const transfer = await readTransfer(db, tables, args.id, restrictToBranchIds);
+  if (!transfer) return { status: 404, message: 'Không tìm thấy khoản chuyển.' };
+  if (transfer.result !== 'unmatched') return { status: 409, message: 'Khoản chuyển này đã được xử lý.' };
+
+  const search = String(args.q || '').trim().slice(0, 50);
+  const searching = search.length >= SEARCH_MIN_LENGTH;
+  const moneyAt = transfer.transfer_at || transfer.created_at || null;
+  const moneyMs = Date.parse(String(moneyAt || '')) || Date.now();
+  const daysBefore = searching ? SEARCH_DAYS_BEFORE : SUGGEST_DAYS_BEFORE;
+  const bookings = tables.bookings;
+  const conditions: any[] = [
+    inArray(sql`lower(${bookings.payment_status})`, UNPAID_STATUSES),
+    gte(bookings.created_at, new Date(moneyMs - daysBefore * 24 * 60 * MINUTE_MS).toISOString()),
+    lte(bookings.created_at, new Date(moneyMs + AFTER_TRANSFER_MINUTES * MINUTE_MS).toISOString())
+  ];
+  if (restrictToBranchIds !== null) {
+    conditions.push(inArray(bookings.branch_id, restrictToBranchIds.length ? restrictToBranchIds : [-1]));
+  }
+  if (searching) conditions.push(searchCondition(bookings, search));
+
+  const orders = await db
+    .select({
+      pay_txt_code: bookings.pay_txt_code,
+      booking_code: bookings.booking_code,
+      name: bookings.name,
+      phone: bookings.phone,
+      total_price: bookings.total_price,
+      payment_status: bookings.payment_status,
+      branch_id: bookings.branch_id,
+      created_at: bookings.created_at
+    })
+    .from(bookings)
+    .where(and(...conditions))
+    .orderBy(desc(bookings.created_at))
+    .limit(MAX_CANDIDATE_ROWS);
+
+  const receiving = await receivingBranches(db, transfer);
+  const receivingBranchIds = receiving.map((branch) => branch.id);
+  const money = { amount: transfer.amount, content: transfer.content, money_at: moneyAt };
+  // best score first; on a tie the price closest to the money, then the order made closest to the transfer
+  const distance = (item: any) => Math.abs(item.minutesBefore ?? Number.MAX_SAFE_INTEGER);
+  const better = (first: any, second: any) =>
+    second.score - first.score || first.amountGap - second.amountGap || distance(first) - distance(second);
+  const ranked = orders
+    .filter((order: any) => order.pay_txt_code)
+    .map((order: any) => ({ order, ...rankSuggestion({ transfer: money, receivingBranchIds, order }) }))
+    .filter((item: any) => searching || item.strong)
+    .sort(better)
+    .slice(0, MAX_SUGGESTIONS);
+
+  const orderBranchIds = [...new Set(ranked.map((item: any) => Number(item.order.branch_id)).filter((id: number) => id > 0))];
+  const names = await branchNames(db, orderBranchIds as number[]);
+  return {
+    status: 200,
+    receiving_branches: receiving.map((branch) => branch.name).filter(Boolean),
+    searched: searching,
+    items: ranked.map(({ order, reasons }: any) => ({
+      pay_txt_code: order.pay_txt_code,
+      booking_code: order.booking_code || null,
+      customer_name: order.name || '',
+      customer_phone: order.phone || '',
+      total_price: Number(order.total_price || 0),
+      payment_status: String(order.payment_status || '').toLowerCase(),
+      created_at: order.created_at,
+      branch_name: names.get(Number(order.branch_id)) || '',
+      reasons
+    }))
+  };
 }
 
 /**

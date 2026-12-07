@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, MailWarning, RefreshCw, Send, Ticket } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import { PageHeader } from '@/components/admin/common/PageHeader';
@@ -37,6 +38,7 @@ import UnmatchedTransfersContent, { UNMATCHED_TRANSFERS_CHANGED_EVENT } from './
   "Việc cần xử lý": everything staff must handle by hand, on one page with one red alert in the sidebar.
   In this file, in order: constants and helpers, the page (tabs), the orders panel, the emails panel, the note dialog.
   Tabs: unmatched transfers (UnmatchedTransfersContent), orders the system did not confirm, emails that failed.
+  The open tab is in the address (?tab=transfers | orders | emails), so other screens can link straight to one.
 */
 
 // ============================================================
@@ -47,16 +49,64 @@ const PAGE_SIZE = 20;
 
 type TabKey = 'transfers' | 'orders' | 'emails';
 
+const TAB_KEYS: TabKey[] = ['transfers', 'orders', 'emails'];
+
+/** The tab named in the address, or the first one */
+const tab_of = (value: string | null): TabKey => (TAB_KEYS.includes(value as TabKey) ? (value as TabKey) : 'transfers');
+
 const format_money = (amount: number | null) => formatVnd(amount);
 
 const notify_changed = () => window.dispatchEvent(new Event(UNMATCHED_TRANSFERS_CHANGED_EVENT));
+
+/** The money of a row against the order's price: "Thiếu 150.000 đ" (red), "Dư 50.000 đ" (orange), "Đủ tiền" (green) */
+function money_gap(issue: OrderIssue): { text: string; className: string } | null {
+  if (issue.reason === 'sepay_duplicate') return { text: 'Tiền về thêm', className: 'text-sky-700' };
+  if (issue.amount_received === null || issue.amount_needed === null) return null;
+  const difference = Math.round(issue.amount_received) - Math.round(issue.amount_needed);
+  if (difference < 0) return { text: `Thiếu ${format_money(-difference)}`, className: 'text-red-600' };
+  if (difference > 0) return { text: `Dư ${format_money(difference)}`, className: 'text-orange-600' };
+  return { text: 'Đủ tiền', className: 'text-emerald-700' };
+}
+
+/**
+ * The refund filled in when "Đã hoàn tiền cho khách" is ticked: the extra part of too much money, else all the money
+ * received (late, short or duplicate money goes back whole).
+ */
+function suggested_refund(issue: OrderIssue): number | null {
+  if (issue.amount_received === null) return null;
+  return issue.reason === 'sepay_overpaid' ? extra_of(issue.amount_received, issue.amount_needed) : issue.amount_received;
+}
+
+/**
+ * A sending error in plain Vietnamese; the provider's own text stays behind "Xem chi tiết". Brevo answers with its
+ * HTTP status (mail-service.ts: "Gửi email qua Brevo thất bại: 401 {...}").
+ */
+function email_error_text(raw: string): string {
+  const text = raw.toLowerCase();
+  const status = Number((raw.match(/brevo thất bại:\s*(\d{3})/i) || [])[1] || 0);
+  if (text.includes('brevo_api_key')) return 'Chưa cấu hình khóa API của dịch vụ gửi email (Brevo).';
+  if (status === 401 || text.includes('api key') || text.includes('unauthorized')) {
+    return 'Dịch vụ gửi email từ chối khóa API (cần kiểm tra cấu hình Brevo).';
+  }
+  if (status === 402 || text.includes('credits')) return 'Tài khoản Brevo đã hết lượt gửi email.';
+  if (status === 400 && text.includes('email')) return 'Địa chỉ email người nhận không hợp lệ.';
+  if (status === 429) return 'Gửi quá nhiều email cùng lúc, dịch vụ tạm chặn.';
+  if (status >= 500) return 'Dịch vụ gửi email đang gặp lỗi.';
+  if (text.includes('timeout') || text.includes('fetch failed') || text.includes('network')) {
+    return 'Không kết nối được dịch vụ gửi email.';
+  }
+  return 'Gửi email không thành công.';
+}
 
 // ============================================================
 // PAGE
 // ============================================================
 
 export default function ActionItemsContent() {
-  const [tab, set_tab] = useState<TabKey>('transfers');
+  const [search_params, set_search_params] = useSearchParams();
+  const tab = tab_of(search_params.get('tab'));
+  const set_tab = (key: TabKey) => set_search_params({ tab: key }, { replace: true });
+  const tab_bar = useRef<HTMLDivElement>(null);
   const [counts, set_counts] = useState({ unmatched: 0, orders: 0, emails: 0 });
   const [reload_key, set_reload_key] = useState(0);
 
@@ -74,6 +124,17 @@ export default function ActionItemsContent() {
     window.addEventListener(UNMATCHED_TRANSFERS_CHANGED_EVENT, load_counts);
     return () => window.removeEventListener(UNMATCHED_TRANSFERS_CHANGED_EVENT, load_counts);
   }, [load_counts]);
+
+  // On a narrow screen the open tab (also one opened from a link) is scrolled into the tab bar (again once the
+  // numbers have widened the tabs)
+  useEffect(() => {
+    const bar = tab_bar.current;
+    const active = bar?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!bar || !active) return;
+    if (active.offsetLeft + active.offsetWidth > bar.scrollLeft + bar.clientWidth || active.offsetLeft < bar.scrollLeft) {
+      bar.scrollLeft = active.offsetLeft;
+    }
+  }, [tab, counts]);
 
   const tabs: Array<{ key: TabKey; label: string; count: number }> = [
     { key: 'transfers', label: 'Chuyển khoản chưa khớp', count: counts.unmatched },
@@ -101,13 +162,16 @@ export default function ActionItemsContent() {
         }
       />
 
-      <div className="mb-5 flex flex-wrap gap-2 border-b border-slate-200">
+      {/* One row on a phone too: the tabs scroll sideways; the grey line is a shadow so the blue underline covers it */}
+      <div ref={tab_bar} className="relative mb-5 flex gap-1 overflow-x-auto shadow-[inset_0_-1px_0_0_#e2e8f0] sm:gap-2" role="tablist">
         {tabs.map((item) => (
           <button
             key={item.key}
             type="button"
+            role="tab"
+            aria-selected={tab === item.key}
             onClick={() => set_tab(item.key)}
-            className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+            className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold transition-colors sm:px-4 ${
               tab === item.key ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
@@ -186,7 +250,7 @@ function ResolvedCell({ resolved }: { resolved: OrderIssue['resolved'] }) {
   if (!resolved) return null;
   return (
     <div className="space-y-1 text-xs text-slate-600">
-      <StatusBadge tone="success">Đã xử lý</StatusBadge>
+      <StatusBadge tone="success">{resolved.how === 'confirmed' ? 'Đã xác nhận vé' : 'Đã xử lý'}</StatusBadge>
       {resolved.note && <p className="text-slate-500">{resolved.note}</p>}
       <RefundSummary refund={resolved.refund} />
       <p className="text-slate-400">
@@ -224,9 +288,8 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
   return (
     <div>
       <p className="mb-4 text-sm text-slate-500">
-        Tiền đã về nhưng hệ thống không tự xác nhận vé, vì một trong các lý do: tiền về sau hạn thanh toán 10 phút; đơn đã hủy
-        hoặc hết hạn; khách chuyển thiếu hoặc dư; đơn đã thanh toán rồi mà tiền lại về thêm; tiền vào tài khoản khác với tài khoản
-        của chi nhánh. Nếu hợp lệ, bấm "Xác nhận vé"; nếu không, bấm "Đã xử lý". Cả hai đều phải ghi lý do.
+        Tiền đã về nhưng hệ thống không tự xác nhận vé (trễ hạn, thiếu / dư, chuyển trùng, sai tài khoản). Hợp lệ thì bấm
+        "Xác nhận vé", không thì "Đã xử lý"; cả hai đều ghi lý do.
       </p>
       <StatusFilter value={list.status} onChange={list.change_status} />
 
@@ -242,10 +305,10 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
           <table className="w-full min-w-[860px] text-sm">
             <thead className={ADMIN_TABLE_HEAD}>
               <tr>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Thời gian</th>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Lý do</th>
+                <th className={`${ADMIN_TH} w-[150px] px-4 py-3 text-left`}>Thời gian</th>
+                <th className={`${ADMIN_TH} w-[220px] px-4 py-3 text-left`}>Lý do</th>
                 <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Đơn / khách</th>
-                <th className={`${ADMIN_TH} px-4 py-3 text-right`}>Nhận / cần</th>
+                <th className={`${ADMIN_TH} w-[160px] px-4 py-3 text-right`}>Nhận / cần</th>
                 <th className={`${ADMIN_TH} px-4 py-3 text-left`}>{list.status === 'open' ? 'Xử lý' : 'Kết quả'}</th>
               </tr>
             </thead>
@@ -253,35 +316,14 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
               {list.items.map((issue) => (
                 <tr key={issue.id} className="align-top">
                   <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatVnDateTime(issue.created_at)}</td>
-                  <td className="max-w-[260px] px-4 py-3">
+                  <td className="px-4 py-3">
                     <StatusBadge tone={issue.reason === 'sepay_duplicate' || issue.reason === 'sepay_wrong_account' ? 'info' : 'warning'}>
                       {issue.reason_label}
                     </StatusBadge>
-                    <p className="mt-1 text-xs text-slate-500">{issue.details}</p>
+                    {issue.details && <p className="mt-1 text-xs text-slate-500">{issue.details}</p>}
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-700">
-                    <p>
-                      <CodeText>{issue.pay_txt_code}</CodeText>
-                    </p>
-                    <p>{issue.customer_name}</p>
-                    <p className="text-slate-500">
-                      {issue.customer_phone} · {issue.customer_email}
-                    </p>
-                    {issue.bank_ref && (
-                      <p className="text-slate-400">
-                        Mã GD: <CodeText>{issue.bank_ref}</CodeText>
-                      </p>
-                    )}
-                    {issue.receiving_account && (
-                      <p className="text-slate-400">
-                        TK nhận: <CodeText>{issue.receiving_account}</CodeText>
-                      </p>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
-                    <p className="font-bold text-slate-800">{format_money(issue.amount_received)}</p>
-                    <p className="text-slate-500">cần {format_money(issue.amount_needed)}</p>
-                  </td>
+                  <OrderCell issue={issue} />
+                  <MoneyCell issue={issue} />
                   <td className="px-4 py-3">
                     {issue.resolved ? (
                       <ResolvedCell resolved={issue.resolved} />
@@ -334,6 +376,7 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
         onClose={() => set_confirm_target(null)}
         withRefund={!!confirm_target && extra_of(confirm_target.amount_received, confirm_target.amount_needed) > 0}
         refundMaxAmount={confirm_target ? extra_of(confirm_target.amount_received, confirm_target.amount_needed) : null}
+        refundSuggested={confirm_target ? extra_of(confirm_target.amount_received, confirm_target.amount_needed) : null}
         refundCap="extra"
         onSubmit={async (note, refund) => {
           if (confirm_target) await confirm_ticket(confirm_target, note, refund);
@@ -344,6 +387,7 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
         open={!!note_target}
         title="Đánh dấu đã xử lý"
         subtitle={note_target ? `${note_target.pay_txt_code} · ${note_target.reason_label}` : ''}
+        summary={note_target ? <MoneySummary issue={note_target} /> : null}
         placeholder={
           note_target?.reason === 'sepay_wrong_account'
             ? 'Ví dụ: Đã chuyển nội bộ về tài khoản chi nhánh ngày ...'
@@ -351,6 +395,7 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
         }
         onClose={() => set_note_target(null)}
         refundMaxAmount={note_target ? note_target.amount_received : null}
+        refundSuggested={note_target ? suggested_refund(note_target) : null}
         withRefund={note_target?.reason !== 'sepay_wrong_account'}
         onSubmit={async (note, refund) => {
           if (!note_target) return;
@@ -361,6 +406,55 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
         }}
       />
     </div>
+  );
+}
+
+/** The order's code, the customer, the bank reference; the receiving account only when it is the problem */
+function OrderCell({ issue }: { issue: OrderIssue }) {
+  return (
+    <td className="px-4 py-3 text-xs text-slate-700">
+      <CodeText size="base" className="text-slate-800">
+        {issue.pay_txt_code}
+      </CodeText>
+      <p title={issue.customer_email || undefined}>
+        {issue.customer_name}
+        {issue.customer_phone ? ` · ${issue.customer_phone}` : ''}
+      </p>
+      {issue.reason === 'sepay_wrong_account' && issue.receiving_account ? (
+        <p className="text-slate-400">
+          TK nhận <CodeText>{issue.receiving_account}</CodeText>
+        </p>
+      ) : (
+        issue.bank_ref && (
+          <p className="text-slate-400">
+            Mã GD <CodeText>{issue.bank_ref}</CodeText>
+          </p>
+        )
+      )}
+    </td>
+  );
+}
+
+/** Received, needed and the gap between them */
+function MoneyCell({ issue }: { issue: OrderIssue }) {
+  const gap = money_gap(issue);
+  return (
+    <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+      <p className="text-sm font-bold text-slate-800">{format_money(issue.amount_received)}</p>
+      <p className="text-slate-500">cần {format_money(issue.amount_needed)}</p>
+      {gap && <p className={`font-semibold ${gap.className}`}>{gap.text}</p>}
+    </td>
+  );
+}
+
+/** The money line on top of "Đánh dấu đã xử lý": received against the price, or the second payment of a paid order */
+function MoneySummary({ issue }: { issue: OrderIssue }) {
+  if (issue.reason !== 'sepay_duplicate') return <AmountCheck received={issue.amount_received} needed={issue.amount_needed} />;
+  return (
+    <p className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+      Nhận thêm <b className="whitespace-nowrap">{format_money(issue.amount_received)}</b> cho đơn đã thanh toán (giá đơn{' '}
+      <span className="whitespace-nowrap">{format_money(issue.amount_needed)}</span>)
+    </p>
   );
 }
 
@@ -395,8 +489,8 @@ function EmailsPanel({ reload_key }: { reload_key: number }) {
   return (
     <div>
       <p className="mb-4 text-sm text-slate-500">
-        Các email gửi không thành công. Email vé: bấm "Gửi lại email vé". Email mã OTP hoặc đặt lại mật khẩu: người nhận tự yêu cầu
-        lại được, bạn chỉ cần bấm "Đã xử lý".
+        Email gửi không thành công. Email vé: bấm "Gửi lại email vé". Email OTP / đặt lại mật khẩu: người nhận tự yêu cầu lại được,
+        chỉ cần bấm "Đã xử lý".
       </p>
       <StatusFilter value={list.status} onChange={list.change_status} />
 
@@ -428,7 +522,9 @@ function EmailsPanel({ reload_key }: { reload_key: number }) {
                     <StatusBadge tone="neutral">{email_type_label(issue.email_type)}</StatusBadge>
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-700">{issue.recipient}</td>
-                  <td className="max-w-[280px] break-words px-4 py-3 text-xs text-red-600">{issue.error_message || '—'}</td>
+                  <td className="max-w-[300px] px-4 py-3 text-xs">
+                    <EmailError raw={issue.error_message} />
+                  </td>
                   <td className="px-4 py-3">
                     {issue.resolved ? (
                       <ResolvedCell resolved={issue.resolved} />
@@ -489,6 +585,22 @@ function EmailsPanel({ reload_key }: { reload_key: number }) {
   );
 }
 
+/** The error in plain words, with the provider's own text behind "Xem chi tiết" */
+function EmailError({ raw }: { raw: string }) {
+  if (!raw) return <span className="text-slate-400">—</span>;
+  return (
+    <div>
+      <p className="font-medium text-red-600">{email_error_text(raw)}</p>
+      <details className="mt-1 text-slate-500">
+        <summary className="cursor-pointer select-none font-medium text-blue-700 hover:underline">Xem chi tiết</summary>
+        <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-2 font-mono text-[11px] text-slate-600">
+          {raw.trim()}
+        </pre>
+      </details>
+    </div>
+  );
+}
+
 // ============================================================
 // NOTE DIALOG
 // ============================================================
@@ -505,26 +617,35 @@ function NoteDialog(props: {
   refundMaxAmount?: number | null;
   /** Whether refundMaxAmount is all the money received or only the extra part */
   refundCap?: RefundCap;
+  /** Filled in as the refund when "Đã hoàn tiền cho khách" is ticked */
+  refundSuggested?: number | null;
   /** Shown above the fields (for example the amount received against the price) */
   summary?: React.ReactNode;
   noteLabel?: string;
   submitText?: string;
 }) {
   const { open, title, subtitle, placeholder, onClose, onSubmit, withRefund = false, refundMaxAmount = null, refundCap = 'received' } = props;
-  const { summary = null, noteLabel = 'Ghi chú cách đã xử lý', submitText = 'Lưu' } = props;
+  const { summary = null, noteLabel = 'Ghi chú cách đã xử lý', submitText = 'Lưu', refundSuggested = null } = props;
   const [note, set_note] = useState('');
   const [refund, set_refund] = useState<RefundInput>(empty_refund);
   const [busy, set_busy] = useState(false);
+  // The refund's problem shows once save was pressed (or the amount was changed), never as soon as the box is ticked
+  const [tried, set_tried] = useState(false);
   const refund_error = withRefund ? refund_problem(refund, refundMaxAmount, refundCap) : '';
 
   useEffect(() => {
     if (open) {
       set_note('');
       set_refund(empty_refund());
+      set_tried(false);
     }
   }, [open]);
 
   const submit = async () => {
+    if (refund_error) {
+      set_tried(true);
+      return;
+    }
     set_busy(true);
     try {
       await onSubmit(note.trim(), withRefund ? refund_payload(refund) : undefined);
@@ -551,14 +672,22 @@ function NoteDialog(props: {
           onSubmit={submit}
           submitText={submitText}
           busy={busy}
-          submitDisabled={note.trim().length < 3 || refund_error !== ''}
+          submitDisabled={note.trim().length < 3}
         />
       }
     >
       <div className="space-y-2 text-sm">
         {summary}
         {withRefund && (
-          <RefundFields value={refund} onChange={set_refund} maxAmount={refundMaxAmount} cap={refundCap} idPrefix="fmi_action_item_refund" />
+          <RefundFields
+            value={refund}
+            onChange={set_refund}
+            maxAmount={refundMaxAmount}
+            cap={refundCap}
+            suggestedAmount={refundSuggested}
+            showError={tried}
+            idPrefix="fmi_action_item_refund"
+          />
         )}
         <label htmlFor="fmi_action_item_note" className="block font-semibold text-slate-700">
           {noteLabel}

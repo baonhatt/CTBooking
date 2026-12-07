@@ -396,6 +396,36 @@ export async function ignoreUnmatchedTransferApi(id: number, note: string, refun
   });
 }
 
+/** Why an order may be the one a transfer pays (a chip): 'match' speaks for it, 'note' only informs */
+export interface TransferSuggestionReason {
+  kind: string;
+  label: string;
+  tone: 'match' | 'note';
+}
+
+/** An unpaid order suggested in the assign dialog (no internal id: the transfer code is what gets assigned) */
+export interface TransferSuggestion {
+  pay_txt_code: string;
+  booking_code: string | null;
+  customer_name: string;
+  customer_phone: string;
+  total_price: number;
+  payment_status: string;
+  created_at: string;
+  branch_name: string;
+  reasons: TransferSuggestionReason[];
+}
+
+/** The orders a transfer may belong to, best first; q searches by code CS..., booking code, phone or name */
+export async function getTransferSuggestionsApi(id: number, q?: string) {
+  const params = new URLSearchParams();
+  if (q) params.set('q', q);
+  const query = params.toString();
+  return request<{ items: TransferSuggestion[]; receiving_branches: string[]; searched: boolean }>(
+    `/api/admin/unmatched-transfers/${id}/suggestions${query ? `?${query}` : ''}`
+  );
+}
+
 // ============================================================
 // ACTION ITEMS ("Đơn cần xử lý")
 // ============================================================

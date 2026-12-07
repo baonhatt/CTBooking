@@ -253,8 +253,9 @@ describe('order money rows', () => {
     const late = items.find((item) => item.id === 11);
 
     expect(late).toMatchObject({ reason: 'sepay_late_payment', reason_label: 'Tiền về sau hạn', amount_received: 100000, bank_ref: 'FT11' });
-    expect(late.details).toContain('Tiền về sau hạn');
-    expect(items.find((item) => item.id === 12)).toMatchObject({ reason: 'sepay_overpaid', reason_label: 'Chuyển dư tiền' });
+    // the reason column shows only why the money waits: no order code, amounts or reference repeated
+    expect(late.details).toBe('ngân hàng ghi nhận chuyển khoản sau 10 phút thanh toán');
+    expect(items.find((item) => item.id === 12)).toMatchObject({ reason: 'sepay_overpaid', reason_label: 'Chuyển dư tiền', details: '' });
     for (const dropped of ['booking_id', 'booking_code', 'branch_id']) expect(late).not.toHaveProperty(dropped);
   });
 
@@ -270,7 +271,25 @@ describe('order money rows', () => {
     expect(row).toMatchObject({ result: 'late', staff_id: 7 });
     expect(row.note).toBe('ngân hàng ghi nhận chuyển khoản sau 10 phút thanh toán | Đã hoàn tiền');
     const done: any[] = (await listOrderIssuesImpl(db, tables, { status: 'done' }, null)).items;
-    expect(done[0].resolved).toMatchObject({ by: 'Nhân viên A', how: 'handled' });
+    // the staff note shows once, in the result; the reason stays next to the label
+    expect(done[0].resolved).toMatchObject({ by: 'Nhân viên A', how: 'handled', note: 'Đã hoàn tiền' });
+    expect(done[0].details).toBe('ngân hàng ghi nhận chuyển khoản sau 10 phút thanh toán');
+  });
+
+  it('a duplicate and a wrong account get a short note; a closed row without a reason keeps the whole note as staff note', async () => {
+    const wrongAccount = 'tiền vào tài khoản 1071994439, khác tài khoản của chi nhánh (VRVPTH65408)';
+    insertRows(raw, 'payments', [
+      moneyRow(11, 1, 'duplicate'),
+      { ...moneyRow(12, 1, 'wrong_account'), result: 'matched', note: wrongAccount },
+      { ...moneyRow(13, 1, 'overpaid'), note: 'Hoàn phần dư | khách nhận đủ', resolved_at: recent(), staff_name: 'Nhân viên A' }
+    ]);
+
+    const open: any[] = (await listOrderIssuesImpl(db, tables, { status: 'open' }, null)).items;
+    const done: any[] = (await listOrderIssuesImpl(db, tables, { status: 'done' }, null)).items;
+
+    expect(open.find((item) => item.id === 11)).toMatchObject({ reason_label: 'Chuyển trùng', details: 'đơn đã thanh toán' });
+    expect(open.find((item) => item.id === 12)).toMatchObject({ details: 'TK chi nhánh: VRVPTH65408' });
+    expect(done[0]).toMatchObject({ details: '', resolved: { note: 'Hoàn phần dư | khách nhận đủ' } });
   });
 
   it('"Đã xử lý" with a refund stores amount, day and bank reference, and the done tab shows them', async () => {
