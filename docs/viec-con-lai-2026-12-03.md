@@ -66,7 +66,19 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - `c23bc799` Chi tiết đơn: mốc "Đã hủy" cho đơn đóng trước 0007 (lấy giờ cập nhật cuối, như ô Ngày hủy); 2 cột bằng nhau.
 - `03a637fe` modal khách hàng không còn thoáng hiện "Không tìm thấy khách hàng" khi đóng.
 - Preview: backend `880eef6d`, admin `8561c64b`. Live: backend `952cf163`, admin `da08a9d8`; `main` / `preview` = `48a470fd`. Quay lại: backend `2a0a522e`, admin `ae4046d0`.
-- Còn để ngỏ: form gói vé nên làm lại bố cục, form phim chỉnh nhỏ, form không cuộn tới ô lỗi (báo cáo `ra-form-phim-goi/bao-cao.md`, ảnh phác `ra-form-phim-goi/anh/phac-*`) — chờ user quyết.
+- Còn để ngỏ: form gói vé nên làm lại bố cục, form phim chỉnh nhỏ, form không cuộn tới ô lỗi (báo cáo `ra-form-phim-goi/bao-cao.md`, ảnh phác `ra-form-phim-goi/anh/phac-*`) — chờ user quyết. → Đã làm ở đợt dưới.
+
+**Đợt bố cục 3 — 07/12 tối, lên preview + live (user đồng ý)**, `bf5f9fc6..8cab3498`, admin + backend, không migration, không ghi DB:
+- `d32c68e8`, `f0219660` form gói vé và form phim bố cục mới; bấm Lưu khi thiếu ô thì cuộn và focus ô lỗi.
+- `cfe1a6bc` Bảng điều khiển:
+  - 5 thẻ đầu trang: doanh thu hôm nay / tháng, đơn hôm nay, việc cần xử lý, vé sắp hết hạn 3 ngày.
+  - "Phân tích doanh thu" Ngày / Tháng / Năm, có cột kỳ trước và doanh thu theo chi nhánh.
+  - Bỏ 2 biểu đồ cuối trang; ô chọn năm chuyển vào tab Năm.
+  - API mới `GET /api/admin/dashboard/today`, `/revenue-series` (doanh thu cần `dashboard.view_revenue`).
+- `d4e343d4` Chi tiết gói vé; `84a6fc81`, `dcdb0b31` Chi tiết voucher (hiệu quả lên đầu, "Lần dùng gần đây"); `32f708c4` soạn bài viết: khung cao theo nội dung, thanh công cụ dính.
+- `8cab3498` thẻ "Doanh thu mang về" của voucher đếm đơn đã thanh toán (không đếm lượt giữ chỗ của đơn chưa trả).
+- Preview: backend `88965501`, admin `d550939c`. Live: backend `ce474cf4`, admin `171f6c39`; `main` / `preview` = `8cab3498`. Quay lại: backend `952cf163`, admin `da08a9d8`.
+- Còn để ngỏ: bấm mã đơn trong "Lần dùng gần đây" chưa mở chi tiết đơn (cần cơ chế mở đơn từ trang khác); `getRevenueByMonth` / `revenue-month` không còn trang nào dùng, dọn đợt sau.
 
 ---
 
