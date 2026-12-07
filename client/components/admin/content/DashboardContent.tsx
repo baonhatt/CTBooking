@@ -2,32 +2,25 @@ import React from 'react';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/admin/common/EmptyState';
-import { VnDateInput, VnMonthInput } from '@/components/admin/common/VnDateInput';
 import { ADMIN_BTN_OUTLINE, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
 import {
-  Film,
   Package,
   Users,
-  CreditCard,
   TrendingUp,
-  TrendingDown,
   Loader2,
   RefreshCcw,
   Trophy,
   Activity,
-  CheckCircle2,
   Clock,
   Building2,
   Info
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { format, formatDistanceToNow } from 'date-fns';
-import { vi } from 'date-fns/locale';
-import { formatVnd, paymentMethodLabel } from '@/lib/format';
 import { BranchName } from '@/components/admin/BranchName';
+import type { DashboardToday, RevenueSeries, RevenueSeriesMode } from '@/lib/api';
+import { TodayCards, type ActionItemsCount } from '@/components/admin/dashboard/TodayCards';
+import { RevenueAnalysisCard } from '@/components/admin/dashboard/RevenueAnalysisCard';
 
 interface Metrics {
   totalMovies: number;
@@ -51,51 +44,24 @@ interface Metrics {
   customerRetention?: { newUsers: number; returningUsers: number };
 }
 
-// "2026-11-09" -> "09/11/2026"
-function formatDayLabel(value: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '');
-  return match ? match[3] + '/' + match[2] + '/' + match[1] : value;
-}
-
-// "2026-11" -> "11/2026"
-function formatMonthLabel(value: string) {
-  const match = /^(\d{4})-(\d{2})/.exec(value || '');
-  return match ? match[2] + '/' + match[1] : value;
-}
-
-// Short money amount for small spaces such as the donut centre:
-// 25717000 -> "25,7 triệu", 1250000000 -> "1,3 tỷ", 850000 -> "850.000 đ"
-function formatVndShort(amount: number) {
-  const one_decimal = (value: number) => value.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
-  // From 999.950.000 the amount would round to "1.000 triệu", so it is shown in tỷ instead
-  if (amount >= 999950000) return one_decimal(amount / 1000000000) + ' tỷ';
-  if (amount >= 1000000) return one_decimal(amount / 1000000) + ' triệu';
-  return formatVnd(amount);
-}
-
-// The text field of the day / month filter (focus ring kept as the native input had it)
-const DATE_FILTER_INPUT_CLASS =
-  'bg-white border border-slate-200 rounded-xl h-10 px-3 text-sm font-medium text-slate-700 shadow-sm group-hover:border-blue-300 transition-all outline-none focus-visible:ring-4 focus-visible:ring-blue-500/10 focus-visible:ring-offset-0';
-
 interface Props {
   metrics: Metrics;
-  selectedDate: string;
-  setSelectedDate: (date: string) => void;
-  dateRevenue: {
-    total: number;
-    count: number;
-    revenueByMethod: { cash: number; vietqr: number };
-  };
-  onApplyDateFilter: () => void;
-  dateFilterType: 'year' | 'day' | 'month';
-  setDateFilterType: (type: 'year' | 'day' | 'month') => void;
-  revenue7DaysData: Array<{ day: string; revenue: number }>;
+  today: DashboardToday | null;
+  actionItems: ActionItemsCount;
+  isTodayLoading: boolean;
+  series: RevenueSeries | null;
+  isSeriesLoading: boolean;
+  seriesMode: RevenueSeriesMode;
+  setSeriesMode: (mode: RevenueSeriesMode) => void;
+  seriesDay: string;
+  setSeriesDay: (day: string) => void;
+  seriesMonth: string;
+  setSeriesMonth: (month: string) => void;
   selectedYear: number;
   setSelectedYear: (year: number) => void;
-  revenueByMonthData: Array<{ month: number; revenue: number }>;
+  yearOptions: number[];
   isPageLoading?: boolean;
   isTopTicketsLoading?: boolean;
-  isRevenueLoading?: boolean;
   topPeriod: string;
   setTopPeriod: (period: string) => void;
   onRefresh: () => void;
@@ -107,19 +73,22 @@ interface Props {
 
 export default function DashboardContent({
   metrics,
-  selectedDate,
-  setSelectedDate,
-  dateRevenue,
-  onApplyDateFilter,
-  dateFilterType,
-  setDateFilterType,
-  revenue7DaysData,
+  today,
+  actionItems,
+  isTodayLoading,
+  series,
+  isSeriesLoading,
+  seriesMode,
+  setSeriesMode,
+  seriesDay,
+  setSeriesDay,
+  seriesMonth,
+  setSeriesMonth,
   selectedYear,
   setSelectedYear,
-  revenueByMonthData,
+  yearOptions,
   isPageLoading = false,
   isTopTicketsLoading = false,
-  isRevenueLoading = false,
   topPeriod,
   setTopPeriod,
   onRefresh,
@@ -137,205 +106,15 @@ export default function DashboardContent({
     </div>
   );
 
-  const colors = {
-    primary: '#5347CE',
-    secondary: '#887CFD',
-    accent: '#4896FE',
-    teal: '#16C8C7',
-    emerald: '#10b981'
-  };
-
-  const BarChart = ({
-    data,
-    max,
-    dataKey,
-    colorScheme = 'gradient'
-  }: {
-    data: Array<any>;
-    max?: number;
-    dataKey: string;
-    colorScheme?: 'gradient' | 'single';
-  }) => {
-    const values = data.map((d) => d[dataKey as keyof typeof d]);
-    const maxValue = Math.max(1, max ?? Math.max(1, ...values));
-    const minBarHeight = 8;
-    const barColors = [colors.primary, colors.secondary, colors.accent, colors.teal];
-
-    return (
-      <div className="w-full">
-        <div className="flex items-end justify-between gap-2 h-48 px-1">
-          {data.map((d, idx) => {
-            const value = d[dataKey as keyof typeof d];
-            const percentage = (value / maxValue) * 100;
-            // Ensure 0 is truly flat, and small values have a minimum visible height
-            const height = value === 0 ? 4 : Math.max(8, (percentage / 100) * 180);
-
-            return (
-              <div key={idx} className="flex flex-col items-center flex-1 max-w-16 group relative">
-                {/* Tooltip */}
-                <div className="opacity-0 group-hover:opacity-100 absolute -top-10 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-[11px] px-2 py-1.5 rounded-lg whitespace-nowrap transition-all duration-200 pointer-events-none z-20 shadow-xl border border-white/10 flex flex-col items-center mb-1">
-                  <span className="font-bold">{value.toLocaleString('vi-VN')} đ</span>
-                  <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-slate-900 rotate-45"></div>
-                </div>
-
-                <div
-                  style={{ height: `${height}px` }}
-                  className={`w-full max-w-10 rounded-t-lg transition-all duration-500 hover:brightness-110 cursor-pointer shadow-sm ${
-                    colorScheme === 'gradient' ? '' : 'bg-blue-600/80'
-                  }`}
-                >
-                  {colorScheme === 'gradient' && (
-                    <div
-                      className="w-full h-full rounded-t-lg"
-                      style={{
-                        background: `linear-gradient(to top, ${barColors[idx % barColors.length]}80, ${barColors[idx % barColors.length]})`
-                      }}
-                    />
-                  )}
-                </div>
-                <span className="text-[11px] mt-2 text-slate-400 font-bold">
-                  {d.day || d.month || d.label}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
-
-  // Only VietQR is shown (the user's decision of 02/12/2026): cash is left out of the chart and its total
-  const DonutChart = ({ data }: { data: { cash: number; vietqr: number } }) => {
-    const total = data.vietqr || 0;
-    if (total === 0)
-      return (
-        <div className="flex flex-col items-center justify-center h-24 w-24 rounded-full border-2 border-dashed border-slate-100 italic text-[11px] text-slate-300">
-          Chưa có dữ liệu
-        </div>
-      );
-
-    const segments = [
-      { key: 'VietQR', color: colors.teal, val: data.vietqr || 0 }
-    ].filter((s) => s.val > 0);
-
-    const circumference = 2 * Math.PI * 40;
-    let offset = 0;
-
-    return (
-      <div className="flex items-center gap-8">
-        <div className="relative w-28 h-28">
-          <svg className="w-full h-full" viewBox="0 0 100 100">
-            {segments.map((seg) => {
-              const percent = (seg.val / total) * 100;
-              const dashLength = (percent / 100) * circumference;
-              const currentOffset = offset;
-              offset += dashLength;
-              return (
-                <circle
-                  key={seg.key}
-                  cx="50"
-                  cy="50"
-                  r="40"
-                  fill="none"
-                  stroke={seg.color}
-                  strokeWidth="12"
-                  strokeDasharray={`${dashLength} ${circumference}`}
-                  strokeDashoffset={-currentOffset}
-                  transform="rotate(-90 50 50)"
-                  className="transition-all duration-1000 ease-out"
-                />
-              );
-            })}
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="text-[11px] uppercase font-bold text-slate-400">Tổng</span>
-            <span className="text-xs font-bold text-slate-900">{formatVndShort(total)}</span>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 gap-2.5">
-          {segments.map((seg) => (
-            <div key={seg.key} className="flex items-center gap-3">
-              <div className="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm" style={{ backgroundColor: seg.color }}></div>
-              <div className="flex flex-col">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wide leading-none mb-0.5">
-                  {seg.key}
-                </span>
-                <span className="text-xs font-bold text-slate-900 leading-none">{seg.val.toLocaleString('vi-VN')} đ</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  };
-
-  // The year figures of VietQR, the only payment method shown (the user's decision of 02/12/2026: cash is not shown,
-  // although the server still counts it). The VietQR row is picked by name; without one the figures are 0.
-  const yearPayment = metrics.paymentStats?.find((item) => item.method?.toLowerCase() === 'vietqr');
-
-  const monthNames = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12'];
-
-  const StatCard = ({ title, value, icon: Icon, color, trend, tooltip }: any) => (
-    <Card className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden group">
-      <CardContent className="p-6 relative">
-        <div className="flex items-start justify-between relative z-10">
-          <div className="space-y-1">
-            <div className="flex items-center gap-1">
-              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">{title}</p>
-              {tooltip && (
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Info className="w-3.5 h-3.5 text-slate-300 hover:text-blue-500 cursor-help transition-colors" />
-                    </TooltipTrigger>
-                    <TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal">
-                      <p className="text-xs text-slate-700">{tooltip}</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-              )}
-            </div>
-            {isPageLoading ? (
-              <Skeleton className="h-8 w-24 rounded-lg" />
-            ) : (
-              <div className="flex items-baseline gap-2">
-                <h3 className="text-2xl font-bold text-slate-900">
-                  {typeof value === 'number' ? value.toLocaleString('vi-VN') : value}
-                </h3>
-                {trend && (
-                  <span
-                    className={`text-[11px] font-bold flex items-center ${trend > 0 ? 'text-emerald-500' : 'text-slate-400'}`}
-                  >
-                    {trend > 0 ? <TrendingUp size={10} className="mr-0.5" /> : null}
-                    {trend}%
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-          <div
-            className={`p-3 rounded-xl group-hover:scale-110 transition-transform duration-300`}
-            style={{ backgroundColor: `${color}15` }}
-          >
-            <Icon className="w-5 h-5" style={{ color }} />
-          </div>
-        </div>
-        <div className="absolute -right-4 -bottom-4 opacity-5 pointer-events-none group-hover:scale-125 transition-transform duration-700">
-          <Icon size={100} style={{ color }} />
-        </div>
-      </CardContent>
-    </Card>
-  );
-
   return (
     <div className="space-y-6 font-sans">
       {/* Header section standardized */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
-        <div>
+      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3">
+        <div className="min-w-0">
           <h1 className="text-xl font-bold text-slate-800">Bảng điều khiển</h1>
-          <p className="mt-0.5 text-sm text-slate-500">Dữ liệu đã thanh toán • Số liệu lúc mở trang (bấm Làm mới để cập nhật)</p>
+          <p className="mt-0.5 text-sm text-slate-500">Doanh thu tính theo lúc khách trả tiền • Số liệu lúc mở trang (bấm Làm mới để cập nhật)</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 xl:shrink-0 xl:flex-nowrap">
           {/* Branch Selector */}
           {branches && branches.length > 0 && setSelectedBranchId && (
             <div className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 shadow-sm">
@@ -358,20 +137,6 @@ export default function DashboardContent({
             </div>
           )}
 
-          <select
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-            className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm focus:ring-2 focus:ring-blue-600/20 cursor-pointer outline-none"
-          >
-            {[0, 1, 2, 3].map((offset) => {
-              const y = new Date().getFullYear() - offset;
-              return (
-                <option key={y} value={y}>
-                  Năm {y}
-                </option>
-              );
-            })}
-          </select>
           <button onClick={onRefresh} className={`${ADMIN_BTN_OUTLINE} flex items-center gap-2`} title={ADMIN_TEXT.refresh}>
             <RefreshCcw size={16} className={isPageLoading ? 'animate-spin text-blue-600' : ''} />
             {ADMIN_TEXT.refresh}
@@ -379,235 +144,30 @@ export default function DashboardContent({
         </div>
       </div>
 
-      {/* Primary Metrics Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-        <StatCard
-          title={`Phim mới (${selectedYear})`}
-          value={metrics.totalMovies}
-          icon={Film}
-          color={colors.primary}
-          tooltip="Số phim được thêm vào trong năm (đang hoạt động)."
-        />
-        {/* TẠM ẨN ĐỒ CHƠI (20261110): khách chưa dùng module đồ chơi nên ẩn khỏi giao diện. API, DB và các file Toys* vẫn giữ nguyên. Tìm "TẠM ẨN ĐỒ CHƠI" để mở lại. */}
-        {/*
-        <StatCard
-          title={`Quà / Đồ chơi mới (${selectedYear})`}
-          value={metrics.totalToys}
-          icon={Package}
-          color={colors.secondary}
-          tooltip="Số lượng đồ chơi/quà tặng mới được cập nhật, đánh giá độ đa dạng sản phẩm phụ."
-        />
-        */}
-        <StatCard
-          title={`Khách hàng mới (${selectedYear})`}
-          value={metrics.totalUsers}
-          icon={Users}
-          color={colors.accent}
-          tooltip="Số khách hàng đăng ký tài khoản trong năm."
-        />
-        <StatCard
-          title={`Đơn đã thanh toán (${selectedYear})`}
-          value={metrics.totalTransactions}
-          icon={CreditCard}
-          color={colors.teal}
-          tooltip="Số đơn đã thanh toán trong năm."
-        />
-      </div>
+      {/* The numbers used every day */}
+      <TodayCards today={today} actionItems={actionItems} isLoading={isTodayLoading} />
 
       {/* Revenue and Top 5 side by side from 1280px; below that each takes the full width (at 1024 the Top 5 column
           was too narrow for a package name) */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-        {/* Revenue Focus Card */}
-        <Card className="xl:col-span-2 rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden flex flex-col relative">
-          {isRevenueLoading && <LoadingOverlay />}
-          <CardHeader className="p-6 border-b border-slate-50">
-            {/* Title and period buttons never break inside; when the card is narrow the buttons move to their own row */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-blue-50 text-blue-600 rounded-lg">
-                  <TrendingUp size={18} />
-                </div>
-                <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2 whitespace-nowrap">
-                  Phân tích doanh thu
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Info className="w-4 h-4 text-slate-400 hover:text-blue-500 cursor-help transition-colors" />
-                      </TooltipTrigger>
-                      <TooltipContent side="top" className="max-w-[250px] text-center font-normal normal-case tracking-normal">
-                        <p className="text-xs text-slate-700">Doanh thu theo ngày, tháng hoặc năm đã chọn.</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </h2>
-              </div>
-              <div className="flex bg-slate-100/80 p-1 rounded-xl items-center">
-                {[
-                  { id: 'day', label: 'Ngày' },
-                  { id: 'month', label: 'Tháng' },
-                  { id: 'year', label: 'Năm' }
-                ].map((btn) => (
-                  <button
-                    key={btn.id}
-                    onClick={() => {
-                      // Switching to day or month starts on today (Vietnam time), so the panel never shows the year figure under a day label
-                      const todayVn = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
-                      if (btn.id === 'day' && selectedDate.length !== 10) setSelectedDate(todayVn);
-                      if (btn.id === 'month' && selectedDate.length !== 7) setSelectedDate(todayVn.slice(0, 7));
-                      setDateFilterType(btn.id as any);
-                    }}
-                    className={`whitespace-nowrap px-4 py-1.5 rounded-lg text-[11px] font-bold tracking-wide transition-all duration-300 ${
-                      dateFilterType === btn.id
-                        ? 'bg-white text-blue-600 shadow-sm'
-                        : 'text-slate-400 hover:text-slate-600'
-                    }`}
-                  >
-                    {btn.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="p-8">
-            {dateFilterType !== 'year' && (
-              <div className="flex flex-wrap gap-4 items-end mb-8 animate-in fade-in slide-in-from-top-4 duration-300 bg-slate-50/50 p-4 rounded-xl border border-slate-100/50">
-                <div className="flex-1 min-w-[200px]">
-                  <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide mb-2 pl-1">
-                    Chọn thời gian
-                  </p>
-                  <div className="relative group">
-                    {/* Day mode: dd/mm/yyyy (value yyyy-mm-dd); month mode: mm/yyyy (value yyyy-mm) */}
-                    {dateFilterType === 'day' ? (
-                      <VnDateInput
-                        value={selectedDate}
-                        onChange={setSelectedDate}
-                        aria-label="Chọn ngày"
-                        inputClassName={DATE_FILTER_INPUT_CLASS}
-                      />
-                    ) : (
-                      <VnMonthInput
-                        value={selectedDate}
-                        onChange={setSelectedDate}
-                        aria-label="Chọn tháng"
-                        inputClassName={DATE_FILTER_INPUT_CLASS}
-                      />
-                    )}
-                  </div>
-                </div>
-                <Button
-                  onClick={onApplyDateFilter}
-                  className="bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-500/20 px-6 rounded-xl text-white font-semibold h-10 transition-all"
-                >
-                  Áp dụng bộ lọc
-                </Button>
-              </div>
-            )}
-
-            {/* Quick Insights when filter is hidden (fills the gap) */}
-            {dateFilterType === 'year' && (
-              <div className="mb-8 grid grid-cols-2 gap-4 animate-in fade-in zoom-in duration-500">
-                <div className="bg-slate-50/50 p-3 rounded-xl border border-slate-100 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center">
-                    <CreditCard size={18} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1">
-                      <p className="text-[11px] font-bold text-slate-400 uppercase">Doanh thu</p>
-                      <span className="text-[11px] font-medium text-slate-400">· {paymentMethodLabel('vietqr')}</span>
-                      <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3 h-3 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Doanh thu thanh toán qua {paymentMethodLabel('vietqr')} trong năm {selectedYear}.</p></TooltipContent></Tooltip></TooltipProvider>
-                    </div>
-                    <p className="text-sm font-bold text-slate-900">
-                      {metrics.revenue_hidden ? '—' : (yearPayment?.revenue ?? 0).toLocaleString('vi-VN') + ' đ'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50/50 p-3 rounded-xl border border-slate-100 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
-                    <Users size={18} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1">
-                      <p className="text-[11px] font-bold text-slate-400 uppercase">Số đơn</p>
-                      <span className="text-[11px] font-medium text-slate-400">· {paymentMethodLabel('vietqr')}</span>
-                      <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3 h-3 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Số đơn thanh toán qua {paymentMethodLabel('vietqr')} trong năm {selectedYear}.</p></TooltipContent></Tooltip></TooltipProvider>
-                    </div>
-                    <p className="text-sm font-bold text-slate-900">
-                      {(yearPayment?.count || 0).toLocaleString('vi-VN')} <span className="text-[11px] text-slate-400">đơn</span>
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-col md:flex-row items-center justify-between gap-12 py-4">
-              <div className="space-y-4 text-center md:text-left flex-1">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-center md:justify-start gap-1">
-                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">
-                      Của{' '}
-                      {dateFilterType === 'day'
-                        ? 'ngày ' + formatDayLabel(selectedDate)
-                        : dateFilterType === 'month'
-                          ? 'tháng ' + formatMonthLabel(selectedDate)
-                          : 'năm ' + selectedYear}
-                    </p>
-                    <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3.5 h-3.5 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Tổng doanh thu trong khoảng thời gian đã chọn.</p></TooltipContent></Tooltip></TooltipProvider>
-                  </div>
-                  <div className="text-4xl font-bold text-slate-900">
-                    {metrics.revenue_hidden ? (
-                      <span className="text-base font-bold text-slate-400">Không có quyền xem doanh thu</span>
-                    ) : isRevenueLoading ? (
-                      <Skeleton className="h-12 w-48 rounded-xl" />
-                    ) : (
-                      `${dateRevenue.total.toLocaleString('vi-VN')} đ`
-                    )}
-                  </div>
-                  <div className="flex gap-2 justify-center md:justify-start">
-                    {!metrics.revenue_hidden && (
-                      <p className="text-xs font-bold text-blue-600 bg-blue-50 inline-flex px-3 py-1 rounded-full">
-                        {dateRevenue.count} đơn đã thanh toán
-                      </p>
-                    )}
-                    {dateFilterType === 'year' && metrics.voucherImpact !== undefined && metrics.voucherImpact > 0 && (
-                      <p className="text-xs font-bold text-rose-600 bg-rose-50 inline-flex px-3 py-1 rounded-full" title="Tổng tiền đã giảm cho khách">
-                        Giảm giá {metrics.voucherImpact.toLocaleString('vi-VN')} đ
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {dateFilterType === 'year' && metrics.revenueBreakdown && (
-                  <div className="pt-4 border-t border-slate-100 flex gap-6 text-left shrink-0 max-w-full flex-wrap">
-                    <div>
-                      <div className="flex items-center gap-1">
-                        <p className="text-[11px] font-bold text-slate-400 uppercase">Vé phim</p>
-                        <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3 h-3 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Doanh thu từ gói vé xem phim.</p></TooltipContent></Tooltip></TooltipProvider>
-                      </div>
-                      <p className="text-sm font-bold text-slate-800">{metrics.revenueBreakdown.movie.toLocaleString('vi-VN')} đ</p>
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-1">
-                        <p className="text-[11px] font-bold text-slate-400 uppercase">Vé VR</p>
-                        <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3 h-3 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Doanh thu từ gói VR.</p></TooltipContent></Tooltip></TooltipProvider>
-                      </div>
-                      <p className="text-sm font-bold text-slate-800">{metrics.revenueBreakdown.vr.toLocaleString('vi-VN')} đ</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="flex flex-col items-center">
-                <div className="flex items-center gap-1 mb-3">
-                  <p className="text-[11px] font-bold text-slate-400">Tỷ trọng phương thức thanh toán</p>
-                  <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-3.5 h-3.5 text-slate-300 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[200px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Phân bố doanh thu theo phương thức thanh toán.</p></TooltipContent></Tooltip></TooltipProvider>
-                </div>
-                <div className="scale-110">
-                  <DonutChart data={dateRevenue.revenueByMethod} />
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        {/* Revenue per day / month / year against the period before */}
+        <div className="min-w-0 xl:col-span-2">
+          <RevenueAnalysisCard
+            canViewRevenue={canViewRevenue && !metrics.revenue_hidden}
+            mode={seriesMode}
+            onModeChange={setSeriesMode}
+            day={seriesDay}
+            onDayChange={setSeriesDay}
+            month={seriesMonth}
+            onMonthChange={setSeriesMonth}
+            year={selectedYear}
+            onYearChange={setSelectedYear}
+            yearOptions={yearOptions}
+            series={series}
+            isLoading={isSeriesLoading}
+            showBranchSplit={selectedBranchId === 'all' && branches.length > 1}
+          />
+        </div>
 
         {/* Top Ticket Packages Period Filtered: as tall as its list (not stretched to the revenue card beside it) */}
         <Card className="rounded-xl border border-slate-200 bg-white shadow-sm flex flex-col relative xl:self-start">
@@ -627,9 +187,6 @@ export default function DashboardContent({
                   </Tooltip>
                 </TooltipProvider>
               </CardTitle>
-              <span className="whitespace-nowrap text-[11px] font-bold bg-amber-100 text-amber-700 px-2 py-1 rounded-md">
-                Theo {topPeriod === 'week' ? 'tuần' : topPeriod === 'month' ? 'tháng' : 'năm'}
-              </span>
             </div>
 
             <div className="flex bg-amber-50/50 p-1 rounded-xl items-center">
@@ -1083,49 +640,6 @@ export default function DashboardContent({
           </div>
         </Card>
       </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 pt-4">
-        {/* 7-DAY BAR CHART */}
-        <Card className="rounded-xl border border-slate-200 bg-white shadow-sm p-8 space-y-8 flex flex-col justify-between">
-          <div className="flex justify-between items-center">
-            <div>
-              <h3 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-                Doanh thu 7 ngày gần nhất
-                <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-4 h-4 text-slate-400 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[250px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Doanh thu từng ngày trong 7 ngày gần nhất.</p></TooltipContent></Tooltip></TooltipProvider>
-              </h3>
-            </div>
-            <Badge className="bg-emerald-100 text-emerald-700 border-none shadow-none text-[11px] font-bold rounded-lg px-3 py-1">
-              Số liệu lúc mở trang
-            </Badge>
-          </div>
-          <BarChart data={revenue7DaysData} dataKey="revenue" colorScheme="gradient" />
-        </Card>
-
-        {/* MONTHLY CHART FULL WIDTH */}
-        <Card className="rounded-xl border border-slate-200 bg-white shadow-sm p-8 space-y-8 flex flex-col justify-between">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-            <div className="space-y-1">
-              <h3 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-                Doanh thu năm {selectedYear}
-                <TooltipProvider><Tooltip><TooltipTrigger asChild><Info className="w-4 h-4 text-slate-400 hover:text-blue-500 cursor-help transition-colors" /></TooltipTrigger><TooltipContent side="top" className="max-w-[250px] text-center font-normal normal-case tracking-normal"><p className="text-[11px] text-slate-700">Doanh thu từng tháng trong năm, để thấy tháng cao điểm và thấp điểm.</p></TooltipContent></Tooltip></TooltipProvider>
-              </h3>
-              <p className="text-xs text-slate-400 font-bold pl-1">
-                Doanh thu theo tháng
-              </p>
-            </div>
-          </div>
-          <BarChart
-            data={revenueByMonthData.map((d) => ({
-              ...d,
-              label: monthNames[d.month - 1]
-            }))}
-            dataKey="revenue"
-            colorScheme="single"
-            max={Math.max(...revenueByMonthData.map((d) => d.revenue), 1000000)}
-          />
-        </Card>
-      </div>
-
-
     </div>
   );
 }

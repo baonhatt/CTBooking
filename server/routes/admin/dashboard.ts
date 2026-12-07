@@ -90,17 +90,17 @@ import * as schema from '../../../shared/schema';
 // Vietnam wall clock. A row whose date cannot be read gives NULL and is left out, as the JS version skipped it.
 
 /** The paid time of an order (paid_at, or created_at for old rows), like revenueInstant(). Empty text counts as missing. */
-function sqlRevenueInstant(bookingsTable: any) {
+export function sqlRevenueInstant(bookingsTable: any) {
   return sql`coalesce(nullif(${bookingsTable.paid_at}, ''), nullif(${bookingsTable.created_at}, ''))`;
 }
 
 /** strftime on a stored date, in Vietnam time. */
-function sqlVnFormat(format: string, column: any) {
+export function sqlVnFormat(format: string, column: any) {
   return sql`strftime(${format}, ${column}, '+7 hours')`;
 }
 
 /** Sum of a money column, 0 when there are no rows (Number(x || 0) per row in the JS version). */
-function sqlMoneySum(column: any) {
+export function sqlMoneySum(column: any) {
   return sql<number>`coalesce(sum(coalesce(${column}, 0)), 0)`;
 }
 
@@ -110,10 +110,22 @@ function sqlMethodSum(bookingsTable: any, method: 'cash' | 'vietqr') {
   return sql<number>`coalesce(sum(case when lower(${bookingsTable.payment_method}) = ${methodWord} then coalesce(${bookingsTable.total_price}, 0) else 0 end), 0)`;
 }
 
-function buildBranchBookingCondition(bookingsTable: any, restrictToBranchIds: number[] | null | undefined) {
+export function buildBranchBookingCondition(bookingsTable: any, restrictToBranchIds: number[] | null | undefined) {
   if (restrictToBranchIds === null || restrictToBranchIds === undefined) return undefined;
   if (restrictToBranchIds.length === 0) return sql`1 = 0`;
   return inArray(bookingsTable.branch_id, restrictToBranchIds);
+}
+
+/**
+ * The VR part of one order: what its VR lines charged (line_total, after their share of the voucher; the lines of an
+ * order add up to its total), kept between 0 and the order total. Used inside a select on the bookings table.
+ */
+export function sqlVrPartOfOrder(bookingsTable: any) {
+  const lines = schema.booking_items;
+  const total = sql`coalesce(${bookingsTable.total_price}, 0)`;
+  const lineSum = sql`(select sum(${lines.line_total}) from ${lines}
+    where ${lines.booking_id} = ${bookingsTable.id} and ${lines.package_type} = 'vr')`;
+  return sql`min(max(coalesce(${lineSum}, 0), 0), ${total})`;
 }
 
 function buildBranchMovieCondition(moviesTable: any, restrictToBranchIds: number[] | null | undefined) {
@@ -434,11 +446,8 @@ export async function getDashboardMetricsImpl(
       // Movie / VR split of the paid revenue, summed by the database.
       // VR part of an order = what its VR lines charged (line_total, after their share of the voucher; the lines of
       // an order add up to its total). The part is kept between 0 and the order total.
-      const lines = schema.booking_items;
       const total = sql`coalesce(${tables.bookings.total_price}, 0)`;
-      const lineSum = sql`(select sum(${lines.line_total}) from ${lines}
-        where ${lines.booking_id} = ${tables.bookings.id} and ${lines.package_type} = 'vr')`;
-      const vrPart = sql`min(max(coalesce(${lineSum}, 0), 0), ${total})`;
+      const vrPart = sqlVrPartOfOrder(tables.bookings);
       const [row] = await anyDb
         .select({ total: sql<number>`coalesce(sum(${total}), 0)`, vr: sql<number>`coalesce(sum(${vrPart}), 0)` })
         .from(tables.bookings)

@@ -10,6 +10,7 @@ import {
   getRevenue7DaysImpl,
   getRevenueByMonthImpl
 } from '../../../../server/routes/admin/dashboard';
+import { getDashboardTodayImpl, getRevenueSeriesImpl } from '../../../../server/routes/admin/dashboard-daily';
 
 type Variables = { staffId?: number; staffEmail?: string; staffFullname?: string; isSuperAdmin?: boolean; staffPermissions?: Array<{ module: string; action: string }>; staffBranchIds?: number[]; };
 const dashboardRouter = new Hono<{ Bindings: any; Variables: Variables }>();
@@ -167,6 +168,70 @@ dashboardRouter.get(
       );
 
       return c.json(r);
+    } catch (err: any) {
+      return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+    }
+  }
+);
+
+// ============================================================
+// DAY-TO-DAY NUMBERS (cards at the top, "Phân tích doanh thu")
+// ============================================================
+
+/** Super Admin, or staff with dashboard.view_revenue: the same rule as the metrics above */
+function canViewRevenueOf(c: Context) {
+  const staffPermissions = (c.get('staffPermissions') as Array<{ module: string; action: string }> | undefined) || [];
+  return (
+    c.get('isSuperAdmin') === true ||
+    staffPermissions.some(
+      (permission) =>
+        (permission.module === 'dashboard' || permission.module === '*') &&
+        (permission.action === 'view_revenue' || permission.action === '*')
+    )
+  );
+}
+
+/** The branch picked on the screen (?branch_id=), kept inside the branches the staff member may see */
+function branchIdsOf(c: Context) {
+  const branchIdParam = c.req.query('branch_id');
+  const branchId = branchIdParam && branchIdParam !== 'all' ? Number(branchIdParam) : undefined;
+  const restrictBranchIds = getRestrictBranchIds(c);
+  if (branchId === undefined || Number.isNaN(branchId)) return restrictBranchIds;
+  return restrictBranchIds ? restrictBranchIds.filter((id) => id === branchId) : [branchId];
+}
+
+dashboardRouter.get('/api/admin/dashboard/today', requireStaffAuth, requirePermission('dashboard', 'view'), async (c) => {
+  try {
+    const db = drizzle(c.env.cinema_db, { schema });
+    const result = await getDashboardTodayImpl(db, { bookings: schema.bookings, branches: schema.branches }, branchIdsOf(c), {
+      canViewRevenue: canViewRevenueOf(c)
+    });
+    return c.json(result);
+  } catch (err: any) {
+    return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+  }
+});
+
+dashboardRouter.get(
+  '/api/admin/dashboard/revenue-series',
+  requireStaffAuth,
+  requirePermission('dashboard', 'view_revenue'),
+  async (c) => {
+    try {
+      const db = drizzle(c.env.cinema_db, { schema });
+      const yearParam = Number(c.req.query('year'));
+      const result = await getRevenueSeriesImpl(
+        db,
+        { bookings: schema.bookings, branches: schema.branches },
+        {
+          mode: c.req.query('mode'),
+          date: c.req.query('date'),
+          month: c.req.query('month'),
+          year: Number.isInteger(yearParam) && yearParam > 0 ? yearParam : undefined,
+          branchIds: branchIdsOf(c)
+        }
+      );
+      return c.json(result);
     } catch (err: any) {
       return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
     }

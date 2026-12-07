@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import dashboardRouter from './dashboard.router';
 import { getDashboardMetricsImpl } from '../../../../server/routes/admin/dashboard';
+import { getDashboardTodayImpl, getRevenueSeriesImpl } from '../../../../server/routes/admin/dashboard-daily';
 
 // The guards are tested elsewhere. Here they copy the staff member from test headers into the context.
 vi.mock('../../middleware', () => ({
@@ -25,6 +26,11 @@ vi.mock('../../middleware', () => ({
 vi.mock('../../../../server/routes/admin/dashboard', async (importOriginal) => ({
   ...(await importOriginal<any>()),
   getDashboardMetricsImpl: vi.fn(async () => ({ ok: true }))
+}));
+
+vi.mock('../../../../server/routes/admin/dashboard-daily', () => ({
+  getDashboardTodayImpl: vi.fn(async () => ({ ok: true })),
+  getRevenueSeriesImpl: vi.fn(async () => ({ ok: true }))
 }));
 
 const env = { cinema_db: {} };
@@ -64,5 +70,40 @@ describe('GET /api/admin/dashboard/metrics: who gets the money fields', () => {
   it('staff with no permissions do not', async () => {
     await metrics({});
     expect(canViewRevenueSentToImpl()).toEqual({ canViewRevenue: false });
+  });
+});
+
+describe('GET /api/admin/dashboard/today', () => {
+  function today(headers: Record<string, string>, query = '') {
+    return dashboardRouter.request('/api/admin/dashboard/today' + query, { method: 'GET', headers }, env, executionContext);
+  }
+  const callOfToday = () => (getDashboardTodayImpl as any).mock.calls[0];
+
+  it('sends the revenue right like the metrics do', async () => {
+    await today({ 'x-test-permissions': 'dashboard:view' });
+    expect(callOfToday()[3]).toEqual({ canViewRevenue: false });
+    vi.clearAllMocks();
+    await today({ 'x-test-permissions': 'dashboard:view,dashboard:view_revenue' });
+    expect(callOfToday()[3]).toEqual({ canViewRevenue: true });
+  });
+
+  it('keeps the picked branch inside the staff branches', async () => {
+    // The mocked guard gives this staff member no branch at all, so a picked branch leaves nothing
+    await today({ 'x-test-permissions': 'dashboard:view' }, '?branch_id=2');
+    expect(callOfToday()[2]).toEqual([]);
+  });
+});
+
+describe('GET /api/admin/dashboard/revenue-series', () => {
+  it('passes the mode, the period and the branch to the series', async () => {
+    const response = await dashboardRouter.request(
+      '/api/admin/dashboard/revenue-series?mode=year&year=2025&branch_id=all',
+      { method: 'GET', headers: { 'x-test-super': '1' } },
+      env,
+      executionContext
+    );
+    expect(response.status).toBe(200);
+    const args = (getRevenueSeriesImpl as any).mock.calls[0][2];
+    expect(args).toMatchObject({ mode: 'year', year: 2025 });
   });
 });

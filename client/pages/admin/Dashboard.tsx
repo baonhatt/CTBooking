@@ -3,21 +3,33 @@ import AdminLayout from '@/admin/layouts/AdminLayout';
 import DashboardContent from '@/components/admin/content/DashboardContent';
 import {
   getDashboardMetrics,
-  getRevenueByDate,
-  getRevenue7Days,
-  getRevenueByMonth,
-  getAdminBranchOptions
+  getDashboardToday,
+  getRevenueSeries,
+  getActionItemsCountApi,
+  getAdminBranchOptions,
+  type DashboardToday,
+  type RevenueSeries,
+  type RevenueSeriesMode
 } from '@/lib/api';
+import type { ActionItemsCount } from '@/components/admin/dashboard/TodayCards';
 import { useStaffStore } from '@/store/staffStore';
 import { useStaffPermission } from '@/hooks/useStaffPermission';
 import { useNavigate } from 'react-router-dom';
+
+/** Today in Vietnam as "YYYY-MM-DD" (the browser may be in another time zone) */
+function vnToday() {
+  return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/** The years offered in the "Năm" view: this year and the 3 before */
+const YEAR_CHOICES = 4;
 
 export default function DashboardPage() {
   const navigate = useNavigate();
   const staff = useStaffStore((state) => state.staff);
   const clearStaff = useStaffStore((state) => state.clearStaff);
   const canViewRevenue = useStaffPermission('dashboard', 'view_revenue');
-  const canViewBranches = useStaffPermission('branches', 'view');
+  const canSeeActionItems = useStaffPermission('transactions', 'view');
   const [activeTab, setActiveTab] = useState('dashboard');
   const [metrics, setMetrics] = useState<any>({
     totalMovies: 0,
@@ -34,38 +46,34 @@ export default function DashboardPage() {
     bookingHours: Array(24).fill(0)
   });
 
-  // Master Year Filter (with localStorage)
+  // The year of the "Năm" view, of the Top 5 "Năm" tab and of the lower half (kept between visits)
+  const currentYear = Number(vnToday().slice(0, 4));
+  const yearOptions = Array.from({ length: YEAR_CHOICES }, (_, offset) => currentYear - offset);
   const [selectedYear, setSelectedYear] = useState<number>(() => {
-    const current_year = new Date().getFullYear();
     const stored = localStorage.getItem('dashboard_selected_year');
     const parsed_year = stored !== null && /^\d{4}$/.test(stored.trim()) ? Number(stored) : NaN;
-    return Number.isInteger(parsed_year) && parsed_year >= 2020 && parsed_year <= current_year + 1 ? parsed_year : current_year;
+    return Number.isInteger(parsed_year) && parsed_year >= 2020 && parsed_year <= currentYear + 1 ? parsed_year : currentYear;
   });
 
-  // Save to localStorage when year changes
   useEffect(() => {
     localStorage.setItem('dashboard_selected_year', String(selectedYear));
   }, [selectedYear]);
 
-  // Date picker state
-  const [selectedDate, setSelectedDate] = useState<string>('');
-  const [dateFilterType, setDateFilterType] = useState<'year' | 'day' | 'month'>('year');
-  const [dateRevenue, setDateRevenue] = useState({
-    total: 0,
-    count: 0,
-    revenueByMethod: { cash: 0, vietqr: 0 }
-  });
+  // "Phân tích doanh thu": the view and the chosen day / month (today and this month when the page opens)
+  const [seriesMode, setSeriesMode] = useState<RevenueSeriesMode>('month');
+  const [seriesDay, setSeriesDay] = useState<string>(() => vnToday());
+  const [seriesMonth, setSeriesMonth] = useState<string>(() => vnToday().slice(0, 7));
+  const [series, setSeries] = useState<RevenueSeries | null>(null);
+  const [isSeriesLoading, setIsSeriesLoading] = useState(false);
 
-  // 7-day chart state
-  const [revenue7DaysData, setRevenue7DaysData] = useState<Array<{ day: string; revenue: number }>>([]);
-
-  // Monthly chart state (removed - will use selectedYear)
-  const [revenueByMonthData, setRevenueByMonthData] = useState<Array<{ month: number; revenue: number }>>([]);
+  // The cards at the top
+  const [today, setToday] = useState<DashboardToday | null>(null);
+  const [actionItems, setActionItems] = useState<ActionItemsCount>(null);
+  const [isTodayLoading, setIsTodayLoading] = useState(true);
 
   // Specific Loading States
   const [isPageLoading, setIsPageLoading] = useState(true);
   const [isTopTicketsLoading, setIsTopTicketsLoading] = useState(false);
-  const [isRevenueLoading, setIsRevenueLoading] = useState(false);
 
   // Period for top tickets
   const [topPeriod, setTopPeriod] = useState<string>('week');
@@ -154,92 +162,55 @@ export default function DashboardPage() {
     })();
   }, [topPeriod, selectedYear, refreshKey, selectedBranchId]);
 
-  // Load revenue for selected year on mount or refresh
+  // The cards at the top: today's numbers (every refresh and branch change) and the open action items
   useEffect(() => {
-    if (!canViewRevenue) return;
+    let isCancelled = false;
     (async () => {
       try {
-        setIsRevenueLoading(true);
-        const data = await getRevenueByDate(undefined, 'paid', selectedYear, selectedBranchId);
-        setDateRevenue({ total: data.total, count: data.count, revenueByMethod: data.revenueByMethod });
+        setIsTodayLoading(true);
+        const [todayData, actionData] = await Promise.all([
+          getDashboardToday(selectedBranchId),
+          canSeeActionItems ? getActionItemsCountApi() : Promise.resolve(null)
+        ]);
+        if (isCancelled) return;
+        setToday(todayData);
+        setActionItems(actionData);
+        markLoaded('số liệu hôm nay');
+      } catch (err) {
+        console.error('Failed to load today numbers:', err);
+        if (!isCancelled) markFailed('số liệu hôm nay');
+      } finally {
+        if (!isCancelled) setIsTodayLoading(false);
+      }
+    })();
+    return () => {
+      isCancelled = true;
+    };
+  }, [refreshKey, selectedBranchId, canSeeActionItems]);
+
+  // "Phân tích doanh thu": loaded again when the view, the period, the branch or Làm mới changes
+  const seriesPeriod = seriesMode === 'day' ? seriesDay : seriesMode === 'month' ? seriesMonth : String(selectedYear);
+  useEffect(() => {
+    if (!canViewRevenue) return;
+    let isCancelled = false;
+    (async () => {
+      try {
+        setIsSeriesLoading(true);
+        const data = await getRevenueSeries(seriesMode, seriesPeriod, selectedBranchId);
+        if (isCancelled) return;
+        setSeries(data);
         markLoaded('doanh thu');
       } catch (err) {
-        console.error('Failed to load date revenue:', err);
-        markFailed('doanh thu');
+        console.error('Failed to load revenue series:', err);
+        if (!isCancelled) markFailed('doanh thu');
       } finally {
-        setIsRevenueLoading(false);
+        if (!isCancelled) setIsSeriesLoading(false);
       }
     })();
-  }, [selectedYear, refreshKey, selectedBranchId, canViewRevenue]);
-
-  // Handle date filter apply
-  const handleApplyDateFilter = async () => {
-    if (!canViewRevenue) return;
-    try {
-      setIsRevenueLoading(true);
-      if (dateFilterType === 'year') {
-        const data = await getRevenueByDate(undefined, 'paid', selectedYear, selectedBranchId);
-        setDateRevenue({ total: data.total, count: data.count, revenueByMethod: data.revenueByMethod });
-      } else if (dateFilterType === 'day') {
-        const data = await getRevenueByDate(selectedDate, 'paid', selectedYear, selectedBranchId);
-        setDateRevenue({ total: data.total, count: data.count, revenueByMethod: data.revenueByMethod });
-      } else if (dateFilterType === 'month') {
-        const [year, month] = selectedDate.split('-');
-        const data = await getRevenueByMonth(parseInt(year), parseInt(month), 'paid', selectedBranchId);
-        if ('total' in data) {
-          setDateRevenue({
-            total: data.total,
-            count: data.count,
-            revenueByMethod: (data as any).revenueByMethod || { cash: 0, vietqr: 0 }
-          });
-        }
-      }
-    } catch (err) {
-      console.error('Failed to apply date filter:', err);
-      markFailed('doanh thu');
-    } finally {
-      setIsRevenueLoading(false);
-    }
-  };
-
-  // Choosing the day or month view (which starts on today) loads that period straight away
-  useEffect(() => {
-    if (dateFilterType !== 'year' && selectedDate) handleApplyDateFilter();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dateFilterType, selectedDate]);
-
-  // Load 7-day revenue for selected year
-  useEffect(() => {
-    if (!canViewRevenue) return;
-
-    (async () => {
-      try {
-        const data = await getRevenue7Days(selectedYear, selectedBranchId);
-        setRevenue7DaysData(data.data);
-        markLoaded('doanh thu 7 ngày');
-      } catch (err) {
-        console.error('Failed to load 7-day revenue:', err);
-        markFailed('doanh thu 7 ngày');
-      }
-    })();
-  }, [selectedYear, refreshKey, selectedBranchId, canViewRevenue]);
-
-  // Load monthly revenue when selectedYear or refreshKey changes
-  useEffect(() => {
-    if (!canViewRevenue) return;
-    (async () => {
-      try {
-        const data = await getRevenueByMonth(selectedYear, undefined, 'paid', selectedBranchId);
-        if ('data' in data) {
-          setRevenueByMonthData(data.data);
-        }
-        markLoaded('doanh thu theo tháng');
-      } catch (err) {
-        console.error('Failed to load monthly revenue:', err);
-        markFailed('doanh thu theo tháng');
-      }
-    })();
-  }, [selectedYear, refreshKey, selectedBranchId, canViewRevenue]);
+    return () => {
+      isCancelled = true;
+    };
+  }, [seriesMode, seriesPeriod, refreshKey, selectedBranchId, canViewRevenue]);
 
   const handleLogout = () => {
     clearStaff();
@@ -263,22 +234,25 @@ export default function DashboardPage() {
       )}
       <DashboardContent
         metrics={metrics}
-        selectedDate={selectedDate}
-        setSelectedDate={setSelectedDate}
-        dateRevenue={dateRevenue}
-        onApplyDateFilter={handleApplyDateFilter}
-        dateFilterType={dateFilterType}
-        setDateFilterType={setDateFilterType}
-        revenue7DaysData={revenue7DaysData}
+        today={today}
+        actionItems={actionItems}
+        isTodayLoading={isTodayLoading}
+        series={series}
+        isSeriesLoading={isSeriesLoading}
+        seriesMode={seriesMode}
+        setSeriesMode={setSeriesMode}
+        seriesDay={seriesDay}
+        setSeriesDay={setSeriesDay}
+        seriesMonth={seriesMonth}
+        setSeriesMonth={setSeriesMonth}
         selectedYear={selectedYear}
         setSelectedYear={setSelectedYear}
-        revenueByMonthData={revenueByMonthData}
+        yearOptions={yearOptions}
         isPageLoading={isPageLoading}
         isTopTicketsLoading={isTopTicketsLoading}
         branches={branches}
         selectedBranchId={selectedBranchId}
         setSelectedBranchId={setSelectedBranchId}
-        isRevenueLoading={isRevenueLoading}
         topPeriod={topPeriod}
         setTopPeriod={setTopPeriod}
         onRefresh={handleRefresh}

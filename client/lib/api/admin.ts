@@ -141,6 +141,53 @@ export async function getRevenueByMonth(
   }>(`/api/admin/dashboard/revenue-month?${params.toString()}`);
 }
 
+/** The cards at the top of the dashboard (revenue only with the view_revenue right) */
+export type DashboardToday = {
+  date: string;
+  orders_today: { paid: number; pending: number; tickets: number };
+  expiring_soon: { days: number; orders: number; tickets: number; first_expiry: string | null };
+  revenue_hidden?: boolean;
+  revenue?: {
+    today: number;
+    yesterday: number;
+    month: number;
+    previous_month: number;
+    previous_month_from: string;
+    previous_month_to: string;
+  };
+};
+
+export async function getDashboardToday(branch_id?: number | 'all' | null) {
+  const params = new URLSearchParams();
+  if (branch_id) params.append('branch_id', String(branch_id));
+  return request<DashboardToday>(`/api/admin/dashboard/today?${params.toString()}`);
+}
+
+export type RevenueSeriesMode = 'day' | 'month' | 'year';
+
+/** "Phân tích doanh thu": the bars (revenue null = still to come) and the totals of the chosen period */
+export type RevenueSeries = {
+  mode: RevenueSeriesMode;
+  from: string;
+  to: string;
+  total: number;
+  orders: number;
+  discount: number;
+  split: { movie: number; vr: number };
+  previous: { from: string; to: string; total: number; orders: number };
+  points: Array<{ key: string; revenue: number | null; orders: number; previous_revenue: number | null }>;
+  by_branch: Array<{ branch_id: number | null; branch_name: string; revenue: number; orders: number }>;
+};
+
+/** period: "YYYY-MM-DD" for day, "YYYY-MM" for month, "YYYY" for year */
+export async function getRevenueSeries(mode: RevenueSeriesMode, period: string, branch_id?: number | 'all' | null) {
+  const params = new URLSearchParams();
+  params.append('mode', mode);
+  params.append(mode === 'day' ? 'date' : mode, period);
+  if (branch_id) params.append('branch_id', String(branch_id));
+  return request<RevenueSeries>(`/api/admin/dashboard/revenue-series?${params.toString()}`);
+}
+
 export async function getTransactionById(id: number) {
   return request<{
     id: number;
