@@ -43,6 +43,8 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import { request } from '@/lib/api/http';
+import { useQuery } from '@tanstack/react-query';
+import { roleDisplayName } from '@/pages/admin/roleConstants';
 import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import { useStaffStore } from '@/store/staffStore';
 import { performLogout } from '@/lib/auth-utils';
@@ -51,6 +53,8 @@ import { UNMATCHED_TRANSFERS_CHANGED_EVENT } from '@/components/admin/content/Un
 
 // How often the sidebar asks for the number of things staff must handle (the red alert, see ActionItemsContent)
 const UNMATCHED_COUNT_REFRESH_MS = 60 * 1000;
+// How long the role names under the staff name are reused before they are asked again
+const STAFF_ROLE_STALE_MS = 5 * 60 * 1000;
 
 
 
@@ -140,6 +144,16 @@ export default function AdminLayout({
 
   const staffEmail = staff?.email || 'Nhân viên';
   const staffName = staff?.fullname || staffEmail;
+  // The role under the name: the stored session only knows "super admin or not", the role names come from the server
+  // (same query as the profile page, so the two share one request)
+  const { data: meData } = useQuery({
+    queryKey: ['staff-me'],
+    queryFn: () => request<{ roleNames?: string[] }>('/api/admin/auth/me'),
+    enabled: !isSuperAdmin,
+    staleTime: STAFF_ROLE_STALE_MS
+  });
+  const roleNames = (meData?.roleNames || []).map(roleDisplayName);
+  const roleLabel = isSuperAdmin ? 'Siêu quản trị' : roleNames.length > 0 ? roleNames.join(', ') : 'Nhân viên';
 
   const menuGroups: SidebarMenuGroup[] = [
     {
@@ -590,8 +604,11 @@ export default function AdminLayout({
                   <span className="text-sm font-bold text-slate-800 group-hover:text-blue-600 transition-colors">
                     {staffName}
                   </span>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
-                    {isSuperAdmin ? 'Siêu quản trị' : 'Nhân viên'}
+                  <span
+                    className="max-w-[180px] truncate text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded"
+                    title={roleLabel}
+                  >
+                    {roleLabel}
                   </span>
                 </div>
                 <div className="h-9 w-9 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-sm font-bold text-white uppercase shadow-md border border-white/20">
