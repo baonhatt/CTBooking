@@ -24,6 +24,9 @@ export const ADMIN_COL_ACTIONS = 'text-right'; // action buttons (RowActions is 
 // Form controls inside modals
 export const ADMIN_INPUT =
   'h-10 rounded-xl border-slate-300 text-sm focus-visible:ring-2 focus-visible:ring-blue-600/20 focus-visible:border-blue-600';
+// Long text in a form (descriptions): same border, radius and text size as ADMIN_INPUT, grows when dragged
+export const ADMIN_TEXTAREA =
+  'min-h-[76px] w-full resize-y rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm leading-relaxed outline-none transition-all placeholder:text-slate-400 focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20';
 
 // Standard wording so every module says the same thing
 export const ADMIN_TEXT = {

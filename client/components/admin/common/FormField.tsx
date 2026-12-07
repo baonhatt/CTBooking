@@ -39,7 +39,8 @@ export function FormSection({
   children,
   className,
 }: {
-  title: string;
+  // A node, so a title can carry the red star of a required section
+  title: React.ReactNode;
   icon?: React.ReactNode;
   action?: React.ReactNode;
   children: React.ReactNode;

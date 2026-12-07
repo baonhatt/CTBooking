@@ -18,7 +18,14 @@ type BranchMultiSelectProps = {
   allowAll?: boolean;
   // 2 when the picker spans a wide form row: the branches sit in two columns from the sm breakpoint
   columns?: 1 | 2;
+  // false when the form shows its own "Chọn tất cả" link in the section title (see branch_tick_all_label)
+  showTickAll?: boolean;
 };
+
+/** Text of the shortcut that ticks every branch (or clears them when all are ticked). */
+export function branch_tick_all_label(all_ticked: boolean, branch_count: number): string {
+  return all_ticked ? 'Bỏ chọn hết' : `Chọn tất cả (${branch_count})`;
+}
 
 // Branch picker of a form: a "Tất cả chi nhánh" switch (every branch, also those opened later) and,
 // when it is off, one checkbox per branch. Ticking every branch by hand is not the same as the switch.
@@ -30,7 +37,8 @@ export function BranchMultiSelect({
   isLoading,
   className,
   allowAll = true,
-  columns = 1
+  columns = 1,
+  showTickAll = true
 }: BranchMultiSelectProps) {
   const isAll = allowAll && value.all_branches;
   // A record still saved as "every branch" shows every listed branch ticked when the switch is hidden; a change then
@@ -90,7 +98,7 @@ export function BranchMultiSelect({
         </div>
       )}
 
-      {!isAll && branches.length > 1 && (
+      {showTickAll && !isAll && branches.length > 1 && (
         <div className="flex justify-end pt-1.5">
           <button
             type="button"
@@ -98,14 +106,14 @@ export function BranchMultiSelect({
             onClick={tickEvery}
             className="text-[11px] font-semibold text-blue-600 hover:underline disabled:opacity-50"
           >
-            {allTicked ? 'Bỏ chọn hết' : 'Chọn hết các chi nhánh dưới đây'}
+            {branch_tick_all_label(allTicked, branches.length)}
           </button>
         </div>
       )}
 
       {/* List of Branches */}
       <div
-        className={`pt-2 max-h-44 overflow-y-auto ${columns === 2 ? 'grid gap-x-4 gap-y-0.5 sm:grid-cols-2' : 'space-y-0.5'} ${
+        className={`${showTickAll ? 'pt-2' : ''} max-h-44 overflow-y-auto ${columns === 2 ? 'grid gap-x-4 gap-y-0.5 sm:grid-cols-2' : 'space-y-0.5'} ${
           isAll ? 'opacity-50' : ''
         }`}
       >

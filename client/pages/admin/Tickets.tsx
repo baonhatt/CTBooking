@@ -176,7 +176,8 @@ export default function TicketsPage() {
       id: 0,
       name: '',
       code: generateCode(),
-      price: 0,
+      // Empty, not 0: the box shows its example and the required check asks for a price
+      price: undefined,
       is_active: true,
       features: [],
       type: defaultType,
@@ -189,8 +190,16 @@ export default function TicketsPage() {
     setIsEditOpen(true);
   };
 
+  // A copy keeps the type (it cannot change) and gets its own code; " (bản sao)" keeps two packages from sharing a name
   const handleClone = (data: any) => {
-    setEditData({ ...data, id: 0, code: generateCode(), name: data.name });
+    setEditData({
+      ...data,
+      id: 0,
+      code: generateCode(),
+      name: `${data.name} (bản sao)`,
+      clone_source_id: data.id,
+      clone_source_name: data.name
+    });
     setIsCodeEditable(false);
     setIsEditOpen(true);
   };
