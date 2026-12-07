@@ -65,8 +65,6 @@ export default function PromotionShowcase({
     }))
     .sort((a: any, b: any) => a.display_order - b.display_order);
 
-  const anyDescription = combos.some((combo: any) => combo.description);
-
   const handleAddToCart = (combo: (typeof combos)[0]) => {
     cartStore.addItem({
       packageId: combo.id,
@@ -171,11 +169,10 @@ export default function PromotionShowcase({
                       </span>
                     </div>
 
-                    {/* When some package has a description, every card keeps that space, so the buttons line up */}
-                    {anyDescription && (
-                      <p className="text-xs text-slate-300 leading-relaxed line-clamp-3 min-h-[3.75rem]">
-                        {combo.description}
-                      </p>
+                    {/* Only a package that has a description shows it: no space is kept for it on the others (the
+                        buttons still line up, at the bottom of cards of one row's height) */}
+                    {combo.description && (
+                      <p className="text-xs text-slate-300 leading-relaxed line-clamp-3">{combo.description}</p>
                     )}
 
                     {/* The package's features (at most three, so the cards stay a similar height) */}

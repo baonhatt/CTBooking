@@ -335,6 +335,8 @@ export async function listUserTransactionsImpl(
       paid_at: b.paid_at,
       expiry_date: b.expiry_date,
       is_used: !!b.checked_in_at,
+      // "Đã dùng lúc" in the ticket dialog (updated_at moves with any later change of the order)
+      checked_in_at: b.checked_in_at || null,
       items: lines.items
     };
   });

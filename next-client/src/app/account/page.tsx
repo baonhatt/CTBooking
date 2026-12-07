@@ -9,7 +9,7 @@ import Link from 'next/link';
 import UserLayout from '@/layouts/UserLayout';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Calendar, CheckCircle2, Clock, Copy, Lock, MapPin, Mars, ShieldCheck, Ticket, User, Venus, XCircle } from 'lucide-react';
+import { Lock, Mars, ShieldCheck, User, Venus } from 'lucide-react';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -29,7 +29,6 @@ import {
 } from '@/components/ui/alert-dialog';
 import ChangePasswordDialog from '@/components/user/account/ChangePasswordDialog';
 import TicketDetailDialog from '@/components/user/account/TicketDetailDialog';
-import { formatDateTime, getBookingCode, formatMoney } from '@/lib/account-format';
 import DobSelect from '@/components/user/account/DobSelect';
 import { updateUserProfileApi, getAllUserTransactionsApi, getUserProfileByEmailApi } from '@/lib/api';
 import { getCookie, setCookie } from '@/lib/cookies';
@@ -41,7 +40,8 @@ import {
     PaginationNext,
     PaginationPrevious
 } from '@/components/ui/pagination';
-import { type OrderItem, orderItemName, orderItemsOf, orderKindBadge } from '@/lib/order-items';
+import { type OrderItem, orderItemsOf } from '@/lib/order-items';
+import OrderCard, { ORDER_FILTERS, type OrderFilterKey, orderFilterOf, orderStateOf } from '@/components/user/account/OrderCard';
 
 export interface UserTransactionItem {
     booking_id: number;
@@ -125,8 +125,10 @@ export default function Account() {
     const [isDetailOpen, setIsDetailOpen] = useState(false);
     const [selectedTx, setSelectedTx] = useState<UserTransactionItem | null>(null);
     const [currentPage, setCurrentPage] = useState(1);
+    const [orderFilter, setOrderFilter] = useState<OrderFilterKey>('all');
     const [tab, setTab] = useState<'history' | 'info'>('history');
-    const pageSize = 5;
+    // Ten compact orders a page (an order is one band of about 120px on a wide screen)
+    const pageSize = 10;
     const PAYMENT_METHODS_DISPLAY: Record<string, string> = {
         vietqr: 'Chuyển khoản VietQR',
         card: 'Thẻ ngân hàng'
@@ -376,15 +378,25 @@ export default function Account() {
         return transactions || [];
     }, [transactions]);
 
-    const pagedTransactions = useMemo(() => {
-        const start = (currentPage - 1) * pageSize;
-        return limitedTransactions.slice(start, start + pageSize);
-    }, [limitedTransactions, currentPage]);
+    // The filter each order belongs to. Not memoized: a waiting order moves to "Đã hủy" when its payment time runs out
+    // (nowMs ticks every second while an order is waiting).
+    const filterOfOrder = (t: UserTransactionItem) =>
+        orderFilterOf(orderStateOf(t, t.payment_status === 'pending' ? secondsLeftToPay(t) : null));
+    const filterCounts: Record<string, number> = {};
+    limitedTransactions.forEach((t) => {
+        const key = filterOfOrder(t);
+        filterCounts[key] = (filterCounts[key] || 0) + 1;
+    });
+    const filteredTransactions =
+        orderFilter === 'all' ? limitedTransactions : limitedTransactions.filter((t) => filterOfOrder(t) === orderFilter);
 
-    const totalPages = useMemo(() => {
-        const total = Math.ceil(limitedTransactions.length / pageSize);
-        return total || 1;
-    }, [limitedTransactions]);
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [orderFilter]);
+
+    const pagedTransactions = filteredTransactions.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+    const totalPages = Math.ceil(filteredTransactions.length / pageSize) || 1;
 
     const groups = useMemo(() => {
         const toMonthKey = (t: any) => {
@@ -487,7 +499,7 @@ export default function Account() {
                         <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/25 to-transparent" />
                         <div className="absolute inset-0 neon-noise opacity-25" />
                     </div>
-                    <div className="relative z-10 max-w-3xl mx-auto px-3 sm:px-4 pb-16 pt-20 sm:pt-28 md:pt-36 w-full overflow-x-hidden">
+                    <div className={`relative z-10 ${tab === 'history' ? 'max-w-5xl' : 'max-w-3xl'} mx-auto px-3 sm:px-4 pb-16 pt-20 sm:pt-28 md:pt-36 w-full overflow-x-hidden`}>
                         <div className="flex items-center pt-2 gap-2 text-sm text-gray-300 mb-6">
                             <Link href="/" className="inline-flex items-center min-h-[44px] text-blue-300 hover:text-blue-200">
                                 Trang chủ
@@ -646,7 +658,7 @@ export default function Account() {
                                                     Thử lại
                                                 </Button>
                                             </div>
-                                        ) : groups.length === 0 ? (
+                                        ) : limitedTransactions.length === 0 ? (
                                             <div className="text-center py-12 px-4 bg-white/5 border border-white/5 rounded-2xl space-y-4">
                                                 <div className="text-sm text-gray-300">Bạn chưa có đơn hàng nào.</div>
                                                 <Button asChild className="h-11 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl">
@@ -657,270 +669,67 @@ export default function Account() {
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div className="space-y-8">
-                                                <div className="flex items-center justify-between">
-                                                    <div className="space-y-1 text-xs text-gray-400">
-                                                        <p>{limitedTransactions.length} đơn hàng, gồm cả vé đã mua bằng email này khi chưa đăng nhập.</p>
-                                                        {hasPayableOrder && (
-                                                            <p>
-                                                                Đơn chờ thanh toán chỉ được xác nhận tự động khi bạn chuyển khoản một lần, đúng số tiền, đúng nội dung chuyển khoản, trong 10 phút kể từ lúc đặt. Chuyển trễ hoặc sai số tiền thì đơn không tự xác nhận mà chờ nhân viên kiểm tra.
-                                                            </p>
-                                                        )}
-                                                    </div>
+                                            <div className="space-y-5">
+                                                <div className="space-y-1 text-xs text-gray-400">
+                                                    <p>{limitedTransactions.length} đơn hàng, gồm cả vé đã mua bằng email này khi chưa đăng nhập.</p>
+                                                    {hasPayableOrder && (
+                                                        <p>
+                                                            Đơn chờ thanh toán chỉ được xác nhận tự động khi bạn chuyển khoản một lần, đúng số tiền, đúng nội dung chuyển khoản, trong 10 phút kể từ lúc đặt. Chuyển trễ hoặc sai số tiền thì đơn không tự xác nhận mà chờ nhân viên kiểm tra.
+                                                        </p>
+                                                    )}
                                                 </div>
 
+                                                {/* Filter by state: only the states this customer's orders have, each with its count */}
+                                                <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc đơn theo trạng thái">
+                                                    {ORDER_FILTERS.filter(
+                                                        (option) => option.key === 'all' || option.key === orderFilter || filterCounts[option.key] > 0
+                                                    ).map((option) => (
+                                                        <button
+                                                            key={option.key}
+                                                            type="button"
+                                                            aria-pressed={orderFilter === option.key}
+                                                            onClick={() => setOrderFilter(option.key)}
+                                                            className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors ${
+                                                                orderFilter === option.key
+                                                                    ? 'border-blue-500 bg-blue-600 text-white'
+                                                                    : 'border-white/15 bg-white/5 text-gray-300 hover:bg-white/10 hover:text-white'
+                                                            }`}
+                                                        >
+                                                            {option.label}
+                                                            <span className="tabular-nums opacity-70">{option.key === 'all' ? limitedTransactions.length : filterCounts[option.key]}</span>
+                                                        </button>
+                                                    ))}
+                                                </div>
+
+                                                {groups.length === 0 ? (
+                                                    <p className="rounded-xl border border-white/5 bg-white/5 px-4 py-8 text-center text-sm text-gray-300">
+                                                        Không có đơn nào ở mục này.
+                                                    </p>
+                                                ) : null}
                                                 {groups.map((g, idx) => (
-                                                    <div key={idx} className="space-y-4">
-                                                        {/* Nhãn tháng */}
-                                                        <div className="flex items-center gap-4">
-                                                            <div className="h-[1px] flex-1 bg-gradient-to-r from-transparent to-white/10" />
-                                                            <span className="text-sm text-blue-300 font-bold uppercase tracking-widest px-3 py-1 bg-blue-500/10 rounded-full border border-blue-500/20">
-                                                                {g.month}
-                                                            </span>
-                                                            <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent to-white/10" />
+                                                    <div key={idx} className="space-y-3">
+                                                        {/* Month label */}
+                                                        <div className="flex items-center gap-3">
+                                                            <span className="text-xs font-bold uppercase tracking-widest text-blue-300">{g.month}</span>
+                                                            <div className="h-px flex-1 bg-white/10" />
                                                         </div>
-
-                                                        <div className="grid gap-4">
-                                                            {g.items.map((t: any, i: number) => {
-                                                                const isVietQR = t.method?.toLowerCase() === 'vietqr';
-                                                                const isPaid = t.payment_status === 'paid';
-                                                                const bookingCodeText = getBookingCode(t);
-                                                                // An order waiting for payment counts its deadline down; at zero it can no longer be paid
-                                                                const secondsLeft = !isPaid && t.payment_status === 'pending' ? secondsLeftToPay(t) : null;
-                                                                const isLapsed = secondsLeft !== null && secondsLeft <= 0;
-                                                                const isWaiting = !isPaid && t.payment_status === 'pending' && !isLapsed && !t.isExpired && !t.is_used;
-                                                                const canPay = isWaiting && isVietQR;
-                                                                const canCancel = isWaiting && Boolean(t.order_token);
-
-
+                                                        <div className="grid gap-3">
+                                                            {g.items.map((t: any) => {
+                                                                const secondsLeft = t.payment_status === 'pending' ? secondsLeftToPay(t) : null;
                                                                 return (
-                                                                    <div
-                                                                        key={i}
-                                                                        className="group relative w-full rounded-2xl bg-[#1e2536] border border-white/10 p-3.5 sm:p-5 hover:border-blue-500/30 hover:shadow-[0_0_20px_rgba(59,130,246,0.1)] transition-all duration-300 overflow-hidden min-w-0 max-w-full"
-                                                                    >
-                                                                        {/* Thanh chỉ thị trạng thái mỏng ở cạnh trái */}
-                                                                        {!isPaid && (
-                                                                            <div className="absolute top-4 left-0 w-1 h-12 bg-blue-500 rounded-r-full shadow-[0_0_10px_rgba(59,130,246,0.5)]" />
-                                                                        )}
-
-                                                                        <div className="flex flex-col md:flex-row justify-between gap-4 md:gap-6 min-w-0 max-w-full">
-                                                                            <div className="flex-1 space-y-3 sm:space-y-4 min-w-0 max-w-full">
-                                                                                <div className="space-y-1">
-                                                                                    <div className="flex items-center gap-3 flex-wrap">
-                                                                                        <h3 className="text-lg font-bold text-white uppercase">
-                                                                                            {t.booking_type === 'vr' ? 'Trải nghiệm VR' : t.booking_type === 'combo_vr' ? 'Combo phim + VR' : 'Gói vé phim'}
-                                                                                        </h3>
-                                                                                        {(() => {
-                                                                                            const badge = orderKindBadge(orderItemsOf(t), t.booking_type);
-                                                                                            if (badge === 'Phim') return null;
-                                                                                            return (
-                                                                                                <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-purple-500/10 text-purple-300 border border-purple-500/20 uppercase tracking-wider">
-                                                                                                    {badge}
-                                                                                                </span>
-                                                                                            );
-                                                                                        })()}
-                                                                                        {Number(t.discount_amount) > 0 && (
-                                                                                            <span className="px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 uppercase tracking-wider">
-                                                                                                {t.voucher_code ? `${t.voucher_code} ` : ''}
-                                                                                                −{formatMoney(t.discount_amount)} ₫
-                                                                                            </span>
-                                                                                        )}
-                                                                                    </div>
-                                                                                    <div className="flex flex-col gap-2 text-xs text-gray-400 min-w-0 max-w-full">
-                                                                                        <span className="flex items-center gap-1.5 shrink-0 text-gray-400">
-                                                                                            <Calendar size={12} />
-                                                                                            {formatDateTime(t.created_at)}
-                                                                                        </span>
-                                                                                        {t.branch_name && (
-                                                                                            <span className="flex items-center gap-1.5 text-gray-400">
-                                                                                                <MapPin size={12} />
-                                                                                                {t.branch_name}
-                                                                                            </span>
-                                                                                        )}
-                                                                                        {(() => {
-                                                                                            // One chip per line of the order (package and quantity), VR lines in purple
-                                                                                            const items = orderItemsOf(t).map((line) => ({
-                                                                                                name: orderItemName(line),
-                                                                                                qty: line.quantity,
-                                                                                                isVr: line.package_type === 'vr'
-                                                                                            }));
-
-                                                                                            if (items.length === 0) return null;
-
-                                                                                            return (
-                                                                                                <div className="flex flex-wrap gap-1.5 mt-0.5">
-                                                                                                    {items.map((item, idx) => (
-                                                                                                        <span
-                                                                                                            key={idx}
-                                                                                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                                                                                                                item.isVr
-                                                                                                                    ? 'bg-purple-500/10 text-purple-300 border-purple-500/20'
-                                                                                                                    : 'bg-blue-500/10 text-blue-300 border-blue-500/20'
-                                                                                                            }`}
-                                                                                                        >
-                                                                                                            <Ticket size={12} className="opacity-70 shrink-0" />
-                                                                                                            <span>{item.name}</span>
-                                                                                                            <span className="font-bold text-white/90 bg-white/10 px-1.5 py-0.5 rounded text-xs leading-none">
-                                                                                                                x{item.qty}
-                                                                                                            </span>
-                                                                                                        </span>
-                                                                                                    ))}
-                                                                                                </div>
-                                                                                            );
-                                                                                        })()}
-                                                                                    </div>
-                                                                                </div>
-
-                                                                                <div className="space-y-3">
-                                                                                    <div className="flex items-center gap-2 text-sm">
-                                                                                        {t.is_used ? (
-                                                                                            <span className="text-gray-500 font-medium flex items-center gap-2 px-2 py-1 bg-gray-500/5 rounded-lg border border-gray-500/10">
-                                                                                                <CheckCircle2 size={14} /> Đã dùng
-                                                                                            </span>
-                                                                                        ) : t.isExpired ? (
-                                                                                            <span className="text-rose-400 font-medium flex items-center gap-2 px-2 py-1 bg-rose-400/5 rounded-lg border border-rose-400/20">
-                                                                                                <div className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-                                                                                                Đã hết hạn
-                                                                                            </span>
-                                                                                        ) : isPaid ? (
-                                                                                            <span
-                                                                                                className="text-emerald-400 font-medium flex items-center gap-2 px-2 py-1 bg-emerald-400/5 rounded-lg border border-emerald-400/20 cursor-help"
-                                                                                                title={t.expiry_date ? `Hết hạn: ${formatDateTime(t.expiry_date)}` : ''}
-                                                                                            >
-                                                                                                <div className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                                                                                                Còn hiệu lực {t.remainingTimeLabel}
-                                                                                            </span>
-                                                                                        ) : t.payment_status === 'expired' ? (
-                                                                                            <span className="text-slate-400 font-medium flex items-center gap-2 px-2 py-1 bg-slate-400/5 rounded-lg border border-slate-400/20">
-                                                                                                <Clock size={14} /> Hết hạn thanh toán
-                                                                                            </span>
-                                                                                        ) : t.payment_received_late ? (
-                                                                                            // The explanation is visible text, not only a tooltip: phones never show a title
-                                                                                            <div className="flex flex-col gap-1">
-                                                                                                <span
-                                                                                                    className="self-start text-amber-400 font-medium flex items-center gap-2 px-2 py-1 bg-amber-400/5 rounded-lg border border-amber-400/20"
-                                                                                                    title="Đã nhận chuyển khoản sau khi đơn hết hạn. Nhân viên sẽ đối chiếu và xác nhận."
-                                                                                                >
-                                                                                                    <Clock size={14} /> Đã nhận tiền – chờ xác nhận
-                                                                                                </span>
-                                                                                                <p className="text-xs text-gray-400">
-                                                                                                    Đã nhận chuyển khoản sau khi đơn hết hạn. Nhân viên sẽ đối chiếu và xác nhận.
-                                                                                                </p>
-                                                                                            </div>
-                                                                                        ) : t.payment_status === 'failed' || t.payment_status === 'cancelled' ? (
-                                                                                            <span className="text-rose-400 font-medium flex items-center gap-2 px-2 py-1 bg-rose-400/5 rounded-lg border border-rose-400/20">
-                                                                                                <XCircle size={14} /> Đơn đã hủy
-                                                                                            </span>
-                                                                                        ) : isLapsed ? (
-                                                                                            <span className="text-slate-400 font-medium flex items-center gap-2 px-2 py-1 bg-slate-400/5 rounded-lg border border-slate-400/20">
-                                                                                                <Clock size={14} /> Hết hạn thanh toán
-                                                                                            </span>
-                                                                                        ) : (
-                                                                                            <span
-                                                                                                className={`px-2 py-1 rounded-lg border flex items-center gap-2 font-medium ${isVietQR
-                                                                                                        ? 'text-blue-400 bg-blue-400/5 border-blue-400/20'
-                                                                                                        : 'text-amber-500 bg-amber-500/5 border-amber-500/20'
-                                                                                                    }`}
-                                                                                            >
-                                                                                                <Clock size={14} />
-                                                                                                {secondsLeft !== null
-                                                                                                    ? `Chờ thanh toán · còn ${formatCountdown(secondsLeft)}`
-                                                                                                    : isVietQR
-                                                                                                        ? 'Đang chờ xác nhận...'
-                                                                                                        : 'Chờ thanh toán'}
-                                                                                            </span>
-                                                                                        )}
-                                                                                    </div>
-
-                                                                                    {isPaid && bookingCodeText !== '--' && (
-                                                                                        <button
-                                                                                            type="button"
-                                                                                            onClick={() => handleCopy(bookingCodeText)}
-                                                                                            aria-label={`Sao chép mã đặt vé ${bookingCodeText}`}
-                                                                                            className={`inline-flex items-center gap-3 min-h-[44px] rounded-xl bg-black/20 border border-white/10 px-4 text-left hover:border-blue-500/30 hover:bg-black/40 transition-all ${t.is_used || t.isExpired ? 'opacity-60' : ''}`}
-                                                                                        >
-                                                                                            <span className="text-xs text-gray-400 uppercase font-bold tracking-wider">Mã đặt vé</span>
-                                                                                            <span className="text-base code-text text-white">{bookingCodeText}</span>
-                                                                                            <Copy size={16} className="text-gray-500" />
-                                                                                        </button>
-                                                                                    )}
-
-                                                                                    {isVietQR && !isPaid && t.pay_txt_code && (
-                                                                                        <div
-                                                                                            onClick={() => handleCopy(t.pay_txt_code)}
-                                                                                            className="flex items-center justify-between max-w-[300px] bg-black/20 border border-white/5 rounded-xl px-4 py-2.5 cursor-pointer hover:border-blue-500/30 hover:bg-black/40 transition-all group/copy"
-                                                                                        >
-                                                                                            <div className="flex flex-col">
-                                                                                                <span className="text-xs text-gray-500 uppercase font-black tracking-tighter">
-                                                                                                    Nội dung chuyển khoản
-                                                                                                </span>
-                                                                                                <span className="text-sm code-text text-blue-300">
-                                                                                                    {t.pay_txt_code}
-                                                                                                </span>
-                                                                                            </div>
-                                                                                            <Copy
-                                                                                                size={16}
-                                                                                                className="text-gray-600 group-hover/copy:text-blue-300 transition-colors"
-                                                                                            />
-                                                                                        </div>
-                                                                                    )}
-                                                                                </div>
-                                                                            </div>
-
-                                                                            <div className="flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end justify-between md:justify-center gap-3.5 sm:gap-4 md:min-w-[160px] border-t md:border-t-0 md:border-l border-white/5 pt-3.5 sm:pt-4 md:pt-0 md:pl-6 w-full md:w-auto">
-                                                                                <div className="flex sm:flex-col justify-between items-baseline sm:items-end w-full sm:w-auto">
-                                                                                    <div className="text-2xl sm:text-3xl font-black text-white tracking-tighter">
-                                                                                        {formatMoney(t.amount)}
-                                                                                        <span className="text-sm ml-1 text-gray-400 font-normal">₫</span>
-                                                                                    </div>
-                                                                                    <div className="flex flex-col items-end">
-                                                                                        {Number(t.discount_amount) > 0 && (
-                                                                                            <div className="text-xs text-emerald-400/80 font-medium mt-0.5 line-through opacity-70">
-                                                                                                {formatMoney(t.original_amount)} ₫
-                                                                                            </div>
-                                                                                        )}
-                                                                                    </div>
-                                                                                </div>
-
-                                                                                <div className="flex flex-col gap-2 w-full sm:w-auto">
-{canPay || canCancel ? (
-                                                                                        <>
-                                                                                            {canPay && (
-                                                                                                <Button
-                                                                                                    size="sm"
-                                                                                                    className="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-900/30 h-11 px-6 sm:px-8 rounded-xl font-bold transition-all active:scale-95"
-                                                                                                    onClick={() => handleContinuePayment(t)}
-                                                                                                >
-                                                                                                    Thanh toán ngay
-                                                                                                </Button>
-                                                                                            )}
-                                                                                            {canCancel && (
-                                                                                                <Button
-                                                                                                    size="sm"
-                                                                                                    variant="outline"
-                                                                                                    className="w-full sm:w-auto h-11 px-6 sm:px-8 rounded-xl font-bold border-white/20 bg-transparent text-gray-200 hover:bg-white/10 hover:text-white"
-                                                                                                    onClick={() => setCancelTarget(t)}
-                                                                                                >
-                                                                                                    Hủy đơn
-                                                                                                </Button>
-                                                                                            )}
-                                                                                        </>
-                                                                                    ) : (
-                                                                                        <Button
-                                                                                            size="sm"
-                                                                                            className="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-900/20 h-11 px-6 sm:px-8 rounded-xl font-bold transition-all active:scale-95"
-                                                                                            onClick={() => {
-                                                                                                setSelectedTx(t);
-                                                                                                setIsDetailOpen(true);
-                                                                                            }}
-                                                                                        >
-                                                                                            {isPaid ? 'Xem vé' : 'Xem chi tiết'}
-                                                                                        </Button>
-                                                                                    )}
-                                                                                </div>
-                                                                            </div>
-                                                                        </div>
-                                                                    </div>
+                                                                    <OrderCard
+                                                                        key={t.booking_id}
+                                                                        order={t}
+                                                                        state={orderStateOf(t, secondsLeft)}
+                                                                        secondsLeft={secondsLeft}
+                                                                        onCopy={handleCopy}
+                                                                        onPay={() => handleContinuePayment(t)}
+                                                                        onCancel={() => setCancelTarget(t)}
+                                                                        onOpen={() => {
+                                                                            setSelectedTx(t);
+                                                                            setIsDetailOpen(true);
+                                                                        }}
+                                                                    />
                                                                 );
                                                             })}
                                                         </div>

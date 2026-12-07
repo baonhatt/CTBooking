@@ -117,6 +117,7 @@ describe('listUserTransactionsImpl', () => {
         'branch_address',
         'branch_id',
         'branch_name',
+        'checked_in_at',
         'created_at',
         'discount_amount',
         'expiry_date',

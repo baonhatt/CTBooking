@@ -26,6 +26,9 @@ interface TicketDetailDialogProps {
   onCopy: (text: string) => void;
 }
 
+/** The one label style of the dialog (sentence case, like the result page and the ticket email) */
+const DETAIL_LABEL = 'text-xs font-medium text-slate-400';
+
 /** The ticket of one order (code, items, branch, totals), opened from the history list of the account page. */
 export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: TicketDetailDialogProps) {
   return (
@@ -109,7 +112,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                     className={`rounded-[1.5rem] p-[1px] bg-gradient-to-b ${tx.is_used ? 'from-white/20 to-white/5' : 'from-blue-500/50 to-blue-500/20'}`}
                                 >
                                     <div className="bg-[#0b1426] rounded-[1.4rem] p-6 text-center">
-                                        <p className="text-xs text-gray-500 uppercase font-bold mb-4 tracking-[0.3em]">
+                                        <p className={`${DETAIL_LABEL} mb-4`}>
                                             {tx.payment_status === 'paid'
                                                 ? 'Mã đặt vé'
                                                 : 'Đơn này chưa thanh toán xong nên chưa có mã đặt vé.'}
@@ -166,10 +169,10 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                 </div>
                             </div>
 
-                                                                    <div className="grid grid-cols-2 gap-y-5 px-2 text-sm">
+                            <div className="grid grid-cols-2 gap-y-5 px-2 text-sm">
                                 {tx.branch_name && (
                                     <div className="col-span-2 space-y-1">
-                                        <p className="text-xs text-gray-500 font-bold uppercase tracking-tighter">Chi nhánh</p>
+                                        <p className={DETAIL_LABEL}>Chi nhánh</p>
                                         <p className="text-white font-medium">{tx.branch_name}</p>
                                         {tx.branch_address && (
                                             <p className="text-xs text-gray-400 leading-snug">{tx.branch_address}</p>
@@ -178,7 +181,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                 )}
 
                                 <div className="space-y-1">
-                                    <p className="text-xs text-gray-500 font-bold uppercase tracking-tighter opacity-60">
+                                    <p className={DETAIL_LABEL}>
                                         {tx.payment_status === 'paid' ? 'Ngày thanh toán' : 'Ngày đặt vé'}
                                     </p>
                                     <p className="text-white font-medium">
@@ -190,16 +193,13 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
 
                                 {tx.is_used ? (
                                     <div className="space-y-1 text-right">
-                                        <p className="text-xs text-blue-400 font-bold uppercase tracking-tighter">
-                                            Đã dùng vào lúc
-                                        </p>
-                                        <p className="text-blue-300 font-bold italic">{formatDateTime(tx.updated_at)}</p>
+                                        <p className={DETAIL_LABEL}>Đã dùng lúc</p>
+                                        <p className="text-blue-300 font-medium">{formatDateTime(tx.checked_in_at || tx.updated_at)}</p>
                                     </div>
                                 ) : tx.expiry_date ? (
                                     <div className="space-y-1 text-right">
-                                        <p className="text-xs text-gray-500 font-bold uppercase tracking-tighter opacity-60">
-                                            Ngày hết hạn
-                                        </p>
+                                        {/* Same words as the result page and the ticket email */}
+                                        <p className={DETAIL_LABEL}>Dùng được tới</p>
                                         <p className={tx.isExpired ? 'text-red-400 font-bold' : 'text-white font-medium'}>{formatDateTime(tx.expiry_date)}</p>
                                     </div>
                                 ) : null}
@@ -208,20 +208,20 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                     {tx.discount_amount > 0 && (
                                         <>
                                             <div className="flex justify-between items-center gap-3 text-xs">
-                                                <span className="text-gray-400 font-bold uppercase">Tạm tính:</span>
+                                                <span className={DETAIL_LABEL}>Tạm tính</span>
                                                 <span className="shrink-0 whitespace-nowrap text-gray-300 font-medium">{formatMoney(tx.original_amount)} ₫</span>
                                             </div>
                                             <div className="flex justify-between items-center gap-3 text-xs">
-                                                <span className="text-emerald-400 font-bold uppercase">
+                                                <span className="text-xs font-medium text-emerald-400">
                                                     {voucherScopeLabel(discountKindOfItems(orderItemsOf(tx)))}
-                                                    {tx.voucher_code ? ` (${tx.voucher_code})` : ''}:
+                                                    {tx.voucher_code ? ` (${tx.voucher_code})` : ''}
                                                 </span>
                                                 <span className="shrink-0 whitespace-nowrap text-emerald-400 font-medium">-{formatMoney(tx.discount_amount)} ₫</span>
                                             </div>
                                         </>
                                     )}
                                     <div className="flex justify-between items-center gap-3 mt-2">
-                                        <span className="min-w-0 text-xs font-bold text-gray-400 uppercase">Tổng thanh toán:</span>
+                                        <span className={`min-w-0 ${DETAIL_LABEL}`}>Tổng thanh toán</span>
                                         <span className="shrink-0 whitespace-nowrap text-2xl sm:text-3xl font-black text-blue-400 drop-shadow-[0_0_10px_rgba(59,130,246,0.3)]">
                                             {formatMoney(tx.amount)}
                                             <span className="text-lg ml-0.5 text-blue-400/80">₫</span>
@@ -316,18 +316,18 @@ function OrderLinesSummary({ tx }: { tx: any }) {
     <>
       <div className="flex justify-between items-end mb-4">
         <div>
-          <p className="text-xs text-blue-400 uppercase font-bold tracking-widest mb-1 opacity-70">Chi tiết đơn</p>
+          <p className={`${DETAIL_LABEL} mb-1`}>Chi tiết đơn</p>
           <h3 className="text-lg sm:text-xl font-black text-white">{ORDER_KIND_TITLES[orderKindBadge(lines, tx.booking_type)]}</h3>
         </div>
         <div className="text-right">
-          <p className="text-xs text-gray-400 uppercase font-bold mb-1 opacity-70">Số lượng</p>
+          <p className={`${DETAIL_LABEL} mb-1`}>Số lượng</p>
           <p className="text-lg sm:text-xl font-black text-white leading-none">× {tx.quantity}</p>
         </div>
       </div>
 
       {movieLines.length > 0 && (
         <div className="space-y-2 mt-2">
-          <p className="text-xs text-blue-400 uppercase font-bold tracking-wider">Gói vé phim</p>
+          <p className={DETAIL_LABEL}>Gói vé phim</p>
           <div className="space-y-1.5">
             {movieLines.map((line, lineIndex) => (
               <MovieLineRow key={line.id ?? lineIndex} line={line} />
@@ -338,7 +338,7 @@ function OrderLinesSummary({ tx }: { tx: any }) {
 
       {movies.length > 0 && (
         <div className="space-y-2 mt-4 pt-4 border-t border-white/5">
-          <p className="text-xs text-gray-500 uppercase font-bold tracking-wider">Phim trong gói:</p>
+          <p className={DETAIL_LABEL}>Phim trong gói</p>
           <div className="flex flex-wrap gap-1.5">
             {movies.map((movie, movieIndex) => (
               <span
@@ -354,9 +354,7 @@ function OrderLinesSummary({ tx }: { tx: any }) {
 
       {vrLines.length > 0 && (
         <div className="space-y-2 mt-4 pt-4 border-t border-white/5">
-          <p className="text-xs text-purple-400 uppercase font-bold tracking-wider flex items-center gap-1.5">
-            <span>Trải nghiệm VR:</span>
-          </p>
+          <p className={DETAIL_LABEL}>Trải nghiệm VR</p>
           <div className="space-y-1.5">
             {vrLines.map((line, lineIndex) => (
               <VrLineRow key={line.id ?? lineIndex} line={line} />

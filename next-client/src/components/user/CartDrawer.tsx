@@ -312,7 +312,7 @@ export default function CartDrawer() {
                         {/* Details */}
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start justify-between gap-2">
-                            <h4 className="font-bold text-sm text-white line-clamp-1">
+                            <h4 className="font-bold text-sm text-white line-clamp-2 break-words">
                               {item.name}
                             </h4>
                             <button
@@ -334,38 +334,39 @@ export default function CartDrawer() {
                               </span>
                             )}
                           </div>
+                        </div>
+                      </div>
 
-                          {/* Price & Quantity Controls */}
-                          <div className="flex items-center justify-between gap-2 mt-3 pt-2 border-t border-white/5">
-                            <div>
-                              {/* The unit price only when it differs from the line total (more than one) */}
-                              {item.quantity > 1 && (
-                                <span className="text-xs text-slate-400">
-                                  {formatMoney(item.price)} ₫ × {item.quantity}
-                                </span>
-                              )}
-                              <div className="text-sm font-extrabold text-white">{formatMoney(itemTotal)} ₫</div>
-                            </div>
+                      {/* Price & quantity: a row of their own under the picture, the full width of the card, so the
+                          price stays on one line on a phone (inside the text column it had only ~70px) */}
+                      <div className="flex items-center justify-between gap-3 mt-3 pt-2 border-t border-white/5">
+                        <div className="min-w-0 whitespace-nowrap tabular-nums">
+                          {/* The unit price only when it differs from the line total (more than one) */}
+                          {item.quantity > 1 && (
+                            <span className="text-xs text-slate-400">
+                              {formatMoney(item.price)} ₫ × {item.quantity}
+                            </span>
+                          )}
+                          <div className="text-sm font-extrabold text-white">{formatMoney(itemTotal)} ₫</div>
+                        </div>
 
-                            {/* Quantity buttons */}
-                            <div className="flex items-center bg-white/10 border border-white/15 rounded-lg overflow-hidden">
-                              <button
-                                onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                                aria-label={`Giảm số lượng ${item.name}`}
-                                className="w-11 h-11 flex items-center justify-center hover:bg-white/15 text-slate-200 hover:text-white transition-colors"
-                              >
-                                <Minus className="w-3 h-3" />
-                              </button>
-                              <span className="w-8 text-center text-xs font-bold text-white">{item.quantity}</span>
-                              <button
-                                onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                                aria-label={`Tăng số lượng ${item.name}`}
-                                className="w-11 h-11 flex items-center justify-center hover:bg-white/15 text-slate-200 hover:text-white transition-colors"
-                              >
-                                <Plus className="w-3 h-3" />
-                              </button>
-                            </div>
-                          </div>
+                        {/* Quantity buttons */}
+                        <div className="flex items-center bg-white/10 border border-white/15 rounded-lg overflow-hidden">
+                          <button
+                            onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                            aria-label={`Giảm số lượng ${item.name}`}
+                            className="w-11 h-11 flex items-center justify-center hover:bg-white/15 text-slate-200 hover:text-white transition-colors"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="w-8 text-center text-xs font-bold text-white">{item.quantity}</span>
+                          <button
+                            onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                            aria-label={`Tăng số lượng ${item.name}`}
+                            className="w-11 h-11 flex items-center justify-center hover:bg-white/15 text-slate-200 hover:text-white transition-colors"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
                         </div>
                       </div>
                     </motion.div>
