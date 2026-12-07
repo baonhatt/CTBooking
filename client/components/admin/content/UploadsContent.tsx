@@ -163,6 +163,10 @@ export default function UploadsContent() {
     <StatusBadge status={media?.is_active === false ? 'inactive' : 'active'} />
   );
 
+  // Pixel size of a media item ("2160×3840"), else its format
+  const media_size_text = (media: any): string =>
+    media?.width && media?.height ? `${media.width}×${media.height}` : media?.format || '-';
+
   // The clipboard can be blocked (no permission, not https): try the old way, then say it failed
   const copyToClipboard = async (text: string, id: number) => {
     let copied = false;
@@ -672,6 +676,14 @@ export default function UploadsContent() {
     setSelectedMediaItem(null);
   };
 
+  // Closes the details of the picked file (the right panel, or the sheet on a narrow screen)
+  const close_media_details = () => {
+    setSelectedMediaItem(null);
+  };
+
+  // From lg the details sit beside the file list; below lg they cover it as a sheet
+  const is_details_beside_list = () => window.matchMedia('(min-width: 1024px)').matches;
+
   const confirm_delete_media = async () => {
     if (!itemToDelete) return;
     try {
@@ -755,7 +767,10 @@ export default function UploadsContent() {
         )}
 
         {/* Section and type badges */}
-        <div className="absolute left-2 top-2 rounded-md border border-slate-200 bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-slate-700 backdrop-blur-md">
+        <div
+          className="absolute left-2 top-2 max-w-[calc(100%-5rem)] truncate rounded-md border border-slate-200 bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-slate-700 backdrop-blur-md"
+          title={getSectionLabel(m.section)}
+        >
           {getSectionLabel(m.section)}
         </div>
         <div className="absolute right-2 top-2 flex items-center gap-1 rounded-md border border-slate-200 bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-slate-700 backdrop-blur-md">
@@ -771,12 +786,10 @@ export default function UploadsContent() {
       {/* Info summary */}
       <div className="flex flex-1 flex-col justify-between space-y-2 p-3">
         <div>
-          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-            <span className="flex items-center gap-1.5">
-              {media_status_badge(m)}
-              <span title="Thứ tự hiển thị">#{m.display_order ?? 0}</span>
-            </span>
-            <span className="tabular-nums">{m.width && m.height ? `${m.width}x${m.height}` : m.format || '-'}</span>
+          {/* Status and size; on a narrow card the size drops to its own line instead of breaking */}
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-slate-500">
+            {media_status_badge(m)}
+            <span className="whitespace-nowrap tabular-nums">{media_size_text(m)}</span>
           </div>
           <div className="mt-1 truncate text-sm font-medium text-slate-800" title={media_display_name(m)}>
             {media_display_name(m)}
@@ -809,32 +822,22 @@ export default function UploadsContent() {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <FolderOpen className="h-4 w-4 shrink-0 text-amber-500" />
-              <span className="truncate text-sm font-semibold text-slate-800">Tệp hiện có: {getSectionLabel(section)}</span>
+              <span className="min-w-0 text-sm font-semibold text-slate-800">Tệp hiện có: {getSectionLabel(section)}</span>
               {mediaListState === 'ready' && <StatusBadge tone="neutral">{slot_media.length} tệp</StatusBadge>}
             </div>
             <p className="mt-1 text-xs text-slate-500">{slot_rule_text}</p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={load_slot_media}
-              className={`${ADMIN_BTN_OUTLINE} w-10 px-0`}
-              title={ADMIN_TEXT.refresh}
-              aria-label={ADMIN_TEXT.refresh}
-            >
-              <RefreshCw className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => open_media_library({ folder: section })}
-              className={`${ADMIN_BTN_OUTLINE} gap-1.5`}
-              title="Mở vị trí này trong thư viện media"
-            >
-              <Maximize2 className="h-4 w-4" />
-              Mở trong thư viện
-            </Button>
-          </div>
+          {/* The library itself opens from "Thư viện media của website" (left) or from a card below */}
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={load_slot_media}
+            className={`${ADMIN_BTN_OUTLINE} w-10 shrink-0 px-0`}
+            title={ADMIN_TEXT.refresh}
+            aria-label={ADMIN_TEXT.refresh}
+          >
+            <RefreshCw className="h-4 w-4" />
+          </Button>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
@@ -1314,10 +1317,30 @@ export default function UploadsContent() {
             </Button>
           </div>
 
-          {/* Explorer: sidebar + content + inspector */}
-          <div className="flex min-h-0 flex-1 overflow-hidden">
+          {/* Below md: positions and file types as one row of chips that scrolls sideways (the sidebar is hidden) */}
+          <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 md:hidden">
+            {[...folder_nav_items, ...type_nav_items].map((nav_item) => (
+              <button
+                key={nav_item.id}
+                type="button"
+                onClick={() => setSelectedFolder(nav_item.id)}
+                className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  selectedFolder === nav_item.id
+                    ? 'border-blue-200 bg-blue-50 text-blue-700'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                <nav_item.icon className={`h-3.5 w-3.5 shrink-0 ${nav_item.icon_color}`} />
+                {nav_item.label}
+                <span className="tabular-nums text-slate-400">{nav_item.count}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Explorer: sidebar + content + details of the picked file */}
+          <div className="relative flex min-h-0 flex-1 overflow-hidden">
             {/* Left navigation */}
-            <div className="flex w-60 shrink-0 flex-col space-y-4 overflow-y-auto border-r border-slate-200 bg-white p-3">
+            <div className="hidden w-60 shrink-0 flex-col space-y-4 overflow-y-auto border-r border-slate-200 bg-white p-3 md:flex">
               <div>
                 <div className="mb-2 flex items-center gap-1.5 px-2 text-xs font-bold uppercase tracking-wide text-slate-500">
                   <FolderTree className="h-3.5 w-3.5 text-blue-600" />
@@ -1370,10 +1393,10 @@ export default function UploadsContent() {
             </div>
 
             {/* Main directory area */}
-            <div className="flex min-w-0 flex-1 flex-col overflow-y-auto bg-slate-50/50 p-5">
-              {/* Folder shortcuts (all view, no search) */}
+            <div className="flex min-w-0 flex-1 flex-col overflow-y-auto bg-slate-50/50 p-3 sm:p-5">
+              {/* Folder shortcuts (all view, no search; the chip strip does this on a phone) */}
               {selectedFolder === 'all' && !searchQuery && (
-                <div className="mb-6 space-y-3">
+                <div className="mb-6 hidden space-y-3 md:block">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
                     <Folder className="h-4 w-4 text-amber-500" />
                     Vị trí trên website
@@ -1412,14 +1435,19 @@ export default function UploadsContent() {
 
               {/* GRID VIEW */}
               {explorerView === 'grid' && (
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                <div
+                  className={`grid grid-cols-2 gap-3 sm:gap-5 ${
+                    selectedMediaItem ? 'xl:grid-cols-3' : 'lg:grid-cols-3 xl:grid-cols-4'
+                  }`}
+                >
                   {visible_media.map((m) =>
                     render_media_card(m, {
                       is_selected: selectedMediaItem?.id === m.id,
                       is_playing: playingVideoId === m.id,
                       on_select: () => setSelectedMediaItem(m),
                       on_play: () => {
-                        setPlayingVideoId(m.id);
+                        // Below lg the details sheet covers the card and has its own player: play there only
+                        if (is_details_beside_list()) setPlayingVideoId(m.id);
                         setSelectedMediaItem(m);
                       }
                     })
@@ -1474,7 +1502,7 @@ export default function UploadsContent() {
                           <TableCell className="text-xs font-semibold text-slate-600">{m.type === 'image' ? 'Ảnh' : 'Video'}</TableCell>
                           <TableCell>{media_status_badge(m)}</TableCell>
                           <TableCell className="text-xs text-slate-500">{m.display_order ?? 0}</TableCell>
-                          <TableCell className="text-xs text-slate-500">{m.width && m.height ? `${m.width}x${m.height}` : '-'}</TableCell>
+                          <TableCell className="text-xs text-slate-500">{m.width && m.height ? media_size_text(m) : '-'}</TableCell>
                           <TableCell className="cursor-help whitespace-nowrap text-xs text-slate-500" title={media_exact_time(m)}>
                             {m.updated_at ? formatDistanceToNow(new Date(m.updated_at), { addSuffix: true, locale: vi }) : '-'}
                           </TableCell>
@@ -1522,143 +1550,153 @@ export default function UploadsContent() {
                 ))}
             </div>
 
-            {/* Right inspector */}
-            <div className="flex w-80 shrink-0 flex-col space-y-4 overflow-y-auto border-l border-slate-200 bg-white p-4">
-              <div className="flex items-center gap-1.5 border-b border-slate-200 pb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-                <Maximize2 className="h-3.5 w-3.5 text-blue-600" />
-                Chi tiết tệp media
-              </div>
-
-              {selectedMediaItem ? (
-                <div className="space-y-4">
-                  {/* Media preview (dark frame) */}
-                  <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
-                    {selectedMediaItem.type === 'image' ? (
-                      <img
-                        src={selectedMediaItem.url}
-                        alt={media_display_name(selectedMediaItem)}
-                        className="h-full w-full object-contain"
-                      />
-                    ) : (
-                      <video src={selectedMediaItem.url} controls className="h-full w-full object-contain" />
-                    )}
-                  </div>
-
-                  {/* Properties */}
-                  <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-                    <div>
-                      <div className="text-[11px] font-bold uppercase text-slate-500">Tên tệp / tiêu đề</div>
-                      <div className="break-all font-bold text-slate-800">{media_display_name(selectedMediaItem)}</div>
+            {/* Details of the picked file: a panel on the right from lg, a sheet over the list below it */}
+            {selectedMediaItem && (
+              <>
+                <div className="absolute inset-0 z-10 bg-slate-900/40 lg:hidden" onClick={close_media_details} aria-hidden="true" />
+                <div
+                  className="absolute inset-x-0 bottom-0 top-10 z-20 flex flex-col space-y-4 overflow-y-auto rounded-t-2xl border-t border-slate-200 bg-white p-4 shadow-2xl lg:static lg:w-80 lg:shrink-0 lg:rounded-none lg:border-l lg:border-t-0 lg:shadow-none"
+                  role="region"
+                  aria-label="Chi tiết tệp media"
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
+                      <Maximize2 className="h-3.5 w-3.5 text-blue-600" />
+                      Chi tiết tệp media
                     </div>
-
-                    <div>
-                      <div className="text-[11px] font-bold uppercase text-slate-500">Chi nhánh</div>
-                      <BranchIdsBadge
-                        all_branches={selectedMediaItem.all_branches}
-                        branch_ids={selectedMediaItem.branch_ids}
-                        branches={branches}
-                        className="mt-1"
-                      />
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                      <div>
-                        <div className="text-[11px] font-bold uppercase text-slate-500">Trạng thái</div>
-                        <div className="mt-1">{media_status_badge(selectedMediaItem)}</div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-bold uppercase text-slate-500">Thứ tự hiển thị</div>
-                        <div className="font-medium text-slate-700">{selectedMediaItem.display_order ?? 0}</div>
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="text-[11px] font-bold uppercase text-slate-500">Vị trí</div>
-                      <div className="font-semibold text-blue-700">{getSectionLabel(selectedMediaItem.section)}</div>
-                    </div>
-
-                    <div>
-                      <div className="text-[11px] font-bold uppercase text-slate-500">Định dạng và kích thước</div>
-                      <div className="font-medium text-slate-700">
-                        {selectedMediaItem.type.toUpperCase()} •{' '}
-                        {selectedMediaItem.width && selectedMediaItem.height
-                          ? `${selectedMediaItem.width} x ${selectedMediaItem.height}`
-                          : selectedMediaItem.format || '-'}
-                      </div>
-                    </div>
-
-                    {selectedMediaItem.duration && (
-                      <div>
-                        <div className="text-[11px] font-bold uppercase text-slate-500">Thời lượng video</div>
-                        <div className="font-medium text-slate-700">{Number(selectedMediaItem.duration).toFixed(1)} giây</div>
-                      </div>
-                    )}
-
-                    <div>
-                      <div className="text-[11px] font-bold uppercase text-slate-500">Đường dẫn trực tiếp (URL)</div>
-                      <div className="mt-1 select-all break-all rounded border border-slate-200 bg-white p-2 text-[11px] text-slate-600">
-                        {selectedMediaItem.url}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="text-[11px] font-bold uppercase text-slate-500">Cập nhật lần cuối</div>
-                      <div className="text-[11px] text-slate-500">
-                        {selectedMediaItem.updated_at ? formatVnDateTime(selectedMediaItem.updated_at) : '-'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="space-y-2 pt-2">
                     <Button
-                      onClick={() => copyToClipboard(selectedMediaItem.url, selectedMediaItem.id)}
-                      className={`${ADMIN_BTN_PRIMARY} w-full gap-2`}
+                      variant="ghost"
+                      size="icon"
+                      onClick={close_media_details}
+                      className="h-8 w-8 shrink-0 rounded-lg text-slate-500"
+                      title="Đóng chi tiết tệp"
+                      aria-label="Đóng chi tiết tệp"
                     >
-                      {copiedId === selectedMediaItem.id ? (
-                        <>
-                          <Check className="h-4 w-4" />
-                          Đã sao chép URL
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="h-4 w-4" />
-                          Sao chép đường dẫn
-                        </>
-                      )}
+                      <X className="h-4 w-4" />
                     </Button>
+                  </div>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => window.open(selectedMediaItem.url, '_blank')}
-                        className={`${ADMIN_BTN_OUTLINE} w-full gap-1.5 px-2`}
-                      >
-                        <ExternalLink className="h-4 w-4 text-blue-600" />
-                        Mở tab mới
-                      </Button>
-
-                      {can_delete && (
-                      <Button
-                        disabled={mediaLoadingId === selectedMediaItem.id}
-                        onClick={() => setItemToDelete(selectedMediaItem)}
-                        className={`${ADMIN_BTN_DANGER} w-full gap-1.5 px-2`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                        Xóa tệp media
-                      </Button>
+                  <div className="space-y-4">
+                    {/* Media preview (dark frame) */}
+                    <div className="relative flex aspect-video items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
+                      {selectedMediaItem.type === 'image' ? (
+                        <img
+                          src={selectedMediaItem.url}
+                          alt={media_display_name(selectedMediaItem)}
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <video src={selectedMediaItem.url} controls className="h-full w-full object-contain" />
                       )}
+                    </div>
+
+                    {/* Properties */}
+                    <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                      <div>
+                        <div className="text-[11px] font-bold uppercase text-slate-500">Tên tệp / tiêu đề</div>
+                        <div className="break-all font-bold text-slate-800">{media_display_name(selectedMediaItem)}</div>
+                      </div>
+
+                      <div>
+                        <div className="text-[11px] font-bold uppercase text-slate-500">Chi nhánh</div>
+                        <BranchIdsBadge
+                          all_branches={selectedMediaItem.all_branches}
+                          branch_ids={selectedMediaItem.branch_ids}
+                          branches={branches}
+                          className="mt-1"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-4">
+                        <div>
+                          <div className="text-[11px] font-bold uppercase text-slate-500">Trạng thái</div>
+                          <div className="mt-1">{media_status_badge(selectedMediaItem)}</div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold uppercase text-slate-500">Thứ tự hiển thị</div>
+                          <div className="font-medium text-slate-700">{selectedMediaItem.display_order ?? 0}</div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="text-[11px] font-bold uppercase text-slate-500">Vị trí</div>
+                        <div className="font-semibold text-blue-700">{getSectionLabel(selectedMediaItem.section)}</div>
+                      </div>
+
+                      <div>
+                        <div className="text-[11px] font-bold uppercase text-slate-500">Định dạng và kích thước</div>
+                        <div className="font-medium text-slate-700">
+                          {selectedMediaItem.type.toUpperCase()} • {media_size_text(selectedMediaItem)}
+                        </div>
+                      </div>
+
+                      {selectedMediaItem.duration && (
+                        <div>
+                          <div className="text-[11px] font-bold uppercase text-slate-500">Thời lượng video</div>
+                          <div className="font-medium text-slate-700">{Number(selectedMediaItem.duration).toFixed(1)} giây</div>
+                        </div>
+                      )}
+
+                      <div>
+                        <div className="text-[11px] font-bold uppercase text-slate-500">Đường dẫn trực tiếp (URL)</div>
+                        <div className="mt-1 select-all break-all rounded border border-slate-200 bg-white p-2 text-[11px] text-slate-600">
+                          {selectedMediaItem.url}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="text-[11px] font-bold uppercase text-slate-500">Cập nhật lần cuối</div>
+                        <div className="text-[11px] text-slate-500">
+                          {selectedMediaItem.updated_at ? formatVnDateTime(selectedMediaItem.updated_at) : '-'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="space-y-2 pt-2">
+                      <Button
+                        onClick={() => copyToClipboard(selectedMediaItem.url, selectedMediaItem.id)}
+                        className={`${ADMIN_BTN_PRIMARY} w-full gap-2`}
+                      >
+                        {copiedId === selectedMediaItem.id ? (
+                          <>
+                            <Check className="h-4 w-4" />
+                            Đã sao chép URL
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-4 w-4" />
+                            Sao chép đường dẫn
+                          </>
+                        )}
+                      </Button>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          variant="outline"
+                          onClick={() => window.open(selectedMediaItem.url, '_blank')}
+                          className={`${ADMIN_BTN_OUTLINE} w-full gap-1.5 px-2`}
+                        >
+                          <ExternalLink className="h-4 w-4 text-blue-600" />
+                          Mở tab mới
+                        </Button>
+
+                        {can_delete && (
+                        <Button
+                          disabled={mediaLoadingId === selectedMediaItem.id}
+                          onClick={() => setItemToDelete(selectedMediaItem)}
+                          className={`${ADMIN_BTN_DANGER} w-full gap-1.5 px-2`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          Xóa tệp media
+                        </Button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
-              ) : (
-                <EmptyState
-                  icon={<Info className="h-6 w-6" />}
-                  title="Chưa chọn tệp media"
-                  description="Chọn một tệp trong danh sách để xem thông tin chi tiết và thao tác."
-                />
-              )}
-            </div>
+              </>
+            )}
           </div>
         </div>
       </AdminDialog>
