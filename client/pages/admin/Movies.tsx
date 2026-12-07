@@ -103,6 +103,8 @@ export default function MoviesPage() {
         updated_at: m.updated_at ? new Date(m.updated_at).toISOString() : null,
         rating: m.rating ?? null,
         is_active: m.is_active,
+        // "Gói đang bán" column
+        package_count: Number(m.package_count ?? 0),
         ...branch_scope_of(m)
       }));
       setMoviesLocal(mapped);
@@ -191,6 +193,8 @@ export default function MoviesPage() {
       release_date: m.release_date ? new Date(m.release_date).toISOString() : null,
       rating: m.rating ?? null,
       is_active: m.is_active,
+      // "Gói đang bán" column
+      package_count: Number(m.package_count ?? 0),
       ...branch_scope_of(m),
       updated_at: m.updated_at ? new Date(m.updated_at).toISOString() : null
     }));

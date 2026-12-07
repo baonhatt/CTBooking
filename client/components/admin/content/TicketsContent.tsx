@@ -54,6 +54,7 @@ import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState'
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
 import { notify } from '@/components/admin/common/notify';
+import { CodeText } from '@/components/admin/common/CodeText';
 import {
   ADMIN_INPUT,
   ADMIN_BTN_OUTLINE,
@@ -116,6 +117,19 @@ function ticket_form_snapshot(form: any): string {
     is_member_only: !!source.is_member_only,
     is_active: source.is_active !== undefined ? !!source.is_active : true
   });
+}
+
+/**
+ * "1-4 người", "Tối đa 2 người", "Từ 2 người", "2 người"; EMPTY_VALUE when neither bound is set (the form leaves
+ * both fields empty then, so the detail and the form say the same thing).
+ */
+function players_label(min_players?: number | null, max_players?: number | null): string {
+  const has_min = min_players !== null && min_players !== undefined;
+  const has_max = max_players !== null && max_players !== undefined;
+  if (has_min && has_max) return min_players === max_players ? `${min_players} người` : `${min_players}-${max_players} người`;
+  if (has_max) return `Tối đa ${max_players} người`;
+  if (has_min) return `Từ ${min_players} người`;
+  return EMPTY_VALUE;
 }
 
 interface TicketPackage {
@@ -750,9 +764,9 @@ export default function TicketsContent(props: Props) {
               {renderSortableHead('Tên gói / Dịch vụ', 'name')}
               {renderSortableHead('Phân loại', 'type')}
               {renderSortableHead('Giá niêm yết', 'price')}
-              {renderSortableHead('Thứ tự', 'display_order')}
+              {/* No "Thứ tự" column: the display order is set in the form and stays a sort choice above */}
               <TableHead
-                className={`${ADMIN_TH} hidden py-3 2xl:table-cell`}
+                className={`${ADMIN_TH} py-3`}
                 aria-sort={sortKey === 'updated_at' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
               >
                 <button
@@ -774,13 +788,13 @@ export default function TicketsContent(props: Props) {
           <TableBody>
             {isLoading ? (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={8} className="p-0">
+                <TableCell colSpan={7} className="p-0">
                   <TableSkeleton rows={5} />
                 </TableCell>
               </TableRow>
             ) : data.length === 0 ? (
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={8} className="p-0">
+                <TableCell colSpan={7} className="p-0">
                   {isFiltered ? (
                     <EmptyState title="Không có gói vé khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
                   ) : (
@@ -830,8 +844,8 @@ export default function TicketsContent(props: Props) {
                               </span>
                             )}
                             {t.is_member_only && (
-                              <span className="rounded bg-amber-50 px-1.5 text-[11px] font-medium text-amber-700">
-                                Thành viên
+                              <span className="whitespace-nowrap rounded bg-amber-50 px-1.5 text-[11px] font-medium text-amber-700">
+                                Chỉ thành viên
                               </span>
                             )}
                           </div>
@@ -863,8 +877,7 @@ export default function TicketsContent(props: Props) {
                       )}
                     </TableCell>
                     <TableCell className="whitespace-nowrap font-black text-slate-700">{formatVnd(t.price)}</TableCell>
-                    <TableCell className="text-xs text-slate-600">{t.display_order ?? EMPTY_VALUE}</TableCell>
-                    <TableCell className="hidden 2xl:table-cell">
+                    <TableCell>
                       <div className="flex flex-col text-[11px]">
                         <span className="flex items-center gap-1 font-bold text-slate-600">
                           <History size={10} className="text-slate-400" />
@@ -1231,7 +1244,7 @@ export default function TicketsContent(props: Props) {
                         <Input
                           id="fmi_ticket_min_players"
                           type="number"
-                          placeholder="1"
+                          placeholder="Không bắt buộc"
                           value={editData?.min_players ?? ''}
                           onChange={(e) => {
                             setEditData({ ...editData, min_players: parse_optional_number(e.target.value) });
@@ -1244,7 +1257,7 @@ export default function TicketsContent(props: Props) {
                         <Input
                           id="fmi_ticket_max_players"
                           type="number"
-                          placeholder="4"
+                          placeholder="Không giới hạn"
                           value={editData?.max_players ?? ''}
                           onChange={(e) => {
                             setEditData({ ...editData, max_players: parse_optional_number(e.target.value) });
@@ -1463,7 +1476,7 @@ export default function TicketsContent(props: Props) {
         size="lg"
         icon={selectedTicket?.type === 'vr' ? <Gamepad2 className="h-5 w-5" /> : <TicketIcon className="h-5 w-5" />}
         title={selectedTicket?.type === 'vr' ? 'Chi tiết gói trải nghiệm VR' : 'Chi tiết gói vé phim'}
-        subtitle={`Mã: ${selectedTicket?.code || EMPTY_VALUE}`}
+        subtitle={selectedTicket?.name}
         footer={
           <>
             <Button variant="outline" onClick={() => setIsDetailDialogOpen(false)} className={ADMIN_BTN_OUTLINE}>
@@ -1536,15 +1549,9 @@ export default function TicketsContent(props: Props) {
                   <CardContent className="px-4 pb-4">
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <Label className="text-[11px] font-bold uppercase text-gray-400 block">Tên gói</Label>
-                        <div className="text-sm font-bold text-slate-800 truncate" title={selectedTicket.name}>
-                          {selectedTicket.name}
-                        </div>
-                      </div>
-                      <div className="space-y-1">
                         <Label className="text-[11px] font-bold uppercase text-gray-400 block">Mã gói</Label>
                         <div className="text-xs bg-slate-100 px-2 py-1 rounded w-fit">
-                          {selectedTicket.code || '-'}
+                          {selectedTicket.code ? <CodeText>{selectedTicket.code}</CodeText> : EMPTY_VALUE}
                         </div>
                       </div>
                       <div className="space-y-1">
@@ -1625,9 +1632,7 @@ export default function TicketsContent(props: Props) {
                             <Label className="text-[11px] font-bold uppercase text-gray-400 block">Số người chơi</Label>
                             <div className="text-xs font-bold text-slate-700 flex items-center gap-1">
                               <Users className="w-3 h-3 text-slate-400" />
-                              {selectedTicket.min_players || selectedTicket.max_players
-                                ? `${selectedTicket.min_players ?? EMPTY_VALUE} - ${selectedTicket.max_players ?? 'Không giới hạn'} người`
-                                : EMPTY_VALUE}
+                              {players_label(selectedTicket.min_players, selectedTicket.max_players)}
                             </div>
                           </div>
                         </>

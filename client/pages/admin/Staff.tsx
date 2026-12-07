@@ -50,7 +50,9 @@ import {
   Phone,
   Shield,
   Building2,
-  History
+  History,
+  UserPlus,
+  UserCog
 } from 'lucide-react';
 
 // Branches listed in the table row; the rest collapse into a +N chip with a tooltip
@@ -676,9 +678,14 @@ export default function StaffPage() {
                       ) : !staff.branchNames?.length ? (
                         '-'
                       ) : (
-                        <span className="flex items-center gap-1.5 whitespace-nowrap">
-                          <span className="max-w-[160px] truncate" title={staff.branchNames.join(', ')}>
-                            {staff.branchNames.slice(0, MAX_BRANCHES_SHOWN).join(', ')}
+                        // One branch per line, a long name wraps instead of being cut; the column takes the room left
+                        <span className="flex items-start gap-1.5">
+                          <span className="min-w-[8rem] max-w-[240px] whitespace-normal leading-snug" title={staff.branchNames.join(', ')}>
+                            {staff.branchNames.slice(0, MAX_BRANCHES_SHOWN).map((branch_name: string) => (
+                              <span key={branch_name} className="block">
+                                {branch_name}
+                              </span>
+                            ))}
                           </span>
                           {staff.branchNames.length > MAX_BRANCHES_SHOWN && (
                             <Tooltip>
@@ -699,12 +706,13 @@ export default function StaffPage() {
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={staff.isActive === false ? 'inactive' : 'active'} />
+                      {/* The account is not set up yet: the staff member has not replaced the password they were given */}
                       {staff.forcePasswordChange && (
                         <span
-                          className="mt-0.5 block text-[11px] text-amber-700"
+                          className="mt-0.5 block text-[11px] font-medium text-amber-700"
                           title="Nhân viên phải đổi mật khẩu ở lần đăng nhập đầu"
                         >
-                          Chờ đổi mật khẩu
+                          Chưa đổi mật khẩu
                         </span>
                       )}
                     </TableCell>
@@ -749,7 +757,9 @@ export default function StaffPage() {
         <AdminDialog
           open={isCreateDialogOpen}
           onClose={closeCreateDialog}
+          icon={<UserPlus className="h-5 w-5" />}
           title="Thêm nhân viên"
+          subtitle="Tài khoản đăng nhập trang quản trị"
           size="md"
           mode="form"
           dirty={isCreateDirty}
@@ -834,7 +844,9 @@ export default function StaffPage() {
         <AdminDialog
           open={isEditDialogOpen}
           onClose={closeEditDialog}
+          icon={<UserCog className="h-5 w-5" />}
           title="Chỉnh sửa nhân viên"
+          subtitle="Thông tin, vai trò và chi nhánh phụ trách"
           size="md"
           mode="form"
           dirty={isEditDirty}
@@ -1011,7 +1023,9 @@ export default function StaffPage() {
         <AdminDialog
           open={isDetailDialogOpen}
           onClose={() => setIsDetailDialogOpen(false)}
+          icon={<User className="h-5 w-5" />}
           title="Chi tiết nhân viên"
+          subtitle="Tài khoản, phân quyền và lịch sử"
           size="lg"
           mode="view"
           footer={
@@ -1058,7 +1072,7 @@ export default function StaffPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     {selectedStaff.isSuperAdmin && <StatusBadge tone="info">Siêu quản trị</StatusBadge>}
-                    {selectedStaff.forcePasswordChange && <StatusBadge tone="warning">Chờ đổi mật khẩu</StatusBadge>}
+                    {selectedStaff.forcePasswordChange && <StatusBadge tone="warning">Chưa đổi mật khẩu</StatusBadge>}
                     {selectedStaff.isActive === false ? (
                       <StatusBadge status="inactive" />
                     ) : (

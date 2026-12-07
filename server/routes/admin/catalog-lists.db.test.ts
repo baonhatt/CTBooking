@@ -168,7 +168,8 @@ describe('GET /api/admin/movies (listAdminMoviesImpl)', () => {
         'rating',
         'is_active',
         'all_branches',
-        'branch_ids'
+        'branch_ids',
+        'package_count'
       ].sort()
     );
     expect(r.items[0].genres).toEqual(['Action', 'Drama']);

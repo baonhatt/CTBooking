@@ -64,6 +64,8 @@ interface MovieData {
   updated_by_staff_name?: string;
   all_branches?: boolean;
   branch_ids?: number[];
+  /** How many active packages sell this movie (same rule as the detail's package list) */
+  package_count?: number;
 }
 
 /** One branch of the movie and the packages that sell it there (detail dialog) */
@@ -376,6 +378,9 @@ export default function MoviesContent({
                 {/* Low priority: hidden below 2xl so the action column always fits next to the open sidebar */}
                 <TableHead className={`${ADMIN_TH} hidden py-3 2xl:table-cell`}>Cập nhật</TableHead>
                 <TableHead className={`${ADMIN_TH} py-3`}>Chi nhánh</TableHead>
+                <TableHead className={`${ADMIN_TH} py-3 text-center`} title="Số gói vé đang bán phim này">
+                  Gói đang bán
+                </TableHead>
                 <TableHead className={`${ADMIN_TH} py-3 text-center`}>Trạng thái</TableHead>
                 <TableHead className={`${ADMIN_TH} py-3 pr-6 text-right`}>{ADMIN_TEXT.actionColumn}</TableHead>
               </TableRow>
@@ -437,6 +442,17 @@ export default function MoviesContent({
                     </TableCell>
                     <TableCell>
                       <BranchIdsBadge all_branches={movie.all_branches} branch_ids={movie.branch_ids} branches={branches || []} />
+                    </TableCell>
+                    {/* No package sells it: customers cannot buy a ticket for this movie yet */}
+                    <TableCell className="text-center text-xs">
+                      {movie.package_count ? (
+                        <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                          <Ticket size={12} className="text-slate-400" />
+                          {movie.package_count} gói
+                        </span>
+                      ) : (
+                        <span className="font-medium text-amber-600">Chưa có gói</span>
+                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center justify-center gap-2 py-2">

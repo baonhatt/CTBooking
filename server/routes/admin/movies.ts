@@ -458,9 +458,47 @@ export async function listDeletedMoviesImpl(
 export type AdminMovieListStatus = 'all' | 'active' | 'inactive';
 
 /**
+ * The packages a customer can buy movies with: active, not deleted, not VR, with their branches and selected movies,
+ * in the order customers see them (catalog-scope.ts: display order, then price, then id). Staff of some branches get
+ * the packages of their branches only.
+ */
+async function loadSellingMoviePackages(anyDb: any, ticketPackages: any, restrictToBranchIds: number[] | null) {
+  const conditions = [
+    eq(ticketPackages.is_active, true),
+    isNull(ticketPackages.deleted_at),
+    sql`(${ticketPackages.type} IS NULL OR ${ticketPackages.type} != 'vr')`
+  ];
+  if (restrictToBranchIds) conditions.push(sqlInStaffBranches('package', restrictToBranchIds));
+  const activePackages = await anyDb
+    .select({
+      id: ticketPackages.id,
+      name: ticketPackages.name,
+      code: ticketPackages.code,
+      price: ticketPackages.price,
+      all_branches: ticketPackages.all_branches,
+      movie_scope: ticketPackages.movie_scope
+    })
+    .from(ticketPackages)
+    .where(and(...conditions))
+    .orderBy(asc(ticketPackages.display_order), asc(ticketPackages.price), asc(ticketPackages.id));
+  return withPackageMovies(anyDb, await withBranchScope(anyDb, 'package', activePackages));
+}
+
+/**
+ * The packages that sell one movie: those that select it, and those for every movie of the branch sold at one of the
+ * movie's branches. `movie` carries its branch scope (withBranchScope).
+ */
+function packagesSellingMovie(packages: any[], movie: { id: number } & BranchScope): any[] {
+  const movieId = Number(movie.id);
+  const sharesBranch = (pkg: BranchScope) =>
+    movie.all_branches || pkg.all_branches || pkg.branch_ids.some((branchId) => movie.branch_ids.includes(branchId));
+  return packages.filter((pkg: any) => (pkg.movie_scope === 'all_at_branch' ? sharesBranch(pkg) : pkg.movie_ids.includes(movieId)));
+}
+
+/**
  * The admin movie list (Movies screen and the movie pickers of the showtime and ticket package forms).
  * Never returns deleted movies. Staff of some branches see the global movies and the movies of their branches.
- * Returns only the columns those screens read.
+ * Returns only the columns those screens read, plus package_count ("Gói đang bán").
  */
 export async function listAdminMoviesImpl(
   anyDb: any,
@@ -521,7 +559,12 @@ export async function listAdminMoviesImpl(
 
   const [countResult] = await anyDb.select({ count: count() }).from(movies).where(whereClause);
 
-  const items = await withMovieGenres(anyDb, await withBranchScope(anyDb, 'movie', rows));
+  const scopedRows = await withBranchScope(anyDb, 'movie', rows);
+  // "Gói đang bán": how many packages sell each movie, by the same rule as the detail's applicable_packages.
+  // The packages are read once for the page, not once per movie.
+  const sellingPackages = rows.length > 0 ? await loadSellingMoviePackages(anyDb, schema.ticket_packages, restrictToBranchIds) : [];
+  const counted = scopedRows.map((row: any) => ({ ...row, package_count: packagesSellingMovie(sellingPackages, row).length }));
+  const items = await withMovieGenres(anyDb, counted);
 
   return { items, page, pageSize, total: Number(countResult?.count || 0) };
 }
@@ -637,41 +680,8 @@ export async function getMovieByIdImpl(
 
   // The packages a customer can buy for this movie: active packages that select it, and active packages of every
   // movie of the branch sold at one of the movie's branches
-  const activePackages = await anyDb
-    .select({
-      id: tables.ticket_packages.id,
-      name: tables.ticket_packages.name,
-      code: tables.ticket_packages.code,
-      price: tables.ticket_packages.price,
-      all_branches: tables.ticket_packages.all_branches,
-      movie_scope: tables.ticket_packages.movie_scope
-    })
-    .from(tables.ticket_packages)
-    .where(
-      restrictToBranchIds
-        ? and(
-            eq(tables.ticket_packages.is_active, true),
-            isNull(tables.ticket_packages.deleted_at),
-            sql`(${tables.ticket_packages.type} IS NULL OR ${tables.ticket_packages.type} != 'vr')`,
-            sqlInStaffBranches('package', restrictToBranchIds)
-          )
-        : and(
-            eq(tables.ticket_packages.is_active, true),
-            isNull(tables.ticket_packages.deleted_at),
-            sql`(${tables.ticket_packages.type} IS NULL OR ${tables.ticket_packages.type} != 'vr')`
-          )
-    )
-    // The order customers see the packages in (catalog-scope.ts): display order, then price, then id
-    .orderBy(
-      asc(tables.ticket_packages.display_order),
-      asc(tables.ticket_packages.price),
-      asc(tables.ticket_packages.id)
-    );
-  const packagesWithMovies = await withPackageMovies(anyDb, await withBranchScope(anyDb, 'package', activePackages));
-  const sharesBranch = (pkg: BranchScope) =>
-    scopedMovie.all_branches || pkg.all_branches || pkg.branch_ids.some((branchId) => scopedMovie.branch_ids.includes(branchId));
-  const applicableRows = packagesWithMovies
-    .filter((pkg: any) => (pkg.movie_scope === 'all_at_branch' ? sharesBranch(pkg) : pkg.movie_ids.includes(movieId)))
+  const sellingPackages = await loadSellingMoviePackages(anyDb, tables.ticket_packages, restrictToBranchIds);
+  const applicableRows = packagesSellingMovie(sellingPackages, scopedMovie)
     .map((pkg: any) => ({
       id: pkg.id,
       name: pkg.name,

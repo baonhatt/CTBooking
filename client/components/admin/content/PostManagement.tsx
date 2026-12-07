@@ -242,11 +242,12 @@ export const PostManagement = () => {
               <TableHeader className={ADMIN_TABLE_HEAD}>
                 <TableRow className="hover:bg-transparent">
                   <TableHead className={`${ADMIN_TH} px-3`}>Tiêu đề</TableHead>
-                  <TableHead className={`${ADMIN_TH} w-[130px] px-2`}>Tác giả</TableHead>
+                  {/* "Cập nhật": when and by whom, at every width (the old "Tác giả" column was empty: the creator is not
+                      recorded on older posts) */}
+                  <TableHead className={`${ADMIN_TH} w-[140px] px-2`}>Cập nhật</TableHead>
                   <TableHead className={`${ADMIN_TH} w-[130px] px-2`}>Chi nhánh</TableHead>
                   <TableHead className={`${ADMIN_TH} w-[110px] px-2 text-center`}>Trạng thái</TableHead>
                   <TableHead className={`${ADMIN_TH} w-[90px] px-2 text-center`}>Xuất bản</TableHead>
-                  <TableHead className={`hidden 2xl:table-cell ${ADMIN_TH} w-[140px] px-2`}>Cập nhật</TableHead>
                   <TableHead className={`${ADMIN_TH} w-[75px] px-2 text-center`}>Lượt xem</TableHead>
                   <TableHead className={`${ADMIN_TH} w-[150px] pl-1 pr-3 text-right`}>{ADMIN_TEXT.actionColumn}</TableHead>
                 </TableRow>
@@ -287,24 +288,19 @@ export const PostManagement = () => {
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="px-2 text-xs text-slate-600">
-                      <span className="block max-w-[120px] truncate" title={post.created_by_staff_name || undefined}>
-                        {post.created_by_staff_name || '-'}
-                      </span>
+                    <TableCell className="px-2 text-xs text-slate-500">
+                      <span className="block">{formatVnDateTime(post.updated_at)}</span>
+                      {post.updated_by_staff_name && (
+                        <span className="block max-w-[130px] truncate text-[11px] text-slate-400" title={post.updated_by_staff_name}>
+                          bởi {post.updated_by_staff_name}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="px-2">
                       <BranchIdsBadge all_branches={post.all_branches} branch_ids={post.branch_ids} branches={branches} className="text-[11px]" />
                     </TableCell>
                     <TableCell className="px-2 text-center">{render_status(post.status)}</TableCell>
                     <TableCell className="px-2 text-center text-xs text-slate-500">{formatVnDate(post.published_at)}</TableCell>
-                    <TableCell className="hidden px-2 text-xs text-slate-500 2xl:table-cell">
-                      <span className="block">{formatVnDateTime(post.updated_at)}</span>
-                      {post.updated_by_staff_name && (
-                        <span className="block max-w-[130px] truncate text-[11px] text-slate-400" title={post.updated_by_staff_name}>
-                          {post.updated_by_staff_name}
-                        </span>
-                      )}
-                    </TableCell>
                     <TableCell className="px-2 text-center">
                       <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1 text-xs tabular-nums text-slate-600">
                         <Eye className="h-3 w-3" />
