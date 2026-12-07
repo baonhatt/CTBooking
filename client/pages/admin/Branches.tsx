@@ -58,7 +58,10 @@ import {
   ADMIN_TABLE_HEAD,
   ADMIN_TH,
   ADMIN_INPUT,
-  ADMIN_TEXT
+  ADMIN_TEXT,
+  ADMIN_COL_TEXT,
+  ADMIN_COL_CHIP,
+  ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 import { formatVnDateTime } from '@/lib/format';
 
@@ -384,17 +387,17 @@ export default function BranchesPage() {
             <Table>
               <TableHeader className={ADMIN_TABLE_HEAD}>
                 <TableRow className="border-none hover:bg-transparent">
-                  <TableHead className={ADMIN_TH}>Tên</TableHead>
-                  <TableHead className={ADMIN_TH}>Mã</TableHead>
-                  <TableHead className={ADMIN_TH}>Địa chỉ & liên hệ</TableHead>
-                  <TableHead className={`text-center ${ADMIN_TH}`}>Phim / Gói</TableHead>
-                  <TableHead className={`text-center ${ADMIN_TH}`}>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Tên</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Mã</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Địa chỉ & liên hệ</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Phim / Gói</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>
                     <span className="block leading-tight">Đơn chờ /</span>
                     <span className="block leading-tight">Vé chưa dùng</span>
                   </TableHead>
-                  <TableHead className={`text-center ${ADMIN_TH}`}>Mở cửa</TableHead>
-                  <TableHead className={ADMIN_TH}>Trạng thái</TableHead>
-                  <TableHead className={`text-right ${ADMIN_TH}`}>Thao tác</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Mở cửa</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_ACTIONS}`}>Thao tác</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -412,7 +415,7 @@ export default function BranchesPage() {
                 )}
                 {branches.map((branch) => (
                   <TableRow key={branch.id} className="h-[52px]">
-                    <TableCell className="whitespace-normal font-medium text-slate-900">
+                    <TableCell className={`whitespace-normal font-medium text-slate-900 ${ADMIN_COL_TEXT}`}>
                       <span className="line-clamp-2 min-w-[172px] max-w-[240px] break-words leading-snug" title={branch.name}>
                         {branch.name}
                       </span>
@@ -423,8 +426,8 @@ export default function BranchesPage() {
                         </StatusBadge>
                       )}
                     </TableCell>
-                    <TableCell className="text-xs text-slate-500">{branch.code}</TableCell>
-                    <TableCell className="text-sm text-slate-600">
+                    <TableCell className={`text-xs text-slate-500 ${ADMIN_COL_TEXT}`}>{branch.code}</TableCell>
+                    <TableCell className={`text-sm text-slate-600 ${ADMIN_COL_TEXT}`}>
                       {/* The limit is on the text, not on the cell: a table cell grows to fit text that does not wrap */}
                       <span className="block max-w-[210px] truncate" title={branch.address || ''}>
                         {branch.address || '-'}
@@ -438,12 +441,12 @@ export default function BranchesPage() {
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="text-center text-sm tabular-nums text-slate-700">
+                    <TableCell className={`text-sm tabular-nums text-slate-700 ${ADMIN_COL_CHIP}`}>
                       <span title={`${branch.movie_count} phim, ${branch.package_count} gói vé`}>
                         {branch.movie_count} / {branch.package_count}
                       </span>
                     </TableCell>
-                    <TableCell className="text-center text-sm tabular-nums">
+                    <TableCell className={`text-sm tabular-nums ${ADMIN_COL_CHIP}`}>
                       <span title={`${branch.pending_bookings_count} đơn chờ thanh toán, ${branch.paid_unused_count} vé đã thanh toán chưa dùng`}>
                         <span className={branch.pending_bookings_count > 0 ? 'font-semibold text-amber-600' : 'text-slate-700'}>
                           {branch.pending_bookings_count}
@@ -452,7 +455,7 @@ export default function BranchesPage() {
                         <span className="text-slate-700">{branch.paid_unused_count}</span>
                       </span>
                     </TableCell>
-                    <TableCell className="text-center">
+                    <TableCell className={ADMIN_COL_CHIP}>
                       {/* Opening / closing a branch stays with the Super Admin (the server refuses others) */}
                       {isSuperAdmin ? (
                         <button
@@ -467,14 +470,14 @@ export default function BranchesPage() {
                         <StatusBadge tone={branch.is_open ? 'success' : 'danger'}>{branch.is_open ? 'Mở cửa' : 'Đóng cửa'}</StatusBadge>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={ADMIN_COL_CHIP}>
                       <BranchActiveToggle
                         branch={branch}
                         canToggle={hasPermission('branches', 'toggle_status')}
                         onToggle={() => requestToggleActive(branch)}
                       />
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={ADMIN_COL_ACTIONS}>
                       <RowActions>
                         <RowActionButton
                           action="view"

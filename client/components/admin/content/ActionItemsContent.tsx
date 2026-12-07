@@ -9,7 +9,7 @@ import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState'
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TEXT, ADMIN_TH } from '@/components/admin/common/adminTokens';
+import { ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TEXT, ADMIN_TH, ADMIN_COL_TEXT, ADMIN_COL_NUM, ADMIN_COL_ACTIONS } from '@/components/admin/common/adminTokens';
 import {
   AmountCheck,
   RefundFields,
@@ -305,11 +305,11 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
           <table className="w-full min-w-[860px] text-sm">
             <thead className={ADMIN_TABLE_HEAD}>
               <tr>
-                <th className={`${ADMIN_TH} w-[150px] px-4 py-3 text-left`}>Thời gian</th>
-                <th className={`${ADMIN_TH} w-[220px] px-4 py-3 text-left`}>Lý do</th>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Đơn / khách</th>
-                <th className={`${ADMIN_TH} w-[160px] px-4 py-3 text-right`}>Nhận / cần</th>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>{list.status === 'open' ? 'Xử lý' : 'Kết quả'}</th>
+                <th className={`${ADMIN_TH} w-[150px] px-4 py-3 ${ADMIN_COL_TEXT}`}>Thời gian</th>
+                <th className={`${ADMIN_TH} w-[220px] px-4 py-3 ${ADMIN_COL_TEXT}`}>Lý do</th>
+                <th className={`${ADMIN_TH} px-4 py-3 ${ADMIN_COL_TEXT}`}>Đơn / khách</th>
+                <th className={`${ADMIN_TH} w-[160px] px-4 py-3 ${ADMIN_COL_NUM}`}>Nhận / cần</th>
+                <th className={`${ADMIN_TH} px-4 py-3 ${list.status === 'open' ? ADMIN_COL_ACTIONS : ADMIN_COL_TEXT}`}>{list.status === 'open' ? 'Xử lý' : 'Kết quả'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -324,11 +324,11 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
                   </td>
                   <OrderCell issue={issue} />
                   <MoneyCell issue={issue} />
-                  <td className="px-4 py-3">
+                  <td className={`px-4 py-3 ${list.status === 'open' ? ADMIN_COL_ACTIONS : ADMIN_COL_TEXT}`}>
                     {issue.resolved ? (
                       <ResolvedCell resolved={issue.resolved} />
                     ) : can_act ? (
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap justify-end gap-2">
                         {issue.payment_status.toLowerCase() !== 'paid' && (
                           <button
                             type="button"
@@ -439,7 +439,7 @@ function OrderCell({ issue }: { issue: OrderIssue }) {
 function MoneyCell({ issue }: { issue: OrderIssue }) {
   const gap = money_gap(issue);
   return (
-    <td className="whitespace-nowrap px-4 py-3 text-right text-xs">
+    <td className={`whitespace-nowrap px-4 py-3 text-xs ${ADMIN_COL_NUM}`}>
       <p className="text-sm font-bold text-slate-800">{format_money(issue.amount_received)}</p>
       <p className="text-slate-500">cần {format_money(issue.amount_needed)}</p>
       {gap && <p className={`font-semibold ${gap.className}`}>{gap.text}</p>}
@@ -507,11 +507,11 @@ function EmailsPanel({ reload_key }: { reload_key: number }) {
           <table className="w-full min-w-[760px] text-sm">
             <thead className={ADMIN_TABLE_HEAD}>
               <tr>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Thời gian</th>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Loại email</th>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Người nhận</th>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Lỗi</th>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>{list.status === 'open' ? 'Xử lý' : 'Kết quả'}</th>
+                <th className={`${ADMIN_TH} px-4 py-3 ${ADMIN_COL_TEXT}`}>Thời gian</th>
+                <th className={`${ADMIN_TH} px-4 py-3 ${ADMIN_COL_TEXT}`}>Loại email</th>
+                <th className={`${ADMIN_TH} px-4 py-3 ${ADMIN_COL_TEXT}`}>Người nhận</th>
+                <th className={`${ADMIN_TH} px-4 py-3 ${ADMIN_COL_TEXT}`}>Lỗi</th>
+                <th className={`${ADMIN_TH} px-4 py-3 ${list.status === 'open' ? ADMIN_COL_ACTIONS : ADMIN_COL_TEXT}`}>{list.status === 'open' ? 'Xử lý' : 'Kết quả'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -525,11 +525,11 @@ function EmailsPanel({ reload_key }: { reload_key: number }) {
                   <td className="max-w-[300px] px-4 py-3 text-xs">
                     <EmailError raw={issue.error_message} />
                   </td>
-                  <td className="px-4 py-3">
+                  <td className={`px-4 py-3 ${list.status === 'open' ? ADMIN_COL_ACTIONS : ADMIN_COL_TEXT}`}>
                     {issue.resolved ? (
                       <ResolvedCell resolved={issue.resolved} />
                     ) : can_act ? (
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap justify-end gap-2">
                         {issue.can_resend && (
                           <button
                             type="button"

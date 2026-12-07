@@ -71,7 +71,11 @@ import {
   ADMIN_INPUT,
   ADMIN_TABLE_HEAD,
   ADMIN_TH,
-  ADMIN_TEXT
+  ADMIN_TEXT,
+  ADMIN_COL_TEXT,
+  ADMIN_COL_NUM,
+  ADMIN_COL_CHIP,
+  ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 
 export default function UploadsContent() {
@@ -1461,15 +1465,15 @@ export default function UploadsContent() {
                   <Table>
                     <TableHeader className={ADMIN_TABLE_HEAD}>
                       <TableRow className="hover:bg-transparent">
-                        <TableHead className={ADMIN_TH}>Tệp</TableHead>
-                        <TableHead className={ADMIN_TH}>Chi nhánh</TableHead>
-                        <TableHead className={ADMIN_TH}>Vị trí</TableHead>
-                        <TableHead className={ADMIN_TH}>Loại</TableHead>
-                        <TableHead className={ADMIN_TH}>Trạng thái</TableHead>
-                        <TableHead className={ADMIN_TH}>Thứ tự</TableHead>
-                        <TableHead className={ADMIN_TH}>Kích thước</TableHead>
-                        <TableHead className={ADMIN_TH}>Ngày cập nhật</TableHead>
-                        <TableHead className={`${ADMIN_TH} w-[90px] text-right`}>{ADMIN_TEXT.actionColumn}</TableHead>
+                        <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Tệp</TableHead>
+                        <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Chi nhánh</TableHead>
+                        <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Vị trí</TableHead>
+                        <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Loại</TableHead>
+                        <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
+                        <TableHead className={`${ADMIN_TH} ${ADMIN_COL_NUM}`}>Thứ tự</TableHead>
+                        <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Kích thước</TableHead>
+                        <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Ngày cập nhật</TableHead>
+                        <TableHead className={`${ADMIN_TH} w-[90px] ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1479,7 +1483,7 @@ export default function UploadsContent() {
                           onClick={() => setSelectedMediaItem(m)}
                           className={`cursor-pointer ${selectedMediaItem?.id === m.id ? 'bg-blue-50 hover:bg-blue-50' : ''}`}
                         >
-                          <TableCell>
+                          <TableCell className={ADMIN_COL_TEXT}>
                             <div className="flex items-center gap-3">
                               <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded border border-slate-200 bg-slate-900">
                                 {m.type === 'image' ? (
@@ -1493,20 +1497,20 @@ export default function UploadsContent() {
                               </span>
                             </div>
                           </TableCell>
-                          <TableCell>
+                          <TableCell className={ADMIN_COL_TEXT}>
                             <BranchIdsBadge all_branches={m.all_branches} branch_ids={m.branch_ids} branches={branches} />
                           </TableCell>
-                          <TableCell>
+                          <TableCell className={ADMIN_COL_TEXT}>
                             <StatusBadge tone="info">{getSectionLabel(m.section)}</StatusBadge>
                           </TableCell>
-                          <TableCell className="text-xs font-semibold text-slate-600">{m.type === 'image' ? 'Ảnh' : 'Video'}</TableCell>
-                          <TableCell>{media_status_badge(m)}</TableCell>
-                          <TableCell className="text-xs text-slate-500">{m.display_order ?? 0}</TableCell>
-                          <TableCell className="text-xs text-slate-500">{m.width && m.height ? media_size_text(m) : '-'}</TableCell>
-                          <TableCell className="cursor-help whitespace-nowrap text-xs text-slate-500" title={media_exact_time(m)}>
+                          <TableCell className={`text-xs font-semibold text-slate-600 ${ADMIN_COL_TEXT}`}>{m.type === 'image' ? 'Ảnh' : 'Video'}</TableCell>
+                          <TableCell className={ADMIN_COL_CHIP}>{media_status_badge(m)}</TableCell>
+                          <TableCell className={`text-xs text-slate-500 ${ADMIN_COL_NUM}`}>{m.display_order ?? 0}</TableCell>
+                          <TableCell className={`text-xs text-slate-500 ${ADMIN_COL_TEXT}`}>{m.width && m.height ? media_size_text(m) : '-'}</TableCell>
+                          <TableCell className={`cursor-help whitespace-nowrap text-xs text-slate-500 ${ADMIN_COL_TEXT}`} title={media_exact_time(m)}>
                             {m.updated_at ? formatDistanceToNow(new Date(m.updated_at), { addSuffix: true, locale: vi }) : '-'}
                           </TableCell>
-                          <TableCell>
+                          <TableCell className={ADMIN_COL_ACTIONS}>
                             <RowActions>
                               <RowActionButton
                                 action="copy"

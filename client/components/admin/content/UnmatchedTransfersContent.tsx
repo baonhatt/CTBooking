@@ -12,7 +12,10 @@ import {
   ADMIN_CARD,
   ADMIN_INPUT,
   ADMIN_TABLE_HEAD,
-  ADMIN_TH
+  ADMIN_TH,
+  ADMIN_COL_TEXT,
+  ADMIN_COL_NUM,
+  ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 import { useStaffPermission } from '@/hooks/useStaffPermission';
 import {
@@ -167,18 +170,18 @@ export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_k
           <table className="w-full min-w-[760px] text-sm">
             <thead className={ADMIN_TABLE_HEAD}>
               <tr>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Thời gian</th>
-                <th className={`${ADMIN_TH} px-4 py-3 text-right`}>Số tiền</th>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Nội dung chuyển khoản</th>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>Mã giao dịch</th>
-                <th className={`${ADMIN_TH} px-4 py-3 text-left`}>{status === 'open' ? 'Xử lý' : 'Kết quả'}</th>
+                <th className={`${ADMIN_TH} px-4 py-3 ${ADMIN_COL_TEXT}`}>Thời gian</th>
+                <th className={`${ADMIN_TH} px-4 py-3 ${ADMIN_COL_NUM}`}>Số tiền</th>
+                <th className={`${ADMIN_TH} px-4 py-3 ${ADMIN_COL_TEXT}`}>Nội dung chuyển khoản</th>
+                <th className={`${ADMIN_TH} px-4 py-3 ${ADMIN_COL_TEXT}`}>Mã giao dịch</th>
+                <th className={`${ADMIN_TH} px-4 py-3 ${status === 'open' ? ADMIN_COL_ACTIONS : ADMIN_COL_TEXT}`}>{status === 'open' ? 'Xử lý' : 'Kết quả'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {items.map((item) => (
                 <tr key={item.id} className="align-top">
                   <td className="whitespace-nowrap px-4 py-3 text-slate-600">{formatVnDateTime(item.transfer_at || item.created_at)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right">
+                  <td className={`whitespace-nowrap px-4 py-3 ${ADMIN_COL_NUM}`}>
                     <div className="font-bold text-slate-800">{format_money(item.amount)}</div>
                     {receiving_account(item) && (
                       <div className="mt-0.5 text-[11px] text-slate-400" title="Tài khoản nhận tiền">
@@ -192,10 +195,10 @@ export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_k
                   <td className="px-4 py-3 text-xs text-slate-500">
                     {item.bank_ref || item.sepay_id ? <CodeText>{item.bank_ref || item.sepay_id}</CodeText> : '—'}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className={`px-4 py-3 ${status === 'open' ? ADMIN_COL_ACTIONS : ADMIN_COL_TEXT}`}>
                     {item.status === 'open' ? (
                       can_resolve ? (
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                           <button
                             type="button"
                             className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700"

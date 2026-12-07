@@ -11,7 +11,7 @@ import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_BTN_PRIMARY, ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_INPUT } from '@/components/admin/common/adminTokens';
+import { ADMIN_BTN_PRIMARY, ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_INPUT, ADMIN_COL_CHIP, ADMIN_COL_ACTIONS } from '@/components/admin/common/adminTokens';
 import { useNavigate } from 'react-router-dom';
 import { formatVnDate, formatVnDateTime } from '@/lib/format';
 import { formatDurationMinutes } from '@shared/duration';
@@ -173,7 +173,7 @@ export default function DeletedMoviesPage() {
                   </TableHead>
                   <TableHead className={ADMIN_TH}>Thể loại</TableHead>
                   <TableHead className={ADMIN_TH}>Thời lượng</TableHead>
-                  <TableHead className={ADMIN_TH}>Đánh giá</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Đánh giá</TableHead>
                   <TableHead className={ADMIN_TH}>Ngày phát hành</TableHead>
                   <TableHead className={ADMIN_TH}>Xóa bởi</TableHead>
                   <TableHead
@@ -185,7 +185,7 @@ export default function DeletedMoviesPage() {
                   >
                     Ngày xóa {sortField === 'deleted_at' && (sortDir === 'asc' ? '↑' : '↓')}
                   </TableHead>
-                  <TableHead className={`text-right ${ADMIN_TH}`}>Thao tác</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_ACTIONS}`}>Thao tác</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -222,11 +222,11 @@ export default function DeletedMoviesPage() {
                       )}
                     </TableCell>
                     <TableCell>{formatDurationMinutes(m.duration_min) || '-'}</TableCell>
-                    <TableCell>{m.rating !== null && m.rating !== undefined ? <Badge variant="outline" className="gap-1"><Star className="h-3 w-3 fill-amber-400 text-amber-500" />{m.rating}</Badge> : '-'}</TableCell>
+                    <TableCell className={ADMIN_COL_CHIP}>{m.rating !== null && m.rating !== undefined ? <Badge variant="outline" className="gap-1"><Star className="h-3 w-3 fill-amber-400 text-amber-500" />{m.rating}</Badge> : '-'}</TableCell>
                     <TableCell>{formatVnDate(m.release_date)}</TableCell>
                     <TableCell className="text-gray-600">{m.deleted_by_staff_name || '-'}</TableCell>
                     <TableCell>{formatVnDateTime(m.deleted_at)}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className={ADMIN_COL_ACTIONS}>
                       {hasPermission('movies', 'restore') && (
                         <RowActions>
                           <RowActionButton action="restore" onClick={() => handleRestore(m.id)} />

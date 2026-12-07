@@ -19,7 +19,11 @@ import {
   ADMIN_CARD,
   ADMIN_TABLE_HEAD,
   ADMIN_TH,
-  ADMIN_TEXT
+  ADMIN_TEXT,
+  ADMIN_COL_TEXT,
+  ADMIN_COL_NUM,
+  ADMIN_COL_CHIP,
+  ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
 import { getPosts, updatePostApi, deletePostApi, getAdminBranchOptions } from '@/lib/api';
@@ -241,21 +245,21 @@ export const PostManagement = () => {
             <Table className="w-full">
               <TableHeader className={ADMIN_TABLE_HEAD}>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className={`${ADMIN_TH} px-3`}>Tiêu đề</TableHead>
+                  <TableHead className={`${ADMIN_TH} px-3 ${ADMIN_COL_TEXT}`}>Tiêu đề</TableHead>
                   {/* "Cập nhật": when and by whom, at every width (the old "Tác giả" column was empty: the creator is not
                       recorded on older posts) */}
-                  <TableHead className={`${ADMIN_TH} w-[140px] px-2`}>Cập nhật</TableHead>
-                  <TableHead className={`${ADMIN_TH} w-[130px] px-2`}>Chi nhánh</TableHead>
-                  <TableHead className={`${ADMIN_TH} w-[110px] px-2 text-center`}>Trạng thái</TableHead>
-                  <TableHead className={`${ADMIN_TH} w-[90px] px-2 text-center`}>Xuất bản</TableHead>
-                  <TableHead className={`${ADMIN_TH} w-[75px] px-2 text-center`}>Lượt xem</TableHead>
-                  <TableHead className={`${ADMIN_TH} w-[150px] pl-1 pr-3 text-right`}>{ADMIN_TEXT.actionColumn}</TableHead>
+                  <TableHead className={`${ADMIN_TH} w-[140px] px-2 ${ADMIN_COL_TEXT}`}>Cập nhật</TableHead>
+                  <TableHead className={`${ADMIN_TH} w-[130px] px-2 ${ADMIN_COL_TEXT}`}>Chi nhánh</TableHead>
+                  <TableHead className={`${ADMIN_TH} w-[110px] px-2 ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
+                  <TableHead className={`${ADMIN_TH} w-[90px] px-2 ${ADMIN_COL_TEXT}`}>Xuất bản</TableHead>
+                  <TableHead className={`${ADMIN_TH} w-[75px] px-2 ${ADMIN_COL_NUM}`}>Lượt xem</TableHead>
+                  <TableHead className={`${ADMIN_TH} w-[150px] pl-1 pr-3 ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {posts.map((post) => (
                   <TableRow key={post.id} className="transition-colors hover:bg-slate-50/50">
-                    <TableCell className="whitespace-normal px-3 py-2.5">
+                    <TableCell className={`whitespace-normal px-3 py-2.5 ${ADMIN_COL_TEXT}`}>
                       <div className="flex min-w-[220px] max-w-[320px] items-center gap-2.5 2xl:max-w-[440px]">
                         {post.featured_image && (
                           <img
@@ -288,7 +292,7 @@ export const PostManagement = () => {
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="px-2 text-xs text-slate-500">
+                    <TableCell className={`px-2 text-xs text-slate-500 ${ADMIN_COL_TEXT}`}>
                       <span className="block">{formatVnDateTime(post.updated_at)}</span>
                       {post.updated_by_staff_name && (
                         <span className="block max-w-[130px] truncate text-[11px] text-slate-400" title={post.updated_by_staff_name}>
@@ -296,18 +300,18 @@ export const PostManagement = () => {
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="px-2">
+                    <TableCell className={`px-2 ${ADMIN_COL_TEXT}`}>
                       <BranchIdsBadge all_branches={post.all_branches} branch_ids={post.branch_ids} branches={branches} className="text-[11px]" />
                     </TableCell>
-                    <TableCell className="px-2 text-center">{render_status(post.status)}</TableCell>
-                    <TableCell className="px-2 text-center text-xs text-slate-500">{formatVnDate(post.published_at)}</TableCell>
-                    <TableCell className="px-2 text-center">
+                    <TableCell className={`px-2 ${ADMIN_COL_CHIP}`}>{render_status(post.status)}</TableCell>
+                    <TableCell className={`px-2 text-xs text-slate-500 ${ADMIN_COL_TEXT}`}>{formatVnDate(post.published_at)}</TableCell>
+                    <TableCell className={`px-2 ${ADMIN_COL_NUM}`}>
                       <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-1 text-xs tabular-nums text-slate-600">
                         <Eye className="h-3 w-3" />
                         {post.view_count || 0}
                       </span>
                     </TableCell>
-                    <TableCell className="pl-1 pr-3">
+                    <TableCell className={`pl-1 pr-3 ${ADMIN_COL_ACTIONS}`}>
                       <RowActions>
                         <RowActionButton action="view" label="Xem chi tiết" onClick={() => handleView(post)} />
                         {hasPermission('posts', 'edit') && (

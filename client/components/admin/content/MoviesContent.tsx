@@ -41,7 +41,11 @@ import {
   ADMIN_CARD,
   ADMIN_TABLE_HEAD,
   ADMIN_TH,
-  ADMIN_TEXT
+  ADMIN_TEXT,
+  ADMIN_COL_TEXT,
+  ADMIN_COL_NUM,
+  ADMIN_COL_CHIP,
+  ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 import { optimizeCloudinaryUrl } from '@/lib/utils';
 import { formatDurationMinutes } from '@shared/duration';
@@ -372,17 +376,17 @@ export default function MoviesContent({
           <Table>
             <TableHeader className={ADMIN_TABLE_HEAD}>
               <TableRow className="border-none hover:bg-transparent">
-                <TableHead className={`${ADMIN_TH} py-3`}>Phim & thể loại</TableHead>
-                <TableHead className={`${ADMIN_TH} py-3 text-center`}>Đánh giá</TableHead>
-                <TableHead className={`${ADMIN_TH} py-3`}>Ngày phát hành</TableHead>
+                <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Phim & thể loại</TableHead>
+                <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_CHIP}`}>Đánh giá</TableHead>
+                <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Ngày phát hành</TableHead>
                 {/* Low priority: hidden below 2xl so the action column always fits next to the open sidebar */}
-                <TableHead className={`${ADMIN_TH} hidden py-3 2xl:table-cell`}>Cập nhật</TableHead>
-                <TableHead className={`${ADMIN_TH} py-3`}>Chi nhánh</TableHead>
-                <TableHead className={`${ADMIN_TH} py-3 text-center`} title="Số gói vé đang bán phim này">
+                <TableHead className={`${ADMIN_TH} hidden py-3 2xl:table-cell ${ADMIN_COL_TEXT}`}>Cập nhật</TableHead>
+                <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Chi nhánh</TableHead>
+                <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_NUM}`} title="Số gói vé đang bán phim này">
                   Gói đang bán
                 </TableHead>
-                <TableHead className={`${ADMIN_TH} py-3 text-center`}>Trạng thái</TableHead>
-                <TableHead className={`${ADMIN_TH} py-3 pr-6 text-right`}>{ADMIN_TEXT.actionColumn}</TableHead>
+                <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
+                <TableHead className={`${ADMIN_TH} py-3 pr-6 ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -391,7 +395,7 @@ export default function MoviesContent({
                 const canEditThisMovie = canModifyMovie(movie);
                 return (
                   <TableRow key={movie.id} className="group h-[52px] border-b border-slate-200 transition-colors hover:bg-slate-50">
-                    <TableCell>
+                    <TableCell className={ADMIN_COL_TEXT}>
                       <div className="flex items-center gap-3 py-2">
                         <div className="relative shrink-0 transition-transform group-hover:scale-105">
                           <img
@@ -417,7 +421,7 @@ export default function MoviesContent({
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell className="text-center">
+                    <TableCell className={ADMIN_COL_CHIP}>
                       <div className="inline-flex items-center gap-1 rounded-md border border-yellow-100 bg-yellow-50 px-2 py-0.5">
                         <Star size={10} className="fill-yellow-500 text-yellow-500" />
                         {/* A blank rating is shown as "-", not as 0 */}
@@ -426,8 +430,8 @@ export default function MoviesContent({
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell className="text-xs text-slate-600">{formatVnDate(movie.release_date)}</TableCell>
-                    <TableCell className="hidden 2xl:table-cell">
+                    <TableCell className={`text-xs text-slate-600 ${ADMIN_COL_TEXT}`}>{formatVnDate(movie.release_date)}</TableCell>
+                    <TableCell className={`hidden 2xl:table-cell ${ADMIN_COL_TEXT}`}>
                       <div className="flex flex-col text-[11px]">
                         <span className="flex items-center gap-1 font-medium text-slate-600">
                           <History size={10} className="text-slate-400" />
@@ -440,11 +444,11 @@ export default function MoviesContent({
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={ADMIN_COL_TEXT}>
                       <BranchIdsBadge all_branches={movie.all_branches} branch_ids={movie.branch_ids} branches={branches || []} />
                     </TableCell>
-                    {/* No package sells it: customers cannot buy a ticket for this movie yet */}
-                    <TableCell className="text-center text-xs">
+                    {/* A count, so it sits on the right. No package sells it: customers cannot buy a ticket for this movie yet */}
+                    <TableCell className={`text-xs ${ADMIN_COL_NUM}`}>
                       {movie.package_count ? (
                         <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
                           <Ticket size={12} className="text-slate-400" />
@@ -454,7 +458,7 @@ export default function MoviesContent({
                         <span className="font-medium text-amber-600">Chưa có gói</span>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={ADMIN_COL_CHIP}>
                       <div className="flex items-center justify-center gap-2 py-2">
                         {hasPermission('movies', 'toggle_status') && canEditThisMovie ? (
                           <Switch
@@ -476,7 +480,7 @@ export default function MoviesContent({
                       </div>
                     </TableCell>
 
-                    <TableCell className="pr-6">
+                    <TableCell className={`pr-6 ${ADMIN_COL_ACTIONS}`}>
                       <RowActions>
                         <RowActionButton
                           action="view"

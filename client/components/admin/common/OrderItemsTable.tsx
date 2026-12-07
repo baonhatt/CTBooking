@@ -2,6 +2,7 @@ import { Gamepad2, TicketIcon } from 'lucide-react';
 import { formatVnd } from '@/lib/format';
 import { type OrderItem, isOrderItemDiscounted, orderItemGross, orderItemName, orderItemTotal } from '@/lib/order-items';
 import { OrderItemMovieList } from './OrderItemMovieList';
+import { ADMIN_COL_TEXT, ADMIN_COL_NUM, ADMIN_COL_CHIP } from './adminTokens';
 
 /*
  * The lines of one kind (movie packages or VR packages) of an order, as a small invoice table.
@@ -80,21 +81,21 @@ export function OrderItemsTable({ items, kind, size = 'compact', emptyText, movi
       <table className="w-full text-xs text-left border-collapse">
         <thead className={tone.head}>
           <tr className="border-none">
-            <th className="py-2 px-2.5 font-bold uppercase text-[11px]">{kind === 'vr' ? 'Tên gói VR' : 'Tên gói / Vé'}</th>
-            <th className="py-2 px-1 font-bold uppercase text-[11px] text-center text-nowrap w-8">SL</th>
-            <th className="py-2 px-1.5 font-bold uppercase text-[11px] text-right">Đơn giá</th>
-            <th className="py-2 px-2.5 font-bold uppercase text-[11px] text-right">Thành tiền</th>
+            <th className={`py-2 px-2.5 font-bold uppercase text-[11px] ${ADMIN_COL_TEXT}`}>{kind === 'vr' ? 'Tên gói VR' : 'Tên gói / Vé'}</th>
+            <th className={`py-2 px-1 font-bold uppercase text-[11px] text-nowrap w-8 ${ADMIN_COL_CHIP}`}>SL</th>
+            <th className={`py-2 px-1.5 font-bold uppercase text-[11px] ${ADMIN_COL_NUM}`}>Đơn giá</th>
+            <th className={`py-2 px-2.5 font-bold uppercase text-[11px] ${ADMIN_COL_NUM}`}>Thành tiền</th>
           </tr>
         </thead>
         <tbody>
           {items.map((item, position) => (
             <tr key={item.id ?? `${kind}-${position}`} className="border-t border-slate-100 hover:bg-transparent align-top">
-              <td className="py-2 px-2.5">
+              <td className={`py-2 px-2.5 ${ADMIN_COL_TEXT}`}>
                 <LineNameCell item={item} size={size} moviesDefaultOpen={moviesDefaultOpen} />
               </td>
-              <td className="py-2 px-1 text-center font-bold text-slate-700 text-xs text-nowrap">×{Number(item.quantity || 0)}</td>
-              <td className="py-2 px-1.5 text-right text-[11px] text-slate-600 text-nowrap">{formatVnd(item.unit_price)}</td>
-              <td className="py-2 px-2.5 text-right text-nowrap">
+              <td className={`py-2 px-1 font-bold text-slate-700 text-xs text-nowrap ${ADMIN_COL_CHIP}`}>×{Number(item.quantity || 0)}</td>
+              <td className={`py-2 px-1.5 text-[11px] text-slate-600 text-nowrap ${ADMIN_COL_NUM}`}>{formatVnd(item.unit_price)}</td>
+              <td className={`py-2 px-2.5 text-nowrap ${ADMIN_COL_NUM}`}>
                 <LineTotalCell item={item} totalClass={tone.total} />
               </td>
             </tr>

@@ -11,7 +11,7 @@ import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_BTN_PRIMARY, ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_INPUT } from '@/components/admin/common/adminTokens';
+import { ADMIN_BTN_PRIMARY, ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_INPUT, ADMIN_COL_CHIP, ADMIN_COL_ACTIONS } from '@/components/admin/common/adminTokens';
 import { useNavigate } from 'react-router-dom';
 import { useStaffStore } from '@/store/staffStore';
 import { RefreshCw, Building2, ArrowLeft } from 'lucide-react';
@@ -170,7 +170,7 @@ export default function DeletedBranchesPage() {
                   <TableHead className={ADMIN_TH}>Địa chỉ</TableHead>
                   <TableHead className={ADMIN_TH}>SĐT</TableHead>
                   <TableHead className={ADMIN_TH}>Email</TableHead>
-                  <TableHead className={ADMIN_TH}>Mặc định</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Mặc định</TableHead>
                   <TableHead className={ADMIN_TH}>Xóa bởi</TableHead>
                   <TableHead
                     className={`cursor-pointer hover:bg-slate-100 ${ADMIN_TH}`}
@@ -181,7 +181,7 @@ export default function DeletedBranchesPage() {
                   >
                     Ngày xóa {sortField === 'deleted_at' && (sortDir === 'asc' ? '↑' : '↓')}
                   </TableHead>
-                  <TableHead className={`text-right ${ADMIN_TH}`}>Thao tác</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_ACTIONS}`}>Thao tác</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -199,7 +199,7 @@ export default function DeletedBranchesPage() {
                     <TableCell className="max-w-[220px] truncate" title={b.address}>{b.address || '-'}</TableCell>
                     <TableCell>{b.phone || '-'}</TableCell>
                     <TableCell className="max-w-[180px] truncate" title={b.email}>{b.email || '-'}</TableCell>
-                    <TableCell>
+                    <TableCell className={ADMIN_COL_CHIP}>
                       {b.is_default ? (
                         <Badge variant="default">Mặc định</Badge>
                       ) : (
@@ -208,7 +208,7 @@ export default function DeletedBranchesPage() {
                     </TableCell>
                     <TableCell className="text-gray-600">{b.deleted_by_staff_name || '-'}</TableCell>
                     <TableCell>{formatVnDateTime(b.deleted_at)}</TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className={ADMIN_COL_ACTIONS}>
                       {hasPermission('branches', 'restore') && (
                         <RowActions>
                           <RowActionButton action="restore" onClick={() => handleRestore(b.id)} />

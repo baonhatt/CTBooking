@@ -15,6 +15,12 @@ export const ADMIN_CARD = 'rounded-xl border border-slate-200 bg-white shadow-sm
 export const ADMIN_TABLE_HEAD = 'bg-slate-50 border-b border-slate-200';
 export const ADMIN_TH = 'text-xs font-bold uppercase tracking-wide text-slate-500';
 
+// Column alignment: put the same one on the TableHead AND on its TableCell, so the title always sits over the values
+export const ADMIN_COL_TEXT = 'text-left'; // text, names, every kind of code, e-mail, phone, dates and times
+export const ADMIN_COL_NUM = 'text-right tabular-nums'; // money and counts (price, revenue, bookings, views, order)
+export const ADMIN_COL_CHIP = 'text-center'; // short fixed status/type chips, switches, narrow quantity columns
+export const ADMIN_COL_ACTIONS = 'text-right'; // action buttons (RowActions is justify-end)
+
 // Form controls inside modals
 export const ADMIN_INPUT =
   'h-10 rounded-xl border-slate-300 text-sm focus-visible:ring-2 focus-visible:ring-blue-600/20 focus-visible:border-blue-600';

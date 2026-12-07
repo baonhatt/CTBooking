@@ -17,7 +17,7 @@ import { EmptyState, TableSkeleton, InlineLoading } from '@/components/admin/com
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_BTN_PRIMARY, ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
+import { ADMIN_BTN_PRIMARY, ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_TEXT, ADMIN_COL_TEXT, ADMIN_COL_NUM, ADMIN_COL_CHIP, ADMIN_COL_ACTIONS } from '@/components/admin/common/adminTokens';
 
 interface Props {
   data: any[];
@@ -294,7 +294,7 @@ export default function UsersContent({
   // The name may wrap to a second line (never word by word), so the table fits the screen at 1366 and 1440 with every column shown
   const renderUserRow = (u: any) => (
     <TableRow key={u.id} className="h-[52px] border-b border-slate-200 transition-colors hover:bg-slate-50">
-      <TableCell className="whitespace-normal">
+      <TableCell className={`whitespace-normal ${ADMIN_COL_TEXT}`}>
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-600">
             {u.fullname?.charAt(0).toUpperCase() || <User size={14} />}
@@ -302,28 +302,28 @@ export default function UsersContent({
           <span className="min-w-[8rem] font-semibold text-slate-900">{u.fullname}</span>
         </div>
       </TableCell>
-      <TableCell>
+      <TableCell className={ADMIN_COL_TEXT}>
         <div className="flex flex-col gap-0.5">
           <EmailInCell email={u.email} />
           <span className="text-[11px] tabular-nums text-slate-500">{u.phone}</span>
         </div>
       </TableCell>
-      <TableCell className="text-center">
+      <TableCell className={ADMIN_COL_CHIP}>
         <StatusBadge status={u.is_active ? 'active' : 'locked'} />
       </TableCell>
-      <TableCell className="text-center text-sm font-semibold text-slate-700">{u.total_bookings ?? 0}</TableCell>
-      <TableCell className="whitespace-nowrap text-right text-sm font-semibold text-slate-900">{formatVnd(u.total_spent ?? 0)}</TableCell>
-      <TableCell className="whitespace-nowrap">
+      <TableCell className={`text-sm font-semibold text-slate-700 ${ADMIN_COL_NUM}`}>{u.total_bookings ?? 0}</TableCell>
+      <TableCell className={`whitespace-nowrap text-sm font-semibold text-slate-900 ${ADMIN_COL_NUM}`}>{formatVnd(u.total_spent ?? 0)}</TableCell>
+      <TableCell className={`whitespace-nowrap ${ADMIN_COL_TEXT}`}>
         <span className="text-xs font-medium text-slate-600">
           {u.last_booking_at ? formatVnDateTime(u.last_booking_at) : 'Chưa đặt'}
         </span>
       </TableCell>
-      <TableCell className="whitespace-nowrap">
+      <TableCell className={`whitespace-nowrap ${ADMIN_COL_TEXT}`}>
         <span className="text-xs font-medium text-slate-600" title={formatVnDateTime(u.created_at)}>
           {formatVnDate(u.created_at)}
         </span>
       </TableCell>
-      <TableCell className="pr-4 text-right">{renderRowActions(u)}</TableCell>
+      <TableCell className={`pr-4 ${ADMIN_COL_ACTIONS}`}>{renderRowActions(u)}</TableCell>
     </TableRow>
   );
 
@@ -341,16 +341,16 @@ export default function UsersContent({
       <Table className="[&_td]:px-3 [&_th]:px-3">
         <TableHeader className={ADMIN_TABLE_HEAD}>
           <TableRow className="border-none hover:bg-transparent">
-            <TableHead className={`${ADMIN_TH} py-3`}>Khách hàng</TableHead>
-            <TableHead className={`${ADMIN_TH} py-3`}>Email &amp; SĐT</TableHead>
-            <TableHead className={`${ADMIN_TH} py-3 text-center`}>Trạng thái</TableHead>
-            <TableHead className={`${ADMIN_TH} py-3 text-center`}>Lượt đặt</TableHead>
-            <TableHead className={`${ADMIN_TH} py-3 text-right`} title="Tổng tiền các đơn đã thanh toán">
+            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Khách hàng</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Email &amp; SĐT</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_NUM}`}>Lượt đặt</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_NUM}`} title="Tổng tiền các đơn đã thanh toán">
               Tổng chi
             </TableHead>
-            <TableHead className={`${ADMIN_TH} py-3`}>Đặt gần nhất</TableHead>
-            <TableHead className={`${ADMIN_TH} py-3`}>Ngày tạo</TableHead>
-            <TableHead className={`${ADMIN_TH} py-3 pr-4 text-right`}>{ADMIN_TEXT.actionColumn}</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Đặt gần nhất</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Ngày tạo</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3 pr-4 ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>{data.map(renderUserRow)}</TableBody>
@@ -449,7 +449,7 @@ export default function UsersContent({
           {packagesText}
         </span>
         <span className="order-4 whitespace-nowrap text-xs text-slate-500 sm:order-none">{formatVnDateTime(booking.created_at)}</span>
-        <span className="order-5 whitespace-nowrap text-right text-sm font-semibold text-slate-900 sm:order-none">
+        <span className="order-5 whitespace-nowrap text-right text-sm font-semibold tabular-nums text-slate-900 sm:order-none">
           {formatVnd(booking.total_price ?? 0)}
         </span>
         <span className="order-2 text-right sm:order-none">

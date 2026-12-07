@@ -49,7 +49,11 @@ import {
   ADMIN_CARD,
   ADMIN_TABLE_HEAD,
   ADMIN_TH,
-  ADMIN_TEXT
+  ADMIN_TEXT,
+  ADMIN_COL_TEXT,
+  ADMIN_COL_NUM,
+  ADMIN_COL_CHIP,
+  ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 import { voucherScopeLabel } from '@shared/booking-invoice';
 import { OrderItemMovieList } from '@/components/admin/common/OrderItemMovieList';
@@ -1106,16 +1110,17 @@ export default function TransactionsContent({
                 {/* Fixed (measured on real rows 04/12): code, type, quantity, revenue, time, actions. The product takes 17%
                     (about its old 190px at 1440); branch and customer share the rest, so a wider screen widens only the
                     three text columns. From 1700px the branch stops at 16% (its names are short) and revenue / time get
-                    the room (user 04/12) */}
-                <TableHead className={`w-[128px] px-2 text-center ${ADMIN_TH}`}>Mã đặt vé</TableHead>
-                <TableHead className={`px-2.5 min-[1700px]:w-[16%] ${ADMIN_TH}`}>Chi nhánh</TableHead>
-                <TableHead className={`px-2.5 ${ADMIN_TH}`}>Khách hàng</TableHead>
-                <TableHead className={`w-[86px] px-1 text-center ${ADMIN_TH}`}>Loại</TableHead>
-                <TableHead className={`w-[17%] px-2.5 ${ADMIN_TH}`}>Sản phẩm</TableHead>
-                <TableHead className={`w-[44px] whitespace-nowrap px-1 text-center ${ADMIN_TH}`}>SL</TableHead>
-                <TableHead className={`w-[116px] px-2 text-right min-[1700px]:w-[140px] ${ADMIN_TH}`}>Doanh thu</TableHead>
-                <TableHead className={`w-[150px] px-2 min-[1700px]:w-[190px] ${ADMIN_TH}`}>Thời gian</TableHead>
-                <TableHead className={`w-[80px] pl-1 pr-3 text-right ${ADMIN_TH}`}>{ADMIN_TEXT.actionColumn}</TableHead>
+                    the room (user 04/12). The code sits on the left and is 136px wide, so a 14-character code fits
+                    (07/12) */}
+                <TableHead className={`w-[136px] px-2 ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Mã đặt vé</TableHead>
+                <TableHead className={`px-2.5 min-[1700px]:w-[16%] ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Chi nhánh</TableHead>
+                <TableHead className={`px-2.5 ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Khách hàng</TableHead>
+                <TableHead className={`w-[86px] px-1.5 ${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Loại</TableHead>
+                <TableHead className={`w-[17%] px-2.5 ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Sản phẩm</TableHead>
+                <TableHead className={`w-[44px] whitespace-nowrap px-1 ${ADMIN_TH} ${ADMIN_COL_CHIP}`}>SL</TableHead>
+                <TableHead className={`w-[116px] px-2 min-[1700px]:w-[140px] ${ADMIN_TH} ${ADMIN_COL_NUM}`}>Doanh thu</TableHead>
+                <TableHead className={`w-[150px] px-2 min-[1700px]:w-[190px] ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Thời gian</TableHead>
+                <TableHead className={`w-[80px] pl-1 pr-3 ${ADMIN_TH} ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1143,10 +1148,10 @@ export default function TransactionsContent({
                         key={t.id}
                         className="hover:bg-gray-50 transition-colors border-b border-gray-200 min-h-[52px]"
                       >
-                        <TableCell className="text-xs text-gray-600 text-center px-2" title={`Mã đặt vé: ${t.booking_code || t.id}`}>
+                        <TableCell className={`text-xs text-gray-600 px-2 ${ADMIN_COL_TEXT}`} title={`Mã đặt vé: ${t.booking_code || t.id}`}>
                           {t.booking_code ? <CodeText>{t.booking_code}</CodeText> : `#${t.id}`}
                         </TableCell>
-                        <TableCell className="px-2.5 text-slate-600">
+                        <TableCell className={`px-2.5 text-slate-600 ${ADMIN_COL_TEXT}`}>
                           {branches.find((b) => b.id === t.branch_id)?.name ? (
                             <BranchName name={branches.find((b) => b.id === t.branch_id)!.name} />
                           ) : (
@@ -1156,7 +1161,7 @@ export default function TransactionsContent({
                             </span>
                           )}
                         </TableCell>
-                        <TableCell className="px-2.5">
+                        <TableCell className={`px-2.5 ${ADMIN_COL_TEXT}`}>
                           <div className="flex min-w-0 flex-col max-w-full">
                             <span className="line-clamp-2 whitespace-normal break-words font-semibold text-xs text-gray-900" title={t.userName || 'Khách vãng lai'}>
                               {t.userName || 'Khách vãng lai'}
@@ -1180,7 +1185,7 @@ export default function TransactionsContent({
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="text-center px-1.5">
+                        <TableCell className={`px-1.5 ${ADMIN_COL_CHIP}`}>
                           {t.booking_type === 'combo_vr' ? (
                             <StatusBadge tone="warning" className="gap-1 px-1.5 text-[11px]">
                               <Film size={9} /> Phim, VR
@@ -1195,13 +1200,13 @@ export default function TransactionsContent({
                             </StatusBadge>
                           )}
                         </TableCell>
-                        <TableCell className="px-2.5 font-medium text-[11px] text-slate-700 leading-tight">
+                        <TableCell className={`px-2.5 font-medium text-[11px] text-slate-700 leading-tight ${ADMIN_COL_TEXT}`}>
                           {renderPackageCell(t)}
                         </TableCell>
-                        <TableCell className="text-center font-semibold text-slate-800 text-xs px-1">
+                        <TableCell className={`font-semibold text-slate-800 text-xs px-1 ${ADMIN_COL_CHIP}`}>
                           {t.ticketCount}
                         </TableCell>
-                        <TableCell className="font-bold text-blue-700 text-xs px-2 whitespace-nowrap text-right">
+                        <TableCell className={`font-bold text-blue-700 text-xs px-2 whitespace-nowrap ${ADMIN_COL_NUM}`}>
                           <div>{formatVnd(t.totalPrice)}</div>
                           {t.voucher_discount_amount && t.voucher_discount_amount > 0 ? (
                             <div className="text-[11px] text-emerald-600 font-medium">
@@ -1213,7 +1218,7 @@ export default function TransactionsContent({
                             {paymentMethodLabel(t.paymentMethod)}
                           </div>
                         </TableCell>
-                        <TableCell className="text-[11px] text-slate-500 font-medium px-2">
+                        <TableCell className={`text-[11px] text-slate-500 font-medium px-2 ${ADMIN_COL_TEXT}`}>
                           {(() => {
                             // Cancelled, failed and expired orders show when they stopped, paid orders when they were paid
                             const isStopped = ['failed', 'cancelled', 'expired'].includes(t.paymentStatus);
@@ -1249,7 +1254,7 @@ export default function TransactionsContent({
                           })()}
                         </TableCell>
 
-                        <TableCell className="pl-1 pr-3 text-right">
+                        <TableCell className={`pl-1 pr-3 ${ADMIN_COL_ACTIONS}`}>
                           <RowActions>
                             {(t.paymentStatus === 'paid' || t.paymentStatus === 'pending') && !t.is_used && !t.expired && (
                               <button

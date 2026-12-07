@@ -62,7 +62,11 @@ import {
   ADMIN_CARD,
   ADMIN_TABLE_HEAD,
   ADMIN_TEXT,
-  ADMIN_TH
+  ADMIN_TH,
+  ADMIN_COL_TEXT,
+  ADMIN_COL_NUM,
+  ADMIN_COL_CHIP,
+  ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 import { EMPTY_VALUE, formatVnDateTime, formatVnd } from '@/lib/format';
 import { formatDurationMinutes } from '@shared/duration';
@@ -307,10 +311,10 @@ export default function TicketsContent(props: Props) {
     setPage(1);
   };
 
-  // Column title that sorts the list on the server when clicked
-  const renderSortableHead = (label: string, key: string) => (
+  // Column title that sorts the list on the server when clicked. align = the same ADMIN_COL_* as the column's cells
+  const renderSortableHead = (label: string, key: string, align: string = ADMIN_COL_TEXT) => (
     <TableHead
-      className={`${ADMIN_TH} py-3`}
+      className={`${ADMIN_TH} py-3 ${align}`}
       aria-sort={sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
     >
       <button
@@ -763,10 +767,10 @@ export default function TicketsContent(props: Props) {
             <TableRow className="border-none hover:bg-transparent">
               {renderSortableHead('Tên gói / Dịch vụ', 'name')}
               {renderSortableHead('Phân loại', 'type')}
-              {renderSortableHead('Giá niêm yết', 'price')}
+              {renderSortableHead('Giá niêm yết', 'price', ADMIN_COL_NUM)}
               {/* No "Thứ tự" column: the display order is set in the form and stays a sort choice above */}
               <TableHead
-                className={`${ADMIN_TH} py-3`}
+                className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}
                 aria-sort={sortKey === 'updated_at' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
               >
                 <button
@@ -780,9 +784,9 @@ export default function TicketsContent(props: Props) {
                     (sortDir === 'asc' ? <SortAsc className="w-3 h-3" /> : <SortDesc className="w-3 h-3" />)}
                 </button>
               </TableHead>
-              <TableHead className={`${ADMIN_TH} min-w-[120px] py-3`}>Chi nhánh</TableHead>
-              <TableHead className={`${ADMIN_TH} py-3 text-center`}>Trạng thái</TableHead>
-              <TableHead className={`${ADMIN_TH} py-3 pr-4 text-right`}>{ADMIN_TEXT.actionColumn}</TableHead>
+              <TableHead className={`${ADMIN_TH} min-w-[120px] py-3 ${ADMIN_COL_TEXT}`}>Chi nhánh</TableHead>
+              <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
+              <TableHead className={`${ADMIN_TH} py-3 pr-4 ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -813,7 +817,7 @@ export default function TicketsContent(props: Props) {
                   'Chỉ siêu quản trị sửa được gói này (gói dùng cho tất cả chi nhánh hoặc có chi nhánh bạn không phụ trách)';
                 return (
                   <TableRow key={t.id} className="group h-[52px] border-b border-slate-200 transition-colors hover:bg-slate-50">
-                    <TableCell className="py-3">
+                    <TableCell className={`py-3 ${ADMIN_COL_TEXT}`}>
                       <div className="flex items-center gap-3">
                         {isVR ? (
                           t.cover_image ? (
@@ -852,7 +856,7 @@ export default function TicketsContent(props: Props) {
                         </div>
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={ADMIN_COL_TEXT}>
                       {isVR ? (
                         <Badge
                           variant="outline"
@@ -876,8 +880,8 @@ export default function TicketsContent(props: Props) {
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap font-black text-slate-700">{formatVnd(t.price)}</TableCell>
-                    <TableCell>
+                    <TableCell className={`whitespace-nowrap font-black text-slate-700 ${ADMIN_COL_NUM}`}>{formatVnd(t.price)}</TableCell>
+                    <TableCell className={ADMIN_COL_TEXT}>
                       <div className="flex flex-col text-[11px]">
                         <span className="flex items-center gap-1 font-bold text-slate-600">
                           <History size={10} className="text-slate-400" />
@@ -888,13 +892,13 @@ export default function TicketsContent(props: Props) {
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={ADMIN_COL_TEXT}>
                       <div className="flex flex-col">
                         <BranchIdsBadge all_branches={t.all_branches} branch_ids={t.branch_ids} branches={branches || []} />
                         {!isVR && <HiddenBranchesLabel branches={t.hidden_at_branches} />}
                       </div>
                     </TableCell>
-                    <TableCell className="text-center">
+                    <TableCell className={ADMIN_COL_CHIP}>
                       {hasPermission('tickets', 'toggle_status') && can_modify ? (
                         <Switch
                           checked={t.is_active}
@@ -912,7 +916,7 @@ export default function TicketsContent(props: Props) {
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="pr-4">
+                    <TableCell className={`pr-4 ${ADMIN_COL_ACTIONS}`}>
                       <RowActions>
                         <RowActionButton action="view" label={`Xem chi tiết gói ${t.name}`} onClick={() => open_detail(t)} />
                         {onClone && hasPermission('tickets', 'create') && (

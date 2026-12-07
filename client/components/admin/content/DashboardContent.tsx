@@ -702,7 +702,7 @@ export default function DashboardContent({
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-xs font-bold text-slate-900">
+                      <p className="text-xs font-bold tabular-nums text-slate-900">
                         {pkg.count} <span className="text-[11px] text-slate-400">vé</span>
                       </p>
                       <div className="flex items-center justify-end gap-1 mt-0.5">
@@ -795,7 +795,7 @@ export default function DashboardContent({
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs font-bold text-slate-900">{user.totalSpent.toLocaleString('vi-VN')} đ</p>
+                    <p className="text-xs font-bold tabular-nums text-slate-900">{user.totalSpent.toLocaleString('vi-VN')} đ</p>
                     <div className="flex items-center justify-end gap-1 mt-0.5">
                       <span className="text-[11px] font-bold text-blue-500 ">
                         Đã chi

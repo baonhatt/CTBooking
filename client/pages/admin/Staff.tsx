@@ -29,7 +29,10 @@ import {
   ADMIN_TABLE_HEAD,
   ADMIN_TH,
   ADMIN_INPUT,
-  ADMIN_TEXT
+  ADMIN_TEXT,
+  ADMIN_COL_TEXT,
+  ADMIN_COL_CHIP,
+  ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 import { getAdminBranchOptions } from '@/lib/api';
 import { getStaffTrackingApi } from '@/lib/api/admin-ops';
@@ -626,14 +629,14 @@ export default function StaffPage() {
             <Table>
               <TableHeader className={ADMIN_TABLE_HEAD}>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className={ADMIN_TH}>Nhân viên</TableHead>
-                  <TableHead className={ADMIN_TH}>SĐT</TableHead>
-                  <TableHead className={ADMIN_TH}>Vai trò</TableHead>
-                  <TableHead className={ADMIN_TH}>Chi nhánh phụ trách</TableHead>
-                  <TableHead className={ADMIN_TH}>Trạng thái</TableHead>
-                  <TableHead className={`hidden xl:table-cell ${ADMIN_TH}`}>Đăng nhập cuối</TableHead>
-                  <TableHead className={`hidden 2xl:table-cell ${ADMIN_TH}`}>Ngày tạo</TableHead>
-                  <TableHead className={`text-right ${ADMIN_TH}`}>Thao tác</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Nhân viên</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>SĐT</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Vai trò</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Chi nhánh phụ trách</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
+                  <TableHead className={`hidden xl:table-cell ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Đăng nhập cuối</TableHead>
+                  <TableHead className={`hidden 2xl:table-cell ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Ngày tạo</TableHead>
+                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_ACTIONS}`}>Thao tác</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -651,7 +654,7 @@ export default function StaffPage() {
                 {staffList.map((staff: Staff) => (
                   <TableRow key={staff.id}>
                     {/* Limits sit on the text, not on the cell: a table cell grows to fit text that does not wrap */}
-                    <TableCell>
+                    <TableCell className={ADMIN_COL_TEXT}>
                       <div className="max-w-[180px] truncate text-[13px] font-medium text-slate-900" title={staff.fullname}>
                         {staff.fullname}
                       </div>
@@ -659,8 +662,8 @@ export default function StaffPage() {
                         {staff.email}
                       </div>
                     </TableCell>
-                    <TableCell>{staff.phone || '-'}</TableCell>
-                    <TableCell>
+                    <TableCell className={ADMIN_COL_TEXT}>{staff.phone || '-'}</TableCell>
+                    <TableCell className={ADMIN_COL_TEXT}>
                       {staff.isSuperAdmin ? (
                         <span className="whitespace-nowrap font-semibold text-purple-700">Siêu quản trị</span>
                       ) : (
@@ -672,7 +675,7 @@ export default function StaffPage() {
                         </span>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={ADMIN_COL_TEXT}>
                       {staff.isSuperAdmin ? (
                         <span className="whitespace-nowrap italic text-slate-500">Tất cả chi nhánh</span>
                       ) : !staff.branchNames?.length ? (
@@ -704,7 +707,7 @@ export default function StaffPage() {
                         </span>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className={ADMIN_COL_CHIP}>
                       <StatusBadge status={staff.isActive === false ? 'inactive' : 'active'} />
                       {/* The account is not set up yet: the staff member has not replaced the password they were given */}
                       {staff.forcePasswordChange && (
@@ -716,11 +719,11 @@ export default function StaffPage() {
                         </span>
                       )}
                     </TableCell>
-                    <TableCell className="hidden xl:table-cell">
+                    <TableCell className={`hidden xl:table-cell ${ADMIN_COL_TEXT}`}>
                       {staff.lastLoginAt ? formatVnDateTime(staff.lastLoginAt) : 'Chưa đăng nhập'}
                     </TableCell>
-                    <TableCell className="hidden 2xl:table-cell">{formatVnDate(staff.createdAt)}</TableCell>
-                    <TableCell>
+                    <TableCell className={`hidden 2xl:table-cell ${ADMIN_COL_TEXT}`}>{formatVnDate(staff.createdAt)}</TableCell>
+                    <TableCell className={ADMIN_COL_ACTIONS}>
                       <RowActions>
                         <RowActionButton action="view" onClick={() => openDetailDialog(staff)} />
                         {hasPermission('staff', 'edit') && <RowActionButton action="edit" onClick={() => openEditDialog(staff)} />}

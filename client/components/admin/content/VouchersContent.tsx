@@ -74,7 +74,11 @@ import {
     ADMIN_CARD,
     ADMIN_TABLE_HEAD,
     ADMIN_TEXT,
-    ADMIN_TH
+    ADMIN_TH,
+    ADMIN_COL_TEXT,
+    ADMIN_COL_NUM,
+    ADMIN_COL_CHIP,
+    ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 
 interface VoucherItem {
@@ -848,13 +852,13 @@ export default function VouchersContent(props: Props) {
         notify.copied('mã voucher');
     };
 
-    // Column header; a button that sorts the list when the page supports it
-    const sort_head = (label: string, sortKey: string, extraClass = '') => {
+    // Column header; a button that sorts the list when the page supports it. align = the same ADMIN_COL_* as the cells
+    const sort_head = (label: string, sortKey: string, align: string = ADMIN_COL_TEXT, extraClass = '') => {
         const isSorted = sortBy === sortKey;
         const SortIcon = isSorted ? (sortDir === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
         return (
             <TableHead
-                className={`${ADMIN_TH} py-3.5 ${extraClass}`}
+                className={`${ADMIN_TH} py-3.5 ${align} ${extraClass}`}
                 aria-sort={isSorted ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
             >
                 {onSortChange && !isDeletedView ? (
@@ -1208,12 +1212,12 @@ export default function VouchersContent(props: Props) {
                             {sort_head('Mã voucher', 'code')}
                             {sort_head('Tên chương trình', 'name')}
                             {sort_head('Mức giảm', 'discount_value')}
-                            {sort_head('Đã dùng / Còn lại', 'used_count', 'min-w-[100px] whitespace-normal')}
-                            <TableHead className={`${ADMIN_TH} py-3.5 text-right`}>Doanh thu</TableHead>
-                            <TableHead className={`${ADMIN_TH} py-3.5`}>Nhân viên bán</TableHead>
+                            {sort_head('Đã dùng / Còn lại', 'used_count', ADMIN_COL_TEXT, 'min-w-[100px] whitespace-normal')}
+                            <TableHead className={`${ADMIN_TH} py-3.5 ${ADMIN_COL_NUM}`}>Doanh thu</TableHead>
+                            <TableHead className={`${ADMIN_TH} py-3.5 ${ADMIN_COL_TEXT}`}>Nhân viên bán</TableHead>
                             {sort_head('Hiệu lực', 'valid_until')}
-                            <TableHead className={`${ADMIN_TH} whitespace-normal py-3.5 text-center`}>Trạng thái</TableHead>
-                            <TableHead className={`${ADMIN_TH} py-3.5 pr-4 text-right`}>{ADMIN_TEXT.actionColumn}</TableHead>
+                            <TableHead className={`${ADMIN_TH} whitespace-normal py-3.5 ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
+                            <TableHead className={`${ADMIN_TH} py-3.5 pr-4 ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1243,7 +1247,7 @@ export default function VouchersContent(props: Props) {
                                         key={v.id}
                                         className={`group border-b border-slate-100 transition-colors hover:bg-slate-50 ${expired ? 'opacity-60' : future ? 'opacity-70' : ''}`}
                                     >
-                                        <TableCell>
+                                        <TableCell className={ADMIN_COL_TEXT}>
                                             <div className="flex flex-col items-start gap-1.5">
                                                 <span
                                                     onClick={() => handleCopyCode(v.code)}
@@ -1256,7 +1260,7 @@ export default function VouchersContent(props: Props) {
                                                 <VoucherBranchLine voucher={v} branches={branches} />
                                             </div>
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell className={ADMIN_COL_TEXT}>
                                             <div className="flex min-w-[140px] max-w-[220px] flex-col items-start gap-1">
                                                 <p className="line-clamp-2 whitespace-normal break-words text-sm font-semibold leading-tight text-slate-800" title={v.name}>
                                                     {v.name}
@@ -1278,7 +1282,7 @@ export default function VouchersContent(props: Props) {
                                                 </div>
                                             </div>
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell className={ADMIN_COL_TEXT}>
                                             {/* The amount, then its conditions: the cap of a percent discount and the minimum order */}
                                             <div className="flex flex-col items-start gap-0.5">
                                                 {v.discount_type === 'percent' ? (
@@ -1302,7 +1306,7 @@ export default function VouchersContent(props: Props) {
                                                 ) : null}
                                             </div>
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell className={ADMIN_COL_TEXT}>
                                             <div className="flex flex-col gap-0.5 whitespace-normal">
                                                 <span className="whitespace-nowrap text-xs font-medium text-slate-700">
                                                     <span className="font-bold text-purple-600">{used}</span>
@@ -1327,7 +1331,7 @@ export default function VouchersContent(props: Props) {
                                                 ) : null}
                                             </div>
                                         </TableCell>
-                                        <TableCell className="text-right">
+                                        <TableCell className={ADMIN_COL_NUM}>
                                             {/* Paid orders that used the voucher (the server counts only the staff member's branches) */}
                                             <span
                                                 className={`whitespace-nowrap text-sm tabular-nums ${
@@ -1337,7 +1341,7 @@ export default function VouchersContent(props: Props) {
                                                 {formatVnd(Number(v.total_revenue || 0))}
                                             </span>
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell className={ADMIN_COL_TEXT}>
                                             {v.sale_name ? (
                                                 <div className="flex w-[140px] flex-col">
                                                     <span className="truncate text-sm font-medium text-slate-800" title={v.sale_name}>
@@ -1353,7 +1357,7 @@ export default function VouchersContent(props: Props) {
                                                 <span className="whitespace-nowrap text-xs text-slate-400">Voucher chung</span>
                                             )}
                                         </TableCell>
-                                        <TableCell>
+                                        <TableCell className={ADMIN_COL_TEXT}>
                                             <div className="flex flex-col items-start gap-1">
                                                 {expired ? (
                                                     <StatusBadge tone="danger">Đã hết hạn</StatusBadge>
@@ -1377,7 +1381,7 @@ export default function VouchersContent(props: Props) {
                                                 </span>
                                             </div>
                                         </TableCell>
-                                        <TableCell className="text-center">
+                                        <TableCell className={ADMIN_COL_CHIP}>
                                             {isDeletedView ? (
                                                 <div className="flex flex-col items-center gap-1">
                                                     <StatusBadge tone="danger">Đã xóa</StatusBadge>
@@ -1406,7 +1410,7 @@ export default function VouchersContent(props: Props) {
                                                 <StatusBadge status={v.is_active ? 'active' : 'inactive'} />
                                             )}
                                         </TableCell>
-                                        <TableCell className="pr-4">
+                                        <TableCell className={`pr-4 ${ADMIN_COL_ACTIONS}`}>
                                             <RowActions>
                                                 <RowActionButton action="view" label={`Xem chi tiết voucher ${v.code}`} onClick={() => openDetail(v)} />
                                                 {!isDeletedView && hasPermission('vouchers', 'edit') && (
@@ -2377,15 +2381,15 @@ export default function VouchersContent(props: Props) {
                                                         <Table>
                                                             <TableHeader className="bg-slate-50">
                                                                 <TableRow className="hover:bg-transparent border-none">
-                                                                    <TableHead className="text-[11px] font-bold uppercase py-2">MÃ ĐẶT VÉ</TableHead>
-                                                                    <TableHead className="text-[11px] font-bold uppercase py-2">MỨC GIẢM</TableHead>
-                                                                    <TableHead className="text-[11px] font-bold uppercase py-2">THỜI GIAN</TableHead>
+                                                                    <TableHead className={`text-[11px] font-bold uppercase py-2 ${ADMIN_COL_TEXT}`}>MÃ ĐẶT VÉ</TableHead>
+                                                                    <TableHead className={`text-[11px] font-bold uppercase py-2 ${ADMIN_COL_NUM}`}>MỨC GIẢM</TableHead>
+                                                                    <TableHead className={`text-[11px] font-bold uppercase py-2 ${ADMIN_COL_TEXT}`}>THỜI GIAN</TableHead>
                                                                 </TableRow>
                                                             </TableHeader>
                                                             <TableBody>
                                                                 {recent.map((r: any, i: number) => (
                                                                     <TableRow key={`rd-${r.id || i}`} className="hover:bg-slate-50 border-t border-slate-100">
-                                                                        <TableCell className="text-xs">
+                                                                        <TableCell className={`text-xs ${ADMIN_COL_TEXT}`}>
                                                                             {r.booking_code ? (
                                                                                 <span className="inline-flex items-center gap-1.5">
                                                                                     <CodeText>{r.booking_code}</CodeText>
@@ -2403,10 +2407,10 @@ export default function VouchersContent(props: Props) {
                                                                                 '-'
                                                                             )}
                                                                         </TableCell>
-                                                                        <TableCell className="text-xs font-bold text-emerald-600">
+                                                                        <TableCell className={`text-xs font-bold text-emerald-600 ${ADMIN_COL_NUM}`}>
                                                                             -{formatMoney(r.discount_amount_applied)}
                                                                         </TableCell>
-                                                                        <TableCell className="text-[11px] text-slate-500">
+                                                                        <TableCell className={`text-[11px] text-slate-500 ${ADMIN_COL_TEXT}`}>
                                                                             {formatVnDateTime(r.redeemed_at)}
                                                                         </TableCell>
                                                                     </TableRow>
