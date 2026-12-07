@@ -87,7 +87,7 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Admin preview `6ed9e87e`, live `f1a8ad6c`; backend không đổi; `main` / `preview` = `ba8c4007`. Quay lại admin: `171f6c39`.
 - Nhắc user: xem lại mô tả các voucher đang chạy, vì nội dung này hiện cho khách.
 
-**Thử nhân viên theo chi nhánh — 07/12 tối, chỉ local, CHƯA lên preview / live**, `edefe0f7..7ed17f18`, chỉ admin, không migration:
+**Thử nhân viên theo chi nhánh — 07/12 tối, lên preview + live (user đồng ý)**, `edefe0f7..7ed17f18`, chỉ admin, không migration, không ghi DB:
 - Thử bằng 3 nhân viên local (NV HCM, QL HN, QT BD; danh sách + mật khẩu trong ghi chú phiên trưởng nhóm `tai-khoan-nhan-vien-thu.md`), mở hết module + modal ở 1440×900. Server đã chặn đúng mọi chỗ; lỗi chỉ ở giao diện (nút bật nhưng bấm thì 403).
 - `edefe0f7` voucher dùng chung / chi nhánh khác: dòng (công tắc, sửa, xóa, khôi phục) và nút "Chỉnh sửa" ở chi tiết tắt, kèm lý do.
 - `5d388112` bài viết: như trên ở danh sách; trang sửa mở bài khóa ở chế độ xem. Quy tắc chung `staff_may_modify_scope` (`client/lib/branch-scope.ts`) = `staffMayModify` server.
@@ -95,6 +95,7 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - `76eaf59d` gói vé "chưa gắn chi nhánh" cũng khóa với nhân viên chi nhánh.
 - `f2b2d7c4` gán chuyển khoản: nút "Gán vào …" chỉ bật khi tìm thấy đơn chưa thanh toán (trước bật cả khi "Không tìm thấy vé", đơn đã thanh toán, hoặc chưa tra xong).
 - `7ed17f18` chip dưới tên ở header hiện vai trò thật ("Quản trị chi nhánh"…), trước luôn "Nhân viên".
+- Admin preview `a26ca9ae`, live `345d1218`; backend không đổi; `main` / `preview` = `cea9818f`. Quay lại admin: `f1a8ad6c`.
 - Còn để lại (bố cục, không phải quyền): modal chi tiết chi nhánh cuộn ~275–298px ở 1440, chi tiết phim 107px, thư viện media 7px; trang xem bài viết vẫn hiện thanh công cụ CKEditor.
 
 ---
