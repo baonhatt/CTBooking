@@ -22,6 +22,7 @@ import {
   type OrderItem,
   discountKindOfItems,
   movieLinesOf,
+  orderItemName,
   orderItemsOf,
   orderItemsQuantity,
   vrLinesOf
@@ -52,7 +53,7 @@ import { notify } from '@/components/admin/common/notify';
 import { ADMIN_BTN_OUTLINE, ADMIN_BTN_PRIMARY, ADMIN_CARD, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
 import { differenceInDays } from 'date-fns';
 import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 /** This computer's branch of the ticket check (a counter keeps its branch after a reload) */
 const TICKET_CHECK_BRANCH_KEY = 'cinesphere_ticket_check_branch';
@@ -182,6 +183,168 @@ function WaitingPaymentChoice({
           : `Không chọn khoản nào: đơn được ghi là bạn đã thu ${formatMoney(orderPrice)} (xác nhận tay).`}
       </span>
     </span>
+  );
+}
+
+// ============================================================
+// VERDICT: the answer at the top of the result (what staff do with the customer at the counter)
+// ============================================================
+
+/**
+ * One state per order, checked in this order: used, not paid (cancelled / payment expired / waiting), ticket expired,
+ * valid, and a paid order that still cannot be used (no payment date or no expiry). An unpaid order is never read as
+ * an expired ticket: it has no ticket yet.
+ */
+type Verdict = 'valid' | 'used' | 'ticket_expired' | 'cancelled' | 'payment_expired' | 'unpaid' | 'not_usable';
+
+function verdictOf(ticket: TicketInfo): Verdict {
+  const paymentStatus = String(ticket.payment_status || '').toLowerCase();
+  if (ticket.is_used) return 'used';
+  if (paymentStatus !== 'paid') {
+    if (paymentStatus === 'failed') return 'cancelled';
+    if (paymentStatus === 'expired') return 'payment_expired';
+    return 'unpaid';
+  }
+  if (ticket.expired) return 'ticket_expired';
+  if (ticket.can_use) return 'valid';
+  return 'not_usable';
+}
+
+const VERDICT_LOOK: Record<
+  Verdict,
+  { title: string; border: string; headBg: string; text: string; Icon: React.ComponentType<{ className?: string }> }
+> = {
+  valid: { title: 'Vé hợp lệ', border: 'border-green-500', headBg: 'bg-green-50', text: 'text-green-700', Icon: CheckCircle2 },
+  used: { title: 'Vé đã dùng', border: 'border-red-300', headBg: 'bg-red-50', text: 'text-red-600', Icon: AlertCircle },
+  ticket_expired: { title: 'Vé hết hạn', border: 'border-amber-400', headBg: 'bg-amber-50', text: 'text-amber-700', Icon: AlertTriangle },
+  cancelled: { title: 'Đơn đã hủy', border: 'border-red-300', headBg: 'bg-red-50', text: 'text-red-600', Icon: AlertCircle },
+  payment_expired: {
+    title: 'Đơn hết hạn thanh toán',
+    border: 'border-amber-400',
+    headBg: 'bg-amber-50',
+    text: 'text-amber-700',
+    Icon: AlertTriangle
+  },
+  unpaid: { title: 'Chưa thanh toán', border: 'border-amber-400', headBg: 'bg-amber-50', text: 'text-amber-700', Icon: Clock },
+  not_usable: { title: 'Vé chưa dùng được', border: 'border-slate-300', headBg: 'bg-slate-50', text: 'text-slate-600', Icon: AlertCircle }
+};
+
+/** The line under the verdict: why the ticket is in this state (nothing for a valid ticket) */
+function VerdictNote({
+  ticket,
+  verdict,
+  formatDate
+}: {
+  ticket: TicketInfo;
+  verdict: Verdict;
+  formatDate: (value: string | null) => string;
+}) {
+  const hasWaitingMoney = (ticket.waiting_payments || []).length > 0;
+  let note: React.ReactNode = null;
+  if (verdict === 'used') {
+    note = ticket.checked_in_at ? (
+      <>
+        Vào lúc <span className="font-semibold whitespace-nowrap">{formatDate(ticket.checked_in_at)}</span>
+        {ticket.checked_in_by_staff_name ? ` · Nhân viên soát: ${ticket.checked_in_by_staff_name}` : ''}
+      </>
+    ) : (
+      'Vé này đã được dùng.'
+    );
+  } else if (verdict === 'ticket_expired') {
+    note = 'Vé đã hết hạn nhưng chưa được dùng.';
+  } else if (verdict === 'cancelled') {
+    note = 'Đơn này đã hủy, vé không dùng được.';
+  } else if (verdict === 'payment_expired') {
+    note = hasWaitingMoney
+      ? 'Tiền về sau khi đơn hết hạn thanh toán. Khách chưa vào được cho tới khi đơn được xác nhận.'
+      : 'Khách không thanh toán kịp trước hạn. Khách chưa vào được.';
+  } else if (verdict === 'unpaid') {
+    note = hasWaitingMoney
+      ? 'Có tiền chuyển cho đơn nhưng chưa khớp (thiếu, dư hoặc trễ). Kiểm tra rồi xác nhận.'
+      : 'Khách chưa thanh toán đơn này.';
+  } else if (verdict === 'not_usable') {
+    note = 'Đơn đã thanh toán nhưng thiếu ngày thanh toán hoặc hạn dùng. Kiểm tra ở trang Đơn hàng.';
+  }
+  if (!note) return null;
+  return <p className="mt-0.5 text-sm text-slate-700">{note}</p>;
+}
+
+/** The person at the counter: name, phone on one line, e-mail */
+function CustomerBlock({ ticket }: { ticket: TicketInfo }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-[11px] font-medium text-slate-500">Khách hàng</p>
+      <p className="text-lg font-bold leading-tight text-slate-900 break-words">{ticket.name || '—'}</p>
+      <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
+        {ticket.phone && (
+          <span className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-slate-800">
+            <Phone className="h-3.5 w-3.5 text-slate-400" />
+            {ticket.phone}
+          </span>
+        )}
+        {ticket.email && (
+          <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-slate-500" title={ticket.email}>
+            <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <span className="truncate">{ticket.email}</span>
+          </span>
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** "Dùng được tới 17/12/2026 23:59 · còn 9 ngày": orange in the last day, red once expired */
+function ValidityLine({ expiryDate, formatDate }: { expiryDate: string | null; formatDate: (value: string | null) => string }) {
+  if (!expiryDate) return <p className="text-slate-600">Dùng được: không thời hạn</p>;
+  const expiresAt = new Date(expiryDate);
+  const msLeft = expiresAt.getTime() - Date.now();
+  const days = differenceInDays(expiresAt, new Date());
+  const left = Number.isNaN(msLeft)
+    ? null
+    : msLeft < 0
+      ? { text: 'đã hết hạn', tone: 'text-red-600' }
+      : days < 1
+        ? { text: 'còn dưới 1 ngày', tone: 'text-orange-600' }
+        : { text: `còn ${days} ngày`, tone: 'text-green-700' };
+  return (
+    <p className="text-slate-600">
+      Dùng được tới <span className="font-semibold text-slate-800 whitespace-nowrap">{formatDate(expiryDate)}</span>
+      {left && <span className={`font-semibold whitespace-nowrap ${left.tone}`}> · {left.text}</span>}
+    </p>
+  );
+}
+
+/** The money of an unpaid order still waiting for staff, and how it compares with the price */
+function WaitingMoneySummary({ rows, orderPrice }: { rows: WaitingPayment[]; orderPrice: number }) {
+  const receivedTotal = rows.reduce((total, row) => total + Number(row.amount || 0), 0);
+  const difference = receivedTotal - orderPrice;
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-sm">
+      <p className="text-slate-800">
+        Nhận <span className="font-bold whitespace-nowrap">{formatMoney(receivedTotal)}</span> / cần{' '}
+        <span className="whitespace-nowrap">{formatMoney(orderPrice)}</span>
+        {difference !== 0 && (
+          <span className={`font-semibold whitespace-nowrap ${difference < 0 ? 'text-red-600' : 'text-orange-600'}`}>
+            {' '}
+            → {difference < 0 ? 'thiếu' : 'dư'} {formatMoney(Math.abs(difference))}
+          </span>
+        )}
+      </p>
+      <ul className="mt-1 space-y-0.5 text-xs text-slate-500">
+        {rows.map((row) => (
+          <li key={row.id}>
+            {formatMoney(row.amount)} · {WAITING_ISSUE_LABEL[row.issue] || row.issue}
+            {row.transfer_at ? ` · ${formatVnDateTime(row.transfer_at)}` : ''}
+            {row.bank_ref ? (
+              <>
+                {' '}
+                · mã GD <CodeText>{row.bank_ref}</CodeText>
+              </>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -432,7 +595,7 @@ export default function TicketCheckContent() {
 
   return (
     <div
-      className="max-w-7xl mx-auto space-y-8 pb-20 animate-in fade-in duration-500"
+      className="max-w-7xl mx-auto space-y-5 pb-20 animate-in fade-in duration-500"
       // Stops before the action happens: a press on a button, or on the branch box (its open list follows the box,
       // so a beating box made the list slide left and right, 04/12), or the keyboard reaching that box
       onPointerDownCapture={(event) => {
@@ -453,7 +616,7 @@ export default function TicketCheckContent() {
               // Amber ring while the ticket is of another branch: the warning points here to change the branch
               <div
                 id="div_ticket_check_branch"
-                className={`flex h-10 origin-right items-center gap-2 rounded-xl border bg-white px-3 shadow-sm transition-shadow ${
+                className={`flex h-10 min-w-0 max-w-full origin-right items-center gap-2 rounded-xl border bg-white px-3 shadow-sm transition-shadow ${
                   isBranchMismatch ? 'border-amber-400 ring-4 ring-amber-200' : 'border-slate-200'
                 } ${isBranchHintBeating ? 'motion-safe:animate-attention-pulse' : ''}`}
               >
@@ -461,13 +624,13 @@ export default function TicketCheckContent() {
                 <span className="shrink-0 text-xs font-semibold text-slate-600">Chi nhánh soát vé:</span>
                 {!isSuperAdmin && branches.length === 1 ? (
                   // One branch: nothing to choose, the name only
-                  <span className="text-xs font-bold text-slate-800">{branches[0].name}</span>
+                  <span className="min-w-0 truncate text-xs font-bold text-slate-800">{branches[0].name}</span>
                 ) : (
                 <select
                   value={currentBranchId || ''}
                   onChange={(e) => chooseBranch(e.target.value ? Number(e.target.value) : null)}
                   aria-label="Chi nhánh soát vé"
-                  className="cursor-pointer bg-transparent pr-2 text-xs font-bold text-slate-800 focus:outline-none"
+                  className="min-w-0 max-w-full cursor-pointer truncate bg-transparent pr-2 text-xs font-bold text-slate-800 focus:outline-none"
                 >
                   {isSuperAdmin && <option value="">Mọi chi nhánh (không cảnh báo)</option>}
                   {branches.map((b) => {
@@ -500,8 +663,8 @@ export default function TicketCheckContent() {
         }
       />
 
-      {/* Search Section */}
-      <div className="space-y-4">
+      {/* SEARCH */}
+      <div>
         <div className="flex gap-3">
           <div className="relative flex-1 group">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
@@ -517,26 +680,22 @@ export default function TicketCheckContent() {
           <Button
             onClick={handleSearch}
             disabled={isLoading || !hasPermission('ticket_check', 'scan')}
-            className={`${ADMIN_BTN_PRIMARY} h-14 px-8 text-base`}
+            className={`${ADMIN_BTN_PRIMARY} h-14 px-6 sm:px-8 text-base`}
           >
             {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Tra cứu'}
           </Button>
         </div>
-
-        <div className="bg-amber-50 border border-amber-100 rounded-xl p-4 flex gap-3 shadow-sm">
-          <div className="p-2 bg-amber-100 rounded-full h-fit text-amber-600">
-            <Info size={16} />
-          </div>
-          <div className="text-xs text-amber-800 leading-relaxed">
-            <p className="font-medium mb-1">Cách tra cứu nhanh:</p>
-            <p>
-              Nhập mã đặt vé khách đưa (ví dụ{' '}
-              <CodeText className="rounded bg-amber-200 px-1 text-orange-700">8XK64QA9</CodeText>), hoặc nội dung chuyển
-              khoản bắt đầu bằng <CodeText className="rounded bg-amber-200 px-1 text-orange-700">CS</CodeText> (ví dụ{' '}
-              <CodeText>CS172543883901</CodeText>).
-            </p>
-          </div>
-        </div>
+        {/* One line of help while nothing is shown; gone once an order is on screen (it pushed the result down) */}
+        {!ticketInfo && (
+          <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-slate-500">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <span>
+              Nhập mã đặt vé khách đưa (ví dụ <CodeText className="text-slate-700">8XK64QA9</CodeText>) hoặc nội
+              dung chuyển khoản bắt đầu bằng <CodeText className="text-slate-700">CS</CodeText> (ví dụ{' '}
+              <CodeText className="text-slate-700">CS172543883901</CodeText>).
+            </span>
+          </p>
+        )}
       </div>
 
       {error && (
@@ -562,9 +721,25 @@ export default function TicketCheckContent() {
         const showMovie = !isVrOnly;
         const typeBadge = isVrOnly ? 'VR' : showVr ? 'Combo' : 'Phim';
         const headerTone = showVr && !showMovie ? 'purple' : showVr ? 'combo' : 'blue';
+        const countLabel =
+          showVr && isVrOnly
+            ? `${vrQty || ticketInfo.ticket_count} LƯỢT CHƠI`
+            : showVr
+              ? `${movieQty} VÉ + ${vrQty} VR`
+              : `${movieQty || ticketInfo.ticket_count} VÉ`;
+
+        const verdict = verdictOf(ticketInfo);
+        const look = VERDICT_LOOK[verdict];
+        const isPaid = String(ticketInfo.payment_status || '').toLowerCase() === 'paid';
+        const waitingRows = ticketInfo.waiting_payments || [];
+        const canValidate = hasPermission('ticket_check', 'validate');
+        const openConfirm = (type: typeof confirmType) => {
+          setConfirmType(type);
+          setConfirmOpen(true);
+        };
 
         return (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+        <div className="space-y-5 animate-in fade-in slide-in-from-bottom-4 duration-500">
           {/* Cảnh báo nếu vé khác Chi Nhánh */}
           {isBranchMismatch && (
             <Alert className="bg-amber-500/10 border-2 border-amber-500/40 text-amber-900 rounded-2xl p-5 shadow-md flex items-start gap-4">
@@ -600,63 +775,209 @@ export default function TicketCheckContent() {
             </Alert>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <div className="lg:col-span-8 space-y-6">
-              <Card
-                className={`${ADMIN_CARD} overflow-hidden transition-all ${ticketInfo.is_used ? 'opacity-60 grayscale-[0.5]' : ''}`}
-              >
-                <CardContent className="p-0">
-                  <div
-                    className={`p-6 border-b flex justify-between items-center ${
-                      headerTone === 'purple'
-                        ? 'bg-purple-50/60 border-purple-100'
-                        : headerTone === 'combo'
-                          ? 'bg-indigo-50/60 border-indigo-100'
-                          : 'bg-slate-50/50'
-                    }`}
-                  >
-                    <div className="flex flex-col gap-1">
-                      <div
-                        className={`font-bold flex items-center gap-2 ${
-                          headerTone === 'purple'
-                            ? 'text-purple-700'
-                            : headerTone === 'combo'
-                              ? 'text-indigo-700'
-                              : 'text-blue-600'
+          {/* From 1280px: details on the left, the verdict on the right (stays in view while scrolling). Narrower (a
+              1024 laptop, a phone): the verdict comes first, full width, so "Cho khách vào" is on the first screen. */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+            {/* VERDICT: what to do, who the customer is, what they bought */}
+            <Card
+              id="div_ticket_check_verdict"
+              className={`xl:col-span-5 xl:order-2 xl:sticky xl:top-4 overflow-hidden border-2 shadow-sm ${look.border}`}
+            >
+              <CardContent className="p-0">
+                <div className={`flex items-start justify-between gap-3 px-5 py-3 ${look.headBg}`}>
+                  <div className="min-w-0">
+                    <h2 className={`flex items-center gap-2 text-2xl font-bold tracking-tight ${look.text}`}>
+                      <look.Icon className="h-6 w-6 shrink-0" />
+                      {look.title}
+                    </h2>
+                    <VerdictNote ticket={ticketInfo} verdict={verdict} formatDate={formatDate} />
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-[11px] font-medium text-slate-500">
+                      {ticketInfo.booking_code ? 'Mã đặt vé' : 'Nội dung chuyển khoản'}
+                    </p>
+                    {ticketInfo.booking_code || ticketInfo.pay_txt_code ? (
+                      <span
+                        className={`text-xl ${
+                          verdict === 'used' || verdict === 'ticket_expired'
+                            ? 'text-slate-400 line-through decoration-slate-400/60'
+                            : 'text-blue-700'
                         }`}
                       >
-                        {showVr ? <Gamepad2 className="w-5 h-5" /> : <Ticket className="w-5 h-5" />}
-                        <span className="text-lg uppercase">
-                          {typeBadge === 'VR'
-                            ? 'TRẢI NGHIỆM VR'
-                            : typeBadge === 'Combo'
-                              ? 'COMBO PHIM + VR'
-                              : 'GÓI VÉ PHIM'}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-3 ml-7 flex-wrap">
-                        {ticketInfo.branch_name && (
-                          <span className="text-[11px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded flex items-center gap-1 border border-amber-200">
-                            <MapPin className="w-3 h-3" />
-                            {ticketInfo.branch_name}
-                          </span>
-                        )}
+                        <CodeText>{ticketInfo.booking_code || ticketInfo.pay_txt_code}</CodeText>
+                      </span>
+                    ) : (
+                      <span className="text-sm text-slate-400">Chưa có</span>
+                    )}
+                  </div>
+                </div>
 
+                <div className="grid gap-4 p-5 sm:grid-cols-2 sm:items-end xl:grid-cols-1">
+                  <div className="min-w-0 space-y-3">
+                    <CustomerBlock ticket={ticketInfo} />
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                      <ul className="space-y-0.5">
+                        {orderLines.length > 0 ? (
+                          [...movieLines, ...vrLines].map((line, lineIndex) => (
+                            <li key={line.id ?? `line-${lineIndex}`} className="font-semibold text-slate-800">
+                              {Number(line.quantity || 0)} × {orderItemName(line)}
+                            </li>
+                          ))
+                        ) : (
+                          <li className="font-semibold text-slate-800">{countLabel.toLowerCase()}</li>
+                        )}
+                      </ul>
+                      {isPaid && <ValidityLine expiryDate={ticketInfo.expiry_date} formatDate={formatDate} />}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 space-y-3">
+                    {/* Money still waiting for staff (late, short, too much), so the decision is made with the amounts */}
+                    {!isPaid && waitingRows.length > 0 && (
+                      <WaitingMoneySummary rows={waitingRows} orderPrice={Number(ticketInfo.total_price || 0)} />
+                    )}
+                    {!isPaid &&
+                      waitingRows.length === 0 &&
+                      ticketInfo.transaction_id &&
+                      ['failed', 'expired'].includes(String(ticketInfo.payment_status || '').toLowerCase()) && (
+                        <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                          <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                          <span>
+                            Ngân hàng đã ghi nhận khoản chuyển cho đơn này, mã{' '}
+                            <CodeText className="break-all">{ticketInfo.transaction_id}</CodeText>. Hãy đối chiếu với sao
+                            kê rồi xác nhận thanh toán.
+                          </span>
+                        </p>
+                      )}
+
+                    {verdict === 'valid' && (
+                      <Button
+                        onClick={() => openConfirm('checkin')}
+                        disabled={useLoading || !canValidate}
+                        className="w-full h-14 bg-green-600 hover:bg-green-700 text-lg font-bold shadow-lg shadow-green-200 rounded-xl"
+                      >
+                        Cho khách vào
+                      </Button>
+                    )}
+                    {verdict === 'ticket_expired' && (
+                      <Button
+                        onClick={() => openConfirm('force_checkin')}
+                        disabled={useLoading || !canValidate}
+                        className="w-full h-14 bg-amber-600 hover:bg-amber-700 text-white font-bold text-base shadow-lg shadow-amber-200 rounded-xl"
+                      >
+                        <CheckCircle2 className="w-5 h-5 mr-2" /> Vẫn cho vào (vé hết hạn)
+                      </Button>
+                    )}
+                    {verdict === 'cancelled' && (
+                      <div className="space-y-3">
+                        <label htmlFor="allow-cancel" className="flex cursor-pointer select-none items-center gap-2 text-sm font-medium text-red-700">
+                          <Checkbox
+                            id="allow-cancel"
+                            checked={allowConfirmCancelled}
+                            onCheckedChange={(c) => setAllowConfirmCancelled(!!c)}
+                            className="data-[state=checked]:bg-red-600 border-red-300"
+                          />
+                          Cho phép xác nhận lại
+                        </label>
+                        {allowConfirmCancelled && (
+                          <Button
+                            onClick={() => openConfirm('payment')}
+                            disabled={useLoading || !canValidate}
+                            className="w-full h-12 bg-red-600 hover:bg-red-700 text-base font-bold shadow-lg shadow-red-200 rounded-xl"
+                          >
+                            Khôi phục & xác nhận thanh toán
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                    {(verdict === 'payment_expired' || verdict === 'unpaid') && (
+                      <Button
+                        onClick={() => openConfirm('payment')}
+                        disabled={useLoading || !canValidate}
+                        className="w-full h-12 bg-amber-500 hover:bg-amber-600 text-base font-bold shadow-lg shadow-amber-200 rounded-xl"
+                      >
+                        Xác nhận thanh toán
+                      </Button>
+                    )}
+                    {/* Late, short or extra money is also listed in "Việc cần xử lý" (tab "Đơn chưa xác nhận") */}
+                    {!isPaid && waitingRows.length > 0 && (
+                      <Link
+                        to="/action-items?tab=orders"
+                        className="block text-center text-sm font-semibold text-blue-700 hover:underline"
+                      >
+                        Xem ở Việc cần xử lý →
+                      </Link>
+                    )}
+
+                    {/* Email xác nhận của đơn đã thanh toán: trạng thái và nút gửi lại */}
+                    {isPaid && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                        <p>
+                          Email vé:{' '}
+                          <span className={'font-bold ' + EMAIL_STATE_COLOR[ticketInfo.email_status?.state || 'none']}>
+                            {EMAIL_STATE_LABEL[ticketInfo.email_status?.state || 'none']}
+                          </span>
+                          {ticketInfo.email_status?.at ? ' (' + formatDate(ticketInfo.email_status.at) + ')' : ''}
+                        </p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleResendEmail}
+                          disabled={resendLoading || !canValidate}
+                          className="h-8 rounded-lg text-xs font-semibold"
+                        >
+                          {resendLoading ? ADMIN_TEXT.busy : 'Gửi lại email vé'}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* DETAILS: the packages, the dates and the one place the amount is shown */}
+            <Card
+              className={`xl:col-span-7 xl:order-1 ${ADMIN_CARD} overflow-hidden transition-all ${ticketInfo.is_used ? 'opacity-70' : ''}`}
+            >
+              <CardContent className="p-0">
+                <div
+                  className={`px-5 py-4 border-b flex justify-between items-center gap-3 ${
+                    headerTone === 'purple'
+                      ? 'bg-purple-50/60 border-purple-100'
+                      : headerTone === 'combo'
+                        ? 'bg-indigo-50/60 border-indigo-100'
+                        : 'bg-slate-50/50'
+                  }`}
+                >
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <div
+                      className={`font-bold flex items-center gap-2 ${
+                        headerTone === 'purple' ? 'text-purple-700' : headerTone === 'combo' ? 'text-indigo-700' : 'text-blue-600'
+                      }`}
+                    >
+                      {showVr ? <Gamepad2 className="w-5 h-5" /> : <Ticket className="w-5 h-5" />}
+                      <span className="text-base uppercase">
+                        {typeBadge === 'VR' ? 'TRẢI NGHIỆM VR' : typeBadge === 'Combo' ? 'COMBO PHIM + VR' : 'GÓI VÉ PHIM'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 ml-7 flex-wrap">
+                      {ticketInfo.branch_name && (
+                        <span className="text-[11px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded flex items-center gap-1 border border-amber-200">
+                          <MapPin className="w-3 h-3" />
+                          {ticketInfo.branch_name}
+                        </span>
+                      )}
                       {ticketInfo.voucher_code_snapshot ? (
                         <Badge className="bg-orange-500/10 text-orange-700 border border-orange-200 text-[11px] font-bold gap-1 px-2 py-0.5">
                           <Tag className="w-3 h-3" />
                           Mã <CodeText>{ticketInfo.voucher_code_snapshot}</CodeText>
-                          {discountAmount > 0 ? (
-                            <span className="ml-0.5 text-orange-800">
-                              (-{formatMoney(discountAmount)})
-                            </span>
-                          ) : null}
+                          {discountAmount > 0 ? <span className="ml-0.5 text-orange-800">(-{formatMoney(discountAmount)})</span> : null}
                         </Badge>
                       ) : null}
                     </div>
                   </div>
                   <Badge
-                    className={`px-3 py-1 flex gap-2 items-center border font-semibold text-sm shadow-none ${
+                    className={`shrink-0 px-3 py-1 flex gap-2 items-center border font-semibold text-sm shadow-none ${
                       headerTone === 'purple'
                         ? 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-50'
                         : headerTone === 'combo'
@@ -665,87 +986,62 @@ export default function TicketCheckContent() {
                     }`}
                   >
                     {showVr ? <Gamepad2 size={16} /> : <User size={16} />}
-                    {showVr && isVrOnly
-                      ? `${vrQty || ticketInfo.ticket_count} LƯỢT CHƠI`
-                      : showVr
-                        ? `${movieQty} VÉ + ${vrQty} VR`
-                        : `${movieQty || ticketInfo.ticket_count} VÉ`}
+                    {countLabel}
                   </Badge>
                 </div>
 
-                <div className="p-6 space-y-6">
-                  {/* Movie package lines, each with the movies the customer got */}
+                <div className="p-5 space-y-5">
+                  {/* Movie package lines; the movies of a package open on demand ("6 phim · 33 phút ▸") */}
                   {!isVrOnly && (
                     <div>
-                      <h3 className="text-xs font-semibold text-blue-600 mb-4 flex items-center gap-2">
+                      <h3 className="text-xs font-semibold text-blue-600 mb-3 flex items-center gap-2">
                         <Ticket size={14} /> Chi tiết gói vé phim:
                       </h3>
-                      <OrderItemsTable items={movieLines} kind="movie" size="regular" moviesDefaultOpen />
+                      <OrderItemsTable items={movieLines} kind="movie" size="regular" />
                     </div>
                   )}
 
                   {/* VR package lines */}
                   {showVr && (
                     <div>
-                      <h3 className="text-xs font-semibold text-purple-600 mb-4 flex items-center gap-2">
+                      <h3 className="text-xs font-semibold text-purple-600 mb-3 flex items-center gap-2">
                         <Gamepad2 size={14} /> Danh sách gói trải nghiệm VR:
                       </h3>
                       <OrderItemsTable items={vrLines} kind="vr" size="regular" />
                     </div>
                   )}
 
-                  {/* Timestamps row */}
+                  {/* Dates: the expiry only once the order is paid (an unpaid order has no ticket to expire) */}
                   <div
-                    className={`grid grid-cols-2 md:grid-cols-3 gap-6 pt-6 border-t ${
-                      showVr ? 'border-purple-100' : 'border-slate-100'
-                    }`}
+                    className={`grid grid-cols-2 md:grid-cols-3 gap-4 pt-4 border-t ${showVr ? 'border-purple-100' : 'border-slate-100'}`}
                   >
                     <div className="space-y-1">
                       <p className="text-xs font-medium text-gray-500">Ngày đặt</p>
-                      <p className="text-sm font-semibold text-slate-600">{formatDate(ticketInfo.created_at)}</p>
+                      <p className="text-sm font-semibold text-slate-700">{formatDate(ticketInfo.created_at)}</p>
                     </div>
                     <div className="space-y-1">
                       <p className="text-xs font-medium text-gray-500">Thanh toán</p>
-                      <p className="text-sm font-semibold text-slate-600">{formatDate(ticketInfo.paid_at)}</p>
+                      {isPaid ? (
+                        <p className="text-sm font-semibold text-slate-700">
+                          {formatDate(ticketInfo.paid_at)}
+                          <span className="font-normal text-slate-500">
+                            {' '}
+                            · {paymentMethodLabel(ticketInfo.payment_method || 'vietqr')}
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="text-sm font-semibold text-amber-700">
+                          {verdict === 'cancelled' ? 'Đơn đã hủy' : waitingRows.length > 0 ? 'Chưa (tiền chưa khớp)' : 'Chưa thanh toán'}
+                        </p>
+                      )}
                     </div>
-                    {showVr && isVrOnly ? (
+                    {isPaid && (
                       <div className="space-y-1">
-                        <p className="text-xs font-medium text-purple-500">Hạn sử dụng (VR)</p>
-                        <p className="text-sm font-semibold text-purple-700">
+                        <p className="text-xs font-medium text-gray-500">{isVrOnly ? 'Hạn sử dụng (VR)' : 'Hết hạn'}</p>
+                        <p className="text-sm font-semibold text-slate-700">
                           {ticketInfo.expiry_date ? formatDate(ticketInfo.expiry_date) : 'Không thời hạn'}
                         </p>
                       </div>
-                    ) : (
-                      (() => {
-                        // Normal colour while the ticket is valid; orange in its last day, red once it has expired
-                        const expiresAt = ticketInfo.expiry_date ? new Date(ticketInfo.expiry_date) : null;
-                        const msLeft = expiresAt ? expiresAt.getTime() - Date.now() : NaN;
-                        const days = expiresAt ? differenceInDays(expiresAt, new Date()) : NaN;
-                        const tone = Number.isNaN(msLeft)
-                          ? 'text-slate-600'
-                          : msLeft < 0
-                            ? 'text-red-600'
-                            : msLeft < 24 * 60 * 60 * 1000
-                              ? 'text-orange-600'
-                              : 'text-slate-600';
-                        const note = Number.isNaN(msLeft)
-                          ? ''
-                          : msLeft < 0
-                            ? ' (Đã hết hạn)'
-                            : days < 1
-                              ? ' (còn dưới 1 ngày)'
-                              : ` (${days} ngày nữa)`;
-                        return (
-                          <div className="space-y-1">
-                            <p className="text-xs font-medium text-gray-500">
-                              Hết hạn<span className={tone}>{note}</span>
-                            </p>
-                            <p className={`text-sm font-semibold ${tone}`}>
-                              {ticketInfo.expiry_date ? formatDate(ticketInfo.expiry_date) : 'Không thời hạn'}
-                            </p>
-                          </div>
-                        );
-                      })()
                     )}
                   </div>
 
@@ -776,252 +1072,14 @@ export default function TicketCheckContent() {
                       className={`flex items-baseline justify-between gap-3 ${discountAmount > 0 ? 'border-t border-slate-200 pt-2' : ''}`}
                     >
                       <span className="text-sm font-semibold text-slate-600">Thành tiền</span>
-                      <span className="text-base font-bold text-slate-900">{formatMoney(ticketInfo.total_price)}</span>
+                      <span className="text-lg font-bold text-slate-900">{formatMoney(ticketInfo.total_price)}</span>
                     </div>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-              <Card className={`md:col-span-4 flex items-center gap-3 p-4 ${ADMIN_CARD}`}>
-                <div className="p-2 bg-blue-50 rounded-xl text-blue-400 shrink-0">
-                  <User size={20} />
-                </div>
-                <div className="w-full">
-                  <p className="text-xs font-medium text-slate-500">Khách hàng</p>
-                  <p className="font-bold text-slate-700 break-words leading-tight">{ticketInfo.name}</p>
-                </div>
-              </Card>
-              <Card className={`md:col-span-3 flex items-center gap-3 p-4 ${ADMIN_CARD}`}>
-                <div className="p-2 bg-emerald-50 rounded-xl text-emerald-400 shrink-0">
-                  <Phone size={20} />
-                </div>
-                <div className="w-full">
-                  <p className="text-xs font-medium text-slate-500">SĐT</p>
-                  <p className="font-bold text-slate-700 break-all">{ticketInfo.phone}</p>
-                </div>
-              </Card>
-              <Card className={`md:col-span-5 flex items-center gap-3 p-4 ${ADMIN_CARD}`}>
-                <div className="p-2 bg-violet-50 rounded-xl text-violet-400 shrink-0">
-                  <Mail size={20} />
-                </div>
-                <div className="w-full">
-                  <p className="text-xs font-medium text-slate-500">Email</p>
-                  <p className="font-bold text-slate-700 break-all leading-tight">{ticketInfo.email}</p>
-                </div>
-              </Card>
-            </div>
-          </div>
-
-          <div className="lg:col-span-4 space-y-6">
-            <Card
-              className={`border-2 shadow-sm transition-all ${
-                ticketInfo.expired
-                  ? 'border-slate-400 bg-slate-50' // Giao diện khi hết hạn
-                  : ticketInfo.valid && !ticketInfo.is_used
-                    ? 'border-green-500 bg-green-50/10'
-                    : 'border-slate-200 bg-white'
-              }`}
-            >
-              <CardContent className="p-6 text-center space-y-6">
-                <div className="space-y-2">
-                  <h2
-                    className={`text-3xl font-bold tracking-tighter ${
-                      ticketInfo.expired
-                        ? 'text-slate-500' // Màu chữ khi hết hạn
-                        : ticketInfo.valid && !ticketInfo.is_used
-                          ? 'text-green-600'
-                          : 'text-slate-400'
-                    }`}
-                  >
-                    {/* Ưu tiên hiển thị Hết hạn lên đầu tiên */}
-                    {ticketInfo.expired
-                      ? 'Vé hết hạn'
-                      : ticketInfo.valid && !ticketInfo.is_used
-                        ? 'Vé hợp lệ'
-                        : ticketInfo.is_used
-                          ? 'Vé đã dùng'
-                          : 'Chưa thanh toán'}
-                  </h2>
-
-                  <div className="flex flex-col items-center gap-1">
-                    <span className="text-xs font-medium text-slate-500">Mã đặt vé</span>
-                    <span
-                      className={`text-5xl ${
-                        ticketInfo.is_used || ticketInfo.expired
-                          ? 'text-slate-300 line-through decoration-slate-400/50'
-                          : 'text-blue-600'
-                      }`}
-                    >
-                      <CodeText>{ticketInfo.booking_code}</CodeText>
-                    </span>
-                  </div>
-                </div>
-
-                {/* Đơn chưa thanh toán nhưng ngân hàng đã ghi nhận tiền: nhân viên cần đối chiếu */}
-                {String(ticketInfo.payment_status || '').toLowerCase() !== 'paid' &&
-                  ticketInfo.transaction_id &&
-                  (ticketInfo.waiting_payments ? ticketInfo.waiting_payments.length > 0 : ['failed', 'expired'].includes(String(ticketInfo.payment_status || '').toLowerCase())) && (
-                    <div className="mt-4 py-3 px-4 rounded-2xl bg-amber-50 text-amber-800 border border-amber-200 flex items-start gap-2 text-left">
-                      <AlertTriangle size={18} className="mt-0.5 shrink-0" />
-                      <p className="text-sm">
-                        Ngân hàng đã ghi nhận khoản chuyển cho đơn này, mã{' '}
-                        <CodeText className="break-all">{ticketInfo.transaction_id}</CodeText>. Hãy đối chiếu với sao kê
-                        rồi xác nhận thanh toán.
-                      </p>
-                    </div>
-                  )}
-
-                <div className="pt-4">
-                  {/* Trường hợp 0: Đơn đã hủy */}
-                  {ticketInfo.payment_status === 'failed' && !allowConfirmCancelled ? (
-                    <div className="py-5 px-6 rounded-2xl bg-red-50 text-red-600 font-bold border border-red-100 flex flex-col gap-2 shadow-inner">
-                      <div className="flex items-center justify-center gap-2">
-                        <AlertCircle size={24} />
-                        <span className="text-xl font-bold">Đơn đã hủy</span>
-                      </div>
-                      <p className="text-xs opacity-80">Đơn này đã hủy, vé không dùng được.</p>
-                      <div className="flex items-center gap-2 mt-2 justify-center">
-                        <Checkbox
-                          id="allow-cancel"
-                          checked={allowConfirmCancelled}
-                          onCheckedChange={(c) => setAllowConfirmCancelled(!!c)}
-                          className="data-[state=checked]:bg-red-600 border-red-300"
-                        />
-                        <label htmlFor="allow-cancel" className="text-xs font-medium cursor-pointer select-none">
-                          Cho phép xác nhận lại
-                        </label>
-                      </div>
-                    </div>
-                  ) : /* Trường hợp 1: Vé đã hết hạn (Cho phép duyệt du di nếu chưa sử dụng) */
-                  ticketInfo.expired ? (
-                    ticketInfo.is_used ? (
-                      <div className="py-5 px-6 rounded-2xl bg-slate-200 text-slate-600 font-bold border border-slate-300 flex flex-col gap-2 shadow-inner">
-                        <div className="flex items-center justify-center gap-2">
-                          <AlertCircle size={24} />
-                          <span className="text-xl font-bold">Không dùng được</span>
-                        </div>
-                        <p className="text-xs opacity-80">Vé đã hết hạn và đã được dùng.</p>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        <div className="py-4 px-5 rounded-2xl bg-amber-50 text-amber-800 font-bold border border-amber-200 flex flex-col gap-1 shadow-xs">
-                          <div className="flex items-center justify-center gap-2 text-amber-700">
-                            <AlertTriangle size={20} />
-                            <span className="text-base font-bold">Vé đã hết hạn sử dụng</span>
-                          </div>
-                          <p className="text-xs text-amber-600 font-normal">Vé đã hết hạn nhưng chưa được dùng.</p>
-                        </div>
-                        <Button
-                          onClick={() => {
-                            setConfirmType('force_checkin' as any);
-                            setConfirmOpen(true);
-                          }}
-                          disabled={useLoading || !hasPermission('ticket_check', 'validate')}
-                          className="w-full h-14 bg-amber-600 hover:bg-amber-700 text-white font-bold text-base shadow-lg shadow-amber-200 rounded-xl"
-                        >
-                          <CheckCircle2 className="w-5 h-5 mr-2" /> Vẫn cho vào (vé hết hạn)
-                        </Button>
-                      </div>
-                    )
-                  ) : /* Trường hợp 2: Chưa thanh toán HOẶC Đã hủy nhưng cho phép xác nhận */
-                  ticketInfo.payment_status !== 'paid' ? (
-                    <Button
-                      onClick={() => {
-                        setConfirmType('payment');
-                        setConfirmOpen(true);
-                      }}
-                      disabled={useLoading || !hasPermission('ticket_check', 'validate')}
-                      className={`w-full h-16 text-lg font-bold shadow-lg ${
-                        ticketInfo.payment_status === 'failed'
-                          ? 'bg-red-600 hover:bg-red-700 shadow-red-200'
-                          : 'bg-amber-500 hover:bg-amber-600 shadow-amber-200'
-                      }`}
-                    >
-                      {ticketInfo.payment_status === 'failed'
-                        ? 'Khôi phục & xác nhận thanh toán'
-                        : 'Xác nhận thanh toán'}
-                    </Button>
-                  ) : /* Trường hợp 3: Hợp lệ để vào cổng */
-                  ticketInfo.can_use && !ticketInfo.is_used ? (
-                    <Button
-                      onClick={() => {
-                        setConfirmType('checkin');
-                        setConfirmOpen(true);
-                      }}
-                      disabled={useLoading || !hasPermission('ticket_check', 'validate')}
-                      className="w-full h-16 bg-green-600 hover:bg-green-700 text-lg font-bold shadow-lg shadow-green-200"
-                    >
-                      Cho khách vào
-                    </Button>
-                  ) : (
-                    /* Trường hợp 4: Đã sử dụng */
-                    <div className="space-y-4">
-                      <div className="py-5 px-6 rounded-2xl bg-slate-50 text-slate-400 font-bold border border-slate-100 flex flex-col gap-2">
-                        <div className="flex items-center justify-center gap-2 text-red-500">
-                          <AlertCircle size={24} />
-                          <span className="text-xl font-bold">Đã sử dụng</span>
-                        </div>
-                        {ticketInfo.checked_in_at && (
-                          <div className="mt-2 py-3 px-4 bg-red-50 rounded-xl border border-red-100 text-red-600">
-                            <p className="text-xs tracking-wider font-medium opacity-70 flex items-center justify-center gap-1">
-                              <Clock size={12} /> Thời gian vào:
-                            </p>
-                            <p className="text-lg font-bold">
-                              {formatDate(ticketInfo.checked_in_at)}
-                            </p>
-                            {ticketInfo.checked_in_by_staff_name && (
-                              <p className="mt-1 text-xs font-medium opacity-80">
-                                Nhân viên soát: {ticketInfo.checked_in_by_staff_name}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Email xác nhận của đơn đã thanh toán: trạng thái và nút gửi lại */}
-                {String(ticketInfo.payment_status || '').toLowerCase() === 'paid' && (
-                  <div className="mt-4 py-3 px-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3 text-left">
-                    <p className="text-sm text-slate-600">
-                      Email vé:{' '}
-                      <span className={'font-bold ' + EMAIL_STATE_COLOR[ticketInfo.email_status?.state || 'none']}>
-                        {EMAIL_STATE_LABEL[ticketInfo.email_status?.state || 'none']}
-                      </span>
-                      {ticketInfo.email_status?.at ? ' (' + formatDate(ticketInfo.email_status.at) + ')' : ''}
-                    </p>
-                    <Button
-                      variant="outline"
-                      onClick={handleResendEmail}
-                      disabled={resendLoading || !hasPermission('ticket_check', 'validate')}
-                      className={ADMIN_BTN_OUTLINE}
-                    >
-                      {resendLoading ? ADMIN_TEXT.busy : 'Gửi lại email vé'}
-                    </Button>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Payment summary: a plain light card like the rest of the admin */}
-            <Card className={ADMIN_CARD}>
-              <CardContent className="p-5 space-y-4">
-                <div className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-slate-500">Phương thức</span>
-                  <span className="text-slate-700">{paymentMethodLabel(ticketInfo.payment_method || 'vietqr')}</span>
-                </div>
-                <div className="flex items-baseline justify-between gap-3 border-t border-slate-200 pt-4">
-                  <span className="text-sm font-semibold text-slate-600">Tổng thanh toán</span>
-                  <span className="text-2xl font-bold text-slate-900">{formatMoney(ticketInfo.total_price)}</span>
                 </div>
               </CardContent>
             </Card>
           </div>
         </div>
-      </div>
         );
       })()}
 

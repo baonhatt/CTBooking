@@ -10,7 +10,7 @@ import { formatDurationMinutes } from '@shared/duration';
  * movies; nothing is shown then.
  *
  * A package with more than SHOW_WITHOUT_TOGGLE movies gets a toggle ("5 phim · 37 phút 20 giây"): closed by default so the
- * packages, quantities and amounts stay easy to scan; the ticket check opens it by default (staff need the movies there).
+ * packages, quantities and amounts stay easy to scan (the ticket check too: the verdict comes first there).
  */
 
 /** Up to this many movies are always listed, without a toggle. */
