@@ -80,6 +80,13 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Preview: backend `88965501`, admin `d550939c`. Live: backend `ce474cf4`, admin `171f6c39`; `main` / `preview` = `8cab3498`. Quay lại: backend `952cf163`, admin `da08a9d8`.
 - Còn để ngỏ: bấm mã đơn trong "Lần dùng gần đây" chưa mở chi tiết đơn (cần cơ chế mở đơn từ trang khác); `getRevenueByMonth` / `revenue-month` không còn trang nào dùng, dọn đợt sau.
 
+**Form voucher — 07/12 tối, lên preview + live (user đồng ý)**, `d8aa71f7..ba8c4007`, chỉ admin, không migration, không ghi DB:
+- `712cbec9` form Thêm / Sửa voucher cùng kiểu form gói / phim: phạm vi ở đầu hộp thoại, ô có đơn vị, hiệu lực chung khối giảm giá, gói áp dụng lấp cột phải. 1440×900 không cuộn (trước 111 / 296px), 1366 cuộn 87px, 1024 cuộn 173px.
+- `e009e7fe` đóng form không còn nháy "Thêm voucher VR" / ô trống.
+- `ba8c4007` ô mô tả voucher ghi "Mô tả cho khách" (khách thấy khi áp mã), ở cả form và chi tiết.
+- Admin preview `6ed9e87e`, live `f1a8ad6c`; backend không đổi; `main` / `preview` = `ba8c4007`. Quay lại admin: `171f6c39`.
+- Nhắc user: xem lại mô tả các voucher đang chạy, vì nội dung này hiện cho khách.
+
 ---
 
 ## 1. Theo dõi trên live (ngay đầu ngày)
