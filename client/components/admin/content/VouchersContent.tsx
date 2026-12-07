@@ -19,9 +19,6 @@ import {
     Search,
     Check,
     Copy,
-    FileText,
-    User,
-    History,
     ArrowUp,
     ArrowDown,
     ArrowUpDown
@@ -350,6 +347,460 @@ function VoucherBranchLine({ voucher, branches }: { voucher: VoucherItem; branch
         >
             {label}
         </span>
+    );
+}
+
+// ==== VOUCHER DETAIL DIALOG (read-only) ====
+// In this part, in order: helpers, the status chip, the 4 stat cards, the recent uses table,
+// the "Điều kiện & giới hạn" card, the "Áp dụng cho" card, the system info box, then the body that puts them together.
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Scope of a voucher as shown on its chips
+const SCOPE_TEXT: Record<string, string> = { vr: 'Chỉ VR', movie: 'Chỉ phim', all: 'Cả phim và VR' };
+
+// Money as "50.000 đ"; a missing amount reads as 0
+const money_text = (value: number | string | null | undefined): string => formatVnd(Number(value || 0));
+
+// A count as "1.234"
+const count_text = (value: number): string => Number(value || 0).toLocaleString('vi-VN');
+
+// Uses of a voucher: the list count, else the redemption count of the detail (same rule as the list row)
+const voucher_used_count = (voucher: VoucherItem): number => Number(voucher.used_count ?? voucher.redemption_total_count ?? 0);
+
+// Where the voucher stands in time (same rule as the "Hiệu lực" column of the list)
+type VoucherTimeState = 'ended' | 'not_started' | 'running';
+const voucher_time_state = (voucher: VoucherItem, now: Date): VoucherTimeState => {
+    if (voucher.valid_until && isAfter(now, new Date(voucher.valid_until))) return 'ended';
+    if (voucher.valid_from && isBefore(now, new Date(voucher.valid_from))) return 'not_started';
+    return 'running';
+};
+
+// Calendar day number of a date in Vietnam time, so "Còn N ngày" counts days, not 24-hour blocks
+const vn_day_number = (value: string | Date): number => {
+    const [day, month, year] = formatVnDate(value).split('/').map(Number);
+    return Date.UTC(year, month - 1, day) / DAY_MS;
+};
+
+// "01/12 → 20/12/2026", "Từ 01/12/2026", "Đến 20/12/2026" or "Không thời hạn"
+function validity_range_text(voucher: VoucherItem): string {
+    const { valid_from, valid_until } = voucher;
+    if (valid_from && valid_until) return `${valid_range_start(valid_from, valid_until)} → ${formatVnDate(valid_until)}`;
+    if (valid_until) return `Đến ${formatVnDate(valid_until)}`;
+    if (valid_from) return `Từ ${formatVnDate(valid_from)}`;
+    return 'Không thời hạn';
+}
+
+// The line under the validity range: days left, or why the voucher cannot be used now
+function validity_hint_text(voucher: VoucherItem, time_state: VoucherTimeState, now: Date): string {
+    if (time_state === 'ended') return 'Đã hết hạn';
+    if (time_state === 'not_started') return 'Chưa bắt đầu';
+    if (!voucher.valid_until) return 'Không có ngày hết hạn';
+    const days_left = vn_day_number(voucher.valid_until) - vn_day_number(now);
+    return days_left <= 0 ? 'Hết hạn cuối hôm nay' : `Còn ${count_text(days_left)} ngày`;
+}
+
+// Status chip of the dialog title: deleted, paused, expired, not started yet or active
+function VoucherDetailStatus({ voucher }: { voucher: VoucherItem }) {
+    const time_state = voucher_time_state(voucher, new Date());
+    if (voucher.is_deleted || voucher.deleted_at) return <StatusBadge tone="danger" className="text-[11px]">Đã xóa</StatusBadge>;
+    if (!voucher.is_active) return <StatusBadge status="inactive" className="text-[11px]" />;
+    if (time_state === 'ended') return <StatusBadge tone="danger" className="text-[11px]">Đã hết hạn</StatusBadge>;
+    if (time_state === 'not_started') return <StatusBadge tone="info" className="text-[11px]">Chưa bắt đầu</StatusBadge>;
+    return <StatusBadge status="active" className="text-[11px]" />;
+}
+
+// Small caps heading of a detail section, with an optional note or chip on the right
+function DetailSectionTitle({ children, extra }: { children: React.ReactNode; extra?: React.ReactNode }) {
+    return (
+        <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">{children}</h3>
+            {extra}
+        </div>
+    );
+}
+
+// One stat card of the top strip: label, big value, a line under it
+function DetailStatCard({
+    label,
+    value,
+    hint,
+    highlight = false,
+    children
+}: {
+    label: string;
+    value: React.ReactNode;
+    hint: React.ReactNode;
+    highlight?: boolean;
+    children?: React.ReactNode;
+}) {
+    const card_tone = highlight ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-white';
+    return (
+        <div className={`min-w-0 rounded-xl border p-3.5 shadow-sm ${card_tone}`}>
+            <p className={`text-[11px] font-bold uppercase tracking-wide ${highlight ? 'text-emerald-700' : 'text-slate-500'}`}>{label}</p>
+            <div className="mt-1.5 break-words text-base font-bold leading-tight tabular-nums sm:text-lg">{value}</div>
+            {children}
+            <div className="mt-1 text-xs text-slate-500">{hint}</div>
+        </div>
+    );
+}
+
+// Mức giảm: the amount or percent, and the minimum order under it
+function DiscountStat({ voucher }: { voucher: VoucherItem }) {
+    const amount = voucher.discount_type === 'percent' ? `${voucher.discount_value}%` : money_text(voucher.discount_value);
+    const min_order = Number(voucher.min_order_value || 0);
+    return (
+        <DetailStatCard
+            label="Mức giảm"
+            value={<span className="text-rose-600">{amount}</span>}
+            hint={min_order > 0 ? `Đơn từ ${money_text(min_order)}` : 'Không yêu cầu đơn tối thiểu'}
+        />
+    );
+}
+
+// Đã dùng: "x / y lượt" with a thin progress bar, or "x lượt" when there is no limit
+function UsageStat({ voucher }: { voucher: VoucherItem }) {
+    const used = voucher_used_count(voucher);
+    const limit = voucher.usage_limit ? Number(voucher.usage_limit) : null;
+    if (!limit) {
+        return <DetailStatCard label="Đã dùng" value={<span className="text-slate-900">{count_text(used)} lượt</span>} hint="Không giới hạn" />;
+    }
+    const remaining = Math.max(0, limit - used);
+    const used_share = Math.min(1, used / limit);
+    const bar_tone = remaining === 0 ? 'bg-red-500' : used_share >= LOW_QUOTA_SHARE ? 'bg-amber-500' : 'bg-blue-600';
+    return (
+        <DetailStatCard
+            label="Đã dùng"
+            value={
+                <span className="text-slate-900">
+                    {count_text(used)}
+                    <span className="text-sm font-medium text-slate-500"> / {count_text(limit)} lượt</span>
+                </span>
+            }
+            hint={remaining === 0 ? <span className="font-semibold text-red-600">Đã hết lượt</span> : `Còn ${count_text(remaining)} lượt`}
+        >
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+                <div className={`h-full rounded-full ${bar_tone}`} style={{ width: `${used_share * 100}%` }} />
+            </div>
+        </DetailStatCard>
+    );
+}
+
+// Doanh thu mang về: paid orders that used the voucher (the list figure). The list of deleted vouchers does not
+// count it, so there the card says so instead of showing 0
+function RevenueStat({ voucher }: { voucher: VoucherItem }) {
+    const used = voucher_used_count(voucher);
+    if (voucher.total_revenue === undefined || voucher.total_revenue === null) {
+        return (
+            <DetailStatCard
+                label="Doanh thu mang về"
+                highlight
+                value={<span className="text-slate-400">—</span>}
+                hint="Không tính cho voucher đã xóa"
+            />
+        );
+    }
+    return (
+        <DetailStatCard
+            label="Doanh thu mang về"
+            highlight
+            value={<span className="text-emerald-700">{money_text(voucher.total_revenue)}</span>}
+            hint={used > 0 ? `từ ${count_text(used)} đơn đã thanh toán` : 'Chưa có đơn nào'}
+        />
+    );
+}
+
+// Hiệu lực: the date range and the days left
+function ValidityStat({ voucher }: { voucher: VoucherItem }) {
+    const now = new Date();
+    const time_state = voucher_time_state(voucher, now);
+    const hint = validity_hint_text(voucher, time_state, now);
+    return (
+        <DetailStatCard
+            label="Hiệu lực"
+            value={<span className="whitespace-nowrap text-[15px] text-slate-900">{validity_range_text(voucher)}</span>}
+            hint={time_state === 'ended' ? <span className="font-semibold text-red-600">{hint}</span> : hint}
+        />
+    );
+}
+
+// The 4 stat cards at the top: 4 across on a wide screen, 2x2 on smaller ones
+function VoucherDetailStats({ voucher }: { voucher: VoucherItem }) {
+    return (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <DiscountStat voucher={voucher} />
+            <UsageStat voucher={voucher} />
+            <RevenueStat voucher={voucher} />
+            <ValidityStat voucher={voucher} />
+        </div>
+    );
+}
+
+// "Lần dùng gần đây": order code, when, how much was taken off. Codes are plain text (the orders page has no
+// link by code); the copy button puts the code on the clipboard for the search box of the orders page.
+function RecentRedemptions({
+    redemptions,
+    total_count,
+    is_loading,
+    can_load_more,
+    on_load_more,
+    on_copy_booking_code
+}: {
+    redemptions: any[];
+    total_count: number;
+    is_loading: boolean;
+    can_load_more: boolean;
+    on_load_more: () => void;
+    on_copy_booking_code: (booking_code: string) => void;
+}) {
+    const shown_text = `${count_text(redemptions.length)} / ${count_text(Math.max(total_count, redemptions.length))} lần`;
+    const head_class = 'h-9 px-3 text-[11px] font-bold uppercase tracking-wide text-slate-500';
+    return (
+        <section className={`${ADMIN_CARD} p-4`}>
+            <DetailSectionTitle extra={redemptions.length > 0 ? <span className="text-xs font-semibold text-slate-500">{shown_text}</span> : null}>
+                Lần dùng gần đây
+            </DetailSectionTitle>
+            {redemptions.length === 0 ? (
+                <p className="py-2 text-sm text-slate-400">{is_loading ? 'Đang tải...' : 'Chưa có đơn nào dùng mã này'}</p>
+            ) : (
+                <Table>
+                    <TableHeader>
+                        <TableRow className="border-slate-100 hover:bg-transparent">
+                            <TableHead className={`${head_class} ${ADMIN_COL_TEXT}`}>Mã đơn</TableHead>
+                            <TableHead className={`${head_class} ${ADMIN_COL_TEXT}`}>Lúc dùng</TableHead>
+                            <TableHead className={`${head_class} ${ADMIN_COL_NUM}`}>Đã giảm</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {redemptions.map((redemption: any, row_no: number) => (
+                            <TableRow key={`redemption-${redemption.id || row_no}`} className="border-slate-100 hover:bg-slate-50">
+                                <TableCell className={`px-3 py-2.5 text-sm text-slate-800 ${ADMIN_COL_TEXT}`}>
+                                    {redemption.booking_code ? (
+                                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                            <CodeText>{redemption.booking_code}</CodeText>
+                                            <button
+                                                type="button"
+                                                onClick={() => on_copy_booking_code(redemption.booking_code)}
+                                                className="text-slate-400 hover:text-slate-700"
+                                                aria-label="Sao chép mã đơn"
+                                                title="Sao chép mã đơn (dán vào ô tìm kiếm ở trang Đơn hàng)"
+                                            >
+                                                <Copy className="h-3 w-3" />
+                                            </button>
+                                        </span>
+                                    ) : (
+                                        '-'
+                                    )}
+                                </TableCell>
+                                <TableCell className={`whitespace-nowrap px-3 py-2.5 text-sm text-slate-600 ${ADMIN_COL_TEXT}`}>
+                                    {formatVnDateTime(redemption.redeemed_at)}
+                                </TableCell>
+                                <TableCell className={`whitespace-nowrap px-3 py-2.5 text-sm font-semibold text-slate-900 ${ADMIN_COL_NUM}`}>
+                                    {money_text(redemption.discount_amount_applied)}
+                                </TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+            )}
+            {can_load_more && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={is_loading}
+                    onClick={on_load_more}
+                    className="mt-3 w-full rounded-lg text-xs"
+                >
+                    {is_loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Xem thêm'}
+                </Button>
+            )}
+        </section>
+    );
+}
+
+// One label / value row of the conditions card
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+    return (
+        <div className="flex items-start justify-between gap-4 py-1.5 text-sm">
+            <span className="shrink-0 text-slate-500">{label}</span>
+            <div className="min-w-0 text-right font-semibold text-slate-800">{children}</div>
+        </div>
+    );
+}
+
+// "Điều kiện & giới hạn": caps, minimum order, uses per customer, branches, the Sales person and the internal note
+function VoucherConditionsCard({ voucher, branches }: { voucher: VoucherItem; branches: { id: number; name: string }[] }) {
+    const max_discount = voucher.discount_type === 'percent' && voucher.max_discount ? money_text(voucher.max_discount) : 'Không giới hạn';
+    const min_order = Number(voucher.min_order_value || 0);
+    return (
+        <section className={`${ADMIN_CARD} p-4`}>
+            <DetailSectionTitle>Điều kiện & giới hạn</DetailSectionTitle>
+            <DetailRow label="Giảm tối đa">{max_discount}</DetailRow>
+            <DetailRow label="Đơn tối thiểu">{min_order > 0 ? money_text(min_order) : 'Không yêu cầu'}</DetailRow>
+            <DetailRow label="Lượt mỗi khách">{count_text(voucher.per_user_limit ?? 1)} lượt</DetailRow>
+            <DetailRow label="Chi nhánh">
+                <div className="flex justify-end">
+                    <BranchIdsBadge
+                        all_branches={voucher.all_branches}
+                        branch_ids={voucher.branch_ids}
+                        branches={branches}
+                        className="justify-end text-[11px]"
+                    />
+                </div>
+            </DetailRow>
+            <DetailRow label="NV bán hàng">
+                {voucher.sale_name ? (
+                    <>
+                        <p className="truncate" title={voucher.sale_name}>{voucher.sale_name}</p>
+                        {voucher.sale_email && (
+                            <p className="truncate text-xs font-normal text-slate-500" title={voucher.sale_email}>{voucher.sale_email}</p>
+                        )}
+                    </>
+                ) : (
+                    <span className="font-normal text-slate-400">Không gán</span>
+                )}
+            </DetailRow>
+            <div className="mt-2 border-t border-slate-100 pt-3">
+                <p className="text-xs font-semibold text-slate-500">Ghi chú nội bộ</p>
+                {voucher.note ? (
+                    <p className="mt-1 whitespace-pre-wrap break-words text-sm italic text-slate-700">{voucher.note}</p>
+                ) : (
+                    <p className="mt-1 text-sm text-slate-400">Không có ghi chú</p>
+                )}
+            </div>
+        </section>
+    );
+}
+
+// One package row: the name takes the free space (cut with "...", full name on hover), the price never shrinks
+function PackageRow({ name, price, missing = false }: { name: string; price?: number | null; missing?: boolean }) {
+    return (
+        <li className="flex items-center gap-3 py-2 text-sm">
+            <span className={`min-w-0 flex-1 truncate ${missing ? 'italic text-slate-400' : 'text-slate-800'}`} title={name}>
+                {name}
+            </span>
+            {price ? <span className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-slate-900">{money_text(price)}</span> : null}
+        </li>
+    );
+}
+
+// "Áp dụng cho": the chosen packages, every package of the scope, or none chosen yet
+function VoucherPackagesCard({ voucher, packages }: { voucher: VoucherItem; packages: any[] }) {
+    const choice = package_choice_of(voucher);
+    const chosen_ids = choice.package_ids;
+    const scope_text = SCOPE_TEXT[voucher.scope || 'all'] || SCOPE_TEXT.all;
+    // Not "all packages" and an empty list = no package chosen yet (a type 'all' voucher covers every package)
+    const no_package_yet = (voucher.scope || 'all') !== 'all' && !choice.all_packages && chosen_ids.length === 0;
+    const has_chosen_packages = chosen_ids.length > 0;
+
+    const chip = no_package_yet ? (
+        <Badge variant="outline" className="rounded-full border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+            Chưa chọn gói
+        </Badge>
+    ) : (
+        <Badge variant="outline" className="rounded-full border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+            {scope_text} · {has_chosen_packages ? `${chosen_ids.length} gói` : 'Tất cả gói'}
+        </Badge>
+    );
+
+    let body: React.ReactNode;
+    if (no_package_yet) {
+        body = <p className="py-2 text-sm italic text-slate-400">Voucher chưa áp dụng cho gói nào</p>;
+    } else if (has_chosen_packages) {
+        body = (
+            <ul className="divide-y divide-slate-100">
+                {chosen_ids.map((package_id) => {
+                    const ticket_package = packages.find((item) => Number(item.id) === Number(package_id));
+                    return ticket_package ? (
+                        <PackageRow key={`package-${package_id}`} name={ticket_package.name} price={ticket_package.price} />
+                    ) : (
+                        <PackageRow key={`package-${package_id}`} name="Gói không còn khả dụng" missing />
+                    );
+                })}
+            </ul>
+        );
+    } else if (packages.length === 0) {
+        body = <p className="py-2 text-sm italic text-slate-400">Đang tải danh sách gói vé...</p>;
+    } else {
+        body = (
+            <ul className="divide-y divide-slate-100">
+                {packages.map((ticket_package) => (
+                    <PackageRow key={`package-all-${ticket_package.id}`} name={ticket_package.name} price={ticket_package.price} />
+                ))}
+            </ul>
+        );
+    }
+
+    return (
+        <section className={`${ADMIN_CARD} min-w-0 p-4`}>
+            <DetailSectionTitle extra={chip}>Áp dụng cho</DetailSectionTitle>
+            {body}
+        </section>
+    );
+}
+
+// One cell of the system info box
+function SystemInfoCell({ label, value }: { label: string; value: string }) {
+    return (
+        <div className="min-w-0">
+            <p className="text-xs text-slate-500">{label}</p>
+            <p className="truncate text-sm font-semibold text-slate-800" title={value}>{value}</p>
+        </div>
+    );
+}
+
+// "Thông tin hệ thống": who created and last changed the voucher, and when
+function VoucherSystemInfo({ voucher }: { voucher: VoucherItem }) {
+    return (
+        <section>
+            <DetailSectionTitle>Thông tin hệ thống</DetailSectionTitle>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-slate-50 p-4 lg:grid-cols-4">
+                <SystemInfoCell label="Tạo lúc" value={formatVnDateTime(voucher.created_at)} />
+                <SystemInfoCell label="Người tạo" value={voucher.created_by_staff_name || 'Hệ thống'} />
+                <SystemInfoCell label="Sửa lần cuối" value={formatVnDateTime(voucher.updated_at)} />
+                <SystemInfoCell label="Người sửa" value={voucher.updated_by_staff_name || 'Hệ thống'} />
+            </div>
+        </section>
+    );
+}
+
+// The whole read-only body of the detail dialog, top to bottom
+function VoucherDetailBody({
+    voucher,
+    packages,
+    branches,
+    is_loading,
+    can_load_more,
+    on_load_more,
+    on_copy_booking_code
+}: {
+    voucher: VoucherItem;
+    packages: any[];
+    branches: { id: number; name: string }[];
+    is_loading: boolean;
+    can_load_more: boolean;
+    on_load_more: () => void;
+    on_copy_booking_code: (booking_code: string) => void;
+}) {
+    const redemptions = Array.isArray(voucher.recent_redemptions) ? voucher.recent_redemptions : [];
+    return (
+        <div className="space-y-4 text-slate-800">
+            <VoucherDetailStats voucher={voucher} />
+            <RecentRedemptions
+                redemptions={redemptions}
+                total_count={Number(voucher.redemption_total_count || 0)}
+                is_loading={is_loading}
+                can_load_more={can_load_more}
+                on_load_more={on_load_more}
+                on_copy_booking_code={on_copy_booking_code}
+            />
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+                <VoucherConditionsCard voucher={voucher} branches={branches} />
+                <VoucherPackagesCard voucher={voucher} packages={packages} />
+            </div>
+            <VoucherSystemInfo voucher={voucher} />
+        </div>
     );
 }
 
@@ -2088,6 +2539,7 @@ export default function VouchersContent(props: Props) {
                                     <TicketIcon className="h-3 w-3" /> Cả phim và VR
                                 </Badge>
                             )}
+                            <VoucherDetailStatus voucher={selectedVoucher} />
                         </>
                     ) : undefined
                 }
@@ -2114,346 +2566,18 @@ export default function VouchersContent(props: Props) {
                 }
             >
                 {selectedVoucher && (
-                    <>
-                        <>
-                            <div className="space-y-5 text-slate-800">
-                                {(() => {
-                                    const detailChoice = package_choice_of(selectedVoucher);
-                                    const applied = detailChoice.package_ids;
-                                    // Not "all packages" and an empty list = no package chosen yet (a type 'all' voucher covers every package)
-                                    const noPackageYet =
-                                        (selectedVoucher.scope || 'all') !== 'all' && !detailChoice.all_packages && applied.length === 0;
-                                    const recent = Array.isArray(selectedVoucher.recent_redemptions)
-                                        ? (selectedVoucher.recent_redemptions as any[])
-                                        : [];
-
-                                    // The server sends the note and the Sales person already parsed out of the stored description
-                                    const displayNote = selectedVoucher.note || '';
-                                    const displaySaleName = selectedVoucher.sale_name || null;
-                                    const displaySaleEmail = selectedVoucher.sale_email || null;
-
-                                    return (
-                                        <>
-                                            {/* KHỐI 1: THÔNG TIN CHUNG */}
-                                            <div className={`${ADMIN_CARD} p-4 space-y-3`}>
-                                                <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-                                                    <FileText size={15} className="text-blue-500" />
-                                                    <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wide">THÔNG TIN CHUNG</h3>
-                                                </div>
-                                                <div className="flex flex-col md:flex-row gap-4 items-start">
-                                                    <div className="flex-1 space-y-3 min-w-0 w-full">
-                                                        <div>
-                                                            <p className="text-[11px] uppercase font-bold text-slate-400 mb-0.5">TÊN CHƯƠNG TRÌNH</p>
-                                                            <p className="font-bold text-slate-900 text-sm truncate" title={selectedVoucher.name}>{selectedVoucher.name}</p>
-                                                        </div>
-                                                        <div>
-                                                            <p className="text-[11px] uppercase font-bold text-slate-400 mb-0.5">MÔ TẢ / GHI CHÚ NỘI BỘ</p>
-                                                            <div className="bg-slate-50 text-slate-700 text-xs p-2.5 rounded-lg border border-slate-100 whitespace-pre-wrap italic break-words break-all max-h-32 overflow-y-auto">
-                                                                {displayNote || <span className="text-slate-400 font-normal">Không có ghi chú bổ sung</span>}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="w-full md:w-56 shrink-0 bg-blue-50/50 border border-blue-100 rounded-xl p-3.5 space-y-1">
-                                                        <p className="text-[11px] uppercase font-bold text-blue-600 flex items-center gap-1.5 mb-1">
-                                                            <User size={12} /> NHÂN VIÊN BÁN HÀNG PHỤ TRÁCH
-                                                        </p>
-                                                        {displaySaleName ? (
-                                                            <div>
-                                                                <p className="font-bold text-slate-900 text-xs truncate" title={displaySaleName}>{displaySaleName}</p>
-                                                                {displaySaleEmail && (
-                                                                    <p className="text-[11px] text-slate-500 truncate" title={displaySaleEmail}>{displaySaleEmail}</p>
-                                                                )}
-                                                            </div>
-                                                        ) : (
-                                                            <p className="text-xs text-slate-500 italic">Không gán nhân viên (voucher chung)</p>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            {/* KHỐI 2: MỨC GIẢM & ĐIỀU KIỆN */}
-                                            <div className={`${ADMIN_CARD} p-4 space-y-3`}>
-                                                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                                                    <div className="flex items-center gap-2">
-                                                        <Percent size={15} className="text-emerald-500" />
-                                                        <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wide">MỨC GIẢM & ĐIỀU KIỆN</h3>
-                                                    </div>
-                                                    <StatusBadge status={selectedVoucher.is_active ? 'active' : 'inactive'} />
-                                                </div>
-                                                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                                                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                                                        <p className="text-[11px] uppercase font-bold text-slate-400 mb-1">MỨC GIẢM</p>
-                                                        <p className="font-black text-rose-600 text-base">
-                                                            {selectedVoucher.discount_type === 'percent' ? (
-                                                                <>{selectedVoucher.discount_value}%</>
-                                                            ) : (
-                                                                formatMoney(selectedVoucher.discount_value)
-                                                            )}
-                                                        </p>
-                                                    </div>
-                                                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                                                        <p className="text-[11px] uppercase font-bold text-slate-400 mb-1">GIẢM TỐI ĐA</p>
-                                                        <p className="font-bold text-slate-800">
-                                                            {selectedVoucher.discount_type === 'percent' && selectedVoucher.max_discount
-                                                                ? formatMoney(selectedVoucher.max_discount)
-                                                                : 'Không giới hạn'}
-                                                        </p>
-                                                    </div>
-                                                    <div className="bg-slate-50 rounded-xl p-3 border border-slate-100">
-                                                        <p className="text-[11px] uppercase font-bold text-slate-400 mb-1">ĐƠN TỐI THIỂU</p>
-                                                        <p className="font-bold text-slate-800">{formatMoney(selectedVoucher.min_order_value || 0)}</p>
-                                                    </div>
-                                                    <div className="bg-emerald-50/60 rounded-xl p-3 border border-emerald-100">
-                                                        <p className="text-[11px] uppercase font-bold text-emerald-700 mb-1">TỔNG DOANH THU</p>
-                                                        <p className="font-black text-emerald-700 text-base">
-                                                            {formatMoney(selectedVoucher.total_revenue || 0)}
-                                                        </p>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            {/* KHỐI 3: GIỚI HẠN & ĐỐI TƯỢNG */}
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                                {/* Left card */}
-                                                <div className={`${ADMIN_CARD} p-4 space-y-3`}>
-                                                    <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-                                                        <CalendarDays size={15} className="text-amber-500" />
-                                                        <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wide">GIỚI HẠN THỜI GIAN & LƯỢT DÙNG</h3>
-                                                    </div>
-                                                    <div className="space-y-2.5 text-xs">
-                                                        <div>
-                                                            <p className="text-[11px] uppercase font-bold text-slate-400 mb-1">THỜI GIAN HIỆU LỰC</p>
-                                                            <p className="font-semibold text-slate-800">
-                                                                {selectedVoucher.valid_from ? formatVnDateTime(selectedVoucher.valid_from) : 'Từ khi tạo'}
-                                                                {' → '}
-                                                                {selectedVoucher.valid_until ? formatVnDateTime(selectedVoucher.valid_until) : 'Không thời hạn'}
-                                                            </p>
-                                                        </div>
-
-                                                        <div>
-                                                            <p className="text-[11px] uppercase font-bold text-slate-400 mb-1">CHI NHÁNH ÁP DỤNG</p>
-                                                            <BranchIdsBadge
-                                                                all_branches={selectedVoucher.all_branches}
-                                                                branch_ids={selectedVoucher.branch_ids}
-                                                                branches={branches}
-                                                                className="text-[11px]"
-                                                            />
-                                                        </div>
-
-                                                        <div className="grid grid-cols-2 gap-2 pt-1">
-                                                            <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                                                                <p className="text-[11px] uppercase font-bold text-slate-400 mb-0.5">TIẾN ĐỘ SỬ DỤNG</p>
-                                                                <p className="font-bold text-slate-800">
-                                                                    <span className="text-blue-600">{selectedVoucher.used_count ?? 0}</span> /{' '}
-                                                                    {selectedVoucher.usage_limit ?? '∞'}
-                                                                </p>
-                                                                {selectedVoucher.usage_limit ? (
-                                                                    <p className="text-[11px] text-slate-500 mt-0.5">
-                                                                        Còn {Math.max(0, Number(selectedVoucher.usage_limit) - (selectedVoucher.used_count ?? 0)).toLocaleString()} lượt
-                                                                    </p>
-                                                                ) : null}
-                                                            </div>
-                                                            <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                                                                <p className="text-[11px] uppercase font-bold text-slate-400 mb-0.5">SỐ LƯỢT MỖI KHÁCH</p>
-                                                                <p className="font-bold text-slate-800">{selectedVoucher.per_user_limit ?? 1} lượt</p>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                {/* Right card: ĐỐI TƯỢNG ÁP DỤNG */}
-                                                <div className={`${ADMIN_CARD} p-4 space-y-3`}>
-                                                    <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-                                                        <Tag size={15} className="text-purple-500" />
-                                                        <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wide">ĐỐI TƯỢNG ÁP DỤNG</h3>
-                                                    </div>
-                                                    <div className="text-xs space-y-3">
-                                                        {(() => {
-                                                            const scopeText =
-                                                                selectedVoucher.scope === 'vr'
-                                                                    ? 'Chỉ VR'
-                                                                    : selectedVoucher.scope === 'movie'
-                                                                        ? 'Chỉ phim'
-                                                                        : 'Cả phim và VR';
-
-                                                            const hasSpecificApplied = applied.length > 0;
-                                                            const isAllPackages = !hasSpecificApplied && !noPackageYet;
-
-                                                            return (
-                                                                <div className="space-y-3">
-                                                                    <div className="flex flex-wrap items-center justify-between gap-1 border-b border-slate-100 pb-2">
-                                                                        <span className="text-[11px] font-medium text-slate-500 italic">
-                                                                            Phạm vi: <strong className="text-slate-700 not-italic">{scopeText}</strong>
-                                                                        </span>
-                                                                        {isAllPackages ? (
-                                                                            <Badge variant="outline" className="border-purple-200 bg-purple-50 text-purple-700 text-[11px] font-semibold px-2 py-0.5 rounded-full">
-                                                                                Áp dụng mọi gói{detailPackages.length > 0 ? ` (${detailPackages.length} gói)` : ''}
-                                                                            </Badge>
-                                                                        ) : noPackageYet ? (
-                                                                            <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700 text-[11px] font-semibold px-2 py-0.5 rounded-full">
-                                                                                Chưa chọn gói
-                                                                            </Badge>
-                                                                        ) : (
-                                                                            <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700 text-[11px] font-semibold px-2 py-0.5 rounded-full">
-                                                                                Chỉ áp dụng {applied.length} gói
-                                                                            </Badge>
-                                                                        )}
-                                                                    </div>
-
-                                                                    {/* Danh sách các gói vé được áp dụng */}
-                                                                    <div>
-                                                                        <p className="text-[11px] font-bold uppercase text-emerald-700 mb-1.5 flex items-center justify-between">
-                                                                            <span>DANH SÁCH GÓI VÉ ĐƯỢC ÁP DỤNG:</span>
-                                                                        </p>
-                                                                        {noPackageYet ? (
-                                                                            <div className="p-3 bg-slate-50 border border-slate-200/60 rounded-xl text-center">
-                                                                                <p className="text-xs text-slate-400 italic">Voucher chưa áp dụng cho gói nào</p>
-                                                                            </div>
-                                                                        ) : detailPackages.length === 0 && !hasSpecificApplied ? (
-                                                                            <div className="p-3 bg-slate-50 border border-slate-200/60 rounded-xl text-center">
-                                                                                <p className="text-xs text-slate-400 italic">Đang tải danh sách gói vé...</p>
-                                                                            </div>
-                                                                        ) : (
-                                                                            <div className="flex flex-col gap-1.5 max-h-72 overflow-y-auto p-2 bg-slate-50/80 border border-slate-200/80 rounded-xl">
-                                                                                {hasSpecificApplied ? (
-                                                                                    applied.map((id) => {
-                                                                                        const pkg = detailPackages.find((p) => Number(p.id) === Number(id));
-                                                                                        const pkgName = pkg ? pkg.name : 'Gói không còn khả dụng';
-                                                                                        const pkgPrice = pkg?.price ? formatMoney(pkg.price) : null;
-                                                                                        return (
-                                                                                            <div
-                                                                                                key={`app-${id}`}
-                                                                                                className="bg-white border border-emerald-200/80 text-emerald-900 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center justify-between shadow-sm"
-                                                                                            >
-                                                                                                <div className="flex items-center gap-2">
-                                                                                                    <Check className="h-3.5 w-3.5 text-emerald-600" />
-                                                                                                    <span>{pkgName}</span>
-                                                                                                </div>
-                                                                                                {pkgPrice && (
-                                                                                                    <span className="text-[11px] tabular-nums text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                                                                                                        {pkgPrice}
-                                                                                                    </span>
-                                                                                                )}
-                                                                                            </div>
-                                                                                        );
-                                                                                    })
-                                                                                ) : (
-                                                                                    detailPackages.map((pkg) => (
-                                                                                        <div
-                                                                                            key={`app-all-${pkg.id}`}
-                                                                                            className="bg-white border border-emerald-200/80 text-emerald-900 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center justify-between shadow-sm"
-                                                                                        >
-                                                                                            <div className="flex items-center gap-2">
-                                                                                                <Check className="h-3.5 w-3.5 text-emerald-600" />
-                                                                                                <span>{pkg.name}</span>
-                                                                                            </div>
-                                                                                            {pkg.price && (
-                                                                                                <span className="text-[11px] tabular-nums text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                                                                                                    {formatMoney(pkg.price)}
-                                                                                                </span>
-                                                                                            )}
-                                                                                        </div>
-                                                                                    ))
-                                                                                )}
-                                                                            </div>
-                                                                        )}
-                                                                    </div>
-
-                                                                </div>
-                                                            );
-                                                        })()}
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            {/* KHỐI 4: LỊCH SỬ REDEEM */}
-                                            {recent.length > 0 && (
-                                                <div className={`${ADMIN_CARD} p-4 space-y-3`}>
-                                                    <div className="flex items-center gap-2 border-b border-slate-100 pb-2">
-                                                        <History size={15} className="text-slate-500" />
-                                                        <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                                                            LỊCH SỬ DÙNG MÃ ({recent.length}
-                                                            {selectedVoucher.redemption_total_count ? ` / ${selectedVoucher.redemption_total_count}` : ''} LẦN DÙNG GẦN NHẤT)
-                                                        </h3>
-                                                    </div>
-                                                    <div className="border border-slate-100 rounded-lg overflow-hidden">
-                                                        <Table>
-                                                            <TableHeader className="bg-slate-50">
-                                                                <TableRow className="hover:bg-transparent border-none">
-                                                                    <TableHead className={`text-[11px] font-bold uppercase py-2 ${ADMIN_COL_TEXT}`}>MÃ ĐẶT VÉ</TableHead>
-                                                                    <TableHead className={`text-[11px] font-bold uppercase py-2 ${ADMIN_COL_NUM}`}>MỨC GIẢM</TableHead>
-                                                                    <TableHead className={`text-[11px] font-bold uppercase py-2 ${ADMIN_COL_TEXT}`}>THỜI GIAN</TableHead>
-                                                                </TableRow>
-                                                            </TableHeader>
-                                                            <TableBody>
-                                                                {recent.map((r: any, i: number) => (
-                                                                    <TableRow key={`rd-${r.id || i}`} className="hover:bg-slate-50 border-t border-slate-100">
-                                                                        <TableCell className={`text-xs ${ADMIN_COL_TEXT}`}>
-                                                                            {r.booking_code ? (
-                                                                                <span className="inline-flex items-center gap-1.5">
-                                                                                    <CodeText>{r.booking_code}</CodeText>
-                                                                                    <button
-                                                                                        type="button"
-                                                                                        onClick={() => handleCopyBookingCode(r.booking_code)}
-                                                                                        className="text-slate-400 hover:text-slate-700"
-                                                                                        aria-label="Sao chép mã đặt vé"
-                                                                                        title="Sao chép mã đặt vé (dán vào ô tìm kiếm ở trang Đơn hàng)"
-                                                                                    >
-                                                                                        <Copy className="w-3 h-3" />
-                                                                                    </button>
-                                                                                </span>
-                                                                            ) : (
-                                                                                '-'
-                                                                            )}
-                                                                        </TableCell>
-                                                                        <TableCell className={`text-xs font-bold text-emerald-600 ${ADMIN_COL_NUM}`}>
-                                                                            -{formatMoney(r.discount_amount_applied)}
-                                                                        </TableCell>
-                                                                        <TableCell className={`text-[11px] text-slate-500 ${ADMIN_COL_TEXT}`}>
-                                                                            {formatVnDateTime(r.redeemed_at)}
-                                                                        </TableCell>
-                                                                    </TableRow>
-                                                                ))}
-                                                            </TableBody>
-                                                        </Table>
-                                                    </div>
-                                                    {(selectedVoucher.redemption_total_count ?? 0) > recent.length &&
-                                                        redemptionLimitStep < REDEMPTION_LIMIT_STEPS.length - 1 && (
-                                                            <Button
-                                                                type="button"
-                                                                variant="outline"
-                                                                size="sm"
-                                                                disabled={isLoadingDetail}
-                                                                onClick={() => setRedemptionLimitStep(redemptionLimitStep + 1)}
-                                                                className="w-full rounded-lg text-xs"
-                                                            >
-                                                                {isLoadingDetail ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Xem thêm'}
-                                                            </Button>
-                                                        )}
-                                                </div>
-                                            )}
-
-                                            {/* KHỐI 5: FOOTER AUDIT */}
-                                            <div className={`${ADMIN_CARD} flex flex-wrap items-center justify-between gap-2 p-3 text-[11px] text-slate-500`}>
-                                                <span>
-                                                    Tạo lúc: <b className="text-slate-800">{formatVnDateTime(selectedVoucher.created_at)}</b> bởi{' '}
-                                                    <b className="text-slate-800">{selectedVoucher.created_by_staff_name || 'Hệ thống'}</b>
-                                                </span>
-                                                <span>
-                                                    Cập nhật lần cuối:{' '}
-                                                    <b className="text-slate-800">
-                                                        {formatVnDateTime(selectedVoucher.updated_at)}
-                                                    </b>{' '}
-                                                    bởi <b className="text-slate-800">{selectedVoucher.updated_by_staff_name || 'Hệ thống'}</b>
-                                                </span>
-                                            </div>
-                                        </>
-                                    );
-                                })()}
-                            </div>
-                        </>
-                    </>
+                    <VoucherDetailBody
+                        voucher={selectedVoucher}
+                        packages={detailPackages}
+                        branches={branches}
+                        is_loading={isLoadingDetail}
+                        can_load_more={
+                            (selectedVoucher.redemption_total_count ?? 0) > (selectedVoucher.recent_redemptions?.length ?? 0) &&
+                            redemptionLimitStep < REDEMPTION_LIMIT_STEPS.length - 1
+                        }
+                        on_load_more={() => setRedemptionLimitStep(redemptionLimitStep + 1)}
+                        on_copy_booking_code={handleCopyBookingCode}
+                    />
                 )}
             </AdminDialog>
 
