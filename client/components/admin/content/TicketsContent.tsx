@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
-import { branch_scope_label, branch_scope_of, branch_scope_payload, branch_scope_status } from '@/lib/branch-scope';
+import { branch_scope_label, branch_scope_of, branch_scope_payload, branch_scope_status, staff_may_modify_scope } from '@/lib/branch-scope';
 import { splitBranchName } from '@/components/admin/BranchName';
 import { HiddenBranchesLabel } from './PackageHiddenBranches';
 import { PackageTypeTitle, TicketPackageForm, TICKET_FIELD_ORDER, cover_file_error } from './TicketPackageForm';
@@ -206,12 +206,7 @@ export default function TicketsContent(props: Props) {
   };
 
   // A staff member edits a package when every branch of it is one of theirs; an "all branches" package only a Super Admin
-  const canModifyTicket = (t: TicketPackage) => {
-    if (isSuperAdmin) return true;
-    const scope = branch_scope_of(t);
-    if (scope.all_branches) return false;
-    return scope.branch_ids.every((id) => staffBranchIds.includes(id));
-  };
+  const canModifyTicket = (t: TicketPackage) => isSuperAdmin || staff_may_modify_scope(branch_scope_of(t), staffBranchIds);
 
   const {
     data,
