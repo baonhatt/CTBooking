@@ -128,6 +128,8 @@ export default function PostCreatePage() {
   }));
   const [sections, setSections] = useState<SectionState>({ publish: true, images: true, seo: false });
   const initialSnapshotRef = useRef<string>('');
+  // Sticky page header: the editor toolbar sticks right under it
+  const stickyHeaderRef = useRef<HTMLDivElement>(null);
   const [branchOptions, setBranchOptions] = useState<Array<{ id: number; name: string }>>([]);
   const [isMetaCutConfirmOpen, setIsMetaCutConfirmOpen] = useState(false);
   const [isLeaveConfirmOpen, setIsLeaveConfirmOpen] = useState(false);
@@ -313,7 +315,7 @@ export default function PostCreatePage() {
     <AdminLayout active={active} setActive={setActive} adminEmailState={adminEmail} handleLogout={handleLogout}>
       <div className="min-h-screen bg-slate-50">
         {/* HEADER (sticky) */}
-        <div className="sticky top-0 z-10 border-b border-slate-200 bg-white">
+        <div ref={stickyHeaderRef} className="sticky -top-4 z-10 border-b border-slate-200 bg-white md:-top-6">
           <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8 [&>div]:mb-0 [&>div]:pb-4">
             <PageHeader
               title={editData.title || 'Bài viết mới'}
@@ -388,6 +390,7 @@ export default function PostCreatePage() {
 
                 <FormField label="Nội dung" required>
                   <PostRichTextEditor
+                    stickyHeaderRef={stickyHeaderRef}
                     value={editData.content || ''}
                     onChange={(content) => setEditData((prev) => ({ ...prev, content }))}
                   />

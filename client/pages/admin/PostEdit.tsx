@@ -128,6 +128,8 @@ export default function PostEditPage() {
   const [editData, setEditData] = useState<Partial<PostData> & { imageFile?: File; ogImageFile?: File }>({});
   const [sections, setSections] = useState<SectionState>({ publish: true, images: true, seo: false });
   const initialSnapshotRef = useRef<string>('');
+  // Sticky page header: the editor toolbar sticks right under it
+  const stickyHeaderRef = useRef<HTMLDivElement>(null);
   // Facts about the saved post (shown read-only; they are not part of the editable form)
   const [postInfo, setPostInfo] = useState<{
     view_count?: number;
@@ -415,7 +417,7 @@ export default function PostEditPage() {
     <AdminLayout active={active} setActive={setActive} adminEmailState={adminEmail} handleLogout={handleLogout}>
       <div className="min-h-screen bg-slate-50">
         {/* HEADER (sticky) */}
-        <div className="sticky top-0 z-10 border-b border-slate-200 bg-white">
+        <div ref={stickyHeaderRef} className="sticky -top-4 z-10 border-b border-slate-200 bg-white md:-top-6">
           <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8 [&>div]:mb-0 [&>div]:pb-4">
             <PageHeader
               title={editData.title || 'Bài viết chưa có tiêu đề'}
@@ -553,6 +555,7 @@ export default function PostEditPage() {
                 <FormField label="Nội dung" required>
                   <div className={isFieldChanged('content') ? 'rounded-xl border border-amber-500 ring-1 ring-amber-500' : ''}>
                     <PostRichTextEditor
+                      stickyHeaderRef={stickyHeaderRef}
                       disabled={!isEditMode}
                       value={editData.content || ''}
                       onChange={(content) => setEditData((prev) => ({ ...prev, content }))}

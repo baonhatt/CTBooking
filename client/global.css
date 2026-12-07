@@ -195,68 +195,15 @@
                 scrollbar-gutter: stable;
         }
 
-        .post-editor-scroll .ck.ck-editor__main {
-                scrollbar-width: thin;
-                scrollbar-color: hsl(var(--ring)) rgba(15, 23, 42, 0.08);
-                scrollbar-gutter: stable;
-        }
-
-        .post-editor-scroll .ck.ck-editor__main::-webkit-scrollbar {
-                width: 10px;
-        }
-
-        .post-editor-scroll .ck.ck-editor__main::-webkit-scrollbar-track {
-                background: rgba(15, 23, 42, 0.08);
-        }
-
-        .post-editor-scroll .ck.ck-editor__main::-webkit-scrollbar-thumb {
-                background: rgba(59, 130, 246, 0.75);
-                border-radius: 9999px;
-                border: 2px solid rgba(15, 23, 42, 0.08);
-        }
-
-        .post-editor-scroll .ck.ck-editor__main>.ck-editor__editable {
-                scrollbar-width: thin;
-                scrollbar-color: hsl(var(--ring)) rgba(15, 23, 42, 0.08);
-                scrollbar-gutter: stable;
-        }
-
-        .post-editor-scroll .ck.ck-editor__main>.ck-editor__editable::-webkit-scrollbar {
-                width: 10px;
-        }
-
-        .post-editor-scroll .ck.ck-editor__main>.ck-editor__editable::-webkit-scrollbar-track {
-                background: rgba(15, 23, 42, 0.08);
-        }
-
-        .post-editor-scroll .ck.ck-editor__main>.ck-editor__editable::-webkit-scrollbar-thumb {
-                background: rgba(59, 130, 246, 0.75);
-                border-radius: 9999px;
-                border: 2px solid rgba(15, 23, 42, 0.08);
-        }
-
-
-        /* CKEditor DOM có thể bọc thêm lớp, nên bắt rộng để chắc chắn có scroll */
-        .post-editor-scroll .ck-editor__editable {
-                min-height: 250px !important;
-                max-height: 520px !important;
-                overflow-y: auto !important;
-                overflow: auto !important;
-                scrollbar-width: thin;
-        }
-
-        .post-editor-scroll .ck-editor__editable::-webkit-scrollbar {
-                width: 10px;
-        }
-
-        .post-editor-scroll .ck-editor__editable::-webkit-scrollbar-track {
-                background: rgba(15, 23, 42, 0.08);
-        }
-
-        .post-editor-scroll .ck-editor__editable::-webkit-scrollbar-thumb {
-                background: rgba(59, 130, 246, 0.75);
-                border-radius: 9999px;
-                border: 2px solid rgba(15, 23, 42, 0.08);
+        /* Post editor: the text area grows with its content (min height from the component), no inner scrollbar.
+           From 768px the toolbar sticks right under the page's sticky header (height set by PostRichTextEditor) while the
+           page scrolls. On a phone the header and the wrapped toolbar together would cover half the screen, so it scrolls away. */
+        @media (min-width: 768px) {
+                .post-editor-scroll .ck.ck-editor__top {
+                        position: sticky;
+                        top: var(--post-editor-toolbar-top, 0px);
+                        z-index: var(--ck-z-panel);
+                }
         }
 
         /* CKEditor Content Reset override for Tailwind */

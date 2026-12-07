@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { CKEditor } from '@ckeditor/ckeditor5-react';
 import {
   Alignment,
@@ -48,6 +48,8 @@ type PostRichTextEditorProps = {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  // The page's own sticky header: the toolbar sticks right under it (at the top of the scroll area when not given)
+  stickyHeaderRef?: RefObject<HTMLElement | null>;
 };
 
 // Editor frame: card look + toolbar buttons of one size/radius, blue when active (same as the admin buttons)
@@ -77,7 +79,8 @@ const EDITOR_FRAME_CLASS = [
   '[&_.ck.ck-toolbar__separator]:bg-slate-300',
   // CKEditor buttons use huge z-indexes and showed through the page's sticky header (z-10): confine the editor to its own stacking context
   'relative z-0 isolate',
-  // The page header is already sticky: a second sticky toolbar slid under it and overlapped. Keep the toolbar in the flow.
+  // CKEditor's own sticky panel works against the window and slid under the page header: keep it in the flow.
+  // The toolbar sticks with CSS instead (.post-editor-scroll .ck-editor__top in global.css, under --post-editor-toolbar-top).
   '[&_.ck-sticky-panel__content]:!static [&_.ck-sticky-panel__content]:!w-auto [&_.ck-sticky-panel__content]:!m-0 [&_.ck-sticky-panel__placeholder]:!hidden',
   // Safety net: if a dropdown panel with a toolbar is ever shown, keep it narrow and wrapped inside the editor
   '[&_.ck.ck-dropdown__panel_.ck-toolbar]:flex-wrap [&_.ck.ck-dropdown__panel_.ck-toolbar]:max-w-[22rem]'
@@ -117,10 +120,38 @@ function cloudinaryUploadPlugin(editor: any) {
   };
 }
 
-export function PostRichTextEditor({ value, onChange, disabled }: PostRichTextEditorProps) {
+// Where the page's sticky header ends, measured from where it sticks: its height plus its own "top" (negative when
+// the header sticks over the page padding). Kept up to date when the header wraps or the screen size changes.
+function useStickyHeaderHeight(stickyHeaderRef?: RefObject<HTMLElement | null>) {
+  const [headerHeight, setHeaderHeight] = useState(0);
+
+  useEffect(() => {
+    const header = stickyHeaderRef?.current;
+    if (!header) return;
+
+    const measureHeader = () => {
+      const stickyTop = parseFloat(getComputedStyle(header).top) || 0;
+      setHeaderHeight(header.offsetHeight + stickyTop);
+    };
+    measureHeader();
+    window.addEventListener('resize', measureHeader);
+    const headerObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measureHeader);
+    headerObserver?.observe(header);
+    return () => {
+      window.removeEventListener('resize', measureHeader);
+      headerObserver?.disconnect();
+    };
+  }, [stickyHeaderRef]);
+
+  return headerHeight;
+}
+
+export function PostRichTextEditor({ value, onChange, disabled, stickyHeaderRef }: PostRichTextEditorProps) {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const editorRef = useRef<any>(null);
   const isLocal = typeof window !== 'undefined' && window.location.hostname === 'localhost';
+  const stickyHeaderHeight = useStickyHeaderHeight(stickyHeaderRef);
+  const frameStyle = { '--post-editor-toolbar-top': `${stickyHeaderHeight}px` } as CSSProperties;
 
   const editorConfig = useMemo<EditorConfig>(
     () => ({
@@ -270,7 +301,7 @@ export function PostRichTextEditor({ value, onChange, disabled }: PostRichTextEd
 
   return (
     <div>
-      <div className={EDITOR_FRAME_CLASS}>
+      <div className={EDITOR_FRAME_CLASS} style={frameStyle}>
         <CKEditor
           editor={ClassicEditor}
           disabled={disabled}
