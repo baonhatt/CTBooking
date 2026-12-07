@@ -179,10 +179,10 @@ export default function UsersContent({
     setIsDetailsOpen(true);
   };
 
+  // Only closes: the customer stays on screen while the dialog fades out (clearing it here flashed "Không tìm thấy
+  // khách hàng" during the fade). Opening a customer clears the previous one first.
   const handleCloseDetails = () => {
     setIsDetailsOpen(false);
-    setUserDetails(null);
-    setSelectedUserId(null);
   };
 
   const handleSearchUser = (e?: React.FormEvent) => {
