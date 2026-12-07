@@ -43,9 +43,15 @@ import { cn } from '@/lib/utils';
  */
 
 // The chosen movies shown as chips before "+N phim" (the rest open on click)
-const VISIBLE_MOVIE_CHIPS = 6;
+const VISIBLE_MOVIE_CHIPS = 4;
 // Movies asked from the server per search (typing a title finds the others)
 const MOVIE_PAGE_SIZE = 100;
+// Lowest height of the movie list (about 7 movies: with 2 rows of chips it still fits a 1440x900 screen).
+// Above that it takes whatever the right column has left.
+const MOVIE_LIST_MIN_HEIGHT = 232;
+// While movies are being picked the form is as tall as the dialog allows (dialog at most 90% of the screen, less about
+// 190px of dialog header, footer and padding), so the movie list fills the screen instead of the dialog growing
+const PICKING_FORM_MIN_HEIGHT_CLASS = 'lg:min-h-[calc(90vh-190px)]';
 // Wait after the last key before searching movies
 const MOVIE_SEARCH_DEBOUNCE_MS = 300;
 
@@ -152,13 +158,15 @@ export function TicketPackageForm(props: FormProps) {
   const isVr = is_vr_package(props.editData);
   // A VR package has its session row on the left and no movie list on the right, so "Hiển thị" moves right:
   // the two columns stay even and the form fits a 1440x900 screen without scrolling
+  const isPickingMovies = !isVr && props.editData?.movie_scope !== 'all_at_branch';
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+    <div className={cn('grid grid-cols-1 gap-5 lg:grid-cols-2', isPickingMovies && PICKING_FORM_MIN_HEIGHT_CLASS)}>
       <div className="space-y-4">
         <PackageInfoSection {...props} />
         {!isVr && <PackageDisplaySection {...props} />}
       </div>
-      <div className="space-y-4">
+      {/* A column of its own height: the movie list takes what is left, down to the bottom of the left column */}
+      <div className="flex flex-col gap-4">
         {isVr && <VrCoverSection {...props} />}
         <PackageBranchSection {...props} />
         {isVr ? <PackageDisplaySection {...props} /> : <PackageMovieSection {...props} />}
@@ -356,7 +364,7 @@ function PackageDisplaySection({ editData, setEditData, errors, clearError }: Fo
   return (
     <FormSection title="Hiển thị">
       {/* One row from 1280px wide; below that the two switches would not fit beside the order box, so "Hoạt động" wraps */}
-      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[6rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)]">
         <FormField label="Thứ tự" htmlFor="fmi_ticket_display_order" error={errors.display_order}>
           <Input
             id="fmi_ticket_display_order"
@@ -371,7 +379,7 @@ function PackageDisplaySection({ editData, setEditData, errors, clearError }: Fo
             className={cn(ADMIN_INPUT, errors.display_order && 'border-red-500')}
           />
         </FormField>
-        {switch_box('Chỉ cho thành viên', 'fmi_ticket_is_member_only', !!editData?.is_member_only, (checked) =>
+        {switch_box('Chỉ thành viên', 'fmi_ticket_is_member_only', !!editData?.is_member_only, (checked) =>
           setEditData({ ...editData, is_member_only: checked })
         )}
         {switch_box('Hoạt động', 'fmi_ticket_is_active', editData?.is_active !== false, (checked) =>
@@ -550,6 +558,7 @@ function PackageMovieSection({ editData, setEditData, errors, clearError, branch
     setEditData({ ...editData, movie_scope: next });
     clearError('movie_ids');
   };
+  // A small switch in the section title (not two cards), so the movie list gets that height
   const scope_option = (value: 'all_at_branch' | 'selected', label: string, hint: string) => {
     const active = scopeOfMovies === value;
     return (
@@ -557,14 +566,14 @@ function PackageMovieSection({ editData, setEditData, errors, clearError, branch
         type="button"
         role="radio"
         aria-checked={active}
+        title={hint}
         onClick={() => set_scope(value)}
         className={cn(
-          'rounded-xl border px-3 py-2 text-left transition-colors',
-          active ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+          'whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold normal-case tracking-normal transition-colors',
+          active ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
         )}
       >
-        <span className="block text-sm font-semibold">{label}</span>
-        <span className="block text-xs text-slate-500">{hint}</span>
+        {label}
       </button>
     );
   };
@@ -572,13 +581,23 @@ function PackageMovieSection({ editData, setEditData, errors, clearError, branch
   return (
     <FormSection
       title="Phim áp dụng"
-      action={scopeOfMovies === 'selected' && <span className="text-xs font-semibold text-blue-600">Đã chọn {selectedIds.length}</span>}
-    >
-      <div id="fmi_ticket_movies" className="space-y-2.5">
-        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Phim áp dụng">
-          {scope_option('all_at_branch', 'Mọi phim chiếu ở chi nhánh', 'Gồm cả phim thêm sau này')}
-          {scope_option('selected', 'Chọn phim', 'Chỉ các phim được chọn')}
+      className="flex flex-1 flex-col"
+      action={
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {scopeOfMovies === 'selected' && <span className="text-xs font-semibold text-blue-600">Đã chọn {selectedIds.length}</span>}
+          <div className="inline-flex gap-0.5 rounded-lg bg-slate-100 p-0.5" role="radiogroup" aria-label="Phim áp dụng">
+            {scope_option('all_at_branch', 'Mọi phim ở chi nhánh', 'Mọi phim chiếu ở chi nhánh của gói, gồm cả phim thêm sau này')}
+            {scope_option('selected', 'Chọn phim', 'Chỉ các phim được chọn')}
+          </div>
         </div>
+      }
+    >
+      <div id="fmi_ticket_movies" className="flex flex-1 flex-col gap-2">
+        {scopeOfMovies === 'all_at_branch' && (
+          <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+            Gói dùng được cho mọi phim đang chiếu ở chi nhánh đã chọn, gồm cả phim thêm sau này.
+          </p>
+        )}
         {scopeOfMovies === 'selected' && (
           <MoviePicker
             editData={editData}
@@ -692,7 +711,11 @@ function MoviePicker({ editData, setEditData, clearError, branchOptions, isOpen,
           className={cn(ADMIN_INPUT, 'pl-9')}
         />
       </div>
-      <div className="max-h-36 overflow-y-auto rounded-xl border border-slate-200 bg-white px-1.5 pb-1.5">
+      {/* Grows to fill the column (no taller than the left column needs), never lower than MOVIE_LIST_MIN_HEIGHT */}
+      <div
+        className="flex-1 basis-0 overflow-y-auto rounded-xl border border-slate-200 bg-white px-1.5 pb-1.5"
+        style={{ minHeight: MOVIE_LIST_MIN_HEIGHT }}
+      >
         {movies.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-400">
             {search.trim() ? 'Không tìm thấy phim nào' : 'Chưa có phim nào đang hoạt động'}
@@ -773,7 +796,7 @@ function MovieRow({
 }) {
   const rowId = `fmi_ticket_movie_${movie.id}`;
   return (
-    <div className={cn('flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-slate-50', dimmed && !checked && 'opacity-60')}>
+    <div className={cn('flex items-center gap-2.5 rounded-lg px-2 py-1 hover:bg-slate-50', dimmed && !checked && 'opacity-60')}>
       <Checkbox id={rowId} checked={checked} onCheckedChange={(next) => onToggle(Boolean(next))} />
       <label htmlFor={rowId} className="min-w-0 flex-1 cursor-pointer truncate text-sm text-slate-700" title={movie.title}>
         {movie.title}
