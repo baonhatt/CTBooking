@@ -60,6 +60,14 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Quay lại: backend `37729a49`, admin `fb36415a`, web: bản production trước trên Cloudflare Pages.
 - Đã xử lý tiếp (07/12, lên preview + live): `a7894f82` email dài ở bảng Khách hàng cắt "…" giữ @domain; `9f11d80d` web khách: giá giỏ hàng 1 dòng (phone), thẻ Giá vé bỏ khoảng trống, "Đơn hàng của tôi" gọn + bộ lọc trạng thái, modal vé "Dùng được tới" (API đơn của khách thêm `checked_in_at`). Preview: backend `426791f1`, admin `36e575a1`, web `5230b2db`. Live: backend `2a0a522e`, admin `ae4046d0`, web `2de194b0`; `main` / `preview` = `9f11d80d`. Quay lại: backend `db00a90f`, admin `641df80f`. Dữ liệu giả local (ZZ*, tài khoản `zz-bo-cuc-taikhoan@example.com`, nhân viên id 7) vẫn giữ; lệnh dọn trong `ra-bo-cuc-tong/bao-cao.md` mục 5.5 và `phac-admin-dot2/huong-dan-review.md`.
 
+**Đợt 07/12 chiều — lên preview + live (user đồng ý)**, `31442c1a..48a470fd`, chỉ admin + backend, không migration, không ghi DB:
+- `48a470fd` **sửa lỗi**: Super Admin tạo phim / gói / voucher mới bị máy chủ từ chối (form còn mặc định "tất cả chi nhánh" sau D7) → mặc định danh sách cụ thể các chi nhánh (`listed_branches_scope`), có test, kiểm trên trình duyệt.
+- `a30ac861` canh lề cột toàn admin (hằng `ADMIN_COL_TEXT/NUM/CHIP/ACTIONS`; mã đặt vé canh trái, tiền/số đếm canh phải).
+- `c23bc799` Chi tiết đơn: mốc "Đã hủy" cho đơn đóng trước 0007 (lấy giờ cập nhật cuối, như ô Ngày hủy); 2 cột bằng nhau.
+- `03a637fe` modal khách hàng không còn thoáng hiện "Không tìm thấy khách hàng" khi đóng.
+- Preview: backend `880eef6d`, admin `8561c64b`. Live: backend `952cf163`, admin `da08a9d8`; `main` / `preview` = `48a470fd`. Quay lại: backend `2a0a522e`, admin `ae4046d0`.
+- Còn để ngỏ: form gói vé nên làm lại bố cục, form phim chỉnh nhỏ, form không cuộn tới ô lỗi (báo cáo `ra-form-phim-goi/bao-cao.md`, ảnh phác `ra-form-phim-goi/anh/phac-*`) — chờ user quyết.
+
 ---
 
 ## 1. Theo dõi trên live (ngay đầu ngày)
