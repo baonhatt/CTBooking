@@ -593,9 +593,9 @@ function EmailError({ raw }: { raw: string }) {
       <p className="font-medium text-red-600">{email_error_text(raw)}</p>
       <details className="mt-1 text-slate-500">
         <summary className="cursor-pointer select-none font-medium text-blue-700 hover:underline">Xem chi tiết</summary>
-        <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-2 text-[11px] text-slate-600">
+        <p className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-2 text-[11px] text-slate-600">
           {raw.trim()}
-        </pre>
+        </p>
       </details>
     </div>
   );
