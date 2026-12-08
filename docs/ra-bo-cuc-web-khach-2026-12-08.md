@@ -114,7 +114,7 @@ Mục 5 (VR trang chủ) chưa làm.
 - **Trước:** một giỏ chung cho mọi chi nhánh. Ô giỏ và số trên header đếm và cộng tiền cả gói của chi nhánh cũ; trang đặt vé lại loại các gói đó ra, nên tổng hai chỗ lệch nhau.
 - **Giờ:** vẫn lưu trong localStorage, mỗi chi nhánh một khoá `cinesphere_cart_items_<mã chi nhánh>` (`next-client/src/store/cartStore.ts`).
   - Ô giỏ, số trên header, tổng tiền và trang đặt vé chỉ dùng giỏ của chi nhánh đang chọn. Tiêu đề phụ ghi "Giỏ của chi nhánh …".
-  - Gói của chi nhánh khác được giữ lại; ô giỏ có dòng "Còn N gói trong giỏ ở … · Chuyển sang".
+  - Gói của chi nhánh khác được giữ lại, đổi lại chi nhánh là thấy. Ô giỏ không nhắc tới giỏ của chi nhánh khác: dòng "Còn N gói trong giỏ ở … · Chuyển sang" (bản đầu, `bb4f3254`) đã bỏ theo ý user, vì có 3 chi nhánh khác là 3 dòng trên tổng tiền và nút chọn chi nhánh trên header đã làm việc đó.
   - Giỏ cũ (khoá `cinesphere_cart_items`) tự chia một lần theo chi nhánh lưu ở từng gói; gói không ghi chi nhánh vào chi nhánh đang chọn; gói trùng giữ bản trong giỏ mới.
 - **Đã thử (local):** chia giỏ cũ có 2 chi nhánh; đổi chi nhánh bằng "Chuyển sang"; thêm gói khi xem BD vào đúng giỏ BD; trang đặt vé chỉ lấy giỏ của chi nhánh, xoá gói chỉ xoá ở giỏ đó; 375 không tràn ngang.
 

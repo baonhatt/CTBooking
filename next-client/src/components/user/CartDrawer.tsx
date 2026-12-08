@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ShoppingCart,
@@ -14,8 +14,7 @@ import {
   Sparkles,
   ArrowRight,
   ShieldCheck,
-  Film,
-  MapPin
+  Film
 } from 'lucide-react';
 import { useCart, CartItem } from '@/store/cartStore';
 import { Button } from '@/components/ui/button';
@@ -25,17 +24,12 @@ import { useBranch } from '@/hooks/useBranch';
 import { formatDurationMinutes } from '@shared/duration';
 import { shortBranchName } from '@/components/user/header/BranchSelector';
 
-// Pages where the order is already being paid: moving to another branch's cart from there goes to the home page
-const PAYMENT_ROUTES = ['/checkout', '/qr-payment', '/vr-booking'];
-
 export default function CartDrawer() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const pathname = usePathname();
-  const { branches, selectedBranch, selectBranch } = useBranch();
+  const { selectedBranch } = useBranch();
   const {
     items,
-    otherCarts,
     isOpen,
     closeCart,
     totalItemsCount,
@@ -76,20 +70,6 @@ export default function CartDrawer() {
   }, [isOpen]);
 
   const formatMoney = (n: number) => new Intl.NumberFormat('vi-VN').format(n);
-
-  // The other branches whose carts still hold packages (each branch keeps its own cart)
-  const otherBranchCarts = otherCarts
-    .map((cart) => ({ ...cart, branch: branches.find((branch) => Number(branch.id) === cart.branchId) }))
-    .filter((cart) => cart.branch);
-
-  const switchToBranchCart = (branchId: number) => {
-    const branch = branches.find((item) => Number(item.id) === branchId);
-    if (!branch) return;
-    selectBranch(branch);
-    if (PAYMENT_ROUTES.some((route) => pathname.startsWith(route))) {
-      router.push(`/?branch_id=${branch.id}`);
-    }
-  };
 
   const handleProceedToBooking = () => {
     if (selectedItems.length === 0) return;
@@ -398,27 +378,6 @@ export default function CartDrawer() {
                 })
               )}
             </div>
-
-            {/* Packages kept in the carts of other branches: one line each, to switch to that branch's cart */}
-            {otherBranchCarts.length > 0 && (
-              <div className="px-4 sm:px-5 py-2 border-t border-white/10 space-y-1">
-                {otherBranchCarts.map((cart) => (
-                  <div key={cart.branchId} className="flex items-center gap-2 text-xs text-slate-400">
-                    <MapPin className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
-                    <span className="flex-1 min-w-0">
-                      Còn {cart.count} gói trong giỏ ở {shortBranchName(cart.branch!.name)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => switchToBranchCart(cart.branchId)}
-                      className="shrink-0 min-h-[44px] px-2 font-semibold text-cyan-300 hover:text-white transition-colors"
-                    >
-                      Chuyển sang
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
 
             {/* Shopee-style Sticky Checkout Footer */}
             {items.length > 0 && (

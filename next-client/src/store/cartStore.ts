@@ -124,22 +124,6 @@ function saveStoredItems(branchId: number, items: CartItem[]) {
   }
 }
 
-// The carts of the other branches that still hold something, for the "Còn N gói ở …" line of the drawer
-function otherBranchCarts(branchId: number | null | undefined): Array<{ branchId: number; count: number }> {
-  if (typeof window === 'undefined') return [];
-  splitLegacyCart();
-  const carts: Array<{ branchId: number; count: number }> = [];
-  for (let keyIndex = 0; keyIndex < localStorage.length; keyIndex++) {
-    const key = localStorage.key(keyIndex) || '';
-    if (!key.startsWith(STORAGE_PREFIX)) continue;
-    const otherBranchId = Number(key.slice(STORAGE_PREFIX.length));
-    if (!otherBranchId || otherBranchId === Number(branchId)) continue;
-    const count = getStoredItems(otherBranchId).length;
-    if (count > 0) carts.push({ branchId: otherBranchId, count });
-  }
-  return carts;
-}
-
 export const cartStore = {
   getItems(branchId: number | null | undefined): CartItem[] {
     return getStoredItems(branchId);
@@ -252,8 +236,6 @@ export const cartStore = {
     saveStoredItems(branchId, []);
   },
 
-  otherBranchCarts,
-
   subscribe(listener: () => void) {
     LISTENERS.add(listener);
     if (typeof window !== 'undefined') {
@@ -289,25 +271,23 @@ export const cartStore = {
   }
 };
 
-/** The cart of one branch (pass the selected branch): its items, totals and actions, plus how many items the other
- * branches' carts hold. With no branch yet the cart is empty. Components that only need `isOpen` may omit it. */
+/** The cart of one branch (pass the selected branch): its items, totals and actions. With no branch yet the cart is
+ * empty. Components that only need `isOpen` may omit it. */
 export function useCart(branchId?: number | null) {
   const activeBranchId = branchId ? Number(branchId) : 0;
   const [items, setItems] = useState<CartItem[]>([]);
-  const [otherCarts, setOtherCarts] = useState<Array<{ branchId: number; count: number }>>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
     setIsMounted(true);
-    const readCarts = () => {
+    const readCart = () => {
       setItems(cartStore.getItems(activeBranchId));
-      setOtherCarts(cartStore.otherBranchCarts(activeBranchId));
     };
-    readCarts();
+    readCart();
     setIsOpen(cartStore.getIsOpen());
 
-    const unsubscribeItems = cartStore.subscribe(readCarts);
+    const unsubscribeItems = cartStore.subscribe(readCart);
     const unsubscribeDrawer = cartStore.subscribeDrawer((open) => {
       setIsOpen(open);
     });
@@ -331,7 +311,6 @@ export function useCart(branchId?: number | null) {
 
   return {
     items,
-    otherCarts,
     isOpen,
     isMounted,
     totalItemsCount,
