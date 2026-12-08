@@ -126,6 +126,11 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Quay lại: backend `wrangler rollback`; admin / web khách rollback bản Pages trước.
 - Đã xoá dữ liệu thử `zz-ux-khach@example.com` (user / tài khoản 70, đơn 301–305 và đơn chờ) trong DB local; đã tắt server local.
 
+**Giỏ hàng theo chi nhánh, lên preview + live 08/12 (user đồng ý):** commit `bb4f3254`, chỉ đổi web khách (backend, admin, DB không đổi). Vẫn lưu trong localStorage, mỗi chi nhánh một khoá `cinesphere_cart_items_<mã chi nhánh>`; giỏ cũ tự chia một lần theo chi nhánh của từng gói (chi tiết: `docs/ra-bo-cuc-web-khach-2026-12-08.md`).
+- `main` / `preview` = `bb4f3254`; web khách tự build (preview `612cdd8b`, live `fb9d1a6f`).
+- Đã kiểm preview và live bằng giỏ thử ZZ (đã xoá): giỏ cũ chia đúng chi nhánh; số trên header và ô giỏ chỉ tính chi nhánh đang chọn; dòng "Còn N gói trong giỏ ở … · Chuyển sang" đổi đúng chi nhánh và giỏ; không lỗi console.
+- Quay lại: rollback bản Pages trước của cinema-next. Giỏ đã chia không tự gộp lại: bản cũ đọc khoá `cinesphere_cart_items` nên khách sẽ thấy giỏ trống.
+
 **Dọn dẹp, 08/12:**
 - Đã push docs `3f11dda0` lên `main` / `preview` (chỉ tài liệu).
 - Đã xoá mọi dữ liệu thử ZZ / `zz-*@example.com` trong DB local (bản sao trước khi xoá nằm trong scratchpad của phiên):
