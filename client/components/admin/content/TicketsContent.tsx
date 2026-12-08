@@ -364,7 +364,7 @@ export default function TicketsContent(props: Props) {
     }
     if (!isVr) {
       if (movie_scope_of(editData) === 'selected' && sorted_id_list(editData?.movie_ids).length === 0) {
-        errors.movie_ids = 'Vui lòng chọn ít nhất một phim hoặc "Mọi phim chiếu ở chi nhánh"';
+        errors.movie_ids = 'Vui lòng chọn ít nhất một phim hoặc "Mọi phim ở chi nhánh"';
       }
     }
     if (isVr) {

@@ -509,7 +509,7 @@ const TICKET_FIELDS = [
     code: 'movie_ids',
     type: 'danh sách id phim',
     req: 'khi “Chọn phim”',
-    form: 'Ít nhất 1 phim: “Vui lòng chọn ít nhất một phim hoặc "Mọi phim chiếu ở chi nhánh"” (câu báo còn dùng tên cũ, lựa chọn nay ghi “Mọi phim ở chi nhánh”) {{client/components/admin/content/TicketsContent.tsx:365-369}}.',
+    form: 'Ít nhất 1 phim: “Vui lòng chọn ít nhất một phim hoặc "Mọi phim ở chi nhánh"” (cùng tên với lựa chọn) {{client/components/admin/content/TicketsContent.tsx:365-369}}.',
     server: 'Ít nhất 1 phim {{server/lib/catalog-scope.ts:337}}; mỗi phim phải có và chưa bị xóa {{server/lib/catalog-scope.ts:351-357}} → nếu không 400.',
     role: 'Mỗi phim thành một dòng [[package_movies]] {{server/lib/catalog-scope.ts:361-386}}.'
   },
@@ -6250,7 +6250,7 @@ const MODULES = [
           ],
           "body": "// Không có body — client/pages/admin/Staff.tsx:268-271",
           "who": "Quyền `staff:reset_password` (mô tả “chỉ Super Admin” {{server/lib/rbac-seed.ts:16}}) **và** phải là Super Admin: code server chặn mọi người khác {{server/routes/admin/staff-management.ts:915-917}}.",
-          "scope": "Chỉ Super Admin, mọi nhân viên trừ chính mình {{server/routes/admin/staff-management.ts:928-933}}. Nhân viên Super Admin khác cũng đặt lại được (không có kiểm is_super_admin của người bị đặt lại trong {{server/routes/admin/staff-management.ts:905-987}})."
+          "scope": "Chỉ Super Admin, mọi nhân viên trừ chính mình {{server/routes/admin/staff-management.ts:928-933}}. Nhân viên Super Admin khác cũng đặt lại được (không có kiểm is_super_admin của người bị đặt lại trong {{server/routes/admin/staff-management.ts:902-984}})."
         },
         "writes": [
           {
@@ -6826,7 +6826,7 @@ const MODULES = [
         "notes": [
           "OTP đăng nhập được gửi email: router truyền hàm gửi mail, execution context và bảng [[email_logs]] {{worker/src/routes/admin/auth.router.ts:186-203}}, `staffLoginImpl` chuyển tiếp cho `sendStaffLoginOTP` {{server/routes/admin/staff-auth.ts:63-74}}. Thiếu hàm gửi → việc gửi báo lỗi, [[email_logs]] ghi `failed` thay vì `sent` {{server/lib/otp-utils.ts:329}} (sửa ở 3e7379b, 01/12/2026). Mặc định 2FA nhân viên đang **bật** {{server/lib/global-settings.ts:31}}, {{server/routes/admin/staff-auth.ts:58}}; bản cài đặt live 30/11 đang tắt.",
           "Bắt đổi mật khẩu lần đầu chặn cả ở giao diện {{client/admin/auth/AdminGate.tsx:412-415}} lẫn ở API: phiên của nhân viên có [[staffs.force_password_change]] = 1 gọi route admin nào ngoài `/api/admin/auth/me`, `extend-session`, `logout`, `force-change-password` → 403 `force_password_change` “Vui lòng đổi mật khẩu trước khi tiếp tục” {{worker/src/middleware.ts:57-68}}, {{worker/src/middleware.ts:127-131}} (từ 3b77056).",
-          "Đổi mật khẩu ở Hồ sơ thu hồi cả phiên đang dùng {{server/routes/admin/staff-auth.ts:626-630}} → yêu cầu kế tiếp bị 401. Đổi mật khẩu lần đầu thì không thu hồi phiên nào {{server/routes/admin/staff-auth.ts:656-722}}.",
+          "Đổi mật khẩu ở Hồ sơ thu hồi cả phiên đang dùng {{server/routes/admin/staff-auth.ts:626-630}} → yêu cầu kế tiếp bị 401. Đổi mật khẩu lần đầu thì không thu hồi phiên nào {{server/routes/admin/staff-auth.ts:653-719}}.",
           "Route `POST /api/admin/auth/change-password` (không OTP) có ở server {{worker/src/routes/admin/auth.router.ts:356-387}} nhưng giao diện không gọi (Hồ sơ dùng route có OTP {{client/pages/admin/Profile.tsx:14}}).",
           "Mã OTP nhân viên dài theo “Độ dài mã” của cài đặt nhân viên (`admin_otp_settings.otp_length`, thiếu → 6) {{server/lib/otp-utils.ts:51-57}}, {{server/lib/otp-utils.ts:296-297}}, {{server/routes/admin/staff-auth.ts:71}}; OTP đổi mật khẩu cũng theo độ dài và hạn (`otp_expiry_minutes`) của cài đặt nhân viên {{server/routes/admin/staff-auth.ts:560-561}} (sửa ở 632ad1c, 01/12/2026)."
         ]

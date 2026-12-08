@@ -334,11 +334,11 @@ export function readPackageMoviesInput(input: { movie_scope?: unknown; movie_ids
     const list = input.movie_ids;
     const listIsValid = Array.isArray(list) && list.every((id) => Number.isInteger(Number(id)) && Number(id) > 0);
     if (!listIsValid || cleanIdList(list).length === 0) {
-      throw httpError(400, 'Vui lòng chọn ít nhất một phim cho gói, hoặc chọn "Mọi phim chiếu ở chi nhánh"');
+      throw httpError(400, 'Vui lòng chọn ít nhất một phim cho gói, hoặc chọn "Mọi phim ở chi nhánh"');
     }
     return { movie_scope: 'selected', movie_ids: cleanIdList(list) };
   }
-  throw httpError(400, 'Vui lòng chọn "Mọi phim chiếu ở chi nhánh" hoặc danh sách phim của gói');
+  throw httpError(400, 'Vui lòng chọn "Mọi phim ở chi nhánh" hoặc danh sách phim của gói');
 }
 
 /** The package movies sent by an edit: undefined when neither field was sent (they stay as they are). */
