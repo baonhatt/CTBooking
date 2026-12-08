@@ -108,12 +108,16 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 **Tài liệu kỹ thuật theo kịp 07/12 — xong 08/12** (`luong-du-lieu.html` 22 module / 85 thao tác, dò lại toàn bộ số dòng `{{file:dòng}}` theo code `09adaa79`; `luong-dat-ve-thanh-toan.md` mục 1, 4–8; sơ đồ DB không đổi). Hai chỗ dẫn cũ vượt cuối file còn để lại: `staff-management.ts:905-987`, `staff-auth.ts:656-722`. Trước đó còn thiếu: `luong-du-lieu.html` và `luong-dat-ve-thanh-toan.md` chưa có `GET /api/admin/dashboard/today`, `/revenue-series` (`cfe1a6bc`), `GET /api/admin/unmatched-transfers/:id/suggestions` (`bbbf1e2a`), trạng thái đơn thêm `has_account` / `expiry_date` (`d0c028c3`), đơn của khách thêm `checked_in_at` (`9f11d80d`), mô tả voucher hiện cho khách khi áp mã.
 
 
-**Rà trang Tài khoản web khách, 08/12 (local, 1440 và 375):** danh sách đơn, hồ sơ, đổi mật khẩu, hộp chi tiết vé đều ổn, không tràn ngang ở 375. Có **1 lỗi thật**, đã sửa trong commit `09adaa79` (chỉ ở local, **chưa deploy**):
+**Rà trang Tài khoản web khách, 08/12 (local, 1440 và 375):** danh sách đơn, hồ sơ, đổi mật khẩu, hộp chi tiết vé đều ổn, không tràn ngang ở 375. Có **1 lỗi thật**, đã sửa trong commit `09adaa79`, đã lên live 08/12:
 - Đơn đã đóng (hết hạn / hủy) có tiền về muộn chờ nhân viên vẫn hiện "Hết hạn thanh toán", nằm trong mục "Đã hủy". Đúng ra phải hiện "Đã nhận tiền – chờ xác nhận", nằm trong mục "Đang chờ".
 - Nguyên nhân phía server: câu SQL con `orderHasWaitingMoneySql` / `orderBankRefSql` (`server/lib/payment-ledger.ts`) in mã đơn thành `"id"` trần khi truy vấn chỉ có bảng `bookings`, nên đọc nhầm `payments.id`. API `/api/user/transactions` vì vậy luôn trả `payment_received_late: false`, và bộ lọc danh sách khớp "nhờ may". Mã chuyển khoản trong chi tiết đơn admin không bị, vì truy vấn đó có join nên tên cột đã kèm tên bảng.
 - Nguyên nhân phía web: `OrderCard.tsx` và `TicketDetailDialog.tsx` xét "hết hạn" trước "tiền về muộn"; giờ xét tiền về muộn trước.
 - Đã thêm 2 test (`users.transactions.test.ts`). Toàn bộ 1665 test qua, `tsc` server và web sạch.
-- Để lên preview / live cần **deploy backend + web khách cùng lúc**. Web chỉ lên live khi push `main` (Pages tự build), nên commit này **chưa push**. Chờ user đồng ý.
+- **Lên preview + live 08/12 (user đồng ý)** từ cây sạch `85c1f545`. Không có migration, không ghi DB.
+  - Backend preview `06752389`, backend live `df44b05d`. `main` / `preview` = `85c1f545`; web khách tự build (trang Tài khoản `page-ae477fd7ef9b382f.js`).
+  - Đã kiểm: API live và preview trả 401 khi chưa đăng nhập, 200 cho danh sách chi nhánh; bundle web xét tiền về muộn trước hết hạn; trang live không lỗi console.
+  - Câu SQL mới chạy được trên DB live (chỉ đọc). Hiện có 0 đơn đã đóng còn tiền chờ, nên chưa thấy trên dữ liệu thật.
+  - Admin không đổi. Quay lại: backend `wrangler rollback`; web khách rollback bản Pages trước.
 
 **Dọn dẹp, 08/12:**
 - Đã push docs `3f11dda0` lên `main` / `preview` (chỉ tài liệu).
