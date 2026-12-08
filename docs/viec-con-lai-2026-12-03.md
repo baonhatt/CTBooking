@@ -105,7 +105,25 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 
 **Theo dõi live, 08/12 (chỉ đọc):** 1.1 xong — chuyển khoản SePay thật đầu tiên sau đợt C (07/12 13:48 giờ VN, `CS671776526333`, 350.000 đ) tự xác nhận; `check-payments --remote` không lỗi, không việc chờ nhân viên. 1.2: email vé thật gửi được (07/12) — còn user tự xem giao diện trong Gmail. 1.4 xong — từ 02/12: 5 OTP, 5 thư chào mừng, 1 OTP nhân viên, không thư lỗi. 1.3 chưa có dữ liệu.
 
-**Tài liệu kỹ thuật chưa theo kịp 07/12** (không migration mới, sơ đồ DB vẫn đúng): `luong-du-lieu.html` và `luong-dat-ve-thanh-toan.md` chưa có `GET /api/admin/dashboard/today`, `/revenue-series` (`cfe1a6bc`), `GET /api/admin/unmatched-transfers/:id/suggestions` (`bbbf1e2a`), trạng thái đơn thêm `has_account` / `expiry_date` (`d0c028c3`), đơn của khách thêm `checked_in_at` (`9f11d80d`), mô tả voucher hiện cho khách khi áp mã.
+**Tài liệu kỹ thuật theo kịp 07/12 — xong 08/12** (`luong-du-lieu.html` 22 module / 85 thao tác, dò lại toàn bộ số dòng `{{file:dòng}}` theo code `09adaa79`; `luong-dat-ve-thanh-toan.md` mục 1, 4–8; sơ đồ DB không đổi). Hai chỗ dẫn cũ vượt cuối file còn để lại: `staff-management.ts:905-987`, `staff-auth.ts:656-722`. Trước đó còn thiếu: `luong-du-lieu.html` và `luong-dat-ve-thanh-toan.md` chưa có `GET /api/admin/dashboard/today`, `/revenue-series` (`cfe1a6bc`), `GET /api/admin/unmatched-transfers/:id/suggestions` (`bbbf1e2a`), trạng thái đơn thêm `has_account` / `expiry_date` (`d0c028c3`), đơn của khách thêm `checked_in_at` (`9f11d80d`), mô tả voucher hiện cho khách khi áp mã.
+
+
+**Rà trang Tài khoản web khách, 08/12 (local, 1440 và 375):** danh sách đơn, hồ sơ, đổi mật khẩu, hộp chi tiết vé đều ổn, không tràn ngang ở 375. Có **1 lỗi thật**, đã sửa trong commit `09adaa79` (chỉ ở local, **chưa deploy**):
+- Đơn đã đóng (hết hạn / hủy) có tiền về muộn chờ nhân viên vẫn hiện "Hết hạn thanh toán", nằm trong mục "Đã hủy". Đúng ra phải hiện "Đã nhận tiền – chờ xác nhận", nằm trong mục "Đang chờ".
+- Nguyên nhân phía server: câu SQL con `orderHasWaitingMoneySql` / `orderBankRefSql` (`server/lib/payment-ledger.ts`) in mã đơn thành `"id"` trần khi truy vấn chỉ có bảng `bookings`, nên đọc nhầm `payments.id`. API `/api/user/transactions` vì vậy luôn trả `payment_received_late: false`, và bộ lọc danh sách khớp "nhờ may". Mã chuyển khoản trong chi tiết đơn admin không bị, vì truy vấn đó có join nên tên cột đã kèm tên bảng.
+- Nguyên nhân phía web: `OrderCard.tsx` và `TicketDetailDialog.tsx` xét "hết hạn" trước "tiền về muộn"; giờ xét tiền về muộn trước.
+- Đã thêm 2 test (`users.transactions.test.ts`). Toàn bộ 1665 test qua, `tsc` server và web sạch.
+- Để lên preview / live cần **deploy backend + web khách cùng lúc**. Web chỉ lên live khi push `main` (Pages tự build), nên commit này **chưa push**. Chờ user đồng ý.
+
+**Dọn dẹp, 08/12:**
+- Đã push docs `3f11dda0` lên `main` / `preview` (chỉ tài liệu).
+- Đã xoá mọi dữ liệu thử ZZ / `zz-*@example.com` trong DB local (bản sao trước khi xoá nằm trong scratchpad của phiên):
+  - nhân viên 6–10;
+  - tài khoản khách 66–67 và phiên đăng nhập của chúng;
+  - đơn 249–260 cùng chuyển khoản giả;
+  - voucher ZZRB*, gói 42–45, phim 43.
+- Giữ nguyên đơn 247, 248 (DON THU cũ) và 261, vì không phải dữ liệu ZZ.
+- Đã tắt server local và lưu trữ 3 phiên: bố cục admin 2, thiết kế đơn vé, hỏi đáp.
 
 ---
 
@@ -166,8 +184,8 @@ Giao phiên "Trang HTML" (đã viết `luong-du-lieu.html`), trưởng nhóm rà
 | # | Việc | Chỗ |
 |---|---|---|
 | 7.1 | Đơn thử preview `CS624736916800` (`zz-preview-dotc@example.com`, đã tự hết hạn) — hủy / để nguyên | preview |
-| 7.2 | Dữ liệu thử local: đơn #249–#256, tài khoản `zz-khach-local@example.com`, `zz-ra-soat@example.com`, nhân viên thử #7, #8, #10, #11 (`zz-doi-mk@example.com`), vai trò thử, chuyển khoản giả `ZZREF99*` | DB local — dựng lại từ bản sao preview mới nhất cho sạch |
-| 7.3 | Tắt server local (api 8787, admin 8080, web 3000) khi xong việc | |
+| 7.2 | ~~Dữ liệu thử local: đơn #249–#256, tài khoản `zz-khach-local@example.com`, `zz-ra-soat@example.com`, nhân viên thử #7, #8, #10, #11 (`zz-doi-mk@example.com`), vai trò thử, chuyển khoản giả `ZZREF99*` ~~ Xong 08/12 (xoá theo tiền tố ZZ) | DB local |
+| 7.3 | ~~Tắt server local (api 8787, admin 8080, web 3000) khi xong việc~~ Xong 08/12 | |
 | 7.4 | Lưu trữ các phiên đã xong: "Rà kỹ mẫu email", "Hỏi đáp" (nếu không dùng nữa), "Sửa 7 điểm review", "Danh sách phim của đơn" | chỉ khi user đồng ý |
 
 ## 8. Việc cũ vẫn treo (từ trước đợt C)
