@@ -593,7 +593,8 @@ export default function BranchesPage() {
         open={isDetailDialogOpen}
         onClose={() => setIsDetailDialogOpen(false)}
         title="Chi tiết chi nhánh"
-        size="lg"
+        // Wide enough for three columns: the detail fits a 1440x900 screen without scrolling
+        size="xl"
         mode="view"
         footer={
           <AdminDialogFooter
@@ -691,9 +692,11 @@ function BranchDetailBody({ branch }: { branch: Branch }) {
   const notSet = <span className="italic text-slate-400">Chưa cập nhật</span>;
 
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-      {/* LEFT COLUMN: WHO THE BRANCH IS, ITS FIGURES, WHO CHANGED IT */}
-      <div className="space-y-6">
+    // Three columns on a wide screen (who / where / company and banners); on a tablet the third one goes under the
+    // other two, on a phone everything is one column
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+      {/* FIRST COLUMN: WHO THE BRANCH IS, ITS FIGURES, WHO CHANGED IT */}
+      <div className="space-y-4">
         <DetailCard icon={<Info className="h-4 w-4 text-blue-500" />} title="Thông tin cơ bản">
           <div className="grid grid-cols-2 gap-4">
             <DetailItem label="Tên chi nhánh">
@@ -747,8 +750,8 @@ function BranchDetailBody({ branch }: { branch: Branch }) {
         </DetailCard>
       </div>
 
-      {/* RIGHT COLUMN: WHERE TO FIND THE BRANCH, ITS COMPANY, ITS BANNERS */}
-      <div className="space-y-6">
+      {/* SECOND COLUMN: WHERE TO FIND THE BRANCH */}
+      <div className="space-y-4">
         <DetailCard icon={<MapPin className="h-4 w-4 text-orange-500" />} title="Địa chỉ & liên hệ">
           {settings === null && (
             <p className="mb-3 text-xs italic text-red-500">
@@ -803,7 +806,10 @@ function BranchDetailBody({ branch }: { branch: Branch }) {
             </div>
           </div>
         </DetailCard>
+      </div>
 
+      {/* THIRD COLUMN: ITS COMPANY, ITS BANNERS */}
+      <div className="space-y-4 md:col-span-2 lg:col-span-1">
         <DetailCard icon={<Building2 className="h-4 w-4 text-purple-600" />} title="Công ty & pháp lý">
           <div className="space-y-3">
             <DetailItem label="Tên công ty hiển thị">

@@ -1276,7 +1276,9 @@ export default function UploadsContent() {
           </>
         }
       >
-        <div className="flex h-[calc(90vh-8.5rem)] min-h-[420px] flex-col">
+        {/* Fills the body of the 90vh-high dialog exactly (a fixed calc(90vh - 8.5rem) was 7px taller than the body once
+            the header carried its subtitle, so the whole body scrolled) */}
+        <div className="flex h-full min-h-[420px] flex-col">
           {/* Toolbar: search, sort, view mode, refresh */}
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-b border-slate-200 bg-white px-4 py-3">
             <div className="relative min-w-[220px] flex-1 md:max-w-sm">

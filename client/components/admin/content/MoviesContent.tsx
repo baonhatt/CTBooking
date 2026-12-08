@@ -552,7 +552,8 @@ export default function MoviesContent({
         open={isDetailsOpen}
         onClose={() => setIsDetailsOpen(false)}
         mode="view"
-        size="lg"
+        // Wide enough for the figures beside the title and two roomy columns: the detail fits a 1440x900 screen
+        size="xl"
         title="Chi tiết phim"
         footer={
           <>
@@ -579,115 +580,132 @@ export default function MoviesContent({
             </Button>
           </div>
         ) : movieDetails ? (
-          <div className="space-y-6">
-            {/* Poster, title and genres */}
-            <div className="flex items-start gap-4">
-              <div className="rounded border border-gray-200 bg-gray-100 p-1">
-                <img
-                  src={optimizeCloudinaryUrl(movieDetails.cover_image, 400)}
-                  className="h-14 w-10 rounded object-cover"
-                  alt=""
-                  onError={(e) => {
-                    e.currentTarget.src = 'https://placehold.co/80x112?text=No+Image';
-                  }}
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <h2 className="text-base font-semibold leading-tight tracking-tight text-gray-900">{movieDetails.title}</h2>
-                {/* THỂ LOẠI: Hiển thị rõ ràng dạng Tag - max 4 tags */}
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {Array.isArray(movieDetails.genres) && movieDetails.genres.length > 0 ? (
-                    <>
-                      {movieDetails.genres.slice(0, 4).map((genre: string) => (
-                        <span
-                          key={genre}
-                          className="rounded border border-gray-200 bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600"
-                        >
-                          {genre}
-                        </span>
-                      ))}
-                      {movieDetails.genres.length > 4 && (
-                        <span className="rounded border border-gray-300 bg-gray-200 px-2 py-0.5 text-[11px] font-medium text-gray-500">
-                          +{movieDetails.genres.length - 4} thể loại khác
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    <span className="text-[11px] italic text-gray-500">Chưa có thể loại</span>
-                  )}
+          <div className="space-y-4">
+            {/* Poster, title and genres, with the four figures on the same row from 1024px wide */}
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+              <div className="flex min-w-0 flex-1 items-start gap-4">
+                <div className="rounded border border-gray-200 bg-gray-100 p-1">
+                  <img
+                    src={optimizeCloudinaryUrl(movieDetails.cover_image, 400)}
+                    className="h-14 w-10 rounded object-cover"
+                    alt=""
+                    onError={(e) => {
+                      e.currentTarget.src = 'https://placehold.co/80x112?text=No+Image';
+                    }}
+                  />
                 </div>
-              </div>
-            </div>
-
-            {/* Stats Row - 4 cards flex */}
-            <div className="flex flex-wrap gap-3">
-              {[
-                {
-                  label: 'Đánh giá',
-                  val:
-                    movieDetails.rating === null || movieDetails.rating === undefined ? '-' : `${movieDetails.rating}/10`,
-                  icon: <Star size={12} />,
-                  color: 'text-blue-600'
-                },
-                {
-                  label: 'Trạng thái',
-                  val: activeStatusLabel(movieDetails.is_active),
-                  color: movieDetails.is_active === true ? 'text-emerald-600' : 'text-slate-400'
-                },
-                {
-                  label: 'Thời lượng',
-                  val: formatDurationMinutes(movieDetails.duration_min) || '-',
-                  icon: <Clock size={12} />,
-                  color: 'text-slate-700'
-                },
-                {
-                  label: 'Ngày phát hành',
-                  val: formatVnDate(movieDetails.release_date),
-                  icon: <Calendar size={12} />,
-                  color: 'text-slate-700'
-                }
-              ].map((stat) => (
-                <div key={stat.label} className="min-w-[120px] flex-1 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-                  <div className="mb-1 flex items-center gap-1.5">
-                    <span className="text-slate-400">{stat.icon}</span>
-                    <p className="text-[11px] font-black uppercase text-slate-400">{stat.label}</p>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-base font-semibold leading-tight tracking-tight text-gray-900">{movieDetails.title}</h2>
+                  {/* THỂ LOẠI: Hiển thị rõ ràng dạng Tag - max 4 tags */}
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {Array.isArray(movieDetails.genres) && movieDetails.genres.length > 0 ? (
+                      <>
+                        {movieDetails.genres.slice(0, 4).map((genre: string) => (
+                          <span
+                            key={genre}
+                            className="rounded border border-gray-200 bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600"
+                          >
+                            {genre}
+                          </span>
+                        ))}
+                        {movieDetails.genres.length > 4 && (
+                          <span className="rounded border border-gray-300 bg-gray-200 px-2 py-0.5 text-[11px] font-medium text-gray-500">
+                            +{movieDetails.genres.length - 4} thể loại khác
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-[11px] italic text-gray-500">Chưa có thể loại</span>
+                    )}
                   </div>
-                  <p className={`text-lg font-bold ${stat.color || 'text-slate-700'}`}>{stat.val}</p>
                 </div>
-              ))}
+              </div>
+
+              {/* Stats Row - 4 cards flex */}
+              <div className="flex flex-wrap gap-3 lg:w-[40rem] lg:shrink-0">
+                {[
+                  {
+                    label: 'Đánh giá',
+                    val:
+                      movieDetails.rating === null || movieDetails.rating === undefined ? '-' : `${movieDetails.rating}/10`,
+                    icon: <Star size={12} />,
+                    color: 'text-blue-600'
+                  },
+                  {
+                    label: 'Trạng thái',
+                    val: activeStatusLabel(movieDetails.is_active),
+                    color: movieDetails.is_active === true ? 'text-emerald-600' : 'text-slate-400'
+                  },
+                  {
+                    label: 'Thời lượng',
+                    val: formatDurationMinutes(movieDetails.duration_min) || '-',
+                    icon: <Clock size={12} />,
+                    color: 'text-slate-700'
+                  },
+                  {
+                    label: 'Ngày phát hành',
+                    val: formatVnDate(movieDetails.release_date),
+                    icon: <Calendar size={12} />,
+                    color: 'text-slate-700'
+                  }
+                ].map((stat) => (
+                  <div key={stat.label} className="min-w-[120px] flex-1 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                    <div className="mb-1 flex items-center gap-1.5">
+                      <span className="text-slate-400">{stat.icon}</span>
+                      <p className="text-[11px] font-black uppercase text-slate-400">{stat.label}</p>
+                    </div>
+                    <p className={`text-lg font-bold ${stat.color || 'text-slate-700'}`}>{stat.val}</p>
+                  </div>
+                ))}
+              </div>
             </div>
 
             {/* System info | ticket packages, two equal columns (stacked on a phone). Packages are secondary: grouped by
                 branch in small rows, with their own scroll when the list is long */}
             <div className="grid gap-4 lg:grid-cols-2">
-              {/* Release date is in the stat cards above, so it is not repeated here */}
-              <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">Thông tin thêm</h3>
-                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
-                  <dt className="text-slate-500">Thêm lúc</dt>
-                  <dd className="text-right text-slate-700">{formatVnDateTime(movieDetails.created_at)}</dd>
-                  <dt className="text-slate-500">Người thêm</dt>
-                  <dd className="text-right font-medium text-slate-700">{movieDetails.created_by_staff_name || '-'}</dd>
-                  <dt className="text-slate-500">Sửa lần cuối</dt>
-                  <dd className="text-right text-slate-700">{formatVnDateTime(movieDetails.updated_at)}</dd>
-                  <dt className="text-slate-500">Người sửa cuối</dt>
-                  <dd className="text-right font-medium text-slate-700">{movieDetails.updated_by_staff_name || '-'}</dd>
-                  {movieDetails.deleted_at && (
-                    <>
-                      <dt className="text-slate-500">Đã xóa lúc</dt>
-                      <dd className="text-right text-red-600">{formatVnDateTime(movieDetails.deleted_at)}</dd>
-                    </>
-                  )}
-                </dl>
-                <div className="mt-4 border-t border-slate-100 pt-3">
-                  <p className="mb-2 text-sm text-slate-500">Chi nhánh chiếu</p>
-                  <BranchIdsBadge
-                    all_branches={movieDetails.all_branches}
-                    branch_ids={movieDetails.branch_ids}
-                    branches={branches || []}
-                  />
-                </div>
-              </section>
+              {/* Left: system info, then the description. The package list on the right is the tall one, so the
+                  description sits here instead of on a row of its own (the detail fits a 1440x900 screen) */}
+              <div className="flex flex-col gap-4">
+                {/* Release date is in the stat cards above, so it is not repeated here */}
+                <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">Thông tin thêm</h3>
+                  <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
+                    <dt className="text-slate-500">Thêm lúc</dt>
+                    <dd className="text-right text-slate-700">{formatVnDateTime(movieDetails.created_at)}</dd>
+                    <dt className="text-slate-500">Người thêm</dt>
+                    <dd className="text-right font-medium text-slate-700">{movieDetails.created_by_staff_name || '-'}</dd>
+                    <dt className="text-slate-500">Sửa lần cuối</dt>
+                    <dd className="text-right text-slate-700">{formatVnDateTime(movieDetails.updated_at)}</dd>
+                    <dt className="text-slate-500">Người sửa cuối</dt>
+                    <dd className="text-right font-medium text-slate-700">{movieDetails.updated_by_staff_name || '-'}</dd>
+                    {movieDetails.deleted_at && (
+                      <>
+                        <dt className="text-slate-500">Đã xóa lúc</dt>
+                        <dd className="text-right text-red-600">{formatVnDateTime(movieDetails.deleted_at)}</dd>
+                      </>
+                    )}
+                  </dl>
+                  <div className="mt-4 border-t border-slate-100 pt-3">
+                    <p className="mb-2 text-sm text-slate-500">Chi nhánh chiếu</p>
+                    <BranchIdsBadge
+                      all_branches={movieDetails.all_branches}
+                      branch_ids={movieDetails.branch_ids}
+                      branches={branches || []}
+                    />
+                  </div>
+                </section>
+
+                <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                  <div className="border-b border-slate-200 bg-slate-50 px-4 py-2">
+                    <h3 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-slate-500">
+                      <FileText size={14} className="text-blue-500" /> Mô tả phim
+                    </h3>
+                  </div>
+                  <div className="line-clamp-6 min-h-[80px] p-5 text-[13px] leading-relaxed text-slate-600">
+                    {movieDetails.description || 'Chưa có mô tả nội dung cho phim này.'}
+                  </div>
+                </section>
+              </div>
 
               <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                 <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
@@ -740,29 +758,18 @@ export default function MoviesContent({
               </section>
             </div>
 
-            {/* Description - full width at bottom */}
-            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-200 bg-slate-50 px-4 py-2">
-                <h3 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-slate-500">
-                  <FileText size={14} className="text-blue-500" /> Mô tả phim
-                </h3>
-              </div>
-              <div className="line-clamp-6 min-h-[80px] p-5 text-[13px] leading-relaxed text-slate-600">
-                {movieDetails.description || 'Chưa có mô tả nội dung cho phim này.'}
-              </div>
-            </section>
-
-            {/* Gallery: the extra images of the movie */}
-            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-200 bg-slate-50 px-4 py-2">
-                <h3 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-slate-500">
-                  {/* TẠM BỎ QUA NHIỀU ẢNH (20261110): hiện mỗi phim chỉ dùng 1 poster (cover_image). Ảnh chi tiết (detail_images) chưa dùng: website khách không hiển thị và form sửa chưa có chỗ thêm/xóa ảnh này. Khi cần thư viện ảnh phim: thêm upload nhiều ảnh vào form sửa (MovieEditModal), hiển thị ở website khách, rồi bỏ ghi chú này. */}
-                  <Image size={14} className="text-blue-500" /> Hình ảnh chi tiết
-                </h3>
-              </div>
-              <div className="flex flex-wrap gap-3 p-4">
-                {Array.isArray(movieDetails.detail_images) && movieDetails.detail_images.length > 0 ? (
-                  movieDetails.detail_images.map((imageUrl: string, index: number) => (
+            {/* Gallery: the extra images of the movie. Only when it has some: the form cannot add them yet (see the note
+                below), so an always-empty box only pushed the detail past a 1440x900 screen */}
+            {Array.isArray(movieDetails.detail_images) && movieDetails.detail_images.length > 0 && (
+              <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div className="border-b border-slate-200 bg-slate-50 px-4 py-2">
+                  <h3 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-slate-500">
+                    {/* TẠM BỎ QUA NHIỀU ẢNH (20261110): hiện mỗi phim chỉ dùng 1 poster (cover_image). Ảnh chi tiết (detail_images) chưa dùng: website khách không hiển thị và form sửa chưa có chỗ thêm/xóa ảnh này. Khi cần thư viện ảnh phim: thêm upload nhiều ảnh vào form sửa (MovieEditModal), hiển thị ở website khách, rồi bỏ ghi chú này. */}
+                    <Image size={14} className="text-blue-500" /> Hình ảnh chi tiết
+                  </h3>
+                </div>
+                <div className="flex flex-wrap gap-3 p-4">
+                  {movieDetails.detail_images.map((imageUrl: string, index: number) => (
                     <a key={`${imageUrl}-${index}`} href={imageUrl} target="_blank" rel="noreferrer">
                       <img
                         src={optimizeCloudinaryUrl(imageUrl, 300)}
@@ -771,12 +778,10 @@ export default function MoviesContent({
                         className="h-20 w-32 rounded-lg border border-slate-200 object-cover"
                       />
                     </a>
-                  ))
-                ) : (
-                  <div className="text-xs italic text-slate-400">Chưa có hình ảnh chi tiết</div>
-                )}
-              </div>
-            </section>
+                  ))}
+                </div>
+              </section>
+            )}
           </div>
         ) : null}
       </AdminDialog>

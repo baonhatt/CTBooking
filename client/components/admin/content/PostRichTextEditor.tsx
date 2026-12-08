@@ -86,6 +86,12 @@ const EDITOR_FRAME_CLASS = [
   '[&_.ck.ck-dropdown__panel_.ck-toolbar]:flex-wrap [&_.ck.ck-dropdown__panel_.ck-toolbar]:max-w-[22rem]'
 ].join(' ');
 
+// View only (the post is not being edited): the toolbar buttons would do nothing, so the bar is hidden and the frame
+// shows the content alone. Edit mode keeps the toolbar, sticky under the page header. The selector names the sticky
+// panel (the only child of .ck-editor__top): Tailwind reads "_" in an arbitrary variant as a space, so a class with
+// "__" such as ck-editor__top cannot be named here.
+const VIEW_ONLY_FRAME_CLASS = '[&_.ck-sticky-panel]:!hidden';
+
 function normalizeInitialContent(value?: string) {
   if (!value) return '';
   if (/<\/?[a-z][\s\S]*>/i.test(value)) return value;
@@ -301,7 +307,7 @@ export function PostRichTextEditor({ value, onChange, disabled, stickyHeaderRef 
 
   return (
     <div>
-      <div className={EDITOR_FRAME_CLASS} style={frameStyle}>
+      <div className={disabled ? `${EDITOR_FRAME_CLASS} ${VIEW_ONLY_FRAME_CLASS}` : EDITOR_FRAME_CLASS} style={frameStyle}>
         <CKEditor
           editor={ClassicEditor}
           disabled={disabled}
