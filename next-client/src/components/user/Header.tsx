@@ -70,7 +70,7 @@ export default function Header({
     const { handleLogout } = useAuthHandlers(setUserName);
 
     const { branches, selectedBranch, selectBranch } = useBranch();
-    const { totalItemsCount, openCart } = useCart();
+    const { totalItemsCount, openCart } = useCart(selectedBranch?.id);
 
     const { data: vrRes } = useQuery({
         queryKey: ['vrPackages', selectedBranch?.id],

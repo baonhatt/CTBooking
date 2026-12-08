@@ -146,7 +146,7 @@ export default function BookingPage() {
     updateQuantity,
     removeItem,
     openCart
-  } = useCart();
+  } = useCart(selectedBranch?.id);
 
   const [name, setName] = useState<string>('');
   const [phone, setPhone] = useState<string>('');

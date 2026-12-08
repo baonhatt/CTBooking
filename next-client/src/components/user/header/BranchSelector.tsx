@@ -19,7 +19,7 @@ interface BranchSelectorProps {
 
 // "HCM | CN Vạn Hạnh Mall" -> "Vạn Hạnh Mall": the chip has little room, the city and "CN" add nothing there.
 // The full name stays in the chip's tooltip and in the list.
-function shortBranchName(name: string): string {
+export function shortBranchName(name: string): string {
   const afterCity = name.includes('|') ? name.split('|').slice(1).join('|') : name;
   return afterCity.replace(/^\s*CN\s+/i, '').trim() || name;
 }

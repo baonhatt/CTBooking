@@ -109,6 +109,15 @@ Mục 5 (VR trang chủ) chưa làm.
 
 - **Header ở 1024px:** menu xuống dòng ("GIÁ VÉ" 2 dòng, "TRẢI NGHIỆM VR" 3 dòng). Sáu mục cần khoảng 607px trên một dòng, ở 1024 chỉ còn 435px. **Đã sửa:** menu đầy đủ chỉ hiện từ `xl` (1280), dưới đó nằm trong nút ☰; chữ menu không xuống dòng. Đo: 1024 không tràn, ☰ đủ 6 mục; 1280 menu một dòng, cách logo và cụm nút bên phải 58px. File: `next-client/src/components/user/Header.tsx`, `next-client/src/components/NavItem.tsx`.
 
+## Giỏ hàng theo chi nhánh (08/12, sau đợt bố cục)
+
+- **Trước:** một giỏ chung cho mọi chi nhánh. Ô giỏ và số trên header đếm và cộng tiền cả gói của chi nhánh cũ; trang đặt vé lại loại các gói đó ra, nên tổng hai chỗ lệch nhau.
+- **Giờ:** vẫn lưu trong localStorage, mỗi chi nhánh một khoá `cinesphere_cart_items_<mã chi nhánh>` (`next-client/src/store/cartStore.ts`).
+  - Ô giỏ, số trên header, tổng tiền và trang đặt vé chỉ dùng giỏ của chi nhánh đang chọn. Tiêu đề phụ ghi "Giỏ của chi nhánh …".
+  - Gói của chi nhánh khác được giữ lại; ô giỏ có dòng "Còn N gói trong giỏ ở … · Chuyển sang".
+  - Giỏ cũ (khoá `cinesphere_cart_items`) tự chia một lần theo chi nhánh lưu ở từng gói; gói không ghi chi nhánh vào chi nhánh đang chọn; gói trùng giữ bản trong giỏ mới.
+- **Đã thử (local):** chia giỏ cũ có 2 chi nhánh; đổi chi nhánh bằng "Chuyển sang"; thêm gói khi xem BD vào đúng giỏ BD; trang đặt vé chỉ lấy giỏ của chi nhánh, xoá gói chỉ xoá ở giỏ đó; 375 không tràn ngang.
+
 ## Dữ liệu thử dùng khi đo (DB local)
 
 Tài khoản `zz-ux-khach@example.com` (user / account 70), các đơn 301–305 chép từ đơn có sẵn, và 1 đơn chờ tạo qua trang đặt vé (email zz, tự hết hạn). Đã xoá 08/12 sau khi đo xong.
