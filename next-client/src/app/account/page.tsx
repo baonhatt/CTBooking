@@ -42,6 +42,7 @@ import {
 } from '@/components/ui/pagination';
 import { type OrderItem, orderItemsOf } from '@/lib/order-items';
 import OrderCard, { ORDER_FILTERS, type OrderFilterKey, orderFilterOf, orderStateOf } from '@/components/user/account/OrderCard';
+import { PAGE_TOP } from '@/lib/page-layout';
 
 export interface UserTransactionItem {
     booking_id: number;
@@ -327,16 +328,6 @@ export default function Account() {
         return Math.max(0, Math.floor((deadlineMs - nowMs) / 1000));
     };
 
-    // An order the customer can still pay (the rule of the automatic transfer confirmation shows only then)
-    const hasPayableOrder = transactions.some(
-        (t) =>
-            t.payment_status === 'pending' &&
-            !(t as any).payment_received_late &&
-            !t.is_used &&
-            !t.isExpired &&
-            secondsLeftToPay(t) !== 0
-    );
-
     const formatCountdown = (totalSeconds: number) =>
         `${String(Math.floor(totalSeconds / 60)).padStart(2, '0')}:${String(totalSeconds % 60).padStart(2, '0')}`;
 
@@ -499,8 +490,8 @@ export default function Account() {
                         <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/25 to-transparent" />
                         <div className="absolute inset-0 neon-noise opacity-25" />
                     </div>
-                    <div className={`relative z-10 ${tab === 'history' ? 'max-w-5xl' : 'max-w-3xl'} mx-auto px-3 sm:px-4 pb-16 pt-20 sm:pt-28 md:pt-36 w-full overflow-x-hidden`}>
-                        <div className="flex items-center pt-2 gap-2 text-sm text-gray-300 mb-6">
+                    <div className={`relative z-10 ${tab === 'history' ? 'max-w-5xl' : 'max-w-3xl lg:max-w-5xl'} mx-auto px-3 sm:px-4 pb-16 ${PAGE_TOP} w-full overflow-x-hidden`}>
+                        <div className="flex items-center gap-2 text-sm text-gray-300 mb-2">
                             <Link href="/" className="inline-flex items-center min-h-[44px] text-blue-300 hover:text-blue-200">
                                 Trang chủ
                             </Link>
@@ -508,14 +499,17 @@ export default function Account() {
                             <span className="text-white font-medium">{sectionTitle}</span>
                         </div>
                         <Card className="w-full bg-[rgba(11,29,58,0.85)] border border-white/10 text-white shadow-2xl overflow-hidden">
-                            <CardHeader className="pb-4 px-3 sm:px-6">
+                            <CardHeader className="pt-5 pb-2 px-3 sm:px-6">
                                 <CardTitle className="text-xl sm:text-2xl text-blue-400">{sectionTitle}</CardTitle>
                             </CardHeader>
                             <CardContent className="px-3 sm:px-6 py-4">
                                 {/* The part of the address (#profile or the orders); no tab bar: the account menu switches */}
                                 <Tabs value={tab} className="w-full">
                                     <TabsContent value="info" className="mt-0 outline-none">
-                                        <div className="space-y-8 bg-[#1e2536]/50 p-4 sm:p-6 rounded-2xl border border-white/5">
+                                        <div className="space-y-6 bg-[#1e2536]/50 p-4 sm:p-6 rounded-2xl border border-white/5">
+                                          {/* The two sections stack up to lg, then stand side by side (one field per row) so the form and its
+                                              save button fit a 768px-high laptop screen */}
+                                          <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
                                             {/* Section 1: general details (the page title already says "Thông tin cá nhân") */}
                                             <div className="space-y-4">
                                                 <div className="flex items-center gap-2 pb-2 border-b border-white/5">
@@ -523,7 +517,7 @@ export default function Account() {
                                                     <h2 className="text-sm font-bold text-white uppercase tracking-wider">Thông tin chung</h2>
                                                 </div>
 
-                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-x-6 gap-y-4">
                                                     <div className="space-y-2">
                                                         <Label htmlFor="profile-name" className="text-xs font-semibold text-gray-400 ml-1">Họ và tên</Label>
                                                         <Input
@@ -583,7 +577,7 @@ export default function Account() {
                                                     <h2 className="text-sm font-bold text-white uppercase tracking-wider">Tài khoản & Bảo mật</h2>
                                                 </div>
 
-                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-x-6 gap-y-4">
                                                     <div className="space-y-2 group">
                                                         <Label className="text-xs font-semibold text-gray-400 ml-1">Email (dùng để đăng nhập, không đổi được)</Label>
                                                         <div className="relative">
@@ -611,11 +605,8 @@ export default function Account() {
                                                     </div>
                                                 </div>
 
-                                                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/5 border border-white/10 p-4">
-                                                    <div>
-                                                        <p className="text-sm font-semibold text-white">Mật khẩu</p>
-                                                        <p className="text-xs text-gray-400">Nên đổi mật khẩu định kỳ để giữ tài khoản an toàn.</p>
-                                                    </div>
+                                                <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 border border-white/10 py-2 pl-4 pr-2">
+                                                    <p className="text-sm font-semibold text-white">Mật khẩu</p>
                                                     <Button
                                                         type="button"
                                                         variant="outline"
@@ -627,11 +618,12 @@ export default function Account() {
                                                     </Button>
                                                 </div>
                                             </div>
+                                          </div>
 
                                             <div className="flex justify-end pt-4 border-t border-white/5">
                                                 <Button
                                                     onClick={handleSaveProfile}
- disabled={isSavingProfile}
+                                                    disabled={isSavingProfile}
                                                     className="bg-blue-600 hover:bg-blue-500 text-white px-10 h-11 rounded-xl font-bold shadow-lg shadow-blue-900/20 transition-all active:scale-95"
                                                 >
                                                     {isSavingProfile ? 'Đang lưu...' : 'Lưu thay đổi'}
@@ -669,18 +661,11 @@ export default function Account() {
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div className="space-y-5">
-                                                <div className="space-y-1 text-xs text-gray-400">
-                                                    <p>{limitedTransactions.length} đơn hàng, gồm cả vé đã mua bằng email này khi chưa đăng nhập.</p>
-                                                    {hasPayableOrder && (
-                                                        <p>
-                                                            Đơn chờ thanh toán chỉ được xác nhận tự động khi bạn chuyển khoản một lần, đúng số tiền, đúng nội dung chuyển khoản, trong 10 phút kể từ lúc đặt. Chuyển trễ hoặc sai số tiền thì đơn không tự xác nhận mà chờ nhân viên kiểm tra.
-                                                        </p>
-                                                    )}
-                                                </div>
-
-                                                {/* Filter by state: only the states this customer's orders have, each with its count */}
-                                                <div className="flex flex-wrap gap-2" role="group" aria-label="Lọc đơn theo trạng thái">
+                                            <div className="space-y-4">
+                                                {/* Filter by state: only the states this customer's orders have, each with its count ("Tất cả N"
+                                                    is the number of orders). One scrolling row on phones. The rule of the automatic
+                                                    confirmation is on the card of a waiting order (OrderCard). */}
+                                                <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible" role="group" aria-label="Lọc đơn theo trạng thái">
                                                     {ORDER_FILTERS.filter(
                                                         (option) => option.key === 'all' || option.key === orderFilter || filterCounts[option.key] > 0
                                                     ).map((option) => (
@@ -689,7 +674,7 @@ export default function Account() {
                                                             type="button"
                                                             aria-pressed={orderFilter === option.key}
                                                             onClick={() => setOrderFilter(option.key)}
-                                                            className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors ${
+                                                            className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-colors ${
                                                                 orderFilter === option.key
                                                                     ? 'border-blue-500 bg-blue-600 text-white'
                                                                     : 'border-white/15 bg-white/5 text-gray-300 hover:bg-white/10 hover:text-white'
@@ -699,6 +684,9 @@ export default function Account() {
                                                             <span className="tabular-nums opacity-70">{option.key === 'all' ? limitedTransactions.length : filterCounts[option.key]}</span>
                                                         </button>
                                                     ))}
+                                                    <span className="hidden sm:block ml-auto text-xs text-gray-400">
+                                                        Gồm cả vé mua bằng email này khi chưa đăng nhập
+                                                    </span>
                                                 </div>
 
                                                 {groups.length === 0 ? (

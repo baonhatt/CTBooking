@@ -241,6 +241,13 @@ export default function OrderCard({ order, state, secondsLeft, onCopy, onPay, on
             // Visible text, not only a tooltip: phones never show a title
             <p className="text-xs text-gray-400">Đã nhận chuyển khoản sau khi đơn hết hạn. Nhân viên sẽ đối chiếu và xác nhận.</p>
           ) : null}
+          {canPay ? (
+            // The rule of the automatic confirmation, where it matters (it used to sit above the whole list)
+            <p className="text-xs text-gray-400">
+              Chuyển khoản một lần, đúng số tiền và nội dung CK, trong 10 phút để vé tự xác nhận. Chuyển trễ hoặc sai số tiền thì
+              chờ nhân viên kiểm tra.
+            </p>
+          ) : null}
         </div>
 
         <div className="shrink-0">

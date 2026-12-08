@@ -33,7 +33,7 @@ const DETAIL_LABEL = 'text-xs font-medium text-slate-400';
 export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: TicketDetailDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="bg-[#0b1426] border border-white/10 text-white w-[95vw] sm:max-w-md rounded-[2.5rem] p-[1px] overflow-hidden max-h-[92dvh] shadow-[0_25px_50px_-12px_rgba(0,0,0,0.8)] focus:outline-none duration-500 animate-in fade-in zoom-in-95 slide-in-from-bottom-10">
+        <DialogContent className="bg-[#0b1426] border border-white/10 text-white w-[95vw] sm:max-w-md lg:max-w-[860px] rounded-[2.5rem] p-[1px] overflow-hidden max-h-[92dvh] shadow-[0_25px_50px_-12px_rgba(0,0,0,0.8)] focus:outline-none duration-500 animate-in fade-in zoom-in-95 slide-in-from-bottom-10">
             <DialogHeader className="sr-only">
                 <DialogTitle>Chi tiết vé</DialogTitle>
                 <DialogDescription>Chi tiết thông tin vé và mã đặt vé của bạn.</DialogDescription>
@@ -63,7 +63,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                     <div className="relative">
                         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-64 bg-blue-600/10 blur-[100px] pointer-events-none" />
 
-                        <div className="p-6 sm:p-8 pb-4 pr-16 sm:pr-20 relative">
+                        <div className="p-6 sm:p-8 pb-4 lg:pb-5 pr-16 sm:pr-20 relative">
                             {/* Title on its own line, the status badge under it: side by side they do not fit next to the close button */}
                             <div className="flex flex-col items-start gap-3">
                                 <div className="flex items-center gap-3">
@@ -106,12 +106,15 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                 )}
                             </div>
                         </div>
-                        <div className="px-5 sm:px-8 pb-10 space-y-5 sm:space-y-6">
-                            <div>
+                        {/* Phone: one column (code, order lines, branch and dates, totals). From lg: the ticket on the left
+                            (code, branch, dates), the order on the right (lines, totals), so it fits a 768px screen. */}
+                        <div className="px-5 sm:px-8 pb-10 lg:pb-8 flex flex-col gap-5 sm:gap-6 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start">
+                          <div className="contents lg:flex lg:flex-col lg:gap-5">
+                            <div className="order-1 lg:order-none">
                                 <div
                                     className={`rounded-[1.5rem] p-[1px] bg-gradient-to-b ${tx.is_used ? 'from-white/20 to-white/5' : 'from-blue-500/50 to-blue-500/20'}`}
                                 >
-                                    <div className="bg-[#0b1426] rounded-[1.4rem] p-6 text-center">
+                                    <div className="bg-[#0b1426] rounded-[1.4rem] p-6 lg:p-5 text-center">
                                         <p className={`${DETAIL_LABEL} mb-4`}>
                                             {tx.payment_status === 'paid'
                                                 ? 'Mã đặt vé'
@@ -149,7 +152,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                         </div>
 
                                         {(tx.is_used || tx.payment_status === 'paid') && (
-                                            <p className="mt-6 text-xs text-gray-500 font-medium italic">
+                                            <p className="mt-6 lg:mt-4 text-xs text-gray-500 font-medium italic">
                                                 {tx.is_used
                                                     ? 'Cảm ơn bạn đã sử dụng dịch vụ!'
                                                     : 'Đưa mã này cho nhân viên tại quầy để nhận vé và vào xem. Không gửi mã cho người khác.'}
@@ -158,18 +161,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                     </div>
                                 </div>
                             </div>
-                            <div className="relative">
-                                <div className="absolute top-1/2 -left-3 w-6 h-6 bg-[#0b1426] rounded-full -translate-y-1/2 z-10 border-r border-white/10" />
-                                <div className="absolute top-1/2 -right-3 w-6 h-6 bg-[#0b1426] rounded-full -translate-y-1/2 z-10 border-l border-white/10" />
-
-                                <div
-                                    className={`bg-gradient-to-br from-white/10 to-white/[0.02] rounded-2xl p-4 sm:p-6 border border-white/10 shadow-inner transition-all duration-500 ${tx.is_used ? 'grayscale opacity-50' : ''}`}
-                                >
-                                    <OrderLinesSummary tx={tx} />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-y-5 px-2 text-sm">
+                            <div className="order-3 lg:order-none grid grid-cols-2 gap-y-5 px-2 text-sm">
                                 {tx.branch_name && (
                                     <div className="col-span-2 space-y-1">
                                         <p className={DETAIL_LABEL}>Chi nhánh</p>
@@ -203,8 +195,23 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                         <p className={tx.isExpired ? 'text-red-400 font-bold' : 'text-white font-medium'}>{formatDateTime(tx.expiry_date)}</p>
                                     </div>
                                 ) : null}
+                            </div>
+                          </div>
 
-                                <div className="col-span-2 flex flex-col gap-2 pt-4 mt-2 border-t border-white/5">
+                          <div className="contents lg:flex lg:flex-col lg:gap-5">
+                            <div className="order-2 lg:order-none relative">
+                                {/* The ticket notches only where the card spans the dialog (one column) */}
+                                <div className="lg:hidden absolute top-1/2 -left-3 w-6 h-6 bg-[#0b1426] rounded-full -translate-y-1/2 z-10 border-r border-white/10" />
+                                <div className="lg:hidden absolute top-1/2 -right-3 w-6 h-6 bg-[#0b1426] rounded-full -translate-y-1/2 z-10 border-l border-white/10" />
+
+                                <div
+                                    className={`bg-gradient-to-br from-white/10 to-white/[0.02] rounded-2xl p-4 sm:p-6 lg:p-5 border border-white/10 shadow-inner transition-all duration-500 ${tx.is_used ? 'grayscale opacity-50' : ''}`}
+                                >
+                                    <OrderLinesSummary tx={tx} />
+                                </div>
+                            </div>
+
+                                <div className="order-4 lg:order-none flex flex-col gap-2 px-2 pt-4 lg:pt-0 border-t lg:border-t-0 border-white/5">
                                     {tx.discount_amount > 0 && (
                                         <>
                                             <div className="flex justify-between items-center gap-3 text-xs">
@@ -228,8 +235,7 @@ export default function TicketDetailDialog({ open, onOpenChange, tx, onCopy }: T
                                         </span>
                                     </div>
                                 </div>
-                            </div>
-
+                          </div>
                         </div>
                     </div>
                 ) : (
@@ -327,7 +333,8 @@ function OrderLinesSummary({ tx }: { tx: any }) {
 
       {movieLines.length > 0 && (
         <div className="space-y-2 mt-2">
-          <p className={DETAIL_LABEL}>Gói vé phim</p>
+          {/* The heading above already says "Gói vé phim" for an order of movie packages only */}
+          {vrLines.length > 0 && <p className={DETAIL_LABEL}>Gói vé phim</p>}
           <div className="space-y-1.5">
             {movieLines.map((line, lineIndex) => (
               <MovieLineRow key={line.id ?? lineIndex} line={line} />

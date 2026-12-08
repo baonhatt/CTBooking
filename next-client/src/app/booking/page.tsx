@@ -67,6 +67,7 @@ import { suggestEmailFix } from '@shared/email-hint';
 import { useAuthState } from '@/hooks/useAuthState';
 import { getPublicSchedule } from '@/lib/api/schedule';
 import { useCart, cartStore } from '@/store/cartStore';
+import { PAGE_TOP } from '@/lib/page-layout';
 
 // Days a paid booking code stays valid when the branch sets none (server/lib/ticket-expiry.ts DEFAULT_TICKET_EXPIRY_DAYS)
 const DEFAULT_TICKET_EXPIRY_DAYS = 10;
@@ -773,7 +774,7 @@ export default function BookingPage() {
           <div className="absolute inset-0 neon-noise opacity-20" />
         </div>
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 sm:pt-36 pb-44 lg:pb-20">
+        <div className={`relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${PAGE_TOP} pb-44 lg:pb-20`}>
           {/* Where the customer is in the purchase; the first step opens the cart */}
           {hasSelectedItems && (
             <div className="pb-4">

@@ -151,7 +151,7 @@ export default function PromotionShowcase({
                 }}
                 className="h-auto w-[calc(50%-0.3125rem)] sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] xl:w-[calc(25%-1.125rem)]"
               >
-                <div className="h-full relative overflow-hidden rounded-xl sm:rounded-2xl p-3 sm:p-6 bg-[#1a2744] border border-white/[0.22] hover:border-amber-400/40 hover:shadow-[0_0_35px_rgba(245,158,11,0.2)] group transition-all duration-300 flex flex-col justify-between">
+                <div className="h-full relative overflow-hidden rounded-xl sm:rounded-2xl p-3 sm:p-6 bg-[#1a2744] border border-white/[0.22] hover:border-amber-400/40 hover:shadow-[0_0_35px_rgba(245,158,11,0.2)] group transition-all duration-300 flex flex-col">
                   <div className="space-y-2 sm:space-y-4">
                     <div>
                       <span className="inline-block px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-extrabold uppercase tracking-wider">
@@ -162,15 +162,9 @@ export default function PromotionShowcase({
                       </h3>
                     </div>
 
-                    <div className="py-1.5 sm:py-2 border-y border-white/10">
-                      <span className="text-xs sm:text-xs text-slate-400 block">Giá trọn gói</span>
-                      <span className="text-base sm:text-2xl lg:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-orange-300 to-yellow-100">
-                        {combo.price.toLocaleString('vi-VN')}₫
-                      </span>
-                    </div>
-
-                    {/* Only a package that has a description shows it: no space is kept for it on the others (the
-                        buttons still line up, at the bottom of cards of one row's height) */}
+                    {/* Only a package that has a description shows it: no space is kept for it on the others. The
+                        price and the buttons sit together at the bottom, so a card without one has no blank between
+                        its price and its buttons, and prices still line up across a row */}
                     {combo.description && (
                       <p className="text-xs text-slate-300 leading-relaxed line-clamp-3">{combo.description}</p>
                     )}
@@ -188,26 +182,35 @@ export default function PromotionShowcase({
                     )}
                   </div>
 
-                  <div className="pt-3 sm:pt-5 mt-2 sm:mt-4 flex items-center gap-1.5 sm:gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleAddToCart(combo)}
-                      title="Thêm gói vé vào giỏ hàng"
-                      aria-label="Thêm gói vé vào giỏ hàng"
-                      className="h-11 w-11 px-0 rounded-lg sm:rounded-xl bg-white/[0.05] hover:bg-white/[0.12] text-amber-300 hover:text-white border-white/15 transition-all shrink-0"
-                    >
-                      <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => handleBookCombo(combo)}
-                      className="flex-1 h-11 rounded-lg sm:rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 text-white font-bold text-xs sm:text-xs shadow-[0_0_15px_rgba(245,158,11,0.25)] hover:scale-[1.02] active:scale-95 transition-all"
-                    >
-                      Đặt vé ngay
-                    </Button>
+                  <div className="mt-auto pt-2 sm:pt-4 space-y-3 sm:space-y-4">
+                    <div className="py-1.5 sm:py-2 border-y border-white/10">
+                      <span className="text-xs sm:text-xs text-slate-400 block">Giá trọn gói</span>
+                      <span className="text-base sm:text-2xl lg:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-orange-300 to-yellow-100">
+                        {combo.price.toLocaleString('vi-VN')}₫
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 sm:gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleAddToCart(combo)}
+                        title="Thêm gói vé vào giỏ hàng"
+                        aria-label="Thêm gói vé vào giỏ hàng"
+                        className="h-11 w-11 px-0 rounded-lg sm:rounded-xl bg-white/[0.05] hover:bg-white/[0.12] text-amber-300 hover:text-white border-white/15 transition-all shrink-0"
+                      >
+                        <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => handleBookCombo(combo)}
+                        className="flex-1 h-11 rounded-lg sm:rounded-xl bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-600 hover:to-orange-600 text-white font-bold text-xs sm:text-xs shadow-[0_0_15px_rgba(245,158,11,0.25)] hover:scale-[1.02] active:scale-95 transition-all"
+                      >
+                        Đặt vé ngay
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </motion.div>

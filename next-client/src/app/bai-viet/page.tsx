@@ -8,6 +8,7 @@ import PostsSearchClient from '@/app/bai-viet/PostsSearchClient';
 import PostsListClient, { POSTS_PAGE_SIZE } from '@/app/bai-viet/PostsListClient';
 
 import { siteConfig } from '@/config/site';
+import { PAGE_TOP } from '@/lib/page-layout';
 
 const SITE_URL = siteConfig.domain;
 
@@ -73,7 +74,7 @@ export default async function PostsPage() {
 
   return (
     <UserLayout className="bg-[#050915]">
-      <main className="pt-28 md:pt-36 pb-12 md:pb-24 bg-[#050915] min-h-screen">
+      <main className={`${PAGE_TOP} pb-12 md:pb-24 bg-[#050915] min-h-screen`}>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(listSchema) }} />
         <section className="container mt-6 mx-auto px-4 md:px-6 lg:px-8">
           {/* Header + Search */}

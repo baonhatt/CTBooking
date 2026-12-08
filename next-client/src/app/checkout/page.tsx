@@ -18,6 +18,7 @@ import { voucherScopeLabel } from '@shared/booking-invoice';
 import { discountKindOfItems, orderItemsOf } from '@/lib/order-items';
 import { CheckoutOrderLines } from '@/components/user/CheckoutOrderLines';
 import { DEFAULT_HOTLINE, openingHoursText, readBranchHotline, telHref } from '@/lib/branch-hotline';
+import { PAGE_TOP } from '@/lib/page-layout';
 
 /*
  * The payment result page (/success-payment only redirects here). It shows the order this browser saved and asks the
@@ -575,7 +576,7 @@ export default function Checkout() {
 
         return (
                 <UserLayout className="bg-[#050915] border-none" hideFooter>
-                        <section className="relative min-h-screen pt-20 md:pt-28 pb-12 overflow-hidden">
+                        <section className={`relative min-h-screen ${PAGE_TOP} pb-12 overflow-hidden`}>
                                 {/* Soft background glow, kept inside the page width (no horizontal overflow on a phone) */}
                                 <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
                                         <div className="absolute top-0 left-0 w-[40%] h-[40%] bg-blue-600/10 blur-[120px] rounded-full" />

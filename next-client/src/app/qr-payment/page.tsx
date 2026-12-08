@@ -48,6 +48,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/
 import { orderItemsOf } from '@/lib/order-items';
 import { OrderLinesList, OrderTotals } from '@/components/user/OrderLines';
 import { buildQrPngFile, saveQrFile } from '@/lib/save-qr-image';
+import { PAGE_TOP } from '@/lib/page-layout';
 
 /** The bank account a payment goes to, taken from the branch's own configuration. */
 interface BankInfo {
@@ -668,7 +669,7 @@ export default function QRPaymentPage() {
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(30,58,138,0.2),transparent_70%)] pointer-events-none" />
 
                 {/* Phone: little room above the steps, so the QR card (QR, amount, content, warning) fits the first screen */}
-                <div className="relative z-10 max-w-5xl mx-auto px-4 pt-[60px] sm:pt-36">
+                <div className={`relative z-10 max-w-5xl mx-auto px-4 ${PAGE_TOP}`}>
                     <div className="py-1 sm:py-4 px-1">
                         <BookingSteps current={BOOKING_STEP.payment} />
                     </div>
