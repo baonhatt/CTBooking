@@ -111,4 +111,4 @@ Mục 5 (VR trang chủ) chưa làm.
 
 ## Dữ liệu thử dùng khi đo (DB local)
 
-Tài khoản `zz-ux-khach@example.com` (user / account 70), các đơn 301–305 chép từ đơn có sẵn, và 1 đơn chờ tạo qua trang đặt vé (email zz, tự hết hạn). Xoá theo tiền tố `zz` như lần dọn 08/12.
+Tài khoản `zz-ux-khach@example.com` (user / account 70), các đơn 301–305 chép từ đơn có sẵn, và 1 đơn chờ tạo qua trang đặt vé (email zz, tự hết hạn). Đã xoá 08/12 sau khi đo xong.

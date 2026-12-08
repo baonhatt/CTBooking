@@ -119,6 +119,13 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
   - Câu SQL mới chạy được trên DB live (chỉ đọc). Hiện có 0 đơn đã đóng còn tiền chờ, nên chưa thấy trên dữ liệu thật.
   - Admin không đổi. Quay lại: backend `wrangler rollback`; web khách rollback bản Pages trước.
 
+**Bố cục web khách + 2 sửa nhỏ, lên preview + live 08/12 (user đồng ý):** commit `94afb8a6` (nhãn "Mọi phim ở chi nhánh" ở form gói admin và lỗi server), `8bc7e136` (mục 1–4 của `docs/ra-bo-cuc-web-khach-2026-12-08.md` và thẻ "Giá vé"), `ee8cea75` (menu header ở 1024). Deploy từ cây sạch `8bc7e136`; commit cuối chỉ đổi web khách. Không có migration, không ghi DB.
+- Backend preview `d7389735`, backend live `f73586aa`. Admin preview `9ebeb3d5`, admin live `26be5247`; bundle có tên Cloudinary và câu báo mới.
+- `main` / `preview` = `ee8cea75`; web khách tự build (preview `a3d98e8c`, live `a839fecc`).
+- Đã kiểm preview và live: ở 1024 menu nằm trong ☰, header không tràn; ở 1280 menu một dòng; giá cách nút 16px ở cả 4 thẻ; không lỗi console.
+- Quay lại: backend `wrangler rollback`; admin / web khách rollback bản Pages trước.
+- Đã xoá dữ liệu thử `zz-ux-khach@example.com` (user / tài khoản 70, đơn 301–305 và đơn chờ) trong DB local; đã tắt server local.
+
 **Dọn dẹp, 08/12:**
 - Đã push docs `3f11dda0` lên `main` / `preview` (chỉ tài liệu).
 - Đã xoá mọi dữ liệu thử ZZ / `zz-*@example.com` trong DB local (bản sao trước khi xoá nằm trong scratchpad của phiên):
