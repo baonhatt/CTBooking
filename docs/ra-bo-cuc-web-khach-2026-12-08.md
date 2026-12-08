@@ -107,7 +107,7 @@ Mục 5 (VR trang chủ) chưa làm.
 
 ## Mới thấy khi đo 08/12
 
-- **Header ở 1024px:** menu xuống dòng — "GIÁ VÉ" thành 2 dòng, "TRẢI NGHIỆM VR" thành 3 dòng. Nên ẩn bớt mục menu vào nút ☰ từ dưới `xl`, hoặc thu cỡ chữ/khoảng cách menu ở `lg`. File: `next-client/src/components/user/Header.tsx`.
+- **Header ở 1024px:** menu xuống dòng ("GIÁ VÉ" 2 dòng, "TRẢI NGHIỆM VR" 3 dòng). Sáu mục cần khoảng 607px trên một dòng, ở 1024 chỉ còn 435px. **Đã sửa:** menu đầy đủ chỉ hiện từ `xl` (1280), dưới đó nằm trong nút ☰; chữ menu không xuống dòng. Đo: 1024 không tràn, ☰ đủ 6 mục; 1280 menu một dòng, cách logo và cụm nút bên phải 58px. File: `next-client/src/components/user/Header.tsx`, `next-client/src/components/NavItem.tsx`.
 
 ## Dữ liệu thử dùng khi đo (DB local)
 

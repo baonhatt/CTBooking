@@ -291,8 +291,9 @@ export default function Header({
                     />
                 </div>
 
-                {/* Desktop Main Navigation */}
-                <nav className="hidden lg:flex items-center gap-6 xl:gap-8 animate-fade-in delay-150">
+                {/* Desktop Main Navigation: from xl only. Its six labels need about 610px on one line, more than is
+                    left beside the logo and the right-hand pills at 1024px, so below xl they live in the ☰ menu */}
+                <nav className="hidden xl:flex items-center gap-6 2xl:gap-8 animate-fade-in delay-150">
                     {navItems.map((item: { label: string; target: string }) => {
                         const isItemActive =
                             item.target === 'posts'
@@ -393,7 +394,7 @@ export default function Header({
                     )}
 
                     {/* Mobile Hamburger Menu */}
-                    <div className="lg:hidden">
+                    <div className="xl:hidden">
                         <MobileMenu
                             navItems={navItems}
                             effectiveDisable={disableNav}
