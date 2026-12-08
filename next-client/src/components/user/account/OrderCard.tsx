@@ -52,8 +52,9 @@ export function orderStateOf(order: any, secondsLeft: number | null): OrderState
   if (order.is_used) return 'used';
   if (order.isExpired) return 'expired';
   if (order.payment_status === 'paid') return 'valid';
-  if (order.payment_status === 'expired') return 'payment_expired';
+  // Money that came after the order closed (most often after it expired) is shown before the closed state
   if (order.payment_received_late) return 'late';
+  if (order.payment_status === 'expired') return 'payment_expired';
   if (order.payment_status === 'failed' || order.payment_status === 'cancelled') return 'cancelled';
   if (secondsLeft !== null && secondsLeft <= 0) return 'lapsed';
   return 'waiting';

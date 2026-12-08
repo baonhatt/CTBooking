@@ -170,6 +170,32 @@ describe('listUserTransactionsImpl', () => {
     expect(item.items).toEqual([]);
   });
 
+  it('an expired order with late money waiting for staff is listed as payment_received_late', async () => {
+    const { db, raw } = historyDb();
+    raw.exec("UPDATE bookings SET payment_status = 'expired', paid_at = NULL, booking_code = NULL WHERE id = 55");
+    insertRows(raw, 'payments', [
+      { id: 1, booking_id: 55, source: 'sepay', amount: 140000, result: 'late', issue: 'late', created_at: NOW }
+    ]);
+
+    const result: any = await listUserTransactionsImpl(db, tables, args);
+
+    expect(result.total).toBe(1);
+    expect(result.items[0]).toMatchObject({ payment_status: 'expired', payment_received_late: true });
+  });
+
+  it('an expired order whose money staff already handled is not listed', async () => {
+    const { db, raw } = historyDb();
+    raw.exec("UPDATE bookings SET payment_status = 'expired', paid_at = NULL, booking_code = NULL WHERE id = 55");
+    // Payment id 55 of another order: its id must not be read as the order's id
+    insertRows(raw, 'payments', [
+      { id: 1, booking_id: 55, source: 'sepay', result: 'late', resolved_at: NOW, created_at: NOW },
+      { id: 55, booking_id: 55, source: 'sepay', result: 'ignored', created_at: NOW },
+      { id: 56, booking_id: 56, source: 'sepay', result: 'late', created_at: NOW }
+    ]);
+
+    expect((await listUserTransactionsImpl(db, tables, args)).total).toBe(0);
+  });
+
   it('gives an empty list without an account', async () => {
     const { db } = historyDb();
     expect((await listUserTransactionsImpl(db, tables, { ...args, accountId: undefined })).items).toEqual([]);

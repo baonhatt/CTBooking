@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, getTableColumns, getTableName, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { formatDateForDb } from './date-utils';
 import { vnTodayDate } from './vn-time';
 
@@ -367,17 +367,31 @@ export function refundText(fields: Partial<RefundFields>): string {
 // ==================== READING AN ORDER'S MONEY ====================
 
 /**
+ * Plain SQL names for the sub-selects below. A query on bookings alone prints its columns without the table name, so
+ * ${bookings.id} inside "select ... from payments" would become "id" and read payments.id instead (the customer's
+ * orders never showed "money received, awaiting confirmation"). The order's id is written with its table name and the
+ * payments of the sub-select get their own alias.
+ */
+function moneyNames(tables: { bookings: any; payments: any }) {
+  return {
+    order_id: sql.raw(`"${getTableName(tables.bookings)}"."id"`),
+    money: sql.raw('"order_money"'),
+    money_from: sql.raw(`"${getTableName(tables.payments)}" "order_money"`)
+  };
+}
+
+/**
  * The bank reference shown for an order (transactions list and detail, ticket check, the customer's orders): the
  * reference of its matched money, else of its newest money still waiting for staff. Replaces bookings.transaction_id.
  */
 export function orderBankRefSql(tables: { bookings: any; payments: any }): SQL<string | null> {
-  const { bookings, payments } = tables;
+  const { order_id, money, money_from } = moneyNames(tables);
   return sql<string | null>`coalesce(
-    (select ${payments.bank_ref} from ${payments} where ${payments.booking_id} = ${bookings.id}
-       and ${payments.result} = 'matched' and ${payments.bank_ref} is not null order by ${payments.id} limit 1),
-    (select ${payments.bank_ref} from ${payments} where ${payments.booking_id} = ${bookings.id}
-       and ${payments.result} in ('late', 'insufficient', 'overpaid') and ${payments.resolved_at} is null
-       and ${payments.bank_ref} is not null order by ${payments.id} desc limit 1)
+    (select ${money}.bank_ref from ${money_from} where ${money}.booking_id = ${order_id}
+       and ${money}.result = 'matched' and ${money}.bank_ref is not null order by ${money}.id limit 1),
+    (select ${money}.bank_ref from ${money_from} where ${money}.booking_id = ${order_id}
+       and ${money}.result in ('late', 'insufficient', 'overpaid') and ${money}.resolved_at is null
+       and ${money}.bank_ref is not null order by ${money}.id desc limit 1)
   )`;
 }
 
@@ -386,9 +400,9 @@ export function orderBankRefSql(tables: { bookings: any; payments: any }): SQL<s
  * such money is shown to the customer as "money received, awaiting confirmation".
  */
 export function orderHasWaitingMoneySql(tables: { bookings: any; payments: any }): SQL<number> {
-  const { bookings, payments } = tables;
-  return sql<number>`exists (select 1 from ${payments} where ${payments.booking_id} = ${bookings.id}
-    and ${payments.result} in ('late', 'insufficient', 'overpaid') and ${payments.resolved_at} is null)`;
+  const { order_id, money, money_from } = moneyNames(tables);
+  return sql<number>`exists (select 1 from ${money_from} where ${money}.booking_id = ${order_id}
+    and ${money}.result in ('late', 'insufficient', 'overpaid') and ${money}.resolved_at is null)`;
 }
 
 /** orderHasWaitingMoneySql for one order: 1 or 0 (0 when the payments table is not passed) */
