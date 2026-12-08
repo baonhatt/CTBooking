@@ -621,8 +621,8 @@ export default function MoviesContent({
                 </div>
               </div>
 
-              {/* Stats Row - 4 cards flex */}
-              <div className="flex flex-wrap gap-3 lg:w-[40rem] lg:shrink-0">
+              {/* Stats Row - 4 cards, each as wide as its figure (one line, e.g. "Ngừng hoạt động"); the title takes the rest */}
+              <div className="flex flex-wrap gap-3 lg:shrink-0 lg:flex-nowrap">
                 {[
                   {
                     label: 'Đánh giá',
@@ -649,12 +649,12 @@ export default function MoviesContent({
                     color: 'text-slate-700'
                   }
                 ].map((stat) => (
-                  <div key={stat.label} className="min-w-[120px] flex-1 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+                  <div key={stat.label} className="min-w-[120px] flex-1 rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:flex-none">
                     <div className="mb-1 flex items-center gap-1.5">
                       <span className="text-slate-400">{stat.icon}</span>
                       <p className="text-[11px] font-black uppercase text-slate-400">{stat.label}</p>
                     </div>
-                    <p className={`text-lg font-bold ${stat.color || 'text-slate-700'}`}>{stat.val}</p>
+                    <p className={`text-lg font-bold lg:whitespace-nowrap ${stat.color || 'text-slate-700'}`}>{stat.val}</p>
                   </div>
                 ))}
               </div>
