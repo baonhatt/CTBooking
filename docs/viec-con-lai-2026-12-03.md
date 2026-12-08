@@ -96,7 +96,16 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - `f2b2d7c4` gán chuyển khoản: nút "Gán vào …" chỉ bật khi tìm thấy đơn chưa thanh toán (trước bật cả khi "Không tìm thấy vé", đơn đã thanh toán, hoặc chưa tra xong).
 - `7ed17f18` chip dưới tên ở header hiện vai trò thật ("Quản trị chi nhánh"…), trước luôn "Nhân viên".
 - Admin preview `a26ca9ae`, live `345d1218`; backend không đổi; `main` / `preview` = `cea9818f`. Quay lại admin: `f1a8ad6c`.
-- Còn để lại (bố cục, không phải quyền): modal chi tiết chi nhánh cuộn ~275–298px ở 1440, chi tiết phim 107px, thư viện media 7px; trang xem bài viết vẫn hiện thanh công cụ CKEditor.
+- ~~Còn để lại (bố cục, không phải quyền): modal chi tiết chi nhánh cuộn ~275–298px ở 1440, chi tiết phim 107px, thư viện media 7px; trang xem bài viết vẫn hiện thanh công cụ CKEditor.~~ Xong 08/12, xem dưới.
+
+**Bố cục chi tiết — 08/12, lên preview + live (user đồng ý)**, chỉ admin, không migration, không ghi DB:
+- `a9a546f5` (phiên "Bố cục admin đợt 2"): chi tiết chi nhánh 3 cột, chi tiết phim (4 số liệu cạnh tên, mô tả dưới Thông tin thêm, ẩn khung ảnh trống), thư viện media vừa thân hộp thoại, trang xem bài viết ẩn thanh CKEditor. `e235082c` (trưởng nhóm): thẻ số liệu phim một dòng ("Ngừng hoạt động" không xuống dòng).
+- Đo 1440×900: chi nhánh (4) / phim (10) / media không cuộn thân hộp thoại (gói vé áp dụng và lưới tệp tự cuộn bên trong, đúng thiết kế); 1366×768 / 1024×768 cuộn 40–127px; 375 một cột, không tràn ngang.
+- Admin preview `d78e9151`, live `217b4aba`; `main` / `preview` = `e235082c`. Quay lại admin: `345d1218`.
+
+**Theo dõi live, 08/12 (chỉ đọc):** 1.1 xong — chuyển khoản SePay thật đầu tiên sau đợt C (07/12 13:48 giờ VN, `CS671776526333`, 350.000 đ) tự xác nhận; `check-payments --remote` không lỗi, không việc chờ nhân viên. 1.2: email vé thật gửi được (07/12) — còn user tự xem giao diện trong Gmail. 1.4 xong — từ 02/12: 5 OTP, 5 thư chào mừng, 1 OTP nhân viên, không thư lỗi. 1.3 chưa có dữ liệu.
+
+**Tài liệu kỹ thuật chưa theo kịp 07/12** (không migration mới, sơ đồ DB vẫn đúng): `luong-du-lieu.html` và `luong-dat-ve-thanh-toan.md` chưa có `GET /api/admin/dashboard/today`, `/revenue-series` (`cfe1a6bc`), `GET /api/admin/unmatched-transfers/:id/suggestions` (`bbbf1e2a`), trạng thái đơn thêm `has_account` / `expiry_date` (`d0c028c3`), đơn của khách thêm `checked_in_at` (`9f11d80d`), mô tả voucher hiện cho khách khi áp mã.
 
 ---
 
