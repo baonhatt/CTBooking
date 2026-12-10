@@ -3,9 +3,7 @@ import { request } from './http';
 // ============================================================
 // ADMIN DASHBOARD API
 //   In this file, in order: the period, the numbers of the period (/metrics), today's cards (/today),
-//   the revenue chart (/revenue-series).
-//   The older dashboard functions in admin.ts (getDashboardMetrics, getDashboardToday, getRevenueSeries,
-//   getRevenueByDate, getRevenue7Days, getRevenueByMonth) are no longer used by the dashboard.
+//   today's showtimes (/showtimes-today), the revenue chart (/revenue-series).
 //   Not exported from '@/lib/api' on purpose: import from '@/lib/api/dashboard'.
 // ============================================================
 
@@ -66,20 +64,47 @@ export type DashboardToday = {
   orders_today: { paid: number; pending: number; tickets: number };
   expiring_soon: { days: number; orders: number; tickets: number; first_expiry: string | null };
   revenue_hidden?: boolean;
-  revenue?: {
-    today: number;
-    yesterday: number;
-    month: number;
-    previous_month: number;
-    previous_month_from: string;
-    previous_month_to: string;
-  };
+  revenue?: { today: number; yesterday: number };
 };
 
 export async function getDashboardTodayCards(branch: string) {
   const params = new URLSearchParams();
   if (branch) params.append('branch_id', branch);
   return request<DashboardToday>(`/api/admin/dashboard/today?${params.toString()}`);
+}
+
+// ============================================================
+// TODAY'S SHOWTIMES
+// ============================================================
+
+/** One branch in "Lịch chiếu hôm nay". Times are "HH:MM" (Vietnam). */
+export type ShowtimesTodayBranch = {
+  branch_id: number;
+  branch_name: string;
+  is_active: boolean;
+  is_open: boolean;
+  /** Showtimes customers see today */
+  slots: number;
+  /** Of those, the ones that have not started yet */
+  remaining: number;
+  /** Showtimes of a movie turned off, deleted or no longer shown at the branch */
+  not_shown: number;
+  first_start: string | null;
+  last_end: string | null;
+};
+
+/** The totals only count the branches that are shown and open */
+export type ShowtimesToday = {
+  date: string;
+  now_time: string;
+  total: { slots: number; remaining: number };
+  branches: ShowtimesTodayBranch[];
+};
+
+export async function getDashboardShowtimesToday(branch: string) {
+  const params = new URLSearchParams();
+  if (branch) params.append('branch_id', branch);
+  return request<ShowtimesToday>(`/api/admin/dashboard/showtimes-today?${params.toString()}`);
 }
 
 // ============================================================

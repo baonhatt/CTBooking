@@ -1,5 +1,6 @@
-import { and, count, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { vnDayStart, vnYmd, vnTodayDate, sqlPaidInRange, sqlCreatedInRange, type IsoRange } from '../../lib/vn-time';
+import { loadBranchIds } from '../../lib/catalog-scope';
 import {
   buildBranchBookingCondition,
   sqlMoneySum,
@@ -11,8 +12,9 @@ import {
 // ============================================================
 // DASHBOARD: DAY-TO-DAY NUMBERS
 //   In this file, in order:
-//   - getDashboardTodayImpl: the cards at the top (revenue today / this month, orders today, tickets about to expire)
-//   - getRevenueSeriesImpl:  "Phân tích doanh thu" (bars per day or month, the period before, split per branch)
+//   - getDashboardTodayImpl:  the "Hôm nay" cards (revenue today against yesterday, orders today, tickets about to expire)
+//   - getShowtimesTodayImpl:  "Lịch chiếu hôm nay" (the showtimes of today per branch)
+//   - getRevenueSeriesImpl:   "Phân tích doanh thu" (bars per day or month, the period before, split per branch)
 //   Same counting rule as the rest of the dashboard: a paid order counts on the Vietnam day it was paid.
 // ============================================================
 
@@ -22,6 +24,8 @@ export const EXPIRING_SOON_DAYS = 3;
 export const DAY_VIEW_DAYS = 14;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Vietnam is UTC+7 all year (no daylight saving) */
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 type CalendarDay = { year: number; month: number; day: number };
 type BookingTables = { bookings: any; branches?: any };
@@ -204,29 +208,119 @@ export async function getDashboardTodayImpl(
 
   if (options.canViewRevenue !== true) return { ...result, revenue_hidden: true };
 
-  // This month so far, against the same days of the month before (1 to today's day, cut at that month's end)
+  // The month's revenue is not here: the revenue chart (Kỳ xem = Tháng) shows it with its comparison
   const yesterdayTotals = await sumPaidOrders(anyDb, tables, dayRangeOf(yesterday, yesterday), branchCondition);
-  const monthStart = { year: today.year, month: today.month, day: 1 };
-  const monthTotals = await sumPaidOrders(anyDb, tables, dayRangeOf(monthStart, today), branchCondition);
-  const previousMonthStart = shiftDay(monthStart, -1);
-  previousMonthStart.day = 1;
-  const previousMonthEnd = {
-    ...previousMonthStart,
-    day: Math.min(today.day, daysInMonth(previousMonthStart.year, previousMonthStart.month))
-  };
-  const previousMonthTotals = await sumPaidOrders(anyDb, tables, dayRangeOf(previousMonthStart, previousMonthEnd), branchCondition);
+  return { ...result, revenue: { today: paidToday.revenue, yesterday: yesterdayTotals.revenue } };
+}
 
-  return {
-    ...result,
-    revenue: {
-      today: paidToday.revenue,
-      yesterday: yesterdayTotals.revenue,
-      month: monthTotals.revenue,
-      previous_month: previousMonthTotals.revenue,
-      previous_month_from: dayKey(previousMonthStart),
-      previous_month_to: dayKey(previousMonthEnd)
-    }
+// ============================================================
+// SHOWTIMES TODAY ("Lịch chiếu hôm nay")
+// ============================================================
+
+type ShowtimeTables = { showtimes: any; movies: any; branches: any };
+
+/** "HH:MM" of an instant on the Vietnam clock (UTC+7 all year), the format of showtimes.start_time */
+function vnClock(now: Date) {
+  const shifted = new Date(now.getTime() + VN_OFFSET_MS);
+  return `${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}`;
+}
+
+/** Whether customers see this showtime on the site: the same rule as the public schedule (server/routes/user/showtimes.ts) */
+function isShownToCustomers(row: any, linkedBranchIds: Map<number, number[]>) {
+  if (row.movie_id === null || row.movie_deleted_at || !(row.movie_is_active === true || row.movie_is_active === 1)) return false;
+  if (row.movie_all_branches === true || row.movie_all_branches === 1) return true;
+  return (linkedBranchIds.get(Number(row.movie_id)) || []).includes(Number(row.branch_id));
+}
+
+/**
+ * The showtimes of today for the given branches (null = every branch). The schedule repeats every day, so today's
+ * showtimes are the schedule itself.
+ *   slots      the showtimes customers see (movie active, not deleted, still shown at the branch)
+ *   remaining  those of them that have not started yet (start_time after the Vietnam clock now)
+ *   not_shown  showtimes of a movie that is turned off, deleted or no longer shown there: the schedule needs a look
+ * Deleted branches are left out. A hidden or closed branch is listed with its state but adds nothing to the totals,
+ * since no customer can book there today.
+ */
+export async function getShowtimesTodayImpl(
+  anyDb: any,
+  tables: ShowtimeTables,
+  restrictToBranchIds: number[] | null = null,
+  options: { now?: Date } = {}
+) {
+  const now = options.now || new Date();
+  const nowTime = vnClock(now);
+  const result = {
+    date: vnTodayDate(now),
+    now_time: nowTime,
+    total: { slots: 0, remaining: 0 },
+    branches: [] as Array<{
+      branch_id: number;
+      branch_name: string;
+      is_active: boolean;
+      is_open: boolean;
+      slots: number;
+      remaining: number;
+      not_shown: number;
+      first_start: string | null;
+      last_end: string | null;
+    }>
   };
+  if (restrictToBranchIds && restrictToBranchIds.length === 0) return result;
+
+  const branchRows = await anyDb
+    .select({ id: tables.branches.id, name: tables.branches.name, is_active: tables.branches.is_active, is_open: tables.branches.is_open })
+    .from(tables.branches)
+    .where(and(isNull(tables.branches.deleted_at), restrictToBranchIds ? inArray(tables.branches.id, restrictToBranchIds) : undefined))
+    .orderBy(asc(tables.branches.id));
+  if (branchRows.length === 0) return result;
+
+  const showtimes = tables.showtimes;
+  const movies = tables.movies;
+  const rows = await anyDb
+    .select({
+      branch_id: showtimes.branch_id,
+      start_time: showtimes.start_time,
+      end_time: showtimes.end_time,
+      movie_id: movies.id,
+      movie_is_active: movies.is_active,
+      movie_deleted_at: movies.deleted_at,
+      movie_all_branches: movies.all_branches
+    })
+    .from(showtimes)
+    .leftJoin(movies, eq(showtimes.movie_id, movies.id))
+    .where(inArray(showtimes.branch_id, branchRows.map((branch: any) => Number(branch.id))))
+    .orderBy(asc(showtimes.start_time));
+  // Where each movie of a single-branch scope is shown, read through catalog-scope (the one place that knows it)
+  const scopedMovieIds = rows
+    .filter((row: any) => row.movie_id !== null && !(row.movie_all_branches === true || row.movie_all_branches === 1))
+    .map((row: any) => Number(row.movie_id));
+  const linkedBranchIds = await loadBranchIds(anyDb, 'movie', scopedMovieIds);
+
+  for (const branch of branchRows) {
+    const branchId = Number(branch.id);
+    const ofBranch = rows.filter((row: any) => Number(row.branch_id) === branchId);
+    const shown = ofBranch.filter((row: any) => isShownToCustomers(row, linkedBranchIds));
+    const isActive = branch.is_active !== false && branch.is_active !== 0;
+    const isOpen = branch.is_open !== false && branch.is_open !== 0;
+    const item = {
+      branch_id: branchId,
+      branch_name: String(branch.name || ''),
+      is_active: isActive,
+      is_open: isOpen,
+      slots: shown.length,
+      remaining: shown.filter((row: any) => String(row.start_time) > nowTime).length,
+      not_shown: ofBranch.length - shown.length,
+      first_start: shown.length > 0 ? String(shown[0].start_time) : null,
+      // Like the showtimes screen: the end of the last showtime of the day
+      last_end: shown.length > 0 ? String(shown[shown.length - 1].end_time) : null
+    };
+    result.branches.push(item);
+    if (isActive && isOpen) {
+      result.total.slots += item.slots;
+      result.total.remaining += item.remaining;
+    }
+  }
+  return result;
 }
 
 // ============================================================

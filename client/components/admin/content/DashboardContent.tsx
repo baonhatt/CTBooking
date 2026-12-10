@@ -4,17 +4,25 @@ import { RefreshButton } from '@/components/admin/common/RefreshButton';
 import { AdminFilterBar, FilterGroup, FilterSegment, FilterSelect } from '@/components/admin/common/AdminFilterBar';
 import { BranchFilterSelect, branch_option_label, type BranchOption } from '@/components/admin/common/BranchFilterSelect';
 import { VnDateInput, VnMonthInput } from '@/components/admin/common/VnDateInput';
-import { formatVnDate } from '@/lib/format';
-import type { DashboardMetrics, DashboardPeriodMode, DashboardToday, RevenueSeries } from '@/lib/api/dashboard';
+import { formatVnDate, formatVnDateTime } from '@/lib/format';
+import type {
+  DashboardMetrics,
+  DashboardPeriodMode,
+  DashboardToday,
+  RevenueSeries,
+  ShowtimesToday
+} from '@/lib/api/dashboard';
 import { TodayCards, type ActionItemsCount } from '@/components/admin/dashboard/TodayCards';
+import { ShowtimesTodayCard } from '@/components/admin/dashboard/ShowtimesTodayCard';
 import { RevenueAnalysisCard } from '@/components/admin/dashboard/RevenueAnalysisCard';
 import { TicketsCard, TopCustomersCard, TopPackagesCard, VisitTimesCard } from '@/components/admin/dashboard/PeriodCards';
 import { periodLabel, vnTodayIso, yearChoices, type DashboardFilters } from '@/components/admin/dashboard/dashboardPeriod';
 
 // ============================================================
 // DASHBOARD: THE PAGE
-//   In this file, in order: the "Kỳ xem" bar, the "Hôm nay" row, the cards of the period, the page.
-//   One period and one branch at the top drive everything except the "Hôm nay" cards.
+//   In this file, in order: the "Kỳ xem" bar, the section headings, the page.
+//   One period and one branch at the top drive everything except the "Hôm nay" cards (those follow the branch only,
+//   and reload by themselves every few minutes: see Dashboard.tsx).
 // ============================================================
 
 const MODE_OPTIONS = [
@@ -35,8 +43,12 @@ export interface DashboardContentProps {
   branchesFailed: boolean;
   isSuperAdmin: boolean;
   today: DashboardToday | null;
+  /** When the "Hôm nay" numbers last arrived (they reload by themselves) */
+  todayUpdatedAt: Date | null;
   actionItems: ActionItemsCount;
   isTodayLoading: boolean;
+  showtimesToday: ShowtimesToday | null;
+  isShowtimesLoading: boolean;
   series: RevenueSeries | null;
   isSeriesLoading: boolean;
   metrics: DashboardMetrics | null;
@@ -46,6 +58,7 @@ export interface DashboardContentProps {
   canOpenOrders: boolean;
   canOpenPackages: boolean;
   canOpenCustomers: boolean;
+  canOpenShowtimes: boolean;
 }
 
 /* ---------- The "Kỳ xem" bar ---------- */
@@ -143,6 +156,14 @@ function SectionHeading({ title, note }: { title: string; note?: string }) {
   );
 }
 
+/** "10/12/2026 · không theo kỳ xem · cập nhật 14:05" */
+function todayNote(today: DashboardToday | null, updatedAt: Date | null) {
+  const parts = [today ? formatVnDate(today.date) : '', 'không theo kỳ xem'];
+  // formatVnDateTime gives "dd/mm/yyyy HH:MM": the time is what changes between two reloads
+  if (updatedAt) parts.push(`cập nhật ${formatVnDateTime(updatedAt).slice(-5)}`);
+  return parts.filter(Boolean).join(' · ');
+}
+
 /* ---------- The page ---------- */
 
 export default function DashboardContent(props: DashboardContentProps) {
@@ -151,7 +172,7 @@ export default function DashboardContent(props: DashboardContentProps) {
   const expiringLink = props.canOpenOrders
     ? `/transactions?use_state=expiring${filters.branch ? `&branch=${filters.branch}` : ''}`
     : null;
-  const isRefreshing = isTodayLoading || isSeriesLoading || isMetricsLoading;
+  const isRefreshing = isTodayLoading || props.isShowtimesLoading || isSeriesLoading || isMetricsLoading;
 
   return (
     <div className="min-w-0 space-y-5 font-sans">
@@ -165,8 +186,14 @@ export default function DashboardContent(props: DashboardContentProps) {
       </div>
 
       <section className="space-y-3">
-        <SectionHeading title="Hôm nay" note={today ? `${formatVnDate(today.date)} · không theo kỳ xem` : 'không theo kỳ xem'} />
+        <SectionHeading title="Hôm nay" note={todayNote(today, props.todayUpdatedAt)} />
         <TodayCards today={today} actionItems={props.actionItems} isLoading={isTodayLoading} expiringLink={expiringLink} />
+        {/* Under the row, over the whole width: a fifth card in the row would squeeze the four at 1366 */}
+        <ShowtimesTodayCard
+          showtimes={props.showtimesToday}
+          isLoading={props.isShowtimesLoading}
+          canOpenShowtimes={props.canOpenShowtimes}
+        />
       </section>
 
       <section className="space-y-3">

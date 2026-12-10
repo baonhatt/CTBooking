@@ -1,13 +1,10 @@
 import { count, sum, eq, inArray, and, gte, lt, sql, isNotNull } from 'drizzle-orm';
 import {
-  vnDayStart,
   vnYmd,
   vnYearRange,
   vnMonthRange,
   vnDateStringRange,
-  currentVnYear,
   sqlPaidInRange,
-  sqlListedInRange,
   sqlCreatedInRange,
   type IsoRange
 } from '../../../server/lib/vn-time';
@@ -21,7 +18,6 @@ import * as schema from '../../../shared/schema';
 //   - SQL helpers, also used by dashboard-daily.ts
 //   - getDashboardMetricsImpl: Top 5 packages, top customers, tickets used, orders by outcome, booking hours and
 //                              check-ins per weekday, all for the same period and branches
-//   - the older revenue endpoints (one day, the last 7 days, by month)
 // ============================================================
 
 /** Top packages and top customers listed */
@@ -44,6 +40,11 @@ function pad2(value: number) {
 
 function lastDayOfMonth(year: number, month: number) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/** "YYYY-MM-DD" of a calendar day */
+function vnKey(day: { year: number; month: number; day: number }) {
+  return `${day.year}-${pad2(day.month)}-${pad2(day.day)}`;
 }
 
 /**
@@ -155,12 +156,6 @@ export function sqlVnFormat(format: string, column: any) {
 /** Sum of a money column, 0 when there are no rows (Number(x || 0) per row in the JS version). */
 export function sqlMoneySum(column: any) {
   return sql<number>`coalesce(sum(coalesce(${column}, 0)), 0)`;
-}
-
-/** Sum of one payment method, matched without case ("cash", "Cash"...). The method is one of two fixed words. */
-function sqlMethodSum(bookingsTable: any, method: 'cash' | 'vietqr') {
-  const methodWord = sql.raw(method === 'cash' ? "'cash'" : "'vietqr'");
-  return sql<number>`coalesce(sum(case when lower(${bookingsTable.payment_method}) = ${methodWord} then coalesce(${bookingsTable.total_price}, 0) else 0 end), 0)`;
 }
 
 export function buildBranchBookingCondition(bookingsTable: any, restrictToBranchIds: number[] | null | undefined) {
@@ -372,144 +367,4 @@ export async function getDashboardMetricsImpl(
 
   if (!canViewRevenue) return { ...result, revenue_hidden: true as const };
   return { ...result, topVipUsers: await topCustomersOfPeriod(anyDb, tables, paidInPeriod) };
-}
-
-// ============================================================
-// OLDER REVENUE ENDPOINTS
-// ============================================================
-
-/**
- * Revenue of one Vietnam day ("YYYY-MM-DD"), or of a whole year when no date is given.
- * status "paid" (default) counts paid orders on the day they were paid. status "all" lists orders of every status:
- * paid ones by the day paid, the others by the day created.
- */
-export async function getRevenueByDateImpl(
-  anyDb: any,
-  tables: { bookings: any },
-  args: { date?: string; status?: string; year?: number; branchIds?: number[] }
-) {
-  const dateStr = String(args.date || '');
-  const status = String(args.status || 'paid').toLowerCase();
-  const selectedYear = args.year || currentVnYear();
-  const emptyResult = { date: dateStr || 'all', total: 0, count: 0, revenueByMethod: { cash: 0, vietqr: 0 } };
-
-  const wantsOneDay = Boolean(dateStr) && dateStr !== 'all';
-  const dayRange = wantsOneDay ? vnDateStringRange(dateStr) : null;
-  if (wantsOneDay && !dayRange) return emptyResult;
-  const range = dayRange || vnYearRange(selectedYear);
-
-  const timeCondition = status === 'all' ? sqlListedInRange(tables.bookings, range) : sqlPaidInRange(tables.bookings, range);
-  const branchCondition = buildBranchBookingCondition(tables.bookings, args.branchIds);
-
-  const totals = await sumOrders(anyDb, tables, and(timeCondition, branchCondition));
-  return { date: dateStr || 'all', ...totals };
-}
-
-/** Total, number of orders and cash / VietQR totals of the matching orders, summed by the database. */
-async function sumOrders(anyDb: any, tables: { bookings: any }, where: any) {
-  const [row] = await anyDb
-    .select({
-      total: sqlMoneySum(tables.bookings.total_price),
-      cnt: count(),
-      cash: sqlMethodSum(tables.bookings, 'cash'),
-      vietqr: sqlMethodSum(tables.bookings, 'vietqr')
-    })
-    .from(tables.bookings)
-    .where(where);
-  return {
-    total: Number(row?.total || 0),
-    count: Number(row?.cnt || 0),
-    revenueByMethod: { cash: Number(row?.cash || 0), vietqr: Number(row?.vietqr || 0) }
-  };
-}
-
-/** Revenue of the last 7 Vietnam days, today last. */
-export async function getRevenue7DaysImpl(anyDb: any, tables: { bookings: any }, year?: number, branchIds?: number[]) {
-  const branchCondition = buildBranchBookingCondition(tables.bookings, branchIds);
-  const today = vnYmd(new Date());
-
-  // The 7 days, oldest first, as "YYYY-MM-DD" keys
-  const daysMap = new Map<string, number>();
-  for (let back = 6; back >= 0; back--) {
-    const day = vnYmd(vnDayStart(today.year, today.month, today.day - back));
-    daysMap.set(vnKey(day), 0);
-  }
-  const range = {
-    start: vnDayStart(today.year, today.month, today.day - 6).toISOString(),
-    end: vnDayStart(today.year, today.month, today.day + 1).toISOString()
-  };
-
-  // Revenue per Vietnam day of payment, summed by the database (a row with a broken date is left out)
-  const daySql = sqlVnFormat('%Y-%m-%d', sqlRevenueInstant(tables.bookings));
-  const rows = await anyDb
-    .select({ day: daySql, revenue: sqlMoneySum(tables.bookings.total_price) })
-    .from(tables.bookings)
-    .where(and(sqlPaidInRange(tables.bookings, range), branchCondition))
-    .groupBy(daySql);
-
-  for (const row of rows) {
-    const key = String(row.day || '');
-    if (daysMap.has(key)) daysMap.set(key, daysMap.get(key)! + Number(row.revenue || 0));
-  }
-
-  const days: { day: string; revenue: number }[] = [];
-  for (const [key, revenue] of daysMap.entries()) {
-    // key is YYYY-MM-DD; the screen shows MM-DD
-    days.push({ day: key.substring(5, 7) + '-' + key.substring(8, 10), revenue });
-  }
-  return { data: days };
-}
-
-function vnKey(day: { year: number; month: number; day: number }) {
-  return day.year + '-' + String(day.month).padStart(2, '0') + '-' + String(day.day).padStart(2, '0');
-}
-
-/** Revenue of one Vietnam month, or of every month of a year. Same counting rule as the other revenue numbers. */
-export async function getRevenueByMonthImpl(
-  anyDb: any,
-  tables: { bookings: any },
-  args: { year?: string; month?: string; status?: string; branchIds?: number[] }
-) {
-  const yearStr = String(args.year || '');
-  const monthStr = String(args.month || '');
-  const status = String(args.status || 'paid').toLowerCase();
-  const branchCondition = buildBranchBookingCondition(tables.bookings, args.branchIds);
-
-  let targetYear = currentVnYear();
-  if (yearStr) {
-    targetYear = Number(yearStr) > 0 ? Number(yearStr) : targetYear;
-  }
-
-  const oneMonth = Boolean(monthStr && yearStr);
-  const targetMonth = Number(monthStr);
-  if (oneMonth && !(Number.isInteger(targetMonth) && targetMonth >= 1 && targetMonth <= 12)) {
-    return { total: 0, count: 0, revenueByMethod: { cash: 0, vietqr: 0 } };
-  }
-
-  const range = oneMonth ? vnMonthRange(targetYear, targetMonth) : vnYearRange(targetYear);
-  const timeCondition = status === 'all' ? sqlListedInRange(tables.bookings, range) : sqlPaidInRange(tables.bookings, range);
-
-  if (oneMonth) {
-    return sumOrders(anyDb, tables, and(timeCondition, branchCondition));
-  }
-
-  // Array length 12. A paid order counts in the month it was paid, any other order in the month it was created.
-  // Summed per Vietnam month by the database; a row with a broken date is left out.
-  const instantSql = sql`case when lower(coalesce(${tables.bookings.payment_status}, '')) = 'paid'
-      then ${sqlRevenueInstant(tables.bookings)} else nullif(${tables.bookings.created_at}, '') end`;
-  const monthSql = sqlVnFormat('%Y-%m', instantSql);
-  const rows = await anyDb
-    .select({ month: monthSql, revenue: sqlMoneySum(tables.bookings.total_price) })
-    .from(tables.bookings)
-    .where(and(timeCondition, branchCondition))
-    .groupBy(monthSql);
-  const months = Array(12)
-    .fill(0)
-    .map((_, i) => ({ month: i + 1, revenue: 0 }));
-  for (const row of rows) {
-    const [rowYear, rowMonth] = String(row.month || '').split('-').map(Number);
-    if (rowYear === targetYear && rowMonth >= 1 && rowMonth <= 12) months[rowMonth - 1].revenue += Number(row.revenue || 0);
-  }
-
-  return { year: targetYear, data: months };
 }

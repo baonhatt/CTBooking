@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import dashboardRouter from './dashboard.router';
 import { getDashboardMetricsImpl } from '../../../../server/routes/admin/dashboard';
-import { getDashboardTodayImpl, getRevenueSeriesImpl } from '../../../../server/routes/admin/dashboard-daily';
+import {
+  getDashboardTodayImpl,
+  getRevenueSeriesImpl,
+  getShowtimesTodayImpl
+} from '../../../../server/routes/admin/dashboard-daily';
 
 // The guards are tested elsewhere. Here they copy the staff member from test headers into the context.
 vi.mock('../../middleware', () => ({
@@ -30,7 +34,8 @@ vi.mock('../../../../server/routes/admin/dashboard', async (importOriginal) => (
 
 vi.mock('../../../../server/routes/admin/dashboard-daily', () => ({
   getDashboardTodayImpl: vi.fn(async () => ({ ok: true })),
-  getRevenueSeriesImpl: vi.fn(async () => ({ ok: true }))
+  getRevenueSeriesImpl: vi.fn(async () => ({ ok: true })),
+  getShowtimesTodayImpl: vi.fn(async () => ({ ok: true }))
 }));
 
 const env = { cinema_db: {} };
@@ -137,5 +142,38 @@ describe('GET /api/admin/dashboard/revenue-series', () => {
     expect(response.status).toBe(200);
     const args = (getRevenueSeriesImpl as any).mock.calls[0][2];
     expect(args).toMatchObject({ mode: 'year', year: 2025 });
+  });
+});
+
+describe('GET /api/admin/dashboard/showtimes-today', () => {
+  function showtimesToday(headers: Record<string, string>, query = '') {
+    return dashboardRouter.request('/api/admin/dashboard/showtimes-today' + query, { method: 'GET', headers }, env, executionContext);
+  }
+  const branchIdsSent = () => (getShowtimesTodayImpl as any).mock.calls[0][2];
+
+  it('every branch for the Super Admin, or the one picked', async () => {
+    const response = await showtimesToday({ 'x-test-super': '1' });
+    expect(response.status).toBe(200);
+    expect(branchIdsSent()).toBeNull();
+    vi.clearAllMocks();
+    await showtimesToday({ 'x-test-super': '1' }, '?branch_id=3');
+    expect(branchIdsSent()).toEqual([3]);
+  });
+
+  it('keeps the picked branch inside the staff branches', async () => {
+    await showtimesToday({ 'x-test-permissions': 'dashboard:view' }, '?branch_id=2');
+    expect(branchIdsSent()).toEqual([]);
+  });
+});
+
+describe('the older revenue endpoints are gone', () => {
+  it.each(['revenue-date', 'revenue-7days', 'revenue-month'])('GET /api/admin/dashboard/%s is not found', async (path) => {
+    const response = await dashboardRouter.request(
+      `/api/admin/dashboard/${path}?year=2026`,
+      { method: 'GET', headers: { 'x-test-super': '1' } },
+      env,
+      executionContext
+    );
+    expect(response.status).toBe(404);
   });
 });

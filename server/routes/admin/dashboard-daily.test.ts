@@ -69,17 +69,10 @@ describe('getDashboardTodayImpl', () => {
     { total_price: 60000, paid_at: '2026-12-07T09:00:00.000Z', branch_id: 2 } // other branch, today 16:00 VN
   ];
 
-  it('revenue today / yesterday / this month against the same days of last month', async () => {
+  it('revenue today against yesterday (the month is in the revenue chart, not here)', async () => {
     const result: any = await getDashboardTodayImpl(makeDb(rows), tables, [1], { canViewRevenue: true, now: NOW });
     expect(result.date).toBe('2026-12-07');
-    expect(result.revenue).toEqual({
-      today: 150000,
-      yesterday: 80000,
-      month: 260000,
-      previous_month: 70000,
-      previous_month_from: '2026-11-01',
-      previous_month_to: '2026-11-07'
-    });
+    expect(result.revenue).toEqual({ today: 150000, yesterday: 80000 });
     expect(result.orders_today).toEqual({ paid: 2, pending: 1, tickets: 3 });
   });
 

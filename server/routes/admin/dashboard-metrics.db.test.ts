@@ -2,16 +2,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
 import { insertOrderLines } from '../../test-utils/order-rows';
-import {
-  dashboardPeriod,
-  getDashboardMetricsImpl,
-  getRevenueByDateImpl,
-  getRevenueByMonthImpl,
-  getRevenue7DaysImpl
-} from './dashboard';
+import { dashboardPeriod, getDashboardMetricsImpl } from './dashboard';
 
-// The dashboard numbers of the chosen period ("Kỳ xem") and the older revenue endpoints, run on a real in-memory
-// SQLite database so the WHERE clauses are really exercised.
+// The dashboard numbers of the chosen period ("Kỳ xem"), run on a real in-memory SQLite database so the WHERE
+// clauses are really exercised.
 
 const TABLES = ['bookings', 'ticket_packages', 'branches', 'booking_items', 'booking_item_movies'];
 
@@ -305,114 +299,5 @@ describe('money is hidden without the view_revenue right', () => {
     expect(result.topPackages[0].revenue).toBe(100000);
     expect(result.topVipUsers[0].email).toBe('vip@example.com');
     expect(result).not.toHaveProperty('revenue_hidden');
-  });
-});
-
-// ============================================================
-// OLDER REVENUE ENDPOINTS
-// ============================================================
-
-describe('revenue by year: one definition everywhere', () => {
-  beforeEach(() => {
-    insertRows(raw, 'bookings', [
-      booking({ ...NEW_YEAR_ORDER }),
-      booking({ total_price: 100000 }), // paid 15 Jun 2026
-      booking({ total_price: 50000, payment_method: 'cash', paid_at: '2026-12-31T16:59:00.000Z', created_at: '2026-12-31T16:00:00.000Z' }), // 23:59 VN on 31 Dec 2026
-      booking({ total_price: 70000, paid_at: null, created_at: '2026-02-01T03:00:00.000Z' }), // old order without paid_at
-      booking({ total_price: 900000, payment_status: 'pending', paid_at: null }), // never counts
-      booking({ total_price: 800000, payment_status: 'failed', paid_at: null }) // never counts
-    ]);
-  });
-
-  it('the order paid just after midnight is in the new year only', async () => {
-    const y2026: any = await getRevenueByDateImpl(db, tables, { year: 2026 });
-    const y2025: any = await getRevenueByDateImpl(db, tables, { year: 2025 });
-
-    expect(y2026.total).toBe(200000 + 100000 + 50000 + 70000);
-    expect(y2025.total).toBe(0);
-  });
-
-  it('the sum of the 12 months and the by-date total agree', async () => {
-    const months: any = await getRevenueByMonthImpl(db, tables, { year: '2026' });
-    const monthsTotal = months.data.reduce((total: number, row: any) => total + row.revenue, 0);
-    const byDate: any = await getRevenueByDateImpl(db, tables, { year: 2026 });
-
-    expect(byDate.total).toBe(420000);
-    expect(monthsTotal).toBe(byDate.total);
-  });
-
-  it('puts the new-year order in January 2026, the old order by its creation day, and the last-minute order in December', async () => {
-    const months: any = await getRevenueByMonthImpl(db, tables, { year: '2026' });
-    expect(months.data[0].revenue).toBe(200000); // January: paid 00:03 on 1 Jan
-    expect(months.data[1].revenue).toBe(70000); // February: no paid_at, created 1 Feb
-    expect(months.data[5].revenue).toBe(100000); // June
-    expect(months.data[11].revenue).toBe(50000); // December: paid 23:59 on 31 Dec
-  });
-
-  it('one month and one day use the same rule', async () => {
-    const january: any = await getRevenueByMonthImpl(db, tables, { year: '2026', month: '1' });
-    expect(january.total).toBe(200000);
-    expect(january.count).toBe(1);
-
-    const newYearsDay: any = await getRevenueByDateImpl(db, tables, { date: '2026-01-01' });
-    const newYearsEve: any = await getRevenueByDateImpl(db, tables, { date: '2025-12-31' });
-    expect(newYearsDay.total).toBe(200000);
-    expect(newYearsEve.total).toBe(0);
-  });
-
-  it('splits cash and VietQR', async () => {
-    const result: any = await getRevenueByDateImpl(db, tables, { year: 2026 });
-    expect(result.revenueByMethod).toEqual({ cash: 50000, vietqr: 370000 });
-  });
-
-  it('status "all" lists unpaid orders too, by the day they were created', async () => {
-    const result: any = await getRevenueByDateImpl(db, tables, { year: 2026, status: 'all' });
-    expect(result.total).toBe(420000 + 900000 + 800000);
-  });
-
-  it('an invalid date gives zero, not the whole year', async () => {
-    const result: any = await getRevenueByDateImpl(db, tables, { date: '2026-02-30' });
-    expect(result.total).toBe(0);
-  });
-
-  it('counts orders by branch', async () => {
-    insertRows(raw, 'bookings', [booking({ branch_id: 2, total_price: 5000 })]);
-    const total = async (branchIds?: number[]) => ((await getRevenueByDateImpl(db, tables, { year: 2026, branchIds })) as any).total;
-    expect(await total([2])).toBe(5000);
-    expect(await total([])).toBe(0);
-    expect(await total(undefined)).toBe(425000);
-  });
-});
-
-describe('last 7 days', () => {
-  it('counts an order on the Vietnam day it was paid, and leaves out older ones', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-09T10:00:00.000Z')); // 17:00 VN on 9 Nov
-    insertRows(raw, 'bookings', [
-      booking({ total_price: 100000, paid_at: '2026-11-08T17:30:00.000Z', created_at: '2026-11-01T00:00:00.000Z' }), // 00:30 VN on 9 Nov
-      booking({ total_price: 50000, paid_at: '2026-11-09T08:00:00.000Z' }),
-      booking({ total_price: 70000, paid_at: '2026-11-02T16:59:00.000Z' }), // 23:59 VN on 2 Nov: outside the 7 days
-      booking({ total_price: 30000, paid_at: '2026-11-02T17:00:00.000Z' }) // 00:00 VN on 3 Nov: the first day
-    ]);
-
-    const { data } = await getRevenue7DaysImpl(db, tables);
-
-    expect(data.map((d) => d.day)).toEqual(['11-03', '11-04', '11-05', '11-06', '11-07', '11-08', '11-09']);
-    expect(data[0].revenue).toBe(30000);
-    expect(data[6].revenue).toBe(150000);
-    expect(data.reduce((total, d) => total + d.revenue, 0)).toBe(180000);
-  });
-
-  it('a row with a broken date does not stop the report', async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-11-09T10:00:00.000Z'));
-    insertRows(raw, 'bookings', [booking({ total_price: 50000, paid_at: '2026-11-09T08:00:00.000Z' })]);
-    raw.exec("UPDATE bookings SET paid_at = 'not a date' WHERE id = 1");
-    insertRows(raw, 'bookings', [booking({ total_price: 20000, paid_at: '2026-11-09T08:00:00.000Z' })]);
-
-    const { data } = await getRevenue7DaysImpl(db, tables);
-
-    // the broken row is not found by the range at all (its text is outside it), the good one is counted
-    expect(data[6].revenue).toBe(20000);
   });
 });

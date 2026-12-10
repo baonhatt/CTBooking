@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AdminLayout from '@/admin/layouts/AdminLayout';
 import DashboardContent from '@/components/admin/content/DashboardContent';
@@ -6,10 +6,12 @@ import { getActionItemsCountApi } from '@/lib/api';
 import {
   getDashboardPeriodMetrics,
   getDashboardRevenueSeries,
+  getDashboardShowtimesToday,
   getDashboardTodayCards,
   type DashboardMetrics,
   type DashboardToday,
-  type RevenueSeries
+  type RevenueSeries,
+  type ShowtimesToday
 } from '@/lib/api/dashboard';
 import type { ActionItemsCount } from '@/components/admin/dashboard/TodayCards';
 import { useBranchOptions } from '@/components/admin/common/BranchFilterSelect';
@@ -23,31 +25,74 @@ import { useStaffStore } from '@/store/staffStore';
 import { useStaffPermission } from '@/hooks/useStaffPermission';
 
 // ============================================================
-// DASHBOARD PAGE: loads the three parts and hands them to DashboardContent
-//   /today    the "Hôm nay" cards: the branch only
+// DASHBOARD PAGE: loads the parts and hands them to DashboardContent
+//   In this file, in order: the constants, the quiet refresh tick, the part loader, the page.
+//   /today, /showtimes-today, action items   the "Hôm nay" row: the branch only; reloads by itself (see below)
 //   /metrics  Top 5, top customers, tickets and orders, visit times: the branch and the "Kỳ xem"
 //   /revenue-series  the revenue chart: the branch and the "Kỳ xem" (staff with the view_revenue right only)
 //   The branch, the mode and the year are remembered in localStorage (dashboardPeriod.ts).
 // ============================================================
 
-/** Runs a load when its inputs change; a newer load makes the answer of an older one be ignored */
+/** How often the "Hôm nay" row reloads by itself while the tab is visible (orders and payments keep coming in) */
+const TODAY_AUTO_REFRESH_MS = 3 * 60 * 1000;
+
+/**
+ * A number that goes up every intervalMs while the tab is visible. A hidden tab skips its ticks; when it is shown
+ * again after a full interval, it ticks at once so the numbers are not old.
+ */
+function useVisibleTick(intervalMs: number) {
+  const [tick, setTick] = useState(0);
+  const lastTickAt = useRef(Date.now());
+
+  useEffect(() => {
+    const fire = () => {
+      lastTickAt.current = Date.now();
+      setTick((previous) => previous + 1);
+    };
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') fire();
+    }, intervalMs);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastTickAt.current >= intervalMs) fire();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [intervalMs]);
+
+  return tick;
+}
+
+/**
+ * Runs a load when its inputs change; a newer load makes the answer of an older one be ignored.
+ * A change of quietKey alone reloads quietly: isLoading stays false, so the cards keep their numbers (no skeleton,
+ * no flicker) until the new ones arrive. updatedAt = when the last answer came.
+ */
 function useDashboardPart<T>(
   partName: string,
   load: (() => Promise<T>) | null,
   inputs: unknown[],
-  onResult: (partName: string, failed: boolean) => void
+  onResult: (partName: string, failed: boolean) => void,
+  quietKey = 0
 ) {
   const [data, setData] = useState<T | null>(null);
   const [isLoading, setIsLoading] = useState(Boolean(load));
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const lastQuietKey = useRef(quietKey);
 
   useEffect(() => {
     if (!load) return;
+    const isQuiet = lastQuietKey.current !== quietKey;
+    lastQuietKey.current = quietKey;
     let isCancelled = false;
-    setIsLoading(true);
+    if (!isQuiet) setIsLoading(true);
     load()
       .then((result) => {
         if (isCancelled) return;
         setData(result);
+        setUpdatedAt(new Date());
         onResult(partName, false);
       })
       .catch((error) => {
@@ -55,15 +100,16 @@ function useDashboardPart<T>(
         if (!isCancelled) onResult(partName, true);
       })
       .finally(() => {
+        // Also after a quiet load: it may have replaced a normal load that was still running
         if (!isCancelled) setIsLoading(false);
       });
     return () => {
       isCancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, inputs);
+  }, [...inputs, quietKey]);
 
-  return { data, isLoading };
+  return { data, isLoading, updatedAt };
 }
 
 export default function DashboardPage() {
@@ -74,6 +120,7 @@ export default function DashboardPage() {
   const canOpenOrders = useStaffPermission('transactions', 'view');
   const canOpenPackages = useStaffPermission('tickets', 'view');
   const canOpenCustomers = useStaffPermission('users', 'view');
+  const canOpenShowtimes = useStaffPermission('showtimes', 'view');
   const [activeTab, setActiveTab] = useState('dashboard');
 
   // ---- The branch and the "Kỳ xem" ----
@@ -105,17 +152,27 @@ export default function DashboardPage() {
   }, []);
 
   const value = periodValue(filters);
+  const todayTick = useVisibleTick(TODAY_AUTO_REFRESH_MS);
   const today = useDashboardPart<DashboardToday>(
     'số liệu hôm nay',
     () => getDashboardTodayCards(filters.branch),
     [refreshKey, filters.branch],
-    markResult
+    markResult,
+    todayTick
+  );
+  const showtimesToday = useDashboardPart<ShowtimesToday>(
+    'lịch chiếu hôm nay',
+    () => getDashboardShowtimesToday(filters.branch),
+    [refreshKey, filters.branch],
+    markResult,
+    todayTick
   );
   const actionItems = useDashboardPart<ActionItemsCount>(
     'việc cần xử lý',
     canOpenOrders ? () => getActionItemsCountApi() : null,
     [refreshKey, canOpenOrders],
-    markResult
+    markResult,
+    todayTick
   );
   const metrics = useDashboardPart<DashboardMetrics>(
     'số liệu theo kỳ',
@@ -160,8 +217,11 @@ export default function DashboardPage() {
         branchesFailed={branchesFailed}
         isSuperAdmin={Boolean(staff?.isSuperAdmin)}
         today={today.data}
+        todayUpdatedAt={today.updatedAt}
         actionItems={actionItems.data}
         isTodayLoading={today.isLoading || actionItems.isLoading}
+        showtimesToday={showtimesToday.data}
+        isShowtimesLoading={showtimesToday.isLoading}
         series={series.data}
         isSeriesLoading={series.isLoading}
         metrics={metrics.data}
@@ -171,6 +231,7 @@ export default function DashboardPage() {
         canOpenOrders={canOpenOrders}
         canOpenPackages={canOpenPackages}
         canOpenCustomers={canOpenCustomers}
+        canOpenShowtimes={canOpenShowtimes}
       />
     </AdminLayout>
   );
