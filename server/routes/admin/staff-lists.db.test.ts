@@ -72,6 +72,30 @@ describe('staff list', () => {
     expect(result.total).toBe(1);
     expect(result.items.map((item: any) => item.id)).toEqual([1]);
   });
+
+  it('keeps the branch and super-admin limits when the search matches an email', async () => {
+    insertRows(raw, 'branches', [{ id: 2, name: 'CN 2', code: 'CN2', created_at: 'x', updated_at: 'x' }]);
+    insertRows(raw, 'staffs', [
+      staff(1, { email: 'an.cn1@example.com', fullname: 'An' }),
+      staff(2, { email: 'an.cn2@example.com', fullname: 'An khac' }),
+      staff(3, { email: 'an.boss@example.com', fullname: 'Boss', is_super_admin: 1 }),
+      staff(4, { email: 'binh@example.com', fullname: 'Binh', deleted_at: '2026-02-01' })
+    ]);
+    insertRows(raw, 'staffBranches', [
+      { staff_id: 1, branch_id: 1 },
+      { staff_id: 2, branch_id: 2 }
+    ]);
+
+    const scoped: any = await listStaffImpl(db, tables, { page: 1, pageSize: 20, q: 'an.', restrictToBranchIds: [1] });
+    expect(scoped.items.map((item: any) => item.id)).toEqual([1]);
+    expect(scoped.total).toBe(1);
+
+    const byBranch: any = await listStaffImpl(db, tables, { page: 1, pageSize: 20, q: 'an', branchId: 2 });
+    expect(byBranch.items.map((item: any) => item.id)).toEqual([2]);
+
+    const byName: any = await listStaffImpl(db, tables, { page: 1, pageSize: 20, q: 'Binh', includeInactive: true });
+    expect(byName.items).toEqual([]);
+  });
 });
 
 describe('deleted staff list', () => {

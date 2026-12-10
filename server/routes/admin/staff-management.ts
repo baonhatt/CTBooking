@@ -71,7 +71,9 @@ export async function listStaffImpl(
   }
 
   if (q) {
-    conditions.push(sql`${staffs.email} LIKE ${'%' + q + '%'} OR ${staffs.fullname} LIKE ${'%' + q + '%'}`);
+    // or() puts the pair in brackets. A bare "a OR b" inside and() let a match on email skip the branch
+    // and super-admin limits below.
+    conditions.push(or(like(staffs.email, `%${q}%`), like(staffs.fullname, `%${q}%`)));
   }
 
   if (roleId) {
