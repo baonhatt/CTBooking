@@ -137,6 +137,7 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Preview: backend `707ab8a0`, admin `7d91eb0c`, web `04b5574e`. Live: backend `7a11e3d8`, admin `5c95be49`, web `b227c0bd`; `main` / `preview` = `d1e00c9f`.
 - Kiểm: trang admin / web khách 200; API mới (`dashboard/showtimes-today`, `tickets/export`, `audit-logs/export`) trả 401 khi chưa đăng nhập; admin live tải trang không lỗi console; bản build admin có đủ biến Cloudinary. Chưa đăng nhập vào admin preview / live để xem giao diện (user tự xem).
 - Quay lại: backend live `f73586aa`, admin live `26be5247`, web live `9037658d` (bản Production trước của cinema-next, `aa56a28`); backend preview `d7389735`.
+- Sau đó (10/12, user đồng ý): ô chọn ở mọi thanh lọc tự rộng theo lựa chọn dài nhất (`ac737e75`, chỉ admin). Đã chọn lựa chọn dài nhất ở từng màn và chụp kiểm ở 1366; 1024 và 375 không tràn ngang. Admin preview `aa8f78a3`, admin live `c2478932`. Quay lại admin: `5c95be49`.
 
 **Dọn dẹp, 08/12:**
 - Đã push docs `3f11dda0` lên `main` / `preview` (chỉ tài liệu).
