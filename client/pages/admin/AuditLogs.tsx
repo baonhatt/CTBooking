@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { request } from '@/lib/api/http';
@@ -6,6 +6,7 @@ import { getAuditLogDetailApi } from '@/lib/api/admin-ops';
 import { formatVnDateTime, EMPTY_VALUE } from '@/lib/format';
 import { getAdminBranchOptions } from '@/lib/api/branches';
 import { describeUserAgent } from '@/lib/user-agent';
+import { cn } from '@/lib/utils';
 import {
   auditChanges,
   auditNote,
@@ -20,23 +21,28 @@ import {
 import AdminLayout from '@/admin/layouts/AdminLayout';
 import { useStaffStore } from '@/store/staffStore';
 import { useNavigate } from 'react-router-dom';
-import { Search, RefreshCw, FilterX, History } from 'lucide-react';
+import { ChevronDown, History, Search, X } from 'lucide-react';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
 import { StatusBadge, type StatusTone } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
-import { VnDateInput } from '@/components/admin/common/VnDateInput';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
+import { RefreshButton } from '@/components/admin/common/RefreshButton';
+import { useListFilters } from '@/components/admin/common/useListFilters';
+import { AdminFilterBar, DateRangeFilter, FilterGroup, FilterSearch, FilterSelect } from '@/components/admin/common/AdminFilterBar';
 import {
-  ADMIN_BTN_PRIMARY,
-  ADMIN_BTN_OUTLINE,
   ADMIN_CARD,
   ADMIN_TABLE_HEAD,
   ADMIN_TH,
   ADMIN_TEXT
 } from '@/components/admin/common/adminTokens';
+
+// "Nhật ký hoạt động". In this file, in order:
+//   constants (filters, action and record names), StaffPicker and ActionSelect (the two filters the shared bar has no
+//   control for), then the page: filters in the address bar, the list, the detail of one line.
+// Other screens link here with ?staff=<id>&module=&action=&from=&to=&q= (the staff detail opens ?staff=<id>).
 
 /** One line of the list. The saved values are loaded when the detail opens (AuditLogDetail). */
 interface AuditLog {
@@ -63,11 +69,32 @@ interface AuditLogDetail {
   newValues?: string | null;
 }
 
-interface Staff {
+interface StaffChoice {
   id: number;
   email: string;
   fullname: string;
+  isActive?: boolean;
 }
+
+// ==== CONSTANTS ====
+// The filters with their "show everything" value; they live in the address bar
+export const AUDIT_LOG_FILTER_DEFAULTS = {
+  q: '',
+  // staff id
+  staff: '',
+  // entity type (ENTITY_LABELS key)
+  module: '',
+  // ACTION_LABELS key
+  action: '',
+  // yyyy-mm-dd, Vietnam days, both included
+  from: '',
+  to: ''
+};
+
+const PAGE_SIZE = 20; // rows per page when the address has none
+const PAGE_SIZE_OPTIONS = [20, 50, 100];
+// The staff picker reads at most this many staff (the server's page cap)
+const STAFF_PICKER_LIMIT = 100;
 
 const ACTION_LABELS: Record<string, string> = {
   login: 'Đăng nhập',
@@ -99,6 +126,28 @@ const ACTION_LABELS: Record<string, string> = {
   unmatched_transfer_ignored: 'Bỏ qua chuyển khoản',
   action_item_resolved: 'Đã xử lý'
 };
+
+// The "Hành động" filter, grouped so the 28 actions are easy to find. Every ACTION_LABELS key is in one group.
+const ACTION_GROUPS: Array<{ label: string; actions: string[] }> = [
+  { label: 'Thêm, sửa, xóa', actions: ['create', 'update', 'delete', 'restore', 'archive', 'copy', 'seed'] },
+  {
+    label: 'Tài khoản & đăng nhập',
+    actions: ['login', 'force_logout', 'change_password', 'force_change_password', 'update_profile', 'reset_password', 'lock', 'unlock']
+  },
+  { label: 'Vé & đơn hàng', actions: ['check_in', 'force_checkin', 'confirm_payment', 'cancel_payment', 'resend_booking_email', 'free_order_paid'] },
+  {
+    label: 'Chuyển khoản',
+    actions: [
+      'sepay_duplicate',
+      'sepay_insufficient',
+      'sepay_overpaid',
+      'sepay_late_payment',
+      'unmatched_transfer_matched',
+      'unmatched_transfer_ignored',
+      'action_item_resolved'
+    ]
+  }
+];
 
 // Badge colour of each action (same five tones as every other status in the admin)
 const ACTION_TONES: Record<string, StatusTone> = {
@@ -150,32 +199,190 @@ const ENTITY_LABELS: Record<string, string> = {
   email_log: 'Email gửi lỗi'
 };
 
-const FILTER_SELECT_CLASS =
-  'h-10 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-600/20';
+const ENTITY_OPTIONS = [
+  { value: '', label: 'Mọi đối tượng' },
+  ...Object.entries(ENTITY_LABELS).map(([value, label]) => ({ value, label }))
+];
 
-// The text field of the date filters, inside the "Từ ... Đến" box (as on the "Đơn hàng" screen)
-const DATE_INPUT_CLASS = 'h-7 rounded-lg border-0 bg-white pl-2 text-xs shadow-sm';
+// The look of FilterSelect (AdminFilterBar.tsx), for the two filters built here
+const PICKER_BASE =
+  'h-10 truncate rounded-xl border px-3 text-sm shadow-sm outline-none transition-colors focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 disabled:cursor-not-allowed disabled:opacity-60';
+const PICKER_IDLE = 'border-slate-200 bg-white text-slate-700';
+const PICKER_ACTIVE = 'border-blue-300 bg-blue-50 font-medium text-blue-800';
+
+// Lower case without Vietnamese accents, so "hung" finds "Hưng"
+function plain_text(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+}
+
+// ==== STAFF PICKER ====
+// A select you can type in: the list of staff narrows to the names or emails that match. Locked staff are listed
+// too (marked), their past actions stay in the log. FilterSelect cannot search, hence this control.
+interface StaffPickerProps {
+  value: string;
+  onChange: (value: string) => void;
+  staff: StaffChoice[];
+  loading?: boolean;
+  failed?: boolean;
+  // Name to show when the chosen staff member is not in the list (more than STAFF_PICKER_LIMIT staff)
+  fallbackName?: string;
+}
+
+function StaffPicker({ value, onChange, staff, loading, failed, fallbackName }: StaffPickerProps) {
+  const [open, set_open] = useState(false);
+  const [text, set_text] = useState('');
+  const box = useRef<HTMLDivElement>(null);
+
+  // Close on a click outside
+  useEffect(() => {
+    if (!open) return;
+    const close_outside = (event: MouseEvent) => {
+      if (box.current && !box.current.contains(event.target as Node)) set_open(false);
+    };
+    document.addEventListener('mousedown', close_outside);
+    return () => document.removeEventListener('mousedown', close_outside);
+  }, [open]);
+
+  const chosen = staff.find((person) => String(person.id) === value);
+  const chosen_name = value ? chosen?.fullname || fallbackName : '';
+  // A staff member chosen from a link keeps their name on the button even when the list could not load
+  const button_label = chosen_name
+    ? chosen_name
+    : loading
+      ? 'Đang tải nhân viên…'
+      : failed
+        ? 'Không tải được nhân viên'
+        : value
+          ? 'Nhân viên đã chọn'
+          : 'Mọi nhân viên';
+
+  const needle = plain_text(text.trim());
+  const matches = needle
+    ? staff.filter((person) => plain_text(`${person.fullname} ${person.email}`).includes(needle))
+    : staff;
+
+  const pick = (next: string) => {
+    onChange(next);
+    set_open(false);
+    set_text('');
+  };
+
+  const renderOption = (person: StaffChoice) => (
+    <li key={person.id}>
+      <button
+        type="button"
+        onClick={() => pick(String(person.id))}
+        className={cn(
+          'flex w-full flex-col items-start rounded-lg px-3 py-1.5 text-left hover:bg-slate-100',
+          String(person.id) === value && 'bg-blue-50'
+        )}
+      >
+        <span className="text-sm font-medium text-slate-800">
+          {person.fullname}
+          {person.isActive === false && <span className="ml-1.5 text-xs font-normal text-red-600">(đã khóa)</span>}
+        </span>
+        <span className="text-xs text-slate-500">{person.email}</span>
+      </button>
+    </li>
+  );
+
+  return (
+    <div ref={box} className="relative" onKeyDown={(event) => event.key === 'Escape' && set_open(false)}>
+      <button
+        type="button"
+        aria-label="Nhân viên"
+        aria-expanded={open}
+        title={value ? `Nhân viên: ${button_label}` : 'Nhân viên'}
+        disabled={loading || failed}
+        onClick={() => set_open((shown) => !shown)}
+        className={cn(PICKER_BASE, 'inline-flex w-52 items-center justify-between gap-2 text-left', value ? PICKER_ACTIVE : PICKER_IDLE)}
+      >
+        <span className="truncate">{button_label}</span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+      </button>
+      {open && (
+        <div className={cn(ADMIN_CARD, 'absolute left-0 top-11 z-30 w-72 max-w-[calc(100vw-2rem)] p-2 shadow-lg')}>
+          <div className="relative mb-2">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              autoFocus
+              value={text}
+              onChange={(event) => set_text(event.target.value)}
+              placeholder="Tên hoặc email nhân viên"
+              aria-label="Tìm nhân viên"
+              className="h-9 w-full rounded-lg border border-slate-200 pl-8 pr-2 text-sm outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
+            />
+          </div>
+          <ul className="max-h-72 overflow-y-auto">
+            <li>
+              <button
+                type="button"
+                onClick={() => pick('')}
+                className={cn('w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-100', !value && 'bg-blue-50 font-medium')}
+              >
+                Mọi nhân viên
+              </button>
+            </li>
+            {matches.map(renderOption)}
+            {matches.length === 0 && <li className="px-3 py-2 text-sm text-slate-500">Không có nhân viên khớp</li>}
+          </ul>
+          {value && (
+            <button
+              type="button"
+              onClick={() => pick('')}
+              className="mt-1 inline-flex items-center gap-1 px-3 py-1 text-xs font-medium text-blue-700 hover:underline"
+            >
+              <X className="h-3 w-3" /> Bỏ chọn nhân viên
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==== ACTION SELECT ====
+// FilterSelect with the actions in groups (FilterSelect has no option groups)
+function ActionSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <select
+      value={value}
+      aria-label="Hành động"
+      title={value ? `Hành động: ${ACTION_LABELS[value] || value}` : 'Hành động'}
+      onChange={(event) => onChange(event.target.value)}
+      className={cn(PICKER_BASE, 'w-44 pr-8', value ? PICKER_ACTIVE : PICKER_IDLE)}
+    >
+      <option value="">Mọi hành động</option>
+      {ACTION_GROUPS.map((group) => (
+        <optgroup key={group.label} label={group.label}>
+          {group.actions.map((action) => (
+            <option key={action} value={action}>
+              {ACTION_LABELS[action]}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
 
 export default function AuditLogsPage() {
   const navigate = useNavigate();
   const staff = useStaffStore((state) => state.staff);
   const clearStaff = useStaffStore((state) => state.clearStaff);
   const [activeTab, setActiveTab] = useState('audit-logs');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-  const [search, setSearch] = useState('');
-  const [localSearch, setLocalSearch] = useState('');
-
-  const handleSearchAudit = (e?: FormEvent) => {
-    if (e) e.preventDefault();
-    setSearch(localSearch);
-    setPage(1);
-  };
-  const [filterStaff, setFilterStaff] = useState('');
-  const [filterAction, setFilterAction] = useState('');
-  const [filterEntityType, setFilterEntityType] = useState('');
-  const [filterFromDate, setFilterFromDate] = useState('');
-  const [filterToDate, setFilterToDate] = useState('');
+  const list = useListFilters({
+    key: 'audit_logs',
+    defaults: AUDIT_LOG_FILTER_DEFAULTS,
+    remember: ['module', 'action'],
+    pageSize: PAGE_SIZE
+  });
+  const { filters, setFilter, setFilters, page, pageSize } = list;
   const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
   const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false);
 
@@ -190,36 +397,28 @@ export default function AuditLogsPage() {
     enabled: isDetailDialogOpen && !!selectedLog
   });
 
-  // Fetch audit logs
+  // Fetch audit logs (the old rows stay on screen while the next page loads)
   const {
     data: logsData,
     isFetching: logsLoading,
+    isPending: logsFirstLoad,
     isError: logsFailed,
     refetch: refetchLogs
   } = useQuery({
-    queryKey: [
-      'audit-logs',
-      page,
-      pageSize,
-      search,
-      filterStaff,
-      filterAction,
-      filterEntityType,
-      filterFromDate,
-      filterToDate
-    ],
+    queryKey: ['audit-logs', page, pageSize, filters],
+    placeholderData: (previous) => previous,
     queryFn: async () => {
       const params = new URLSearchParams({
         page: String(page),
         pageSize: String(pageSize)
       });
-      if (search) params.append('search', search);
-      if (filterStaff && filterStaff !== 'all') params.append('staffId', filterStaff);
-      if (filterAction && filterAction !== 'all') params.append('action', filterAction);
-      if (filterEntityType && filterEntityType !== 'all') params.append('module', filterEntityType);
+      if (filters.q) params.append('search', filters.q);
+      if (filters.staff) params.append('staffId', filters.staff);
+      if (filters.action) params.append('action', filters.action);
+      if (filters.module) params.append('module', filters.module);
       // whole Vietnam days: "Đến 30/11" includes the lines of the 30th
-      if (filterFromDate) params.append('from', vnDayBoundIso(filterFromDate, 'start'));
-      if (filterToDate) params.append('to', vnDayBoundIso(filterToDate, 'end'));
+      if (filters.from) params.append('from', vnDayBoundIso(filters.from, 'start'));
+      if (filters.to) params.append('to', vnDayBoundIso(filters.to, 'end'));
       return request(`/api/admin/audit-logs?${params}`);
     }
   });
@@ -235,12 +434,15 @@ export default function AuditLogsPage() {
   );
   const [showRawValues, setShowRawValues] = useState(false);
 
-  // Fetch staff list for filter
-  const { data: staffData } = useQuery({
-    queryKey: ['staff-filter'],
-    queryFn: async () => {
-      return request('/api/admin/staff?pageSize=100');
-    }
+  // Staff for the "Nhân viên" filter, locked ones included (their past actions are in the log)
+  const {
+    data: staffData,
+    isPending: staffLoading,
+    isError: staffFailed
+  } = useQuery({
+    queryKey: ['audit-staff-filter'],
+    queryFn: async () => request(`/api/admin/staff?pageSize=${STAFF_PICKER_LIMIT}&includeInactive=true`),
+    staleTime: 5 * 60 * 1000
   });
 
   // Vietnam time, same format as the other admin screens
@@ -261,135 +463,57 @@ export default function AuditLogsPage() {
     setIsDetailDialogOpen(true);
   };
 
-  // "Bỏ lọc" (toolbar and empty list): the search and every filter back to "show everything"
-  const clearFilters = () => {
-    setLocalSearch('');
-    setSearch('');
-    setPage(1);
-    setFilterStaff('');
-    setFilterAction('');
-    setFilterEntityType('');
-    setFilterFromDate('');
-    setFilterToDate('');
-  };
-
   const logs: AuditLog[] = (logsData as any)?.items || [];
   const total = (logsData as any)?.total || 0;
   const totalPages = Math.ceil(total / pageSize);
-  const staffList = (staffData as any)?.items || [];
+  const staffList: StaffChoice[] = (staffData as any)?.items || [];
+  // The chosen staff member's name from the lines, when the picker list does not hold them
+  const chosenStaffName = useMemo(
+    () => logs.find((log) => String(log.staffId) === filters.staff)?.staffFullname || '',
+    [logs, filters.staff]
+  );
 
   const handleLogout = () => {
     clearStaff();
     navigate('/login');
   };
 
-  const hasFilter = Boolean(search || filterStaff || filterAction || filterEntityType || filterFromDate || filterToDate);
+  // A date range is one filter, whether one or both ends are set
+  const filterCount = [filters.q, filters.staff, filters.module, filters.action, filters.from || filters.to].filter(Boolean).length;
+  const hasFilter = filterCount > 0;
 
   const renderActionBadge = (action: string) => (
     <StatusBadge tone={ACTION_TONES[action] || 'neutral'}>{ACTION_LABELS[action] || action}</StatusBadge>
   );
 
-  // TOOLBAR
+  // TOOLBAR: search | staff | record | action, then the dates on a second line
   const renderToolbar = () => (
-    <div className={`${ADMIN_CARD} flex flex-col items-start justify-between gap-4 p-4 xl:flex-row xl:items-center`}>
-      <form onSubmit={handleSearchAudit} className="flex w-full gap-2 xl:w-auto">
-        <div className="relative w-[320px]">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            aria-label="Tìm theo tên nhân viên hoặc hành động"
-            placeholder="Tìm theo tên nhân viên hoặc hành động..."
-            value={localSearch}
-            onChange={(e) => setLocalSearch(e.target.value)}
-            className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm outline-none transition-all focus:bg-white focus:ring-2 focus:ring-blue-600/20"
-          />
-        </div>
-        <button type="submit" className={`${ADMIN_BTN_PRIMARY} inline-flex shrink-0 items-center gap-2`}>
-          <Search className="h-4 w-4" />
-          {ADMIN_TEXT.search}
-        </button>
-      </form>
-
-      <div className="flex w-full flex-wrap items-center justify-start gap-2 xl:w-auto xl:justify-end">
-        <select
-          value={filterStaff}
-          aria-label="Lọc theo nhân viên"
-          onChange={(e) => setFilterStaff(e.target.value)}
-          className={`${FILTER_SELECT_CLASS} min-w-[140px]`}
-        >
-          <option value="">Tất cả nhân viên</option>
-          {staffList.map((staffItem: Staff) => (
-            <option key={staffItem.id} value={String(staffItem.id)}>
-              {staffItem.fullname}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={filterAction}
-          aria-label="Lọc theo hành động"
-          onChange={(e) => setFilterAction(e.target.value)}
-          className={`${FILTER_SELECT_CLASS} min-w-[140px]`}
-        >
-          <option value="">Tất cả hành động</option>
-          {Object.entries(ACTION_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={filterEntityType}
-          aria-label="Lọc theo đối tượng"
-          onChange={(e) => setFilterEntityType(e.target.value)}
-          className={`${FILTER_SELECT_CLASS} min-w-[140px]`}
-        >
-          <option value="">Tất cả đối tượng</option>
-          {Object.entries(ENTITY_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-
-        {/* Date range: one box, so the two dates stay side by side (on a phone the fields narrow instead of wrapping) */}
-        <div className="flex h-10 max-w-full items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
-          <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-slate-400">Từ</span>
-          <VnDateInput
-            value={filterFromDate}
-            onChange={setFilterFromDate}
-            className="w-32 min-w-0"
-            inputClassName={DATE_INPUT_CLASS}
-            aria-label="Từ ngày"
-          />
-          <span className="shrink-0 text-slate-300">—</span>
-          <span className="shrink-0 whitespace-nowrap text-[11px] font-medium text-slate-400">Đến</span>
-          <VnDateInput
-            value={filterToDate}
-            onChange={setFilterToDate}
-            className="w-32 min-w-0"
-            inputClassName={DATE_INPUT_CLASS}
-            aria-label="Đến ngày"
-          />
-        </div>
-
-        {hasFilter && (
-          <button type="button" onClick={clearFilters} className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}>
-            <FilterX className="h-4 w-4" /> Bỏ lọc
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => refetchLogs()}
-          className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}
-        >
-          <RefreshCw className={`h-4 w-4 ${logsLoading ? 'animate-spin' : ''}`} />
-          {ADMIN_TEXT.refresh}
-        </button>
-      </div>
-    </div>
+    <AdminFilterBar
+      summary={`${total} bản ghi`}
+      activeCount={filterCount}
+      onClear={list.clear}
+      secondRow={
+        <DateRangeFilter label="Thời gian" from={filters.from} to={filters.to} onChange={(from, to) => setFilters({ from, to })} />
+      }
+    >
+      <FilterSearch
+        value={filters.q}
+        onSearch={(text) => setFilter('q', text)}
+        placeholder="Tên, email nhân viên hoặc nội dung ghi lại"
+      />
+      <StaffPicker
+        value={filters.staff}
+        onChange={(value) => setFilter('staff', value)}
+        staff={staffList}
+        loading={staffLoading}
+        failed={staffFailed}
+        fallbackName={chosenStaffName}
+      />
+      <FilterGroup>
+        <FilterSelect label="Đối tượng" value={filters.module} onChange={(value) => setFilter('module', value)} options={ENTITY_OPTIONS} />
+        <ActionSelect value={filters.action} onChange={(value) => setFilter('action', value)} />
+      </FilterGroup>
+    </AdminFilterBar>
   );
 
   // TABLE: the IP and the raw browser text stay in the detail; the list names the device in words.
@@ -417,16 +541,16 @@ export default function AuditLogsPage() {
   );
 
   const renderTable = () => {
-    if (logsLoading) return <TableSkeleton rows={6} />;
+    if (logsFirstLoad) return <TableSkeleton rows={6} />;
     if (logs.length === 0) {
       return hasFilter ? (
-        <EmptyState title="Không có bản ghi khớp bộ lọc" action={<ClearFiltersButton onClick={clearFilters} />} />
+        <EmptyState title="Không có bản ghi khớp bộ lọc" action={<ClearFiltersButton onClick={list.clear} />} />
       ) : (
         <EmptyState title="Chưa có bản ghi nào" />
       );
     }
     return (
-      <Table>
+      <Table className="[&_td]:px-3 [&_th]:px-3" /* tighter cells: every column fits the card at 1366 */>
         <TableHeader className={ADMIN_TABLE_HEAD}>
           <TableRow className="border-none hover:bg-transparent">
             <TableHead className={`${ADMIN_TH} py-3`}>Thời gian</TableHead>
@@ -437,32 +561,10 @@ export default function AuditLogsPage() {
             <TableHead className={`${ADMIN_TH} sticky right-0 bg-slate-50 py-3 pr-4 text-right`}>Xem</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>{logs.map(renderLogRow)}</TableBody>
+        <TableBody className={cn(logsLoading && 'opacity-60 transition-opacity')}>{logs.map(renderLogRow)}</TableBody>
       </Table>
     );
   };
-
-  // PAGINATION
-  const renderPaginationLabel = () => (
-    <span className="flex items-center gap-3">
-      <span>{total} bản ghi</span>
-      <select
-        value={pageSize}
-        aria-label="Số bản ghi mỗi trang"
-        onChange={(e) => {
-          setPageSize(Number(e.target.value));
-          setPage(1);
-        }}
-        className="h-8 cursor-pointer rounded-lg border border-slate-200 bg-white px-2 text-xs outline-none"
-      >
-        {[20, 50, 100].map((size) => (
-          <option key={size} value={size}>
-            {size} / trang
-          </option>
-        ))}
-      </select>
-    </span>
-  );
 
   // DETAIL MODAL
   // "Chrome 148 trên Windows 10"; the raw User-Agent stays folded under "Chi tiết kỹ thuật" for a technical check
@@ -627,7 +729,11 @@ export default function AuditLogsPage() {
       handleLogout={handleLogout}
     >
       <div className="space-y-4">
-        <PageHeader title="Nhật ký hoạt động" description={`Tổng cộng ${total} bản ghi`} />
+        <PageHeader
+          title="Nhật ký hoạt động"
+          description={`Tổng cộng ${total} bản ghi`}
+          actions={<RefreshButton onClick={() => refetchLogs()} loading={logsLoading} />}
+        />
 
         {renderToolbar()}
 
@@ -642,7 +748,15 @@ export default function AuditLogsPage() {
 
         <div className={`${ADMIN_CARD} overflow-hidden`}>{renderTable()}</div>
 
-        <AdminPagination page={page} totalPages={totalPages || 1} onPageChange={setPage} totalLabel={renderPaginationLabel()} />
+        <AdminPagination
+          page={page}
+          totalPages={totalPages || 1}
+          onPageChange={list.setPage}
+          totalLabel={`${total} bản ghi`}
+          pageSize={pageSize}
+          onPageSizeChange={list.setPageSize}
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
+        />
 
         <AdminDialog
           open={isDetailDialogOpen}

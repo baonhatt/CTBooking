@@ -96,6 +96,51 @@ describe('staff list', () => {
     const byName: any = await listStaffImpl(db, tables, { page: 1, pageSize: 20, q: 'Binh', includeInactive: true });
     expect(byName.items).toEqual([]);
   });
+
+  it('searches the phone number too, with the spaces around the text left out', async () => {
+    insertRows(raw, 'staffs', [staff(1, { phone: '0901234567' }), staff(2, { phone: '0907654321' })]);
+
+    const result: any = await listStaffImpl(db, tables, { page: 1, pageSize: 20, q: '  0907654 ' });
+
+    expect(result.items.map((item: any) => item.id)).toEqual([2]);
+    expect(result.total).toBe(1);
+  });
+
+  it('filters by status: active, locked, not yet changed the given password', async () => {
+    insertRows(raw, 'staffs', [
+      staff(1),
+      staff(2, { is_active: 0 }),
+      staff(3, { force_password_change: 1 }),
+      // locked and never changed the password: listed as locked only
+      staff(4, { is_active: 0, force_password_change: 1 }),
+      staff(5, { deleted_at: '2026-02-01', is_active: 0 })
+    ]);
+    const ids = async (status: string) =>
+      ((await listStaffImpl(db, tables, { page: 1, pageSize: 20, status, sort: 'createdAt', dir: 'asc' })) as any).items.map((item: any) => item.id);
+
+    expect(await ids('active')).toEqual([1, 3]);
+    expect(await ids('inactive')).toEqual([2, 4]);
+    expect(await ids('must_change_password')).toEqual([3]);
+    // No status: as before, the locked staff only with includeInactive
+    expect(await ids('')).toEqual([1, 3]);
+    const all: any = await listStaffImpl(db, tables, { page: 1, pageSize: 20, includeInactive: true });
+    expect(all.total).toBe(4);
+  });
+
+  it('sorts by last sign-in and by name', async () => {
+    insertRows(raw, 'staffs', [
+      staff(1, { fullname: 'Cuong', last_login_at: '2026-03-01T00:00:00.000Z' }),
+      staff(2, { fullname: 'An', last_login_at: '2026-03-05T00:00:00.000Z' }),
+      staff(3, { fullname: 'Binh' })
+    ]);
+    const ids = async (sort: string, dir: string) =>
+      ((await listStaffImpl(db, tables, { page: 1, pageSize: 20, sort, dir })) as any).items.map((item: any) => item.id);
+
+    expect(await ids('lastLoginAt', 'desc')).toEqual([2, 1, 3]);
+    expect(await ids('fullname', 'asc')).toEqual([2, 3, 1]);
+    // An unknown column sorts by the account date
+    expect(await ids('password', 'desc')).toEqual([3, 2, 1]);
+  });
 });
 
 describe('deleted staff list', () => {
@@ -116,9 +161,33 @@ describe('deleted staff list', () => {
         phone: null,
         deleted_at: '2026-02-01T00:00:00.000Z',
         deleted_by_staff_name: 'Staff 1',
+        roles: ['Thu ngân', 'Quản lý'],
         role: 'Thu ngân, Quản lý'
       }
     ]);
+  });
+
+  it('searches the trimmed text in name, email and phone, and filters by branch', async () => {
+    insertRows(raw, 'branches', [{ id: 2, name: 'CN 2', code: 'CN2', created_at: 'x', updated_at: 'x' }]);
+    insertRows(raw, 'staffs', [
+      staff(1, { deleted_at: '2026-02-01T00:00:00.000Z', phone: '0901111111' }),
+      staff(2, { deleted_at: '2026-02-02T00:00:00.000Z', phone: '0902222222' })
+    ]);
+    insertRows(raw, 'staffBranches', [
+      { staff_id: 1, branch_id: 1 },
+      { staff_id: 2, branch_id: 2 }
+    ]);
+
+    const byPhone: any = await listDeletedStaffImpl(db, tables, { page: 1, pageSize: 10, search: '  0902222  ' });
+    expect(byPhone.items.map((item: any) => item.id)).toEqual([2]);
+
+    const byBranch: any = await listDeletedStaffImpl(db, tables, { page: 1, pageSize: 10, branchId: 1 });
+    expect(byBranch.items.map((item: any) => item.id)).toEqual([1]);
+    expect(byBranch.total).toBe(1);
+
+    // A branch outside the caller's own still shows nobody
+    const outside: any = await listDeletedStaffImpl(db, tables, { page: 1, pageSize: 10, branchId: 2 }, [1]);
+    expect(outside.items).toEqual([]);
   });
 
   it('gives no role text to a staff member without roles', async () => {

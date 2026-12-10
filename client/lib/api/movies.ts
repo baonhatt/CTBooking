@@ -14,6 +14,8 @@ export type AdminMovieListItem = {
   is_active: boolean;
   all_branches: boolean;
   branch_ids: number[];
+  /** How many active packages sell this movie ("Gói đang bán") */
+  package_count?: number;
 };
 
 export async function getMoviesAdmin(options?: {
@@ -24,6 +26,8 @@ export async function getMoviesAdmin(options?: {
   dir?: 'asc' | 'desc';
   status?: 'all' | 'active' | 'inactive';
   branch_id?: number | 'all' | null;
+  /** "Gói vé" filter: none = no package sells the movie, some = at least one does */
+  packages?: 'all' | 'none' | 'some';
   /** Picker mode: also open to showtime and ticket package staff, and allows bigger pages. */
   picker?: boolean;
   signal?: AbortSignal;
@@ -36,6 +40,7 @@ export async function getMoviesAdmin(options?: {
   if (options?.dir) params.set('dir', options.dir);
   if (options?.status) params.set('status', options.status);
   if (options?.branch_id) params.set('branch_id', String(options.branch_id));
+  if (options?.packages && options.packages !== 'all') params.set('packages', options.packages);
   if (options?.picker) params.set('picker', '1');
   const path = `/api/admin/movies${params.toString() ? `?${params.toString()}` : ''}`;
   return request<{
@@ -160,6 +165,27 @@ export async function updateMovieStatus(id: number, isActive: boolean) {
     method: 'POST',
     body: JSON.stringify({ is_active: isActive })
   });
+}
+
+/** The deleted-movies list (GET /api/admin/deleted/movies): search by title, branch, sort by title or deletion time. */
+export async function getDeletedMovies(options: {
+  page: number;
+  pageSize: number;
+  search?: string;
+  branch_id?: number | null;
+  sort?: 'name' | 'deleted_at';
+  dir?: 'asc' | 'desc';
+}) {
+  const params = new URLSearchParams({ page: String(options.page), pageSize: String(options.pageSize) });
+  if (options.search) params.set('search', options.search);
+  if (options.branch_id) params.set('branch_id', String(options.branch_id));
+  if (options.sort) params.set('sort', options.sort);
+  if (options.dir) params.set('dir', options.dir);
+  return request<{ items: any[]; total: number; page: number; pageSize: number }>(`/api/admin/deleted/movies?${params}`);
+}
+
+export async function restoreMovieApi(id: number) {
+  return request<{ ok: boolean }>(`/api/admin/movies/${id}/restore`, { method: 'POST' });
 }
 
 export type { Movie, MoviesResponse };

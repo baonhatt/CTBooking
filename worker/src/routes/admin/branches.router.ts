@@ -60,6 +60,11 @@ branchesRouter.get('/api/admin/branches', requireStaffAuth, requirePermission('b
     const q = String(c.req.query('q') || '');
 
     const includeInactive = c.req.query('includeInactive') === 'true';
+    // Filters of the branch list: "Trạng thái" (active / inactive), "Mở cửa" (open / closed), column sort
+    const status = String(c.req.query('status') || '');
+    const open = String(c.req.query('open') || '');
+    const sort = String(c.req.query('sort') || '');
+    const dir = c.req.query('dir') === 'desc' ? 'desc' : 'asc';
 
     const db = drizzle(c.env.cinema_db, { schema });
 
@@ -71,7 +76,7 @@ branchesRouter.get('/api/admin/branches', requireStaffAuth, requirePermission('b
         ticket_packages: schema.ticket_packages,
         bookings: schema.bookings
       },
-      { page, pageSize, q, includeInactive, restrictToBranchIds: getRestrictBranchIds(c) }
+      { page, pageSize, q, includeInactive, status, open, sort, dir, restrictToBranchIds: getRestrictBranchIds(c) }
     );
 
     return c.json(r);

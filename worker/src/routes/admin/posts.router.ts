@@ -65,14 +65,19 @@ postsRouter.get('/api/admin/posts', requireStaffAuth, requirePermission('posts',
   try {
     // The page size is capped at 100 and a bad page number becomes 1
     const { page, pageSize } = clampPage(c.req.query('page'), c.req.query('pageSize'), { defaultPageSize: 10 });
-    const q = String(c.req.query('q') || '');
+    const q = String(c.req.query('q') || '').trim();
     const status = String(c.req.query('status') || 'all');
+    const branchNumber = Number(c.req.query('branch_id'));
+    const branch_id = Number.isInteger(branchNumber) && branchNumber > 0 ? branchNumber : null;
+    const featured = String(c.req.query('featured') || '');
+    const sort = String(c.req.query('sort') || '');
+    const dir = String(c.req.query('dir') || '').toLowerCase() === 'asc' ? 'asc' : 'desc';
     const db = drizzle(c.env.cinema_db, { schema });
 
     const r = await listPostsImpl(
       db,
       { posts: schema.posts, auditLogs: schema.auditLogs },
-      { page, pageSize, q, status, withStaffNames: true, restrictToBranchIds: getRestrictBranchIds(c) }
+      { page, pageSize, q, status, branch_id, featured, sort, dir, withStaffNames: true, restrictToBranchIds: getRestrictBranchIds(c) }
     );
 
     // The posts table has no cover_image: the picture of a post is featured_image

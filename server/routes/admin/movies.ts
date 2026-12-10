@@ -407,8 +407,10 @@ export async function listDeletedMoviesImpl(
   const { page = 1, pageSize = 10, search = '', sort, dir, branch_id, restrictToBranchIds = null } = options;
 
   const conditions = [];
-  if (search) {
-    conditions.push(like(movies.title, `%${search}%`));
+  // Spaces around the search text never hide a movie
+  const searchText = String(search || '').trim();
+  if (searchText) {
+    conditions.push(like(movies.title, `%${searchText}%`));
   }
   if (branch_id) {
     conditions.push(sqlServesBranch('movie', branch_id));
@@ -456,6 +458,9 @@ export async function listDeletedMoviesImpl(
 }
 
 export type AdminMovieListStatus = 'all' | 'active' | 'inactive';
+
+/** "Gói vé" filter of the Movies screen: every movie, only movies no package sells, only movies some package sells. */
+export type AdminMovieListPackages = 'all' | 'none' | 'some';
 
 /**
  * The packages a customer can buy movies with: active, not deleted, not VR, with their branches and selected movies,
@@ -511,11 +516,13 @@ export async function listAdminMoviesImpl(
     dir?: 'asc' | 'desc';
     status?: AdminMovieListStatus;
     branch_id?: number | null;
+    // 'none' / 'some': only movies with no package / with a package selling them (package_count)
+    packages?: AdminMovieListPackages;
     restrictToBranchIds?: number[] | null;
   }
 ) {
   const { movies } = tables;
-  const { page, pageSize, q = '', sort = 'updated_at', dir = 'desc', status = 'all', branch_id = null } = options;
+  const { page, pageSize, q = '', sort = 'updated_at', dir = 'desc', status = 'all', branch_id = null, packages = 'all' } = options;
   const restrictToBranchIds = options.restrictToBranchIds ?? null;
 
   const conditions: any[] = [isNull(movies.deleted_at)];
@@ -539,18 +546,24 @@ export async function listAdminMoviesImpl(
   const sortColumn = sortColumns[sort] || movies.updated_at;
   const order = dir === 'asc' ? asc(sortColumn) : desc(sortColumn);
 
+  const listColumns = {
+    id: movies.id,
+    title: movies.title,
+    release_date: movies.release_date,
+    duration_min: movies.duration_min,
+    cover_image: movies.cover_image,
+    updated_at: movies.updated_at,
+    rating: movies.rating,
+    is_active: movies.is_active,
+    all_branches: movies.all_branches
+  };
+
+  if (packages === 'none' || packages === 'some') {
+    return listMoviesByPackageCount(anyDb, { movies, listColumns, whereClause, order, page, pageSize, packages, restrictToBranchIds });
+  }
+
   const rows = await anyDb
-    .select({
-      id: movies.id,
-      title: movies.title,
-      release_date: movies.release_date,
-      duration_min: movies.duration_min,
-      cover_image: movies.cover_image,
-      updated_at: movies.updated_at,
-      rating: movies.rating,
-      is_active: movies.is_active,
-      all_branches: movies.all_branches
-    })
+    .select(listColumns)
     .from(movies)
     .where(whereClause)
     .orderBy(order, desc(movies.id))
@@ -567,6 +580,56 @@ export async function listAdminMoviesImpl(
   const items = await withMovieGenres(anyDb, counted);
 
   return { items, page, pageSize, total: Number(countResult?.count || 0) };
+}
+
+/**
+ * The movie list filtered by "Gói vé" (no package sells it / some package does). package_count is worked out in code,
+ * not in SQL, so every matching movie is read (only the list columns; a cinema has a few hundred movies at most),
+ * counted, filtered, then cut to the page. The branch links are read in one query without an id list, so the query
+ * never runs into D1's limit of 100 bound values.
+ */
+async function listMoviesByPackageCount(
+  anyDb: any,
+  args: {
+    movies: any;
+    listColumns: Record<string, any>;
+    whereClause: any;
+    order: any;
+    page: number;
+    pageSize: number;
+    packages: 'none' | 'some';
+    restrictToBranchIds: number[] | null;
+  }
+) {
+  const { movies, listColumns, whereClause, order, page, pageSize, packages, restrictToBranchIds } = args;
+  const rows = await anyDb.select(listColumns).from(movies).where(whereClause).orderBy(order, desc(movies.id));
+
+  const links = rows.length > 0
+    ? await anyDb.select({ movie_id: schema.movie_branches.movie_id, branch_id: schema.movie_branches.branch_id }).from(schema.movie_branches)
+    : [];
+  const branchIdsByMovie = new Map<number, number[]>();
+  for (const link of links) {
+    const list = branchIdsByMovie.get(Number(link.movie_id)) || [];
+    list.push(Number(link.branch_id));
+    branchIdsByMovie.set(Number(link.movie_id), list);
+  }
+
+  const sellingPackages = rows.length > 0 ? await loadSellingMoviePackages(anyDb, schema.ticket_packages, restrictToBranchIds) : [];
+  const matching = rows
+    .map((row: any) => {
+      const allBranches = Number(row.all_branches) === 1 || row.all_branches === true;
+      const scoped = {
+        ...row,
+        all_branches: allBranches,
+        branch_ids: allBranches ? [] : (branchIdsByMovie.get(Number(row.id)) || []).sort((left, right) => left - right)
+      };
+      return { ...scoped, package_count: packagesSellingMovie(sellingPackages, scoped).length };
+    })
+    .filter((row: any) => (packages === 'none' ? row.package_count === 0 : row.package_count > 0));
+
+  const pageRows = matching.slice((page - 1) * pageSize, page * pageSize);
+  const items = await withMovieGenres(anyDb, pageRows);
+  return { items, page, pageSize, total: matching.length };
 }
 
 export async function updateMovieStatusImpl(

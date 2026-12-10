@@ -1,4 +1,4 @@
-import { eq, and, or, inArray, desc, asc, count, sql } from 'drizzle-orm';
+import { eq, and, or, inArray, desc, asc, count, sql, isNull, isNotNull } from 'drizzle-orm';
 import { readVoucherScope } from '../../lib/catalog-scope';
 import { voucherInvoicePackageIds } from '../user/vouchers';
 import { formatDateForDb } from '../../../server/lib/date-utils';
@@ -6,6 +6,78 @@ import { vnRangeFromInputs, sqlPaidInRange, sqlListedInRange, sqlCreatedInRange 
 import { loadOrderItems, orderLineFields } from '../../lib/order-lines';
 import { originalTotalSql } from '../../lib/booking-utils';
 import { loadOrderPayments, orderBankRefSql } from '../../lib/payment-ledger';
+import { EXPIRING_SOON_DAYS } from './dashboard-daily';
+
+// ============================================================
+// ORDER LIST ("Đơn hàng")
+//   The filters of the list and of its Excel export (worker payments.router.ts reads them from the query string).
+// ============================================================
+
+/** status=cancelled lists every order that stopped without payment by a cancel: cancelled and failed ones */
+const CANCELLED_STATUSES = ['cancelled', 'failed'];
+
+/** booking_type filter -> the stored booking types it lists. "vr" lists the combo orders too (they hold VR lines). */
+const BOOKING_TYPE_VALUES: Record<string, string[]> = {
+  movie: ['movie'],
+  vr: ['vr', 'combo_vr'],
+  combo: ['combo_vr']
+};
+export type TransactionBookingType = 'all' | 'movie' | 'vr' | 'combo';
+
+/** Which date "Từ – Đến" reads: created = when ordered, paid = when paid (unpaid orders then drop out). '' = the old
+ *  rule: paid orders by the day paid, the others by the day created (links made before the choice existed). */
+export type TransactionDateField = '' | 'created' | 'paid';
+
+/** Ticket state of an order ("Tình trạng vé"). expiring = the dashboard card "Vé sắp hết hạn" (dashboard-daily.ts). */
+export type TransactionUseState = '' | 'unused' | 'used' | 'expired' | 'expiring';
+
+/** Columns the list sorts by (the column titles of the screen); anything else sorts by the creation time */
+const TRANSACTION_SORT_COLUMNS = ['created_at', 'paid_at', 'total_price', 'ticket_count'];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The SQL condition of one ticket state, or null for '' / an unknown value */
+export function transactionUseStateCondition(bookings: any, useState: string | undefined, now: Date = new Date()) {
+  if (useState === 'used') return isNotNull(bookings.checked_in_at);
+  // The other states are about a paid ticket nobody used yet; its validity ends at expiry_date (ISO text)
+  const paidUnused = [eq(bookings.payment_status, 'paid'), isNull(bookings.checked_in_at)];
+  const nowIso = now.toISOString();
+  if (useState === 'unused') {
+    return and(...paidUnused, or(isNull(bookings.expiry_date), sql`${bookings.expiry_date} > ${nowIso}`));
+  }
+  if (useState === 'expired') return and(...paidUnused, sql`${bookings.expiry_date} <= ${nowIso}`);
+  if (useState === 'expiring') {
+    // The same rule as the dashboard card: not expired yet, expires within EXPIRING_SOON_DAYS days from now
+    const limitIso = new Date(now.getTime() + EXPIRING_SOON_DAYS * DAY_MS).toISOString();
+    return and(...paidUnused, sql`${bookings.expiry_date} > ${nowIso}`, sql`${bookings.expiry_date} <= ${limitIso}`);
+  }
+  return null;
+}
+
+/** The payment status filter: '' / 'all' = every order, 'cancelled' = cancelled or failed, else the stored status */
+function transactionStatusCondition(bookings: any, status: string) {
+  if (!status || status === 'all') return null;
+  if (status === 'cancelled') return inArray(bookings.payment_status, CANCELLED_STATUSES);
+  return eq(bookings.payment_status, status);
+}
+
+/** The date range: by the chosen date, else the old rule (see TransactionDateField) */
+function transactionDateCondition(bookings: any, args: { from?: string; to?: string; status: string; date_field?: string }) {
+  if (!args.from && !args.to) return null;
+  const range = vnRangeFromInputs(args.from, args.to);
+  if (args.date_field === 'paid') return sqlPaidInRange(bookings, range);
+  if (args.date_field === 'created') return sqlCreatedInRange(bookings, range);
+  if (args.status === 'paid') return sqlPaidInRange(bookings, range);
+  if (args.status && args.status !== 'all') return sqlCreatedInRange(bookings, range);
+  return sqlListedInRange(bookings, range);
+}
+
+/** Sort by the clicked column, the newest order first as tie-break so pages never repeat or skip a row */
+function transactionOrderBy(bookings: any, sort: string, dir: 'asc' | 'desc') {
+  const column = TRANSACTION_SORT_COLUMNS.includes(sort) ? bookings[sort] : bookings.created_at;
+  const direction = dir === 'asc' ? asc : desc;
+  return [direction(column), desc(bookings.id)];
+}
 
 export async function listTransactionsImpl(
   anyDb: any,
@@ -28,38 +100,45 @@ export async function listTransactionsImpl(
     branch_id?: number | null;
     from?: string;
     to?: string;
-    booking_type?: 'all' | 'movie' | 'vr';
+    booking_type?: TransactionBookingType;
+    date_field?: TransactionDateField;
+    use_state?: TransactionUseState;
     restrictToBranchIds?: number[] | null;
     sale_staff_id?: number | string | null;
+    /** The time the ticket states are read at (tests) */
+    now?: Date;
   }
 ) {
   const {
     page,
     pageSize,
-    searchText,
     status,
     sort,
     dir,
     payment_method,
     branch_id,
-    from,
-    to,
     booking_type = 'all',
     restrictToBranchIds = null
   } = args;
+  // Spaces typed or pasted around a code never hide the order
+  const searchText = String(args.searchText || '').trim();
   const skip = (page - 1) * pageSize;
   const whereCondition: any[] = [];
 
   // Filter theo status
-  if (status && status !== 'all') whereCondition.push(eq(tables.bookings.payment_status, status));
+  const statusCondition = transactionStatusCondition(tables.bookings, status);
+  if (statusCondition) whereCondition.push(statusCondition);
 
   // Filter theo phương thức thanh toán
   if (payment_method) whereCondition.push(eq(tables.bookings.payment_method, payment_method));
 
-  // Filter theo loại booking (movie / vr)
-  if (booking_type && booking_type !== 'all') {
-    whereCondition.push(eq(tables.bookings.booking_type, booking_type));
-  }
+  // Filter theo loại booking (movie / vr / combo)
+  const bookingTypes = BOOKING_TYPE_VALUES[booking_type];
+  if (bookingTypes) whereCondition.push(inArray(tables.bookings.booking_type, bookingTypes));
+
+  // Tình trạng vé
+  const useStateCondition = transactionUseStateCondition(tables.bookings, args.use_state, args.now);
+  if (useStateCondition) whereCondition.push(useStateCondition);
 
   // Filter theo chi nhánh
   if (branch_id !== undefined && branch_id !== null) {
@@ -74,17 +153,8 @@ export async function listTransactionsImpl(
   }
 
   // Filter theo khoảng thời gian (giờ Việt Nam): a date alone is the whole day, both ends included.
-  // Paid orders are found by the day they were paid, the others by the day they were created.
-  if (from || to) {
-    const range = vnRangeFromInputs(from, to);
-    if (status === 'paid') {
-      whereCondition.push(sqlPaidInRange(tables.bookings, range));
-    } else if (status && status !== 'all') {
-      whereCondition.push(sqlCreatedInRange(tables.bookings, range));
-    } else {
-      whereCondition.push(sqlListedInRange(tables.bookings, range));
-    }
-  }
+  const dateCondition = transactionDateCondition(tables.bookings, { from: args.from, to: args.to, status, date_field: args.date_field });
+  if (dateCondition) whereCondition.push(dateCondition);
 
   // Search
   if (searchText) {
@@ -156,15 +226,7 @@ export async function listTransactionsImpl(
 
   const itemsRaw = await query
     .where(finalWhere)
-    .orderBy(
-      sort === 'paid_at'
-        ? dir === 'asc'
-          ? asc(tables.bookings.paid_at)
-          : desc(tables.bookings.paid_at)
-        : dir === 'asc'
-          ? asc(tables.bookings.created_at)
-          : desc(tables.bookings.created_at)
-    )
+    .orderBy(...transactionOrderBy(tables.bookings, sort, dir))
     .limit(pageSize)
     .offset(skip);
 

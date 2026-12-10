@@ -6,7 +6,11 @@ export async function getTickets(options?: {
   q?: string;
   type?: 'all' | 'movie' | 'vr';
   includeInactive?: boolean;
-  branch_id?: number | 'all';
+  /** active / inactive / all; wins over includeInactive */
+  status?: 'all' | 'active' | 'inactive';
+  branch_id?: number | 'all' | null;
+  /** Only the movie packages that sell this movie */
+  movie_id?: number | null;
   sort?: string;
   dir?: string;
   signal?: AbortSignal;
@@ -17,7 +21,9 @@ export async function getTickets(options?: {
   if (options?.q) params.set('q', options.q);
   if (options?.type && options.type !== 'all') params.set('type', options.type);
   if (options?.includeInactive) params.set('includeInactive', 'true');
+  if (options?.status) params.set('status', options.status);
   if (options?.branch_id) params.set('branch_id', String(options.branch_id));
+  if (options?.movie_id) params.set('movie_id', String(options.movie_id));
   if (options?.sort) params.set('sort', options.sort);
   if (options?.dir) params.set('dir', options.dir);
   const path = `/api/admin/tickets${params.toString() ? `?${params.toString()}` : ''}`;
@@ -117,4 +123,25 @@ export async function toggleTicketStatusApi(id: number) {
   return request<{ ok: boolean; is_active: boolean }>(`/api/admin/tickets/${id}/toggle-status`, {
     method: 'POST'
   });
+}
+
+/** The deleted-packages list (GET /api/admin/deleted/tickets): search by name or code, branch, sort by name or deletion time. */
+export async function getDeletedTickets(options: {
+  page: number;
+  pageSize: number;
+  search?: string;
+  branch_id?: number | null;
+  sort?: 'name' | 'deleted_at';
+  dir?: 'asc' | 'desc';
+}) {
+  const params = new URLSearchParams({ page: String(options.page), pageSize: String(options.pageSize) });
+  if (options.search) params.set('search', options.search);
+  if (options.branch_id) params.set('branch_id', String(options.branch_id));
+  if (options.sort) params.set('sort', options.sort);
+  if (options.dir) params.set('dir', options.dir);
+  return request<{ items: any[]; total: number; page: number; pageSize: number }>(`/api/admin/deleted/tickets?${params}`);
+}
+
+export async function restoreTicketApi(id: number) {
+  return request<{ ok: boolean }>(`/api/admin/tickets/${id}/restore`, { method: 'POST' });
 }

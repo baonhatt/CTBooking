@@ -1,15 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AdminLayout from '@/admin/layouts/AdminLayout';
-import VouchersContent from '@/components/admin/content/VouchersContent';
-import {
-  listDeletedVouchersApi,
-  deleteVoucherApi,
-  restoreVoucherApi,
-  getAdminBranchOptions,
-  type VoucherListFilters
-} from '@/lib/api';
-import { useStaffPermission } from '@/hooks/useStaffPermission';
+import VouchersContent, { VOUCHER_FILTER_DEFAULTS, voucher_api_filters } from '@/components/admin/content/VouchersContent';
+import { listDeletedVouchersApi, deleteVoucherApi, restoreVoucherApi } from '@/lib/api';
 import { useStaffStore } from '@/store/staffStore';
+import { useListFilters } from '@/components/admin/common/useListFilters';
+import { useBranchOptions } from '@/components/admin/common/BranchFilterSelect';
 import { useNavigate } from 'react-router-dom';
 import { notify } from '@/components/admin/common/notify';
 
@@ -51,66 +46,36 @@ export default function DeletedVouchersPage() {
 
   const [activeTab, setActiveTab] = useState('deleted-vouchers');
   const [vouchers, setVouchers] = useState<VoucherItem[]>([]);
-  const [page, setPage] = useState(1);
-  const pageSize = 10;
   const [total, setTotal] = useState(0);
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-
-  // Same default as the voucher list: every scope ("vr" hid the deleted movie vouchers)
-  const [scopeFilter, setScopeFilter] = useState<VoucherListFilters['scope']>('all');
-  const [searchText, setSearchText] = useState('');
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editData, setEditData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [showActiveOnly, setShowActiveOnly] = useState(false);
-  const canViewBranches = useStaffPermission('branches', 'view');
-  const [selectedBranchId, setSelectedBranchId] = useState<number | 'all' | null>(() => {
-    if (staff?.isSuperAdmin) return 'all';
-    return null;
-  });
-  const [branches, setBranches] = useState<any[]>([]);
+  // Every staff member gets their branches here (the list was empty without the "Chi nhánh – Xem" right)
+  const branchOptions = useBranchOptions();
+  // The same filter names as the voucher list; this list reads q, scope and branch
+  const list = useListFilters({ key: 'deleted_vouchers', defaults: VOUCHER_FILTER_DEFAULTS, remember: ['scope', 'branch'] });
+  const { filters, page, pageSize } = list;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const lastRequest = useRef(0);
 
-  useEffect(() => {
-    if (!canViewBranches) {
-      setBranches([]);
-      return;
-    }
-    (async () => {
-      try {
-        const { items } = await getAdminBranchOptions({ includeInactive: true });
-        setBranches(items);
-        if (!staff?.isSuperAdmin && selectedBranchId === null && items.length > 0) {
-          setSelectedBranchId(items[0].id);
-        }
-      } catch (error) {
-        console.error('Error loading branches:', error);
-      }
-    })();
-  }, [staff, canViewBranches, selectedBranchId]);
-
-  const handleRefresh = async () => {
+  const handleRefresh = useCallback(async () => {
+    const requestNo = ++lastRequest.current;
     setIsLoading(true);
     try {
-      const { items, total } = await listDeletedVouchersApi({
-        page,
-        pageSize,
-        q: searchText || undefined,
-        scope: scopeFilter,
-        is_active: showActiveOnly ? 'true' : 'all',
-        branch_id: (selectedBranchId as any) === 'all' || !selectedBranchId ? undefined : (selectedBranchId as any)
-      });
+      const { items, total } = await listDeletedVouchersApi({ page, pageSize, ...voucher_api_filters(filters, true) });
+      if (requestNo !== lastRequest.current) return;
       setVouchers(items || []);
       setTotal(total ?? 0);
     } catch (err: any) {
-      notify.error(err, 'Không thể tải danh sách voucher đã xóa');
+      if (requestNo === lastRequest.current) notify.error(err, 'Không thể tải danh sách voucher đã xóa');
     } finally {
-      setIsLoading(false);
+      if (requestNo === lastRequest.current) setIsLoading(false);
     }
-  };
+  }, [page, pageSize, filters]);
 
   useEffect(() => {
     handleRefresh();
-  }, [page, showActiveOnly, selectedBranchId, scopeFilter, searchText]);
+  }, [handleRefresh]);
 
   const openEdit = (voucher: VoucherItem) => {
     setEditData({ ...voucher });
@@ -141,9 +106,10 @@ export default function DeletedVouchersPage() {
       <VouchersContent
         data={vouchers}
         totalPages={totalPages}
-        currentPage={page}
-        setPage={setPage}
-        onCreate={() => navigate('/admin/vouchers')}
+        total={total}
+        list={list}
+        branchOptions={branchOptions}
+        onCreate={() => navigate('/vouchers')}
         onEdit={(data) => openEdit(data)}
         onRefresh={handleRefresh}
         isEditOpen={isEditOpen}
@@ -153,18 +119,6 @@ export default function DeletedVouchersPage() {
         deleteVoucherApi={deleteVoucherApi as any}
         restoreVoucherApi={restoreVoucherApi as any}
         isLoading={isLoading}
-        showActiveOnly={showActiveOnly}
-        setShowActiveOnly={setShowActiveOnly}
-        scopeFilter={scopeFilter}
-        setScopeFilter={setScopeFilter}
-        branches={branches}
-        selectedBranchId={selectedBranchId}
-        setSelectedBranchId={setSelectedBranchId}
-        searchText={searchText}
-        setSearchText={(s) => {
-          setSearchText(s);
-          setPage(1);
-        }}
         isDeletedView={true}
         onRestore={handleRestore}
       />

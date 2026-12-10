@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { BranchName } from '@/components/admin/BranchName';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
-import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import { useNavigate } from 'react-router-dom';
 import {
   DropdownMenu,
@@ -10,41 +8,37 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
-import { getTransactionById, exportTransactions } from '@/lib/api';
+import { getTransactionById, exportTransactions, resendBookingEmailApi } from '@/lib/api';
 import { EMPTY_VALUE, formatVnd, formatVnDateTime, paymentMethodLabel } from '@/lib/format';
 import { exportTransactionsData } from '@/lib/exportUtils';
 import {
   ArrowRight,
+  BadgeCheck,
   CheckCheck,
   Copy,
   TicketIcon,
-  Search,
   Loader2,
-  RefreshCw,
-  SortAsc,
-  SortDesc,
-  FilterX,
   Gamepad2,
   Film,
   Download,
   FileSpreadsheet,
-  Tag
+  Send,
+  Tag,
+  UserRound
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { vi } from 'date-fns/locale';
-import { useStaffPermission, useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
+import { useHasStaffPermission } from '@/hooks/useStaffPermission';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
 import { StatusBadge, type StatusTone } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
-import { VnDateInput } from '@/components/admin/common/VnDateInput';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton, InlineLoading } from '@/components/admin/common/EmptyState';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
 import {
-  ADMIN_BTN_PRIMARY,
   ADMIN_BTN_OUTLINE,
   ADMIN_CARD,
   ADMIN_TABLE_HEAD,
@@ -72,6 +66,12 @@ import {
   orderItemsQuantity,
   vrLinesOf
 } from '@/lib/order-items';
+import { AdminFilterBar, DateRangeFilter, FilterGroup, FilterSearch, FilterSelect } from '@/components/admin/common/AdminFilterBar';
+import { BranchFilterSelect, type useBranchOptions } from '@/components/admin/common/BranchFilterSelect';
+import { SortableHead, next_sort, type SortDir } from '@/components/admin/common/SortableHead';
+import { RefreshButton } from '@/components/admin/common/RefreshButton';
+import type { ListFilters } from '@/components/admin/common/useListFilters';
+import type { TransactionListFilters } from '@/pages/admin/Transactions';
 
 interface Tx {
   id: string;
@@ -200,15 +200,6 @@ const isSameEmail = (first?: string | null, second?: string | null) => {
 // Status shown in the list
 const getTxListStatus = (tx: Tx): { text: string; tone: StatusTone } =>
   orderStatusOf(tx.paymentStatus, Boolean(tx.is_used), Boolean(tx.expired)) ?? { text: 'Không rõ', tone: 'neutral' };
-
-const FILTER_SELECT_CLASS =
-  'h-10 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-xs text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-600/20';
-
-// The date range fields (dd/mm/yyyy text with a calendar button)
-const DATE_FILTER_INPUT_CLASS = 'h-7 rounded-lg border-0 bg-white pl-2 text-xs shadow-sm';
-
-const ICON_BUTTON_CLASS =
-  'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition-all hover:bg-slate-50 active:scale-95';
 
 // ============================================================
 // MONEY ROWS OF AN ORDER (reconciliation)
@@ -692,86 +683,217 @@ function OrderHistoryCard({ details }: { details: any }) {
   );
 }
 
+/** The list filters as the API reads them (the Excel export sends the same) */
+export function transaction_api_filters(filters: TransactionListFilters) {
+  return {
+    searchText: filters.q,
+    status: filters.status || 'all',
+    booking_type: (filters.type || 'all') as 'all' | 'movie' | 'vr' | 'combo',
+    branch_id: filters.branch ? Number(filters.branch) : undefined,
+    date_field: (filters.date_field === 'paid' ? 'paid' : 'created') as 'created' | 'paid',
+    from: filters.from || undefined,
+    to: filters.to || undefined,
+    use_state: filters.use_state as '' | 'unused' | 'used' | 'expired' | 'expiring',
+    sort: (filters.sort || 'created_at') as 'created_at' | 'paid_at' | 'total_price' | 'ticket_count',
+    dir: (filters.dir === 'asc' ? 'asc' : 'desc') as 'asc' | 'desc'
+  };
+}
+
+// ============================================================
+// LIST: filter choices, sorting, row helpers
+// ============================================================
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'Mọi trạng thái' },
+  { value: 'pending', label: 'Chờ thanh toán' },
+  { value: 'paid', label: 'Đã thanh toán' },
+  { value: 'cancelled', label: 'Đã hủy' },
+  { value: 'expired', label: 'Hết hạn thanh toán' }
+];
+
+// Same order as the voucher scopes: movie, then VR. "VR" also lists the combo orders (they hold VR lines).
+const TYPE_OPTIONS = [
+  { value: '', label: 'Mọi loại đơn' },
+  { value: 'movie', label: 'Vé phim' },
+  { value: 'vr', label: 'VR (cả combo)' },
+  { value: 'combo', label: 'Combo phim + VR' }
+];
+
+const USE_STATE_OPTIONS = [
+  { value: '', label: 'Mọi tình trạng vé' },
+  { value: 'unused', label: 'Vé chưa dùng' },
+  { value: 'used', label: 'Vé đã dùng' },
+  { value: 'expired', label: 'Vé hết hạn' },
+  { value: 'expiring', label: 'Vé sắp hết hạn' }
+];
+
+const DATE_FIELD_OPTIONS = [
+  { value: 'created', label: 'Lọc theo ngày tạo' },
+  { value: 'paid', label: 'Lọc theo ngày thanh toán' }
+];
+
+/** The filters "Bỏ lọc" clears (sorting is not a filter; the date field only matters with dates) */
+const CLEARED_FILTERS: Partial<TransactionListFilters> = {
+  q: '',
+  status: '',
+  type: '',
+  branch: '',
+  from: '',
+  to: '',
+  use_state: '',
+  date_field: 'created'
+};
+
+const COUNTED_FILTERS: Array<keyof TransactionListFilters> = ['q', 'status', 'type', 'branch', 'use_state'];
+
+/** How many filters are on: the date range counts once */
+const active_filter_count = (filters: TransactionListFilters) =>
+  COUNTED_FILTERS.filter((name) => filters[name]).length + (filters.from || filters.to ? 1 : 0);
+
+// The first click on a number or date column shows the largest / newest first
+const SORT_FIRST_DIR: Record<string, SortDir> = { created_at: 'desc', paid_at: 'desc', total_price: 'desc', ticket_count: 'desc' };
+
+/** An order whose list code is the BK<id> stand-in has nothing the ticket check screen can look up */
+const lookup_code_of = (tx: Tx): string => {
+  if (tx.real_booking_code) return tx.real_booking_code;
+  const code = String(tx.booking_code || '');
+  return code && code !== `BK${tx.id}` ? code : '';
+};
+
+const QUICK_ACTION_CLASS =
+  'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-transparent transition-colors disabled:cursor-not-allowed disabled:opacity-40';
+
+/** The time cell: how long ago (the payment of a paid order, the stop of a closed one), then the exact times */
+function TimeCell({ tx }: { tx: Tx }) {
+  const status = getTxListStatus(tx);
+  const isStopped = ['failed', 'cancelled', 'expired'].includes(tx.paymentStatus);
+  const dateToUse = tx.paymentStatus === 'paid' && tx.paidAt ? tx.paidAt : isStopped ? tx.updatedAt : tx.createdAt;
+  const titleLabel = tx.paymentStatus === 'paid' && tx.paidAt ? 'Thanh toán lúc' : isStopped ? 'Hủy hoặc hết hạn lúc' : 'Tạo lúc';
+  return (
+    <div className="flex cursor-help flex-col gap-0.5" title={`${titleLabel}: ${formatVnDateTime(dateToUse)}`}>
+      <span className="text-[11px] font-bold text-slate-700">
+        {dateToUse ? formatDistanceToNow(new Date(dateToUse), { addSuffix: true, locale: vi }) : '---'}
+      </span>
+      {/* Exact times, because staff reconcile against the bank statement */}
+      <span className="whitespace-nowrap text-[11px] font-normal text-slate-500">Tạo: {formatVnDateTime(tx.createdAt)}</span>
+      {tx.paidAt && <span className="whitespace-nowrap text-[11px] font-normal text-slate-500">TT: {formatVnDateTime(tx.paidAt)}</span>}
+      <StatusBadge tone={status.tone} className="w-fit">
+        {status.text}
+      </StatusBadge>
+    </div>
+  );
+}
+
+function TypeBadge({ bookingType }: { bookingType?: string }) {
+  if (bookingType === 'combo_vr') {
+    return (
+      <StatusBadge tone="warning" className="gap-1 px-1.5 text-[11px]">
+        <Film size={9} /> Phim, VR
+      </StatusBadge>
+    );
+  }
+  if (bookingType === 'vr') {
+    return (
+      <StatusBadge tone="neutral" className="gap-1 px-1.5 text-[11px]">
+        <Gamepad2 size={9} /> VR
+      </StatusBadge>
+    );
+  }
+  return (
+    <StatusBadge tone="info" className="gap-1 px-1.5 text-[11px]">
+      <Film size={9} /> Phim
+    </StatusBadge>
+  );
+}
+
+function CustomerCell({ tx }: { tx: Tx }) {
+  return (
+    <div className="flex min-w-0 max-w-full flex-col">
+      <span className="line-clamp-2 whitespace-normal break-words text-xs font-semibold text-gray-900" title={tx.userName || 'Khách vãng lai'}>
+        {tx.userName || 'Khách vãng lai'}
+      </span>
+      <span className="truncate text-[11px] text-gray-500" title={tx.email}>
+        {tx.email}
+      </span>
+      {tx.phone && (
+        <span className="truncate text-[11px] text-gray-500" title={tx.phone}>
+          {tx.phone}
+        </span>
+      )}
+      {tx.voucher_code && (
+        <div className="mt-0.5 flex flex-wrap items-center gap-1">
+          <span className="inline-flex max-w-[110px] items-center rounded bg-purple-100 px-1.5 py-0.5 text-[11px] text-purple-700" title={tx.voucher_code}>
+            <Tag size={10} className="mr-1 shrink-0" />
+            <CodeText className="min-w-0 truncate">{tx.voucher_code}</CodeText>
+          </span>
+          {tx.sale_name && (
+            <span className="max-w-[55px] truncate text-[11px] font-semibold text-blue-600" title={tx.sale_name}>
+              {tx.sale_name}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RevenueCell({ tx }: { tx: Tx }) {
+  return (
+    <>
+      <div>{formatVnd(tx.totalPrice)}</div>
+      {tx.voucher_discount_amount && tx.voucher_discount_amount > 0 ? (
+        <div className="text-[11px] font-medium text-emerald-600">-{formatVnd(tx.voucher_discount_amount)}</div>
+      ) : null}
+      {/* The payment method sits under the amount (it had its own column, too wide for 1366 px screens) */}
+      <div className="mt-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{paymentMethodLabel(tx.paymentMethod)}</div>
+    </>
+  );
+}
+
 interface Props {
   data: Tx[];
   totalPages: number;
-  currentPage: number;
-  setPage: (p: number) => void;
-  txQuery: string;
-  setTxQuery: (q: string) => void;
+  // Filters, page and page size, kept in the address bar
+  list: ListFilters<TransactionListFilters>;
+  // The real number of orders matching the filters (not the rows of this page)
   transactionsLength: number;
   onRefresh: () => void;
-  txStatus?: 'paid' | 'all';
-  setTxStatus?: (status: 'paid' | 'all') => void;
-  sortKey?: 'created_at' | 'paid_at';
-  sortDir?: 'asc' | 'desc';
-  setSortKey?: (k: 'created_at' | 'paid_at') => void;
-  setSortDir?: (d: 'asc' | 'desc') => void;
-  paymentMethod?: string;
-  setPaymentMethod?: (m: string) => void;
-  fromDate?: string;
-  toDate?: string;
-  setFromDate?: (v: string) => void;
-  setToDate?: (v: string) => void;
-  bookingTypeFilter?: 'all' | 'movie' | 'vr';
-  setBookingTypeFilter?: (v: 'all' | 'movie' | 'vr') => void;
+  branchOptions: ReturnType<typeof useBranchOptions>;
   isLoading?: boolean;
-  branches?: any[];
-  selectedBranchId?: number | 'all' | null;
-  setSelectedBranchId?: (id: number | 'all' | null) => void;
 }
 
-export default function TransactionsContent({
-  data,
-  totalPages,
-  currentPage,
-  setPage,
-  txQuery,
-  setTxQuery,
-  transactionsLength,
-  onRefresh,
-  txStatus = 'paid',
-  setTxStatus,
-  sortKey = 'created_at',
-  sortDir = 'desc',
-  setSortKey = () => {},
-  setSortDir = () => {},
-  paymentMethod = '',
-  setPaymentMethod = () => {},
-  fromDate = '',
-  toDate = '',
-  setFromDate = () => {},
-  setToDate = () => {},
-  bookingTypeFilter = 'all',
-  setBookingTypeFilter = () => {},
-  isLoading = false,
-  branches = [],
-  selectedBranchId = null,
-  setSelectedBranchId = () => {}
-}: Props) {
+export default function TransactionsContent({ data, totalPages, list, transactionsLength, onRefresh, branchOptions, isLoading = false }: Props) {
   const navigate = useNavigate();
+  const hasPermission = useHasStaffPermission();
+  const { filters, setFilter, setFilters } = list;
+  const branches = branchOptions.branches;
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedTxId, setSelectedTxId] = useState<number | null>(null);
   const [txDetails, setTxDetails] = useState<any>(null);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [detailsError, setDetailsError] = useState<string | null>(null);
-  useEffect(() => {
-    if (isDetailsOpen && selectedTxId) {
-      (async () => {
-        try {
-          setIsLoadingDetails(true);
-          setDetailsError(null);
-          setTxDetails(null);
-          const details = await getTransactionById(selectedTxId);
-          setTxDetails(details);
-        } catch (err) {
-          setDetailsError('Không tải được thông tin đơn');
-          console.error('Lỗi load transaction details:', err);
-        } finally {
-          setIsLoadingDetails(false);
-        }
-      })();
+  const [isResending, setIsResending] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+
+  const loadDetails = async (id: number, keepShown = false) => {
+    try {
+      if (!keepShown) {
+        setIsLoadingDetails(true);
+        setTxDetails(null);
+      }
+      setDetailsError(null);
+      setTxDetails(await getTransactionById(id));
+    } catch (err) {
+      setDetailsError('Không tải được thông tin đơn');
+      console.error('Lỗi load transaction details:', err);
+    } finally {
+      setIsLoadingDetails(false);
     }
+  };
+
+  useEffect(() => {
+    if (isDetailsOpen && selectedTxId) loadDetails(selectedTxId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDetailsOpen, selectedTxId]);
 
   // The lines of the opened order; an order kept without lines falls back to its stored ticket count
@@ -779,12 +901,9 @@ export default function TransactionsContent({
   const detailMovieLines = movieLinesOf(detailItems);
   const detailVrLines = vrLinesOf(detailItems);
   const detailQuantity = orderItemsQuantity(detailItems) || Number(txDetails?.booking_details?.ticket_count || 0);
-  const isVrOnlyDetail =
-    detailMovieLines.length === 0 && (detailVrLines.length > 0 || txDetails?.booking_type === 'vr');
+  const isVrOnlyDetail = detailMovieLines.length === 0 && (detailVrLines.length > 0 || txDetails?.booking_type === 'vr');
   // "3 vé", "2 lượt" (VR only) or "3 vé / lượt" (both kinds)
-  const detailQuantityLabel = `${detailQuantity} ${
-    isVrOnlyDetail ? 'lượt' : detailVrLines.length > 0 ? 'vé / lượt' : 'vé'
-  }`;
+  const detailQuantityLabel = `${detailQuantity} ${isVrOnlyDetail ? 'lượt' : detailVrLines.length > 0 ? 'vé / lượt' : 'vé'}`;
   // The order's code in the title: the booking code, or the payment reference of an order not paid yet (no booking code)
   const detailBookingCode: string = txDetails?.booking_details?.booking_code || '';
   const detailTitleCode: string = detailBookingCode || txDetails?.booking_details?.pay_txt_code || '';
@@ -793,43 +912,41 @@ export default function TransactionsContent({
     setSelectedTxId(Number(tx.id));
     setIsDetailsOpen(true);
   };
-  // "Mở ở Soát vé" in the dialog footer, for staff who may check tickets in
-  const canOpenTicketCheck = useStaffPermission('ticket_check', 'scan');
-  const isSuperAdmin = useIsSuperAdmin();
-  const permissions = useStaffPermissions();
-  const canExport =
-    isSuperAdmin ||
-    permissions.some(
-      (p) => (p.module === 'transactions' || p.module === '*') && (p.action === 'export' || p.action === '*')
-    );
-  const [localTxQuery, setLocalTxQuery] = useState(txQuery);
-  const [isExporting, setIsExporting] = useState(false);
 
-  useEffect(() => {
-    setLocalTxQuery(txQuery);
-  }, [txQuery]);
+  const canScan = hasPermission('ticket_check', 'scan');
+  const canValidate = hasPermission('ticket_check', 'validate');
+  const canExport = hasPermission('transactions', 'export');
+  const canViewCustomers = hasPermission('users', 'view');
 
-  const handleSearchTx = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setTxQuery(localTxQuery);
-    setPage(1);
+  // ==== FILTERS ====
+  const filterCount = active_filter_count(filters);
+  const clear_filters = () => setFilters(CLEARED_FILTERS);
+
+  const sortState = { sort: filters.sort || 'created_at', dir: (filters.dir as SortDir) || 'desc' };
+  const sort_by = (column: string) => {
+    const next = next_sort(sortState, column, SORT_FIRST_DIR[column] || 'asc');
+    setFilters({ sort: next.sort === 'created_at' && next.dir === 'desc' ? '' : next.sort, dir: next.dir });
+  };
+  const sortProps = { ...sortState, onSort: sort_by };
+  // "Thời gian" sorts by the date the filter reads, so the newest paid orders come first when filtering by payment
+  const timeColumn = filters.date_field === 'paid' ? 'paid_at' : 'created_at';
+
+  const change_date_field = (value: string) => {
+    const isTimeSort = sortState.sort === 'created_at' || sortState.sort === 'paid_at';
+    if (!isTimeSort) {
+      setFilter('date_field', value);
+      return;
+    }
+    const nextSort = value === 'paid' ? 'paid_at' : 'created_at';
+    setFilters({ date_field: value, sort: nextSort === 'created_at' && sortState.dir === 'desc' ? '' : nextSort });
   };
 
+  // ==== EXPORT ====
   const handleExportAll = async () => {
     try {
       setIsExporting(true);
       notify.info('Đang chuẩn bị dữ liệu xuất...');
-      const res = await exportTransactions({
-        searchText: txQuery,
-        status: txStatus,
-        sort: sortKey,
-        dir: sortDir,
-        payment_method: paymentMethod || undefined,
-        from: fromDate || undefined,
-        to: toDate || undefined,
-        branch_id: selectedBranchId,
-        booking_type: bookingTypeFilter
-      });
+      const res = await exportTransactions(transaction_api_filters(filters));
       const items = res?.items || [];
       if (items.length === 0) {
         notify.error('Không có đơn nào khớp bộ lọc');
@@ -837,10 +954,7 @@ export default function TransactionsContent({
       }
       exportTransactionsData(items, branches, 'danh_sach_don_hang_tat_ca');
       if (res?.truncated) {
-        notify.warning(
-          `Chỉ xuất ${items.length} trong ${res.total} dòng`,
-          'Hãy thu hẹp bộ lọc (khoảng ngày, chi nhánh) rồi xuất lại phần còn lại.'
-        );
+        notify.warning(`Chỉ xuất ${items.length} trong ${res.total} dòng`, 'Hãy thu hẹp bộ lọc (khoảng ngày, chi nhánh) rồi xuất lại phần còn lại.');
       } else {
         notify.success(`Đã xuất ${items.length} đơn ra file Excel`);
       }
@@ -856,18 +970,30 @@ export default function TransactionsContent({
       notify.error('Không có dữ liệu trên trang hiện tại để xuất');
       return;
     }
-    exportTransactionsData(data, branches, `danh_sach_don_hang_trang_${currentPage}`);
-    notify.success(`Đã xuất ${data.length} đơn của trang ${currentPage} ra file Excel`);
+    exportTransactionsData(data, branches, `danh_sach_don_hang_trang_${list.page}`);
+    notify.success(`Đã xuất ${data.length} đơn của trang ${list.page} ra file Excel`);
+  };
+
+  // ==== DETAIL ACTIONS ====
+  const handleResendEmail = async () => {
+    if (!selectedTxId || isResending) return;
+    setIsResending(true);
+    try {
+      const res = await resendBookingEmailApi(selectedTxId);
+      notify.success('Đã gửi lại email vé', res?.message);
+      // The history shows the new email
+      await loadDetails(selectedTxId, true);
+    } catch (err) {
+      notify.error(err, 'Không gửi lại được email, vui lòng thử lại');
+    } finally {
+      setIsResending(false);
+    }
   };
 
   // The state of the open order, shown once: in the dialog title (with the payment countdown while it waits)
   const renderTxStatusBadge = () => {
     const paymentStatus = txDetails?.payment_info?.payment_status;
-    const status = orderStatusOf(
-      paymentStatus,
-      Boolean(txDetails?.booking_details?.is_used),
-      Boolean(txDetails?.payment_info?.expired)
-    );
+    const status = orderStatusOf(paymentStatus, Boolean(txDetails?.booking_details?.is_used), Boolean(txDetails?.payment_info?.expired));
     if (!status) return null;
     const badge = <StatusBadge tone={status.tone}>{status.text}</StatusBadge>;
     if (paymentStatus === 'pending' && txDetails?.payment_expires_at) {
@@ -881,26 +1007,305 @@ export default function TransactionsContent({
     return badge;
   };
 
-  // The branch counts as a filter only for the siêu quản trị (other staff always see their own branch)
-  const hasBranchFilter = isSuperAdmin && selectedBranchId !== null && selectedBranchId !== 'all';
-  // The "Đã thanh toán" switch hides unpaid orders, so it is a filter too (the page opens with it off)
-  const hasListFilter = Boolean(
-    txQuery || fromDate || toDate || paymentMethod || bookingTypeFilter !== 'all' || hasBranchFilter || txStatus === 'paid'
+  // ==== PAGE HEADER ====
+  const renderExportMenu = () => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" disabled={isExporting} className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2 disabled:opacity-50`}>
+          {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+          <span>Xuất Excel</span>
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60 rounded-xl border-slate-200 p-1.5 shadow-lg">
+        <DropdownMenuItem onClick={handleExportAll} className="cursor-pointer gap-2.5 rounded-lg px-3 py-2.5 text-xs font-medium hover:bg-slate-50">
+          <Download className="h-4 w-4 text-slate-600" />
+          <div className="flex flex-col">
+            <span className="font-semibold">Xuất toàn bộ theo bộ lọc</span>
+            <span className="text-[11px] text-slate-400">({transactionsLength} đơn)</span>
+          </div>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={handleExportCurrentPage}
+          className="cursor-pointer gap-2.5 rounded-lg border-t border-slate-100 px-3 py-2.5 text-xs font-medium hover:bg-slate-50"
+        >
+          <FileSpreadsheet className="h-4 w-4 text-slate-600" />
+          <div className="flex flex-col">
+            <span className="font-semibold">Xuất trang hiện tại</span>
+            <span className="text-[11px] text-slate-400">({data.length} đơn)</span>
+          </div>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 
-  // "Xóa bộ lọc" in the toolbar and "Bỏ lọc" in the empty list: every filter back to its start value
-  const clear_filters = () => {
-    setTxQuery('');
-    setTxStatus?.('all');
-    setSortKey?.('created_at');
-    setSortDir?.('desc');
-    setPaymentMethod?.('');
-    setFromDate?.('');
-    setToDate?.('');
-    setBookingTypeFilter?.('all');
-    if (isSuperAdmin) setSelectedBranchId('all');
-    setPage(1);
-    notify.info('Đã đặt lại bộ lọc');
+  // ==== FILTER BAR ====
+  // Line 1: search, status, ticket state | type, branch. Line 2: which date, from - to. At 1024 the groups wrap whole.
+  const renderToolbar = () => (
+    <AdminFilterBar
+      summary={`${transactionsLength} đơn`}
+      activeCount={filterCount}
+      onClear={clear_filters}
+      secondRow={
+        <FilterGroup>
+          <FilterSelect
+            label="Lọc ngày theo"
+            value={filters.date_field === 'paid' ? 'paid' : 'created'}
+            onChange={change_date_field}
+            options={DATE_FIELD_OPTIONS}
+            neutralValue="created"
+            widthClass="w-52"
+          />
+          <DateRangeFilter from={filters.from} to={filters.to} onChange={(from, to) => setFilters({ from, to })} />
+        </FilterGroup>
+      }
+    >
+      <FilterGroup>
+        <FilterSearch
+          value={filters.q}
+          onSearch={(text) => setFilter('q', text)}
+          placeholder="Mã đặt vé, nội dung CK (CS…), SĐT, email, mã voucher"
+          className="sm:w-64"
+        />
+        <FilterSelect label="Trạng thái" value={filters.status} onChange={(value) => setFilter('status', value)} options={STATUS_OPTIONS} widthClass="w-44" />
+        <FilterSelect
+          label="Tình trạng vé"
+          value={filters.use_state}
+          onChange={(value) => setFilter('use_state', value)}
+          options={USE_STATE_OPTIONS}
+          widthClass="w-48"
+        />
+      </FilterGroup>
+      <FilterGroup>
+        <FilterSelect label="Loại đơn" value={filters.type} onChange={(value) => setFilter('type', value)} options={TYPE_OPTIONS} widthClass="w-40" />
+        <BranchFilterSelect
+          value={filters.branch}
+          onChange={(value) => setFilter('branch', value)}
+          branches={branches}
+          loading={branchOptions.loading}
+          failed={branchOptions.failed}
+        />
+      </FilterGroup>
+    </AdminFilterBar>
+  );
+
+  // ==== TABLE ====
+  // Pending: "Xác nhận thanh toán" (done on the ticket check screen, which needs the confirm right). Paid, unused, not
+  // expired: "Soát vé nhanh". Not shown for an order with only the BK<id> stand-in code: there is nothing to look up.
+  const renderQuickAction = (tx: Tx) => {
+    const code = lookup_code_of(tx);
+    if (!code || tx.is_used || tx.expired) return null;
+    const isPending = tx.paymentStatus === 'pending';
+    if (!isPending && tx.paymentStatus !== 'paid') return null;
+    const allowed = isPending ? canScan && canValidate : canScan;
+    const label = isPending ? 'Xác nhận thanh toán' : 'Soát vé nhanh';
+    const reason = isPending ? 'Cần quyền "Soát vé – Tra cứu" và "Soát vé – Xác nhận vé"' : 'Cần quyền "Soát vé – Tra cứu"';
+    const Icon = isPending ? BadgeCheck : TicketIcon;
+    return (
+      <span title={allowed ? label : `${label}: ${reason}`}>
+        <button
+          type="button"
+          disabled={!allowed}
+          onClick={(event) => {
+            event.stopPropagation();
+            navigate('/ticket-check?code=' + encodeURIComponent(code));
+          }}
+          aria-label={label}
+          className={`${QUICK_ACTION_CLASS} ${
+            isPending ? 'text-amber-600 hover:border-amber-200 hover:bg-amber-50' : 'text-teal-600 hover:border-teal-200 hover:bg-teal-50'
+          }`}
+        >
+          <Icon className="h-4 w-4" />
+        </button>
+      </span>
+    );
+  };
+
+  const renderBranchCell = (tx: Tx) => {
+    const branch = branches.find((item) => item.id === tx.branch_id);
+    if (branch) return <BranchName name={branch.name} />;
+    // The list of branches leaves out deleted ones; an order always had one branch
+    return <span className="text-[12px] italic text-slate-400">{tx.branch_id ? 'Chi nhánh đã xóa' : 'Chưa có chi nhánh'}</span>;
+  };
+
+  const renderRow = (tx: Tx) => (
+    <TableRow key={tx.id} className="min-h-[52px] border-b border-gray-200 transition-colors hover:bg-gray-50">
+      <TableCell className={`px-2 text-xs text-gray-600 ${ADMIN_COL_TEXT}`} title={`Mã đặt vé: ${tx.booking_code || tx.id}`}>
+        {tx.booking_code ? <CodeText>{tx.booking_code}</CodeText> : `#${tx.id}`}
+      </TableCell>
+      <TableCell className={`px-2.5 text-slate-600 ${ADMIN_COL_TEXT}`}>{renderBranchCell(tx)}</TableCell>
+      <TableCell className={`px-2.5 ${ADMIN_COL_TEXT}`}>
+        <CustomerCell tx={tx} />
+      </TableCell>
+      <TableCell className={`px-1.5 ${ADMIN_COL_CHIP}`}>
+        <TypeBadge bookingType={tx.booking_type} />
+      </TableCell>
+      <TableCell className={`px-2.5 text-[11px] font-medium leading-tight text-slate-700 ${ADMIN_COL_TEXT}`}>{renderPackageCell(tx)}</TableCell>
+      <TableCell className={`px-1 text-xs font-semibold text-slate-800 ${ADMIN_COL_CHIP}`}>{tx.ticketCount}</TableCell>
+      <TableCell className={`whitespace-nowrap px-2 text-xs font-bold text-blue-700 ${ADMIN_COL_NUM}`}>
+        <RevenueCell tx={tx} />
+      </TableCell>
+      <TableCell className={`px-2 text-[11px] font-medium text-slate-500 ${ADMIN_COL_TEXT}`}>
+        <TimeCell tx={tx} />
+      </TableCell>
+      <TableCell className={`pl-1 pr-3 ${ADMIN_COL_ACTIONS}`}>
+        <RowActions>
+          {renderQuickAction(tx)}
+          <RowActionButton action="view" label={`Xem chi tiết đơn ${tx.booking_code || ''}`.trim()} onClick={() => handleViewDetails(tx)} />
+        </RowActions>
+      </TableCell>
+    </TableRow>
+  );
+
+  const renderTableBody = () => {
+    if (isLoading) {
+      return (
+        <TableRow>
+          <TableCell colSpan={9} className="p-0">
+            <TableSkeleton rows={5} />
+          </TableCell>
+        </TableRow>
+      );
+    }
+    if (data.length === 0) {
+      return (
+        <TableRow>
+          <TableCell colSpan={9} className="p-0">
+            {filterCount > 0 ? (
+              <EmptyState title="Không có đơn khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
+            ) : (
+              <EmptyState title="Chưa có đơn nào" />
+            )}
+          </TableCell>
+        </TableRow>
+      );
+    }
+    return data.map(renderRow);
+  };
+
+  // Short columns have a fixed width; branch, customer and product take what is left, so a wider screen widens only them.
+  // Below 1040px the table scrolls sideways. Widths measured on real rows 04/12; the code column fits 14 characters.
+  const renderTable = () => (
+    <div className="overflow-x-auto">
+      <Table className="w-full min-w-[1040px] table-fixed">
+        <TableHeader className={ADMIN_TABLE_HEAD}>
+          <TableRow className="border-none hover:bg-transparent">
+            <TableHead className={`w-[136px] px-2 ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Mã đặt vé</TableHead>
+            <TableHead className={`px-2.5 min-[1700px]:w-[16%] ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Chi nhánh</TableHead>
+            <TableHead className={`px-2.5 ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Khách hàng</TableHead>
+            <TableHead className={`w-[86px] px-1.5 ${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Loại</TableHead>
+            <TableHead className={`w-[17%] px-2.5 ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Sản phẩm</TableHead>
+            <SortableHead label="SL" column="ticket_count" align={ADMIN_COL_CHIP} className="w-[52px] whitespace-nowrap px-1" {...sortProps} />
+            <SortableHead label="Doanh thu" column="total_price" align={ADMIN_COL_NUM} className="w-[116px] px-2 min-[1700px]:w-[140px]" {...sortProps} />
+            <SortableHead label="Thời gian" column={timeColumn} className="w-[150px] px-2 min-[1700px]:w-[190px]" {...sortProps} />
+            <TableHead className={`w-[80px] pl-1 pr-3 ${ADMIN_TH} ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>{renderTableBody()}</TableBody>
+      </Table>
+    </div>
+  );
+
+  // ==== DETAIL DIALOG ====
+  const renderDetailActions = () => {
+    if (!txDetails) return undefined;
+    const customerEmail = String(txDetails.user?.email || '').trim();
+    const isPaid = txDetails.payment_info?.payment_status === 'paid';
+    const customerBlock = !canViewCustomers ? 'Cần quyền "Khách hàng – Xem"' : !customerEmail ? 'Đơn không có email khách' : '';
+    const resendBlock = !canValidate ? 'Cần quyền "Soát vé – Xác nhận vé"' : !isPaid ? 'Chỉ gửi lại email cho đơn đã thanh toán' : !customerEmail ? 'Đơn không có email' : '';
+    return (
+      <div className="mr-auto flex flex-wrap items-center gap-2">
+        <span title={customerBlock || `Mở Khách hàng, lọc theo ${customerEmail}`}>
+          <button
+            type="button"
+            disabled={Boolean(customerBlock)}
+            onClick={() => {
+              setIsDetailsOpen(false);
+              navigate('/users?q=' + encodeURIComponent(customerEmail));
+            }}
+            className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-50`}
+          >
+            <UserRound className="h-4 w-4" />
+            Xem khách hàng
+          </button>
+        </span>
+        <span title={resendBlock || `Gửi lại email vé tới ${customerEmail}`}>
+          <button
+            type="button"
+            disabled={Boolean(resendBlock) || isResending}
+            onClick={handleResendEmail}
+            className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-50`}
+          >
+            {isResending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            Gửi lại email vé
+          </button>
+        </span>
+        {detailBookingCode ? (
+          <span title={canScan ? 'Mở đơn ở màn Soát vé' : 'Cần quyền "Soát vé – Tra cứu"'}>
+            <button
+              type="button"
+              disabled={!canScan}
+              onClick={() => {
+                setIsDetailsOpen(false);
+                navigate('/ticket-check?code=' + encodeURIComponent(detailBookingCode));
+              }}
+              className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-50`}
+            >
+              Mở ở Soát vé
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </span>
+        ) : null}
+      </div>
+    );
+  };
+
+  const renderDetailBody = () => {
+    if (isLoadingDetails) return <InlineLoading />;
+    if (detailsError) {
+      return <div className="rounded-xl border border-red-100 bg-red-50 py-12 text-center text-sm font-semibold text-red-600">{detailsError}</div>;
+    }
+    if (!txDetails) return null;
+    return (
+      <>
+        <OrderSummaryStrip cells={summaryCellsOf(txDetails)} />
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          {/* Left: what was bought and the money of the order */}
+          <div className="min-w-0 space-y-5">
+            <section>
+              <h3 className={DETAIL_SECTION_TITLE}>Gói đã mua · {detailQuantityLabel}</h3>
+              <div className={DETAIL_CARD}>
+                {detailItems.length === 0 ? (
+                  <p className="text-sm text-slate-400">Không có chi tiết gói</p>
+                ) : (
+                  [...detailMovieLines, ...detailVrLines].map((item, position) => <OrderLineRow key={item.id ?? position} item={item} />)
+                )}
+                <OrderTotals details={txDetails} items={detailItems} />
+              </div>
+            </section>
+
+            {Array.isArray(txDetails.payment_rows) && txDetails.payment_rows.length > 0 ? (
+              <section>
+                <h3 className={DETAIL_SECTION_TITLE}>Các khoản tiền của đơn</h3>
+                <OrderMoneyRows rows={txDetails.payment_rows} />
+              </section>
+            ) : null}
+          </div>
+
+          {/* Right: who ordered and what happened to the order */}
+          <div className="min-w-0 space-y-5">
+            <section>
+              <h3 className={DETAIL_SECTION_TITLE}>Khách hàng</h3>
+              <CustomerCard user={txDetails.user} />
+            </section>
+            <section>
+              <h3 className={DETAIL_SECTION_TITLE}>Lịch sử đơn</h3>
+              <OrderHistoryCard details={txDetails} />
+            </section>
+          </div>
+        </div>
+      </>
+    );
   };
 
   return (
@@ -910,383 +1315,23 @@ export default function TransactionsContent({
         description={`${transactionsLength} đơn. Tra cứu, đối soát và xuất Excel.`}
         actions={
           <>
-            {canExport && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    disabled={isExporting}
-                    className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2 disabled:opacity-50`}
-                  >
-                    {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                    <span>Xuất Excel</span>
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-60 rounded-xl border-slate-200 p-1.5 shadow-lg">
-                  <DropdownMenuItem
-                    onClick={handleExportAll}
-                    className="cursor-pointer gap-2.5 rounded-lg px-3 py-2.5 text-xs font-medium hover:bg-slate-50"
-                  >
-                    <Download className="h-4 w-4 text-slate-600" />
-                    <div className="flex flex-col">
-                      <span className="font-semibold">Xuất toàn bộ theo bộ lọc</span>
-                      <span className="text-[11px] text-slate-400">({transactionsLength} đơn)</span>
-                    </div>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={handleExportCurrentPage}
-                    className="cursor-pointer gap-2.5 rounded-lg border-t border-slate-100 px-3 py-2.5 text-xs font-medium hover:bg-slate-50"
-                  >
-                    <FileSpreadsheet className="h-4 w-4 text-slate-600" />
-                    <div className="flex flex-col">
-                      <span className="font-semibold">Xuất trang hiện tại</span>
-                      <span className="text-[11px] text-slate-400">({data.length} đơn)</span>
-                    </div>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-
-            <button type="button" onClick={onRefresh} className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}>
-              <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-              {ADMIN_TEXT.refresh}
-            </button>
+            <RefreshButton onClick={onRefresh} loading={isLoading} />
+            {canExport && renderExportMenu()}
           </>
         }
       />
 
-      <div className={`${ADMIN_CARD} flex flex-col gap-4 p-4`}>
-        {/* ROW 1: Primary — tìm kiếm + phân loại + trạng thái */}
-        <div className="flex flex-wrap items-center gap-3">
-          <form
-            onSubmit={handleSearchTx}
-            className="flex flex-1 min-w-[260px] max-w-md gap-2"
-          >
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
-              <Input
-                aria-label="Tìm email, số điện thoại hoặc mã đặt vé"
-                placeholder="Tìm email, SĐT hoặc mã đặt vé..."
-                value={localTxQuery}
-                onChange={(e) => setLocalTxQuery(e.target.value)}
-                className="h-10 rounded-xl border-slate-200 bg-slate-50 pl-10 transition-all focus:bg-white focus:ring-2 focus:ring-blue-600/20"
-              />
-            </div>
-            <button type="submit" className={`${ADMIN_BTN_PRIMARY} inline-flex shrink-0 items-center gap-2`}>
-              <Search className="h-4 w-4" />
-              {ADMIN_TEXT.search}
-            </button>
-          </form>
+      {renderToolbar()}
 
-          {/* Pills loại booking */}
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200 h-10">
-            <button
-              onClick={() => { setBookingTypeFilter?.('all'); setPage(1); }}
-              className={`px-3 h-7 rounded-lg text-xs font-bold transition-all ${bookingTypeFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-            >Tất cả</button>
-            <button
-              onClick={() => { setBookingTypeFilter?.('movie'); setPage(1); }}
-              className={`px-3 h-7 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${bookingTypeFilter === 'movie' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-blue-600'}`}
-            ><Film size={11} /> Vé phim</button>
-            <button
-              onClick={() => { setBookingTypeFilter?.('vr'); setPage(1); }}
-              className={`px-3 h-7 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${bookingTypeFilter === 'vr' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-500 hover:text-purple-600'}`}
-            ><Gamepad2 size={11} /> Trải nghiệm VR</button>
-          </div>
-
-          {/* Toggle đã thanh toán */}
-          <div className="flex items-center gap-2.5 px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 h-10">
-            <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Đã thanh toán</span>
-            <Switch
-              checked={txStatus === 'paid'}
-              onCheckedChange={(val) => setTxStatus?.(val ? 'paid' : 'all')}
-              className="data-[state=checked]:bg-green-500 data-[state=unchecked]:bg-gray-300 cursor-pointer"
-            />
-          </div>
-        </div>
-
-        {/* DIVIDER */}
-        <div className="h-px bg-slate-100" />
-
-        {/* ROW 2: Secondary — lọc theo điều kiện */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Date range */}
-            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-200 h-10">
-              <span className="text-[11px] font-medium text-slate-400">Từ</span>
-              <VnDateInput
-                value={fromDate}
-                aria-label="Từ ngày"
-                onChange={(value) => setFromDate?.(value)}
-                className="w-32"
-                inputClassName={DATE_FILTER_INPUT_CLASS}
-              />
-              <span className="text-slate-300">—</span>
-              <span className="text-[11px] font-medium text-slate-400">Đến</span>
-              <VnDateInput
-                value={toDate}
-                aria-label="Đến ngày"
-                onChange={(value) => setToDate?.(value)}
-                className="w-32"
-                inputClassName={DATE_FILTER_INPUT_CLASS}
-              />
-            </div>
-
-            {/* Sắp xếp theo */}
-            <select
-              value={sortKey}
-              aria-label="Sắp xếp theo"
-              onChange={(e) => setSortKey(e.target.value as any)}
-              className={`${FILTER_SELECT_CLASS} w-44`}
-            >
-              <option value="created_at">Thời gian tạo</option>
-              <option value="paid_at">Thời gian thanh toán</option>
-            </select>
-
-            {/* Phương thức thanh toán */}
-            <select
-              value={paymentMethod}
-              aria-label="Phương thức thanh toán"
-              onChange={(e) => setPaymentMethod?.(e.target.value)}
-              className={`${FILTER_SELECT_CLASS} w-40`}
-            >
-              <option value="">Tất cả phương thức</option>
-              <option value="vietqr">VietQR</option>
-            </select>
-
-            {/* Chi nhánh */}
-            {branches.length > 0 ? (
-              <select
-                value={selectedBranchId || 'all'}
-                aria-label="Chi nhánh"
-                onChange={(e) => setSelectedBranchId(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-                className={`${FILTER_SELECT_CLASS} w-40`}
-              >
-                {isSuperAdmin && <option value="all">Tất cả chi nhánh</option>}
-                {branches.map((branch) => (
-                  <option key={branch.id} value={branch.id}>{branch.name}</option>
-                ))}
-              </select>
-            ) : (
-              <div className="flex items-center gap-2 h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-500">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-                <span>Đang tải chi nhánh...</span>
-              </div>
-            )}
-          </div>
-
-          {/* Sort dir + Clear */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSortDir?.(sortDir === 'asc' ? 'desc' : 'asc')}
-              className={ICON_BUTTON_CLASS}
-              title={sortDir === 'asc' ? 'Tăng dần' : 'Giảm dần'}
-              aria-label={sortDir === 'asc' ? 'Tăng dần' : 'Giảm dần'}
-            >
-              {sortDir === 'desc' ? <SortDesc className="h-4 w-4" /> : <SortAsc className="h-4 w-4" />}
-            </button>
-            <button
-              type="button"
-              className={ICON_BUTTON_CLASS}
-              title="Xóa bộ lọc"
-              aria-label="Xóa bộ lọc"
-              onClick={clear_filters}
-            >
-              <FilterX className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Bảng dữ liệu đã tối ưu cột */}
-      <div className={`${ADMIN_CARD} overflow-hidden`}>
-        {/* Short columns have a fixed width; branch, customer and product take what is left, so a wider screen widens
-            only them. Below 1040px the table scrolls sideways */}
-        <div className="overflow-x-auto">
-          <Table className="w-full min-w-[1040px] table-fixed">
-            <TableHeader className={ADMIN_TABLE_HEAD}>
-              <TableRow className="hover:bg-transparent border-none">
-                {/* Fixed (measured on real rows 04/12): code, type, quantity, revenue, time, actions. The product takes 17%
-                    (about its old 190px at 1440); branch and customer share the rest, so a wider screen widens only the
-                    three text columns. From 1700px the branch stops at 16% (its names are short) and revenue / time get
-                    the room (user 04/12). The code sits on the left and is 136px wide, so a 14-character code fits
-                    (07/12) */}
-                <TableHead className={`w-[136px] px-2 ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Mã đặt vé</TableHead>
-                <TableHead className={`px-2.5 min-[1700px]:w-[16%] ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Chi nhánh</TableHead>
-                <TableHead className={`px-2.5 ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Khách hàng</TableHead>
-                <TableHead className={`w-[86px] px-1.5 ${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Loại</TableHead>
-                <TableHead className={`w-[17%] px-2.5 ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Sản phẩm</TableHead>
-                <TableHead className={`w-[44px] whitespace-nowrap px-1 ${ADMIN_TH} ${ADMIN_COL_CHIP}`}>SL</TableHead>
-                <TableHead className={`w-[116px] px-2 min-[1700px]:w-[140px] ${ADMIN_TH} ${ADMIN_COL_NUM}`}>Doanh thu</TableHead>
-                <TableHead className={`w-[150px] px-2 min-[1700px]:w-[190px] ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Thời gian</TableHead>
-                <TableHead className={`w-[80px] pl-1 pr-3 ${ADMIN_TH} ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isLoading ? (
-                <TableRow>
-                  <TableCell colSpan={9} className="p-0">
-                    <TableSkeleton rows={5} />
-                  </TableCell>
-                </TableRow>
-              ) : data.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={9} className="p-0">
-                    {hasListFilter ? (
-                      <EmptyState title="Không có đơn khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
-                    ) : (
-                      <EmptyState title="Chưa có đơn nào" />
-                    )}
-                  </TableCell>
-                </TableRow>
-              ) : (
-                data.map((t) => {
-                    const config = getTxListStatus(t);
-                    return (
-                      <TableRow
-                        key={t.id}
-                        className="hover:bg-gray-50 transition-colors border-b border-gray-200 min-h-[52px]"
-                      >
-                        <TableCell className={`text-xs text-gray-600 px-2 ${ADMIN_COL_TEXT}`} title={`Mã đặt vé: ${t.booking_code || t.id}`}>
-                          {t.booking_code ? <CodeText>{t.booking_code}</CodeText> : `#${t.id}`}
-                        </TableCell>
-                        <TableCell className={`px-2.5 text-slate-600 ${ADMIN_COL_TEXT}`}>
-                          {branches.find((b) => b.id === t.branch_id)?.name ? (
-                            <BranchName name={branches.find((b) => b.id === t.branch_id)!.name} />
-                          ) : (
-                            // The list of branches leaves out deleted ones; an order always had one branch
-                            <span className="text-[12px] italic text-slate-400">
-                              {t.branch_id ? 'Chi nhánh đã xóa' : 'Chưa có chi nhánh'}
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell className={`px-2.5 ${ADMIN_COL_TEXT}`}>
-                          <div className="flex min-w-0 flex-col max-w-full">
-                            <span className="line-clamp-2 whitespace-normal break-words font-semibold text-xs text-gray-900" title={t.userName || 'Khách vãng lai'}>
-                              {t.userName || 'Khách vãng lai'}
-                            </span>
-                            <span className="text-[11px] text-gray-500 truncate" title={t.email}>{t.email}</span>
-                            {t.phone && (
-                              <span className="text-[11px] text-gray-500 truncate" title={t.phone}>{t.phone}</span>
-                            )}
-                            {t.voucher_code && (
-                              <div className="flex items-center gap-1 mt-0.5 flex-wrap">
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 text-[11px] max-w-[110px]" title={t.voucher_code}>
-                                  <Tag size={10} className="mr-1 shrink-0" />
-                                  <CodeText className="min-w-0 truncate">{t.voucher_code}</CodeText>
-                                </span>
-                                {t.sale_name && (
-                                  <span className="text-[11px] text-blue-600 font-semibold truncate max-w-[55px]" title={t.sale_name}>
-                                    {t.sale_name}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell className={`px-1.5 ${ADMIN_COL_CHIP}`}>
-                          {t.booking_type === 'combo_vr' ? (
-                            <StatusBadge tone="warning" className="gap-1 px-1.5 text-[11px]">
-                              <Film size={9} /> Phim, VR
-                            </StatusBadge>
-                          ) : t.booking_type === 'vr' ? (
-                            <StatusBadge tone="neutral" className="gap-1 px-1.5 text-[11px]">
-                              <Gamepad2 size={9} /> VR
-                            </StatusBadge>
-                          ) : (
-                            <StatusBadge tone="info" className="gap-1 px-1.5 text-[11px]">
-                              <Film size={9} /> Phim
-                            </StatusBadge>
-                          )}
-                        </TableCell>
-                        <TableCell className={`px-2.5 font-medium text-[11px] text-slate-700 leading-tight ${ADMIN_COL_TEXT}`}>
-                          {renderPackageCell(t)}
-                        </TableCell>
-                        <TableCell className={`font-semibold text-slate-800 text-xs px-1 ${ADMIN_COL_CHIP}`}>
-                          {t.ticketCount}
-                        </TableCell>
-                        <TableCell className={`font-bold text-blue-700 text-xs px-2 whitespace-nowrap ${ADMIN_COL_NUM}`}>
-                          <div>{formatVnd(t.totalPrice)}</div>
-                          {t.voucher_discount_amount && t.voucher_discount_amount > 0 ? (
-                            <div className="text-[11px] text-emerald-600 font-medium">
-                              -{formatVnd(t.voucher_discount_amount)}
-                            </div>
-                          ) : null}
-                          {/* The payment method sits under the amount (it had its own column, too wide for 1366 px screens) */}
-                          <div className="mt-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                            {paymentMethodLabel(t.paymentMethod)}
-                          </div>
-                        </TableCell>
-                        <TableCell className={`text-[11px] text-slate-500 font-medium px-2 ${ADMIN_COL_TEXT}`}>
-                          {(() => {
-                            // Cancelled, failed and expired orders show when they stopped, paid orders when they were paid
-                            const isStopped = ['failed', 'cancelled', 'expired'].includes(t.paymentStatus);
-                            const dateToUse =
-                              t.paymentStatus === 'paid' && t.paidAt ? t.paidAt : isStopped ? t.updatedAt : t.createdAt;
-                            const titleLabel =
-                              t.paymentStatus === 'paid' && t.paidAt ? 'Thanh toán lúc' : isStopped ? 'Hủy hoặc hết hạn lúc' : 'Tạo lúc';
-
-                            return (
-                              <div
-                                className="flex flex-col gap-0.5 cursor-help"
-                                title={`${titleLabel}: ${formatVnDateTime(dateToUse)}`}
-                              >
-                                <span className="text-slate-700 font-bold text-[11px]">
-                                  {dateToUse
-                                    ? formatDistanceToNow(new Date(dateToUse), { addSuffix: true, locale: vi })
-                                    : '---'}
-                                </span>
-                                {/* Exact times, because staff reconcile against the bank statement */}
-                                <span className="text-[11px] font-normal text-slate-500 whitespace-nowrap">
-                                  Tạo: {formatVnDateTime(t.createdAt)}
-                                </span>
-                                {t.paidAt && (
-                                  <span className="text-[11px] font-normal text-slate-500 whitespace-nowrap">
-                                    TT: {formatVnDateTime(t.paidAt)}
-                                  </span>
-                                )}
-                                <StatusBadge tone={config.tone} className="w-fit">
-                                  {config.text}
-                                </StatusBadge>
-                              </div>
-                            );
-                          })()}
-                        </TableCell>
-
-                        <TableCell className={`pl-1 pr-3 ${ADMIN_COL_ACTIONS}`}>
-                          <RowActions>
-                            {(t.paymentStatus === 'paid' || t.paymentStatus === 'pending') && !t.is_used && !t.expired && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  navigate('/ticket-check?code=' + t.booking_code);
-                                }}
-                                title="Soát vé nhanh"
-                                aria-label="Soát vé nhanh"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-teal-600 transition-colors hover:border-teal-200 hover:bg-teal-50"
-                              >
-                                <TicketIcon className="h-4 w-4" />
-                              </button>
-                            )}
-                            <RowActionButton action="view" onClick={() => handleViewDetails(t)} />
-                          </RowActions>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
-              )}
-            </TableBody>
-          </Table>
-        </div>
-      </div>
+      <div className={`${ADMIN_CARD} overflow-hidden`}>{renderTable()}</div>
 
       <AdminPagination
-        page={currentPage}
+        page={list.page}
         totalPages={totalPages}
-        onPageChange={setPage}
+        onPageChange={list.setPage}
         totalLabel={`${transactionsLength} đơn`}
+        pageSize={list.pageSize}
+        onPageSizeChange={list.setPageSize}
       />
 
       {/* --- MODAL CHI TIẾT ĐƠN (layout A) --- */}
@@ -1322,75 +1367,14 @@ export default function TransactionsContent({
           ) : undefined
         }
         footer={
+          // Not the footer's "leading" slot: it does not wrap, and three buttons do not fit a phone on one line
           <>
-            {canOpenTicketCheck && detailBookingCode ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setIsDetailsOpen(false);
-                  navigate('/ticket-check?code=' + encodeURIComponent(detailBookingCode));
-                }}
-                className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-1.5`}
-              >
-                Mở ở Soát vé
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            ) : null}
+            {renderDetailActions()}
             <AdminDialogFooter onCancel={() => setIsDetailsOpen(false)} cancelText={ADMIN_TEXT.close} />
           </>
         }
       >
-        <div className="px-4 py-5 sm:p-6">
-          {isLoadingDetails ? (
-            <InlineLoading />
-          ) : detailsError ? (
-            <div className="rounded-xl border border-red-100 bg-red-50 py-12 text-center text-sm font-semibold text-red-600">
-              {detailsError}
-            </div>
-          ) : txDetails ? (
-            <>
-              <OrderSummaryStrip cells={summaryCellsOf(txDetails)} />
-
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                {/* Left: what was bought and the money of the order */}
-                <div className="min-w-0 space-y-5">
-                  <section>
-                    <h3 className={DETAIL_SECTION_TITLE}>Gói đã mua · {detailQuantityLabel}</h3>
-                    <div className={DETAIL_CARD}>
-                      {detailItems.length === 0 ? (
-                        <p className="text-sm text-slate-400">Không có chi tiết gói</p>
-                      ) : (
-                        [...detailMovieLines, ...detailVrLines].map((item, position) => (
-                          <OrderLineRow key={item.id ?? position} item={item} />
-                        ))
-                      )}
-                      <OrderTotals details={txDetails} items={detailItems} />
-                    </div>
-                  </section>
-
-                  {Array.isArray(txDetails.payment_rows) && txDetails.payment_rows.length > 0 ? (
-                    <section>
-                      <h3 className={DETAIL_SECTION_TITLE}>Các khoản tiền của đơn</h3>
-                      <OrderMoneyRows rows={txDetails.payment_rows} />
-                    </section>
-                  ) : null}
-                </div>
-
-                {/* Right: who ordered and what happened to the order */}
-                <div className="min-w-0 space-y-5">
-                  <section>
-                    <h3 className={DETAIL_SECTION_TITLE}>Khách hàng</h3>
-                    <CustomerCard user={txDetails.user} />
-                  </section>
-                  <section>
-                    <h3 className={DETAIL_SECTION_TITLE}>Lịch sử đơn</h3>
-                    <OrderHistoryCard details={txDetails} />
-                  </section>
-                </div>
-              </div>
-            </>
-          ) : null}
-        </div>
+        <div className="px-4 py-5 sm:p-6">{renderDetailBody()}</div>
       </AdminDialog>
     </div>
   );

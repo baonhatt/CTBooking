@@ -1,62 +1,63 @@
 import { request } from './http';
 
-export async function getTransactions(options?: {
-  page?: number;
-  pageSize?: number;
+/** The filters of the order list ("Đơn hàng") and of its Excel export: the same keys for both */
+export interface TransactionFilters {
   searchText?: string;
-  status?: 'all' | 'paid' | 'failed' | 'pending';
+  /** '' / all, pending, paid, cancelled (with failed), expired */
+  status?: string;
   payment_method?: string;
   from?: string;
   to?: string;
-  sort?: 'created_at' | 'paid_at';
+  /** Which date from / to read: created (ordered) or paid */
+  date_field?: 'created' | 'paid' | '';
+  /** Ticket state: unused, used, expired, expiring (the dashboard card "Vé sắp hết hạn") */
+  use_state?: 'unused' | 'used' | 'expired' | 'expiring' | '';
+  sort?: 'created_at' | 'paid_at' | 'total_price' | 'ticket_count';
   dir?: 'asc' | 'desc';
-  branch_id?: number | 'all';
-  booking_type?: 'all' | 'movie' | 'vr';
-  signal?: AbortSignal;
-}) {
+  branch_id?: number | 'all' | null;
+  /** "vr" lists the combo orders too */
+  booking_type?: 'all' | 'movie' | 'vr' | 'combo';
+}
+
+/** The query string of the order filters (empty values left out) */
+function transactionFilterParams(options: TransactionFilters = {}) {
   const params = new URLSearchParams();
-  if (options?.page) params.set('page', String(options.page));
-  if (options?.pageSize) params.set('pageSize', String(options.pageSize));
-  if (options?.searchText) params.set('searchText', options.searchText);
-  if (options?.status) params.set('status', options.status);
-  if (options?.payment_method) params.set('payment_method', options.payment_method);
-  if (options?.from) params.set('from', options.from);
-  if (options?.to) params.set('to', options.to);
-  if (options?.sort) params.set('sort', options.sort);
-  if (options?.branch_id) params.set('branch_id', String(options.branch_id));
-  if (options?.dir) params.set('dir', options.dir);
-  if (options?.booking_type) params.set('booking_type', options.booking_type);
+  const keys: Array<keyof TransactionFilters> = [
+    'searchText',
+    'status',
+    'payment_method',
+    'from',
+    'to',
+    'date_field',
+    'use_state',
+    'sort',
+    'dir',
+    'branch_id',
+    'booking_type'
+  ];
+  for (const key of keys) {
+    const value = options[key];
+    if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+  }
+  return params;
+}
+
+export async function getTransactions(options: TransactionFilters & { page?: number; pageSize?: number; signal?: AbortSignal } = {}) {
+  const params = transactionFilterParams(options);
+  if (options.page) params.set('page', String(options.page));
+  if (options.pageSize) params.set('pageSize', String(options.pageSize));
   const path = `/api/admin/transactions${params.toString() ? `?${params.toString()}` : ''}`;
   return request<{
     items: any[];
     page: number;
     pageSize: number;
     total: number;
-  }>(path, { signal: options?.signal });
+  }>(path, { signal: options.signal });
 }
 
 // Export of the transaction list with the same filters. The server returns at most 5000 rows and says when it cut the list.
-export async function exportTransactions(options?: {
-  searchText?: string;
-  status?: string;
-  payment_method?: string;
-  from?: string;
-  to?: string;
-  sort?: 'created_at' | 'paid_at';
-  dir?: 'asc' | 'desc';
-  branch_id?: number | 'all';
-  booking_type?: 'all' | 'movie' | 'vr';
-}) {
-  const params = new URLSearchParams();
-  if (options?.searchText) params.set('searchText', options.searchText);
-  if (options?.status) params.set('status', options.status);
-  if (options?.payment_method) params.set('payment_method', options.payment_method);
-  if (options?.from) params.set('from', options.from);
-  if (options?.to) params.set('to', options.to);
-  if (options?.sort) params.set('sort', options.sort);
-  if (options?.branch_id) params.set('branch_id', String(options.branch_id));
-  if (options?.dir) params.set('dir', options.dir);
-  if (options?.booking_type) params.set('booking_type', options.booking_type);
+export async function exportTransactions(options: TransactionFilters = {}) {
+  const params = transactionFilterParams(options);
   const path = '/api/admin/transactions/export' + (params.toString() ? '?' + params.toString() : '');
   return request<{ items: any[]; total: number; truncated: boolean; limit: number }>(path);
 }
@@ -286,9 +287,15 @@ export interface VoucherListFilters {
   page?: number;
   pageSize?: number;
   q?: string;
-  scope?: 'all' | 'vr' | 'movie';
+  scope?: 'all' | 'vr' | 'movie' | '';
   is_active?: 'all' | 'true' | 'false';
   branch_id?: number | 'all';
+  /** "Tình trạng": active, inactive, usable, upcoming, expired, low_quota, out_of_quota ('' = every voucher) */
+  status?: string;
+  sale_staff_id?: number | string;
+  /** code, name, discount_value, used_count, valid_until, created_at (newest first when left out) */
+  sort_by?: string;
+  sort_dir?: 'asc' | 'desc';
 }
 
 export async function listVouchersApi(filters: VoucherListFilters = {}) {
@@ -519,8 +526,10 @@ export async function getActionItemsCountApi() {
   return request<{ unmatched: number; orders: number; emails: number; total: number }>('/api/admin/action-items/count');
 }
 
-export async function getActionItemsApi<T>(kind: 'orders' | 'emails', status: 'open' | 'done', page = 1, pageSize = 20) {
+/** q: order code, customer, amount ("120.000", "120k") for orders; recipient for emails */
+export async function getActionItemsApi<T>(kind: 'orders' | 'emails', status: 'open' | 'done', page = 1, pageSize = 20, q = '') {
   const params = new URLSearchParams({ status, page: String(page), pageSize: String(pageSize) });
+  if (q.trim()) params.set('q', q.trim());
   return request<{ items: T[]; total: number; page: number; pageSize: number }>(`/api/admin/action-items/${kind}?${params.toString()}`);
 }
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
     Ticket as TicketIcon,
-    RefreshCw,
+    Search,
     Pencil,
     Trash2,
     Plus,
@@ -14,15 +14,12 @@ import {
     Gamepad2,
     Film,
     Tag,
-    RotateCcw,
+    ArrowLeft,
     Loader2,
-    Search,
     Copy,
-    ArrowUp,
-    ArrowDown,
-    ArrowUpDown,
     Info,
-    Lock
+    Lock,
+    ReceiptText
 } from 'lucide-react';
 import { cn, formatToVNDatetimeLocal, vnDatetimeLocalToUTC } from '@/lib/utils';
 import { isAfter, isBefore } from 'date-fns';
@@ -41,7 +38,7 @@ import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
 import { BranchTag, short_branch_name } from '@/components/admin/BranchTag';
 import { branch_scope_of, branch_scope_payload, branch_scope_status, scope_covers_branch, type BranchScope } from '@/lib/branch-scope';
 import { BranchGroupHeader, group_items_by_branch } from '@/components/admin/BranchGroups';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
     createVoucherApi,
     updateVoucherApi,
@@ -51,6 +48,7 @@ import {
     listStaffOptionsApi,
     type VoucherListFilters
 } from '@/lib/api';
+import { useHasStaffPermission } from '@/hooks/useStaffPermission';
 import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
@@ -65,6 +63,11 @@ import { FormField, FormSection } from '@/components/admin/common/FormField';
 import { SuffixInput } from '@/components/admin/common/SuffixInput';
 import { VnDateTimeInput } from '@/components/admin/common/VnDateTimeInput';
 import { notify } from '@/components/admin/common/notify';
+import { AdminFilterBar, FilterGroup, FilterSearch, FilterSelect } from '@/components/admin/common/AdminFilterBar';
+import { BranchFilterSelect, type useBranchOptions } from '@/components/admin/common/BranchFilterSelect';
+import { SortableHead, next_sort, type SortDir } from '@/components/admin/common/SortableHead';
+import { RefreshButton } from '@/components/admin/common/RefreshButton';
+import type { ListFilters } from '@/components/admin/common/useListFilters';
 import {
     ADMIN_INPUT,
     ADMIN_TEXTAREA,
@@ -119,11 +122,72 @@ interface VoucherItem {
     recent_redemptions?: any[];
 }
 
+// The filters of both voucher lists, in the address (?q=&status=&scope=&branch=&sale_staff=&sort=&dir=&page=&size=).
+// The deleted list reads only q, scope and branch (its endpoint has no status, sale or sort).
+export const VOUCHER_FILTER_DEFAULTS = {
+    // Voucher code or name
+    q: '',
+    // '' / usable / active / inactive / upcoming / expired / low_quota / out_of_quota
+    status: '',
+    // '' / movie / vr: vouchers made for that kind only
+    scope: '',
+    // Branch id; '' = every branch (every branch of mine for scoped staff)
+    branch: '',
+    // Sales staff id the voucher is credited to
+    sale_staff: '',
+    // Column title clicked last; '' = newest voucher first
+    sort: '',
+    dir: 'desc'
+};
+export type VoucherFilters = typeof VOUCHER_FILTER_DEFAULTS;
+
+/** The list filters as the API reads them */
+export function voucher_api_filters(filters: VoucherFilters, is_deleted_view: boolean): VoucherListFilters {
+    const shared: VoucherListFilters = {
+        q: filters.q || undefined,
+        scope: (filters.scope || 'all') as VoucherListFilters['scope'],
+        branch_id: filters.branch ? Number(filters.branch) : undefined
+    };
+    if (is_deleted_view) return shared;
+    return {
+        ...shared,
+        status: filters.status || undefined,
+        sale_staff_id: filters.sale_staff || undefined,
+        sort_by: filters.sort || 'created_at',
+        sort_dir: filters.dir === 'asc' ? 'asc' : 'desc'
+    };
+}
+
+const VOUCHER_STATUS_OPTIONS = [
+    { value: '', label: 'Mọi trạng thái' },
+    { value: 'usable', label: 'Khách dùng được' },
+    { value: 'active', label: 'Đang bật' },
+    { value: 'inactive', label: 'Đã tắt' },
+    { value: 'upcoming', label: 'Chưa bắt đầu' },
+    { value: 'expired', label: 'Đã hết hạn' },
+    { value: 'low_quota', label: 'Sắp hết lượt' },
+    { value: 'out_of_quota', label: 'Hết lượt dùng' }
+];
+
+// Movie first, then VR, like the order types. A voucher for both kinds shows under neither (it is "Cả phim và VR").
+const VOUCHER_SCOPE_FILTER_OPTIONS = [
+    { value: '', label: 'Mọi phạm vi' },
+    { value: 'movie', label: 'Chỉ phim' },
+    { value: 'vr', label: 'Chỉ VR' }
+];
+
+// The first click on a column: A-Z for text, largest / latest first for the rest
+const VOUCHER_SORT_FIRST_DIR: Record<string, SortDir> = { code: 'asc', name: 'asc' };
+
 interface Props {
     data: VoucherItem[];
     totalPages: number;
-    currentPage: number;
-    setPage: React.Dispatch<React.SetStateAction<number>>;
+    // The real number of vouchers matching the filters (not the rows of this page)
+    total: number;
+    // Filters, page and page size, kept in the address
+    list: ListFilters<VoucherFilters>;
+    // The branches this staff member sees (filter, branch names, which vouchers they may change)
+    branchOptions: ReturnType<typeof useBranchOptions>;
     onCreate: () => void;
     onEdit: (v: VoucherItem) => void;
     onRefresh: () => Promise<void>;
@@ -134,26 +198,9 @@ interface Props {
     deleteVoucherApi: (id: number) => Promise<any>;
     restoreVoucherApi?: (id: number) => Promise<any>;
     isLoading?: boolean;
-    showActiveOnly: boolean;
-    setShowActiveOnly: (v: boolean) => void;
-    scopeFilter: VoucherListFilters['scope'];
-    setScopeFilter: (v: VoucherListFilters['scope']) => void;
-    branches?: any[];
-    selectedBranchId?: number | 'all' | null;
-    setSelectedBranchId?: (id: number | 'all' | null) => void;
-    selectedSaleId?: string | number;
-    setSelectedSaleId?: (id: string | number) => void;
-    searchText: string;
-    setSearchText: (s: string) => void;
     isDeletedView?: boolean;
     onDelete?: (v: VoucherItem) => void;
     onRestore?: (v: VoucherItem) => void;
-    // Status filter and sortable columns (only the active list uses them)
-    statusFilter?: string;
-    setStatusFilter?: (status: string) => void;
-    sortBy?: string;
-    sortDir?: 'asc' | 'desc';
-    onSortChange?: (sortKey: string) => void;
 }
 
 // Required fields of the voucher form: the order they are checked and focused in (left column, then right column)
@@ -652,8 +699,8 @@ function VoucherDetailStats({ voucher }: { voucher: VoucherItem }) {
     );
 }
 
-// "Lần dùng gần đây": order code, when, how much was taken off. Codes are plain text (the orders page has no
-// link by code); the copy button puts the code on the clipboard for the search box of the orders page.
+// "Lần dùng gần đây": order code, when, how much was taken off. A code opens "Đơn hàng" searched by it; the copy
+// button stays for pasting the code elsewhere.
 function RecentRedemptions({
     redemptions,
     total_count,
@@ -693,7 +740,13 @@ function RecentRedemptions({
                                 <TableCell className={`px-3 py-2.5 text-sm text-slate-800 ${ADMIN_COL_TEXT}`}>
                                     {redemption.booking_code ? (
                                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                                            <CodeText>{redemption.booking_code}</CodeText>
+                                            <Link
+                                                to={`/transactions?q=${encodeURIComponent(redemption.booking_code)}`}
+                                                className="rounded text-blue-700 hover:bg-blue-50 hover:underline"
+                                                title="Mở đơn này ở Đơn hàng"
+                                            >
+                                                <CodeText>{redemption.booking_code}</CodeText>
+                                            </Link>
                                             <button
                                                 type="button"
                                                 onClick={() => on_copy_booking_code(redemption.booking_code)}
@@ -944,8 +997,9 @@ export default function VouchersContent(props: Props) {
     const {
         data,
         totalPages,
-        currentPage,
-        setPage,
+        total,
+        list,
+        branchOptions: listBranchOptions,
         onCreate,
         onEdit,
         onRefresh,
@@ -955,26 +1009,13 @@ export default function VouchersContent(props: Props) {
         setEditData,
         deleteVoucherApi,
         restoreVoucherApi,
-        showActiveOnly,
-        setShowActiveOnly,
-        scopeFilter,
-        setScopeFilter,
-        branches = [],
-        selectedBranchId = null,
-        setSelectedBranchId = () => { },
-        selectedSaleId = 'all',
-        setSelectedSaleId = () => { },
-        searchText,
-        setSearchText,
         isDeletedView = false,
         onDelete,
-        onRestore,
-        statusFilter = 'all',
-        setStatusFilter,
-        sortBy = 'created_at',
-        sortDir = 'desc',
-        onSortChange
+        onRestore
     } = props;
+    const { filters, setFilter, setFilters } = list;
+    const branches = listBranchOptions.branches;
+    const canViewOrders = useHasStaffPermission()('transactions', 'view');
     const { isLoading = false } = props as any;
 
     const [isDeletingId, setIsDeletingId] = useState<number | null>(null);
@@ -992,7 +1033,6 @@ export default function VouchersContent(props: Props) {
     const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false);
     const [selectedVoucher, setSelectedVoucher] = useState<VoucherItem | null>(null);
     const [detailPackages, setDetailPackages] = useState<any[]>([]);
-    const [localSearchText, setLocalSearchText] = useState(searchText);
     const [voucherToToggle, setVoucherToToggle] = useState<{ id: number; currentStatus: boolean } | null>(null);
     // Initialised from the voucher being edited, so the first render of the dialog already shows the right value
     const [isPermanent, setIsPermanent] = useState(() => (isEditOpen ? is_voucher_permanent(editData) : false));
@@ -1078,16 +1118,6 @@ export default function VouchersContent(props: Props) {
             })
             .catch(() => { });
     }, []);
-
-    useEffect(() => {
-        setLocalSearchText(searchText);
-    }, [searchText]);
-
-    const handleSearchSubmit = (e?: React.FormEvent) => {
-        if (e) e.preventDefault();
-        setSearchText(localSearchText);
-        setPage(1);
-    };
 
     // Packages of the chosen scope, narrowed to the chosen branches. Reloads when the scope or the branches change.
     const packagesScopeRef = React.useRef<string | null>(null);
@@ -1421,52 +1451,40 @@ export default function VouchersContent(props: Props) {
         notify.copied('mã voucher');
     };
 
-    // Column header; a button that sorts the list when the page supports it. align = the same ADMIN_COL_* as the cells
-    const sort_head = (label: string, sortKey: string, align: string = ADMIN_COL_TEXT, extraClass = '') => {
-        const isSorted = sortBy === sortKey;
-        const SortIcon = isSorted ? (sortDir === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
-        return (
-            <TableHead
-                className={`${ADMIN_TH} py-3.5 ${align} ${extraClass}`}
-                aria-sort={isSorted ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
-            >
-                {onSortChange && !isDeletedView ? (
-                    <button
-                        type="button"
-                        onClick={() => onSortChange(sortKey)}
-                        className="inline-flex items-center gap-1 uppercase hover:text-slate-900"
-                        title="Bấm để sắp xếp"
-                    >
-                        {label}
-                        <SortIcon className={`w-3 h-3 ${isSorted ? 'text-blue-600' : 'text-gray-400'}`} />
-                    </button>
-                ) : (
-                    label
-                )}
-            </TableHead>
+    // The tooltip of a row button: what it does, or why it is locked (no right, or a voucher of other branches)
+    const row_action_label = (can_modify: boolean, action: string, label: string, right_name: string) => {
+        if (!hasPermission('vouchers', action)) return `${label}: cần quyền "Voucher – ${right_name}"`;
+        return can_modify ? label : VOUCHER_LOCKED_TEXT;
+    };
+
+    // ==== SORTING (the deleted list keeps the server's order: last deleted first) ====
+    const sortState = { sort: filters.sort || 'created_at', dir: (filters.dir as SortDir) || 'desc' };
+    const sort_by = (column: string) => {
+        const next = next_sort(sortState, column, VOUCHER_SORT_FIRST_DIR[column] || 'desc');
+        setFilters({ sort: next.sort === 'created_at' && next.dir === 'desc' ? '' : next.sort, dir: next.dir });
+    };
+    // A column title: sortable on the voucher list, plain text on the deleted list
+    const sort_head = (label: string, column: string, align: string = ADMIN_COL_TEXT, extraClass = '') =>
+        isDeletedView ? (
+            <TableHead className={`${ADMIN_TH} py-3.5 ${align} ${extraClass}`}>{label}</TableHead>
+        ) : (
+            <SortableHead label={label} column={column} align={align} className={`py-3.5 ${extraClass}`} {...sortState} onSort={sort_by} />
         );
-    };
 
-    // Is any filter hiding vouchers? The "Chỉ hiện đang hoạt động" switch counts too (it is on by default and hides the
-    // vouchers that were turned off). The branch only counts for the Super Admin: branch staff always see one branch.
-    const isBranchFiltered = isSuperAdmin && selectedBranchId !== null && selectedBranchId !== 'all';
-    const isFiltered =
-        !!searchText ||
-        scopeFilter !== 'all' ||
-        isBranchFiltered ||
-        (!isDeletedView && (showActiveOnly || statusFilter !== 'all' || String(selectedSaleId ?? 'all') !== 'all'));
-
-    // "Bỏ lọc": every filter back to "show everything" (the active switch off, so turned-off vouchers show as well)
-    const clear_filters = () => {
-        setLocalSearchText('');
-        setSearchText('');
-        setScopeFilter('all');
-        setShowActiveOnly(false);
-        setStatusFilter?.('all');
-        setSelectedSaleId('all');
-        if (isSuperAdmin) setSelectedBranchId('all');
-        setPage(1);
-    };
+    // ==== FILTERS ====
+    // The deleted list has no status, sale or sort; a value typed in its address for them is not counted
+    const filterNames: Array<keyof VoucherFilters> = isDeletedView ? ['q', 'scope', 'branch'] : ['q', 'status', 'scope', 'branch', 'sale_staff'];
+    const filterCount = filterNames.filter((name) => filters[name]).length;
+    const isFiltered = filterCount > 0;
+    // "Bỏ lọc": every filter back to "show everything"; the sort order stays
+    const clear_filters = () => setFilters({ q: '', status: '', scope: '', branch: '', sale_staff: '' });
+    const saleOptions = [
+        { value: '', label: 'Mọi nhân viên bán' },
+        { value: 'none', label: 'Voucher chung' },
+        ...staffList.map((staff) => ({ value: String(staff.id), label: staff.fullname }))
+    ];
+    // Which vouchers this staff member may change: their branches (the form's list once it has loaded)
+    const managedBranchIds = (branchOptions.length > 0 ? branchOptions : branches).map((branch: any) => Number(branch.id));
 
     // ==== FORM PARTS (create / edit dialog) ====
     // In order: the scope switch next to the title, then the left column (info, discount & validity) and the right
@@ -2016,217 +2034,88 @@ export default function VouchersContent(props: Props) {
 
     return (
         <div className="space-y-6 font-sans">
-            {/* PAGE HEADER */}
+            {/* PAGE HEADER: Làm mới, Voucher đã xóa, Thêm voucher (the deleted list: Làm mới, Về danh sách) */}
             <PageHeader
                 title={isDeletedView ? 'Voucher đã xóa' : 'Mã giảm giá (Voucher)'}
-                description={
-                    isDeletedView
-                        ? `Đang hiển thị ${data.length} voucher đã xóa`
-                        : `Đang hiển thị ${data.length} voucher`
+                description={isDeletedView ? `${total} voucher đã xóa. Khôi phục để dùng lại.` : `${total} voucher. Tạo, bật tắt và theo dõi lượt dùng.`}
+                actions={
+                    <>
+                        <RefreshButton onClick={() => void onRefresh()} loading={isLoading} />
+                        {isDeletedView ? (
+                            <button type="button" onClick={() => navigate('/vouchers')} className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}>
+                                <ArrowLeft className="h-4 w-4" />
+                                Về danh sách
+                            </button>
+                        ) : (
+                            <>
+                                {hasPermission('vouchers', 'view_deleted') && (
+                                    <button
+                                        type="button"
+                                        onClick={() => navigate('/deleted/vouchers')}
+                                        className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}
+                                    >
+                                        <Trash2 className="h-4 w-4 text-slate-500" />
+                                        Voucher đã xóa
+                                    </button>
+                                )}
+                                {hasPermission('vouchers', 'create') && (
+                                    <button type="button" onClick={onCreate} className={`${ADMIN_BTN_PRIMARY} inline-flex items-center gap-2 whitespace-nowrap`}>
+                                        <Plus className="h-4 w-4" />
+                                        Thêm voucher
+                                    </button>
+                                )}
+                            </>
+                        )}
+                    </>
                 }
             />
 
-            {/* TOOLBAR */}
-            <div className={`${ADMIN_CARD} flex flex-col items-start justify-between gap-4 p-4 xl:flex-row xl:items-center`}>
-                <div className="flex flex-wrap items-center gap-3 flex-1 w-full xl:w-auto">
-                    {/* Search Form */}
-                    <form onSubmit={handleSearchSubmit} className="flex flex-1 min-w-[260px] max-w-md gap-2">
-                        <div className="relative flex-1">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
-                            <input
-                                type="text"
-                                placeholder="Tìm mã hoặc tên voucher..."
-                                value={localSearchText}
-                                onChange={(e) => setLocalSearchText(e.target.value)}
-                                className="w-full pl-10 pr-8 py-2 bg-slate-50 border border-slate-200 focus:bg-white focus:ring-2 focus:ring-blue-500 rounded-xl transition-all outline-none text-sm h-10"
-                            />
-                            {localSearchText && (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setLocalSearchText('');
-                                        setSearchText('');
-                                        setPage(1);
-                                    }}
-                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                                    title="Xóa tìm kiếm"
-                                >
-                                    <X className="w-4 h-4" />
-                                </button>
-                            )}
-                        </div>
-                        <Button type="submit" className={`${ADMIN_BTN_PRIMARY} flex shrink-0 items-center gap-1.5`}>
-                            <Search className="w-3.5 h-3.5" /> {ADMIN_TEXT.search}
-                        </Button>
-                    </form>
-
-                    {/* Scope Filter Pills */}
-                    <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 h-10">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setScopeFilter('all');
-                                setPage(1);
-                            }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${scopeFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'
-                                }`}
-                        >
-                            Tất cả
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setScopeFilter('vr');
-                                setPage(1);
-                            }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${scopeFilter === 'vr' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-900'
-                                }`}
-                        >
-                            <Gamepad2 className="w-3.5 h-3.5" /> Chỉ VR
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setScopeFilter('movie');
-                                setPage(1);
-                            }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${scopeFilter === 'movie' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-900'
-                                }`}
-                        >
-                            <Film className="w-3.5 h-3.5" /> Chỉ phim
-                        </button>
-                    </div>
-
-                    {/* Two different filters, both kept: the switch reads the on/off flag of the "Trạng thái" column
-                        (is_active=true, or is_active=all when off); the select below reads the dates and the quota (status=...) */}
+            {/* FILTER BAR: search, status (one select: the old "Chỉ đang hoạt động" switch is its "Đang bật") | scope,
+                branch, sales staff. At 1024 the groups wrap whole. */}
+            <AdminFilterBar summary={`${total} voucher`} activeCount={filterCount} onClear={clear_filters}>
+                <FilterGroup>
+                    <FilterSearch value={filters.q} onSearch={(value) => setFilter('q', value)} placeholder="Mã hoặc tên voucher" className="sm:w-64" />
                     {!isDeletedView && (
-                        <div
-                            className="flex items-center gap-2 px-3 py-1.5 bg-slate-50 rounded-xl border border-slate-200 h-10"
-                            title="Ẩn các voucher đã tắt ở cột Trạng thái"
-                        >
-                            <span className="text-[11px] font-bold text-slate-500 uppercase whitespace-nowrap">
-                                Chỉ hiện đang hoạt động
-                            </span>
-                            <Switch
-                                checked={showActiveOnly}
-                                aria-label="Chỉ hiện voucher đang hoạt động"
-                                onCheckedChange={setShowActiveOnly}
-                                className="data-[state=checked]:bg-green-500 data-[state=unchecked]:bg-gray-300 cursor-pointer"
-                            />
-                        </div>
+                        <FilterSelect
+                            label="Trạng thái"
+                            value={filters.status}
+                            onChange={(value) => setFilter('status', value)}
+                            options={VOUCHER_STATUS_OPTIONS}
+                            widthClass="w-44"
+                        />
                     )}
-
-                    {/* Status filter: expired / not started / quota */}
-                    {!isDeletedView && setStatusFilter && (
-                        <select
-                            aria-label="Lọc theo tình trạng voucher"
-                            title="Lọc theo thời hạn và số lượt dùng"
-                            value={statusFilter}
-                            onChange={(e) => {
-                                setStatusFilter(e.target.value);
-                                setPage(1);
-                            }}
-                            className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer h-10"
-                        >
-                            <option value="all">Mọi tình trạng</option>
-                            <option value="expired">Đã hết hạn</option>
-                            <option value="upcoming">Chưa bắt đầu</option>
-                            <option value="low_quota">Sắp hết lượt</option>
-                            <option value="out_of_quota">Hết lượt dùng</option>
-                        </select>
-                    )}
-                </div>
-
-                {/* Right actions */}
-                <div className="flex flex-wrap items-center gap-2.5 w-full xl:w-auto justify-start xl:justify-end">
-                    {branches.length > 0 ? (
-                        <select
-                            value={String(selectedBranchId ?? 'all')}
-                            onChange={(e) => {
-                                setSelectedBranchId(e.target.value === 'all' ? 'all' : Number(e.target.value));
-                                setPage(1);
-                            }}
-                            className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer h-10"
-                        >
-                            {isSuperAdmin && <option value="all">Tất cả chi nhánh</option>}
-                            {branches.map((b) => (
-                                <option key={b.id} value={String(b.id)}>
-                                    {b.name}
-                                </option>
-                            ))}
-                        </select>
-                    ) : null}
-
+                </FilterGroup>
+                <FilterGroup>
+                    <FilterSelect
+                        label="Phạm vi"
+                        value={filters.scope}
+                        onChange={(value) => setFilter('scope', value)}
+                        options={VOUCHER_SCOPE_FILTER_OPTIONS}
+                        widthClass="w-36"
+                    />
+                    <BranchFilterSelect
+                        value={filters.branch}
+                        onChange={(value) => setFilter('branch', value)}
+                        branches={branches}
+                        loading={listBranchOptions.loading}
+                        failed={listBranchOptions.failed}
+                    />
                     {/* The deleted list has no sale filter (its endpoint ignores sale_staff_id) */}
-                    {!isDeletedView && staffList.length > 0 && (
-                        <select
-                            value={String(selectedSaleId ?? 'all')}
-                            onChange={(e) => {
-                                setSelectedSaleId(e.target.value);
-                                setPage(1);
-                            }}
-                            className="bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:ring-2 focus:ring-blue-500 outline-none shadow-sm cursor-pointer h-10"
-                        >
-                            <option value="all">Tất cả nhân viên bán hàng</option>
-                            {staffList.map((st) => (
-                                <option key={st.id} value={String(st.id)}>
-                                    {st.fullname}
-                                </option>
-                            ))}
-                        </select>
+                    {!isDeletedView && (
+                        <FilterSelect
+                            label="Nhân viên bán"
+                            value={filters.sale_staff}
+                            onChange={(value) => setFilter('sale_staff', value)}
+                            options={saleOptions}
+                            widthClass="w-48"
+                        />
                     )}
-
-                    {!isDeletedView && hasPermission('vouchers', 'view_deleted') && (
-                        <Button
-                            variant="outline"
-                            onClick={() => navigate('/deleted/vouchers')}
-                            className={`${ADMIN_BTN_OUTLINE} flex items-center gap-2`}
-                        >
-                            <Trash2 className="w-4 h-4 text-slate-500" />
-                            <span className="hidden sm:inline">Xem đã xóa</span>
-                        </Button>
-                    )}
-
-                    {isDeletedView && (
-                        <Button
-                            variant="outline"
-                            onClick={() => navigate('/vouchers')}
-                            className={`${ADMIN_BTN_OUTLINE} flex items-center gap-2`}
-                        >
-                            <RotateCcw className="w-4 h-4" />
-                            <span>Về danh sách</span>
-                        </Button>
-                    )}
-
-                    {!isDeletedView && hasPermission('vouchers', 'create') && (
-                        <Button
-                            onClick={onCreate}
-                            className={`${ADMIN_BTN_PRIMARY} gap-2 whitespace-nowrap`}
-                        >
-                            <Plus className="w-4 h-4" />
-                            {scopeFilter === 'movie'
-                                ? 'Thêm voucher phim'
-                                : scopeFilter === 'all'
-                                    ? 'Thêm voucher'
-                                    : 'Thêm voucher VR'}
-                        </Button>
-                    )}
-
-                    <Button
-                        variant="outline"
-                        onClick={onRefresh}
-                        className={`${ADMIN_BTN_OUTLINE} w-10 shrink-0 px-0`}
-                        title={ADMIN_TEXT.refresh}
-                        aria-label="Làm mới danh sách"
-                    >
-                        <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-                    </Button>
-                </div>
-            </div>
+                </FilterGroup>
+            </AdminFilterBar>
 
             {/* TABLE */}
             <div className={`${ADMIN_CARD} overflow-hidden`}>
-                <Table className="[&_td]:px-2.5 [&_th]:px-2.5">
+                <Table className="[&_td]:px-2 [&_th]:px-2">
                     <TableHeader className={ADMIN_TABLE_HEAD}>
                         <TableRow className="hover:bg-transparent border-none">
                             {sort_head('Mã voucher', 'code')}
@@ -2264,7 +2153,7 @@ export default function VouchersContent(props: Props) {
                                 const isLowQuota = !!limit && !isOutOfQuota && used >= Number(limit) * LOW_QUOTA_SHARE;
                                 // Same rule as the movie and package lists: a voucher with a branch the staff member does
                                 // not manage shows its buttons locked (the server refuses the change anyway)
-                                const can_modify = !isVoucherLockedForStaff(v, branchOptions.map((branch) => Number(branch.id)));
+                                const can_modify = !isVoucherLockedForStaff(v, managedBranchIds);
                                 return (
                                     <TableRow
                                         key={v.id}
@@ -2412,7 +2301,7 @@ export default function VouchersContent(props: Props) {
                                                         <span className="text-[11px] text-slate-500">{formatVnDateTime(v.deleted_at)}</span>
                                                     )}
                                                     {v.deleted_by_staff_name && (
-                                                        <span className="text-[11px] text-slate-500">bởi {v.deleted_by_staff_name}</span>
+                                                        <span className="max-w-[120px] whitespace-normal text-center text-[11px] leading-snug text-slate-500">bởi {v.deleted_by_staff_name}</span>
                                                     )}
                                                 </div>
                                             ) : isTogglingId === v.id ? (
@@ -2438,27 +2327,27 @@ export default function VouchersContent(props: Props) {
                                         <TableCell className={`pr-4 ${ADMIN_COL_ACTIONS}`}>
                                             <RowActions>
                                                 <RowActionButton action="view" label={`Xem chi tiết voucher ${v.code}`} onClick={() => openDetail(v)} />
-                                                {!isDeletedView && hasPermission('vouchers', 'edit') && (
+                                                {!isDeletedView && (
                                                     <RowActionButton
                                                         action="edit"
-                                                        label={can_modify ? `Chỉnh sửa voucher ${v.code}` : VOUCHER_LOCKED_TEXT}
-                                                        disabled={!can_modify}
+                                                        label={row_action_label(can_modify, 'edit', `Chỉnh sửa voucher ${v.code}`, 'Sửa')}
+                                                        disabled={!can_modify || !hasPermission('vouchers', 'edit')}
                                                         onClick={() => can_modify && onEdit(v)}
                                                     />
                                                 )}
-                                                {isDeletedView && restoreVoucherApi && onRestore && hasPermission('vouchers', 'restore') && (
+                                                {isDeletedView && restoreVoucherApi && onRestore && (
                                                     <RowActionButton
                                                         action="restore"
-                                                        label={can_modify ? `Khôi phục voucher ${v.code}` : VOUCHER_LOCKED_TEXT}
-                                                        disabled={!can_modify || isRestoringId === v.id}
+                                                        label={row_action_label(can_modify, 'restore', `Khôi phục voucher ${v.code}`, 'Khôi phục')}
+                                                        disabled={!can_modify || !hasPermission('vouchers', 'restore') || isRestoringId === v.id}
                                                         onClick={() => can_modify && setVoucherToRestore(v)}
                                                     />
                                                 )}
-                                                {!isDeletedView && onDelete && hasPermission('vouchers', 'delete') && (
+                                                {!isDeletedView && onDelete && (
                                                     <RowActionButton
                                                         action="delete"
-                                                        label={can_modify ? `Xóa voucher ${v.code}` : VOUCHER_LOCKED_TEXT}
-                                                        disabled={!can_modify || isDeletingId === v.id}
+                                                        label={row_action_label(can_modify, 'delete', `Xóa voucher ${v.code}`, 'Xóa')}
+                                                        disabled={!can_modify || !hasPermission('vouchers', 'delete') || isDeletingId === v.id}
                                                         onClick={() => can_modify && setVoucherToDelete(v)}
                                                     />
                                                 )}
@@ -2471,7 +2360,14 @@ export default function VouchersContent(props: Props) {
                     </TableBody>
                 </Table>
                 <div className="border-t border-slate-200 px-4">
-                    <AdminPagination page={currentPage} totalPages={totalPages} onPageChange={setPage} />
+                    <AdminPagination
+                        page={list.page}
+                        totalPages={totalPages}
+                        onPageChange={list.setPage}
+                        totalLabel={`${total} voucher`}
+                        pageSize={list.pageSize}
+                        onPageSizeChange={list.setPageSize}
+                    />
                 </div>
             </div>
 
@@ -2565,13 +2461,29 @@ export default function VouchersContent(props: Props) {
                 subtitle={selectedVoucher?.name}
                 footer={
                     <>
+                        {selectedVoucher && (
+                            <span className="mr-auto" title={canViewOrders ? 'Mở Đơn hàng, tìm theo mã voucher này' : 'Cần quyền "Đơn hàng – Xem"'}>
+                                <button
+                                    type="button"
+                                    disabled={!canViewOrders}
+                                    onClick={() => {
+                                        setIsDetailDialogOpen(false);
+                                        navigate('/transactions?q=' + encodeURIComponent(selectedVoucher.code));
+                                    }}
+                                    className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50`}
+                                >
+                                    <ReceiptText className="h-4 w-4" />
+                                    Xem các đơn dùng mã
+                                </button>
+                            </span>
+                        )}
                         <Button variant="outline" onClick={() => setIsDetailDialogOpen(false)} className={ADMIN_BTN_OUTLINE}>
                             {ADMIN_TEXT.close}
                         </Button>
                         {selectedVoucher && !isDeletedView && hasPermission('vouchers', 'edit') && (
                             <Button
-                                disabled={isVoucherLockedForStaff(selectedVoucher, branchOptions.map((branch) => Number(branch.id)))}
-                                title={isVoucherLockedForStaff(selectedVoucher, branchOptions.map((branch) => Number(branch.id))) ? VOUCHER_LOCKED_TEXT : undefined}
+                                disabled={isVoucherLockedForStaff(selectedVoucher, managedBranchIds)}
+                                title={isVoucherLockedForStaff(selectedVoucher, managedBranchIds) ? VOUCHER_LOCKED_TEXT : undefined}
                                 onClick={() => {
                                     // Edit the list row: the detail copy carries extra read-only fields
                                     const listRow = data.find((row) => row.id === selectedVoucher.id) ?? selectedVoucher;

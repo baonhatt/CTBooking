@@ -15,62 +15,66 @@ import { getDashboardTodayImpl, getRevenueSeriesImpl } from '../../../../server/
 type Variables = { staffId?: number; staffEmail?: string; staffFullname?: string; isSuperAdmin?: boolean; staffPermissions?: Array<{ module: string; action: string }>; staffBranchIds?: number[]; };
 const dashboardRouter = new Hono<{ Bindings: any; Variables: Variables }>();
 
+// ============================================================
+// HELPERS
+// ============================================================
+
+/** Super Admin, or staff with dashboard.view_revenue: who gets the money fields */
+function canViewRevenueOf(c: Context) {
+  const staffPermissions = (c.get('staffPermissions') as Array<{ module: string; action: string }> | undefined) || [];
+  return (
+    c.get('isSuperAdmin') === true ||
+    staffPermissions.some(
+      (permission) =>
+        (permission.module === 'dashboard' || permission.module === '*') &&
+        (permission.action === 'view_revenue' || permission.action === '*')
+    )
+  );
+}
+
+/** The branch picked on the screen (?branch_id=), kept inside the branches the staff member may see */
+function branchIdsOf(c: Context) {
+  const branchIdParam = c.req.query('branch_id');
+  const branchId = branchIdParam && branchIdParam !== 'all' ? Number(branchIdParam) : undefined;
+  const restrictBranchIds = getRestrictBranchIds(c);
+  if (branchId === undefined || Number.isNaN(branchId)) return restrictBranchIds;
+  return restrictBranchIds ? restrictBranchIds.filter((id) => id === branchId) : [branchId];
+}
+
+/** The "Kỳ xem" of the screen: ?mode=day|month|year with ?date=YYYY-MM-DD, ?month=YYYY-MM or ?year=YYYY */
+function periodOf(c: Context) {
+  const yearParam = Number(c.req.query('year'));
+  return {
+    mode: c.req.query('mode'),
+    date: c.req.query('date'),
+    month: c.req.query('month'),
+    year: Number.isInteger(yearParam) && yearParam > 0 ? yearParam : undefined
+  };
+}
+
+// ============================================================
+// THE CHOSEN PERIOD (Top 5, top customers, indicators)
+// ============================================================
+
 dashboardRouter.get('/api/admin/dashboard/metrics', requireStaffAuth, requirePermission('dashboard', 'view'), async (c) => {
   try {
     const db = drizzle(c.env.cinema_db, { schema });
-
-    const period = c.req.query('period') || 'week';
-
-    const yearParam = c.req.query('year');
-
-    const year = yearParam ? parseInt(yearParam) : undefined;
-    const branchIdParam = c.req.query('branch_id');
-    const branchId = branchIdParam && branchIdParam !== 'all' ? Number(branchIdParam) : undefined;
-    const restrictBranchIds = getRestrictBranchIds(c);
-    // Money fields are only returned to staff who have the view_revenue right
-    const staffPermissions = (c.get('staffPermissions') as Array<{ module: string; action: string }> | undefined) || [];
-    const canViewRevenue =
-      c.get('isSuperAdmin') === true ||
-      staffPermissions.some(
-        (p) => (p.module === 'dashboard' || p.module === '*') && (p.action === 'view_revenue' || p.action === '*')
-      );
-    const branchIds =
-      branchId !== undefined && !Number.isNaN(branchId)
-        ? restrictBranchIds
-          ? restrictBranchIds.filter((id) => id === branchId)
-          : [branchId]
-        : restrictBranchIds;
-
-    const r = await getDashboardMetricsImpl(
+    const result = await getDashboardMetricsImpl(
       db,
-
-      {
-        movies: schema.movies,
-
-        users: schema.users,
-
-        bookings: schema.bookings,
-
-        ticket_packages: schema.ticket_packages,
-
-        toys: schema.toys,
-
-        branches: schema.branches,
-
-      },
-
-      period,
-
-      year,
-      branchIds,
-      { canViewRevenue }
+      { bookings: schema.bookings, ticket_packages: schema.ticket_packages, branches: schema.branches },
+      periodOf(c),
+      branchIdsOf(c),
+      { canViewRevenue: canViewRevenueOf(c) }
     );
-
-    return c.json(r);
+    return c.json(result);
   } catch (err: any) {
     return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
   }
 });
+
+// ============================================================
+// OLDER REVENUE ENDPOINTS
+// ============================================================
 
 dashboardRouter.get(
   '/api/admin/dashboard/revenue-date',
@@ -178,28 +182,6 @@ dashboardRouter.get(
 // DAY-TO-DAY NUMBERS (cards at the top, "Phân tích doanh thu")
 // ============================================================
 
-/** Super Admin, or staff with dashboard.view_revenue: the same rule as the metrics above */
-function canViewRevenueOf(c: Context) {
-  const staffPermissions = (c.get('staffPermissions') as Array<{ module: string; action: string }> | undefined) || [];
-  return (
-    c.get('isSuperAdmin') === true ||
-    staffPermissions.some(
-      (permission) =>
-        (permission.module === 'dashboard' || permission.module === '*') &&
-        (permission.action === 'view_revenue' || permission.action === '*')
-    )
-  );
-}
-
-/** The branch picked on the screen (?branch_id=), kept inside the branches the staff member may see */
-function branchIdsOf(c: Context) {
-  const branchIdParam = c.req.query('branch_id');
-  const branchId = branchIdParam && branchIdParam !== 'all' ? Number(branchIdParam) : undefined;
-  const restrictBranchIds = getRestrictBranchIds(c);
-  if (branchId === undefined || Number.isNaN(branchId)) return restrictBranchIds;
-  return restrictBranchIds ? restrictBranchIds.filter((id) => id === branchId) : [branchId];
-}
-
 dashboardRouter.get('/api/admin/dashboard/today', requireStaffAuth, requirePermission('dashboard', 'view'), async (c) => {
   try {
     const db = drizzle(c.env.cinema_db, { schema });
@@ -219,17 +201,10 @@ dashboardRouter.get(
   async (c) => {
     try {
       const db = drizzle(c.env.cinema_db, { schema });
-      const yearParam = Number(c.req.query('year'));
       const result = await getRevenueSeriesImpl(
         db,
         { bookings: schema.bookings, branches: schema.branches },
-        {
-          mode: c.req.query('mode'),
-          date: c.req.query('date'),
-          month: c.req.query('month'),
-          year: Number.isInteger(yearParam) && yearParam > 0 ? yearParam : undefined,
-          branchIds: branchIdsOf(c)
-        }
+        { ...periodOf(c), branchIds: branchIdsOf(c) }
       );
       return c.json(result);
     } catch (err: any) {

@@ -5,6 +5,13 @@ export async function getBranches(options?: {
   pageSize?: number;
   q?: string;
   includeInactive?: boolean;
+  // 'active' / 'inactive'; '' = as includeInactive says
+  status?: string;
+  // 'open' / 'closed'; '' = both
+  open?: string;
+  // Column title clicked last ('name' / 'code'); '' = default branch first
+  sort?: string;
+  dir?: 'asc' | 'desc';
   signal?: AbortSignal;
 }) {
   const params = new URLSearchParams();
@@ -12,6 +19,12 @@ export async function getBranches(options?: {
   if (options?.pageSize) params.set('pageSize', String(options.pageSize));
   if (options?.q) params.set('q', options.q);
   if (options?.includeInactive) params.set('includeInactive', 'true');
+  if (options?.status) params.set('status', options.status);
+  if (options?.open) params.set('open', options.open);
+  if (options?.sort) {
+    params.set('sort', options.sort);
+    params.set('dir', options.dir || 'asc');
+  }
 
   return request<{ items: any[]; page: number; pageSize: number; total: number; totalPages: number }>(
     `/api/admin/branches?${params.toString()}`,
@@ -109,4 +122,24 @@ export async function toggleBranchStatusApi(id: number) {
   return request<{ ok: boolean; is_active: boolean }>(`/api/admin/branches/${id}/toggle-status`, {
     method: 'POST'
   });
+}
+
+/** The deleted branches (Super Admin only): searched by name, code or address, sorted by a clicked column. */
+export async function getDeletedBranchesApi(options: {
+  page: number;
+  pageSize: number;
+  search?: string;
+  // 'name' / 'code' / 'deleted_at' (default, newest first)
+  sort?: string;
+  dir?: 'asc' | 'desc';
+}) {
+  const params = new URLSearchParams({ page: String(options.page), pageSize: String(options.pageSize) });
+  if (options.search) params.set('search', options.search);
+  if (options.sort) params.set('sort', options.sort);
+  if (options.dir) params.set('dir', options.dir);
+  return request<{ items: any[]; total: number; page: number; pageSize: number }>(`/api/admin/deleted/branches?${params.toString()}`);
+}
+
+export async function restoreBranchApi(id: number) {
+  return request<any>(`/api/admin/branches/${id}/restore`, { method: 'POST' });
 }

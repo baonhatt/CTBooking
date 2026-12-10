@@ -6,6 +6,16 @@ import { useStaffStore } from '@/store/staffStore';
 import { useNavigate } from 'react-router-dom';
 import { notify } from '@/components/admin/common/notify';
 import type { ShowtimeItem } from '@/lib/api/showtimes';
+import { useListFilters } from '@/components/admin/common/useListFilters';
+
+// The filters of the branch list, with their "show everything" value. They live in the address bar.
+export const SHOWTIME_FILTER_DEFAULTS = {
+  // Branch name, address or code, or the title of a movie with a slot there ("which branch shows movie X")
+  q: '',
+  // '' / 'empty' (no schedule yet) / 'deleted_movie' (a slot of a deleted movie) / 'inactive_movie' (of a turned-off movie)
+  state: ''
+};
+export type ShowtimeFilters = typeof SHOWTIME_FILTER_DEFAULTS;
 
 export default function ShowtimesPage() {
   const navigate = useNavigate();
@@ -20,6 +30,7 @@ export default function ShowtimesPage() {
   // Branches whose schedule failed to load: they must not look like "no schedule yet"
   const [failedBranchIds, setFailedBranchIds] = useState<number[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const list = useListFilters({ key: 'showtimes', defaults: SHOWTIME_FILTER_DEFAULTS, remember: ['state'] });
 
   const loadSchedules = useCallback(async (branchList: any[]) => {
     setIsLoading(true);
@@ -104,6 +115,7 @@ export default function ShowtimesPage() {
         schedules={schedules}
         failedBranchIds={failedBranchIds}
         isLoading={isLoading}
+        list={list}
         onRefresh={handleRefresh}
         onRetryBranches={loadBranches}
         onRefreshBranch={refreshBranch}

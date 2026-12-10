@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertTriangle, Link2, Search, XCircle } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -8,6 +9,9 @@ import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState'
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
+import { AdminFilterBar, FilterSearch, FilterSegment } from '@/components/admin/common/AdminFilterBar';
+import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
+import { useListFilters, type ListFilters } from '@/components/admin/common/useListFilters';
 import {
   ADMIN_CARD,
   ADMIN_INPUT,
@@ -45,23 +49,80 @@ import {
   a note. Assigning suggests the unpaid orders the money may belong to (same amount, a code close to the one written,
   the customer's phone, the branch of the receiving account, ordered shortly before), with a search for any other; it
   shows the order's price against the money (short / too much) and records the refund of the extra.
-  In this file, in order: constants, helpers, the page, the assign dialog, the set-aside dialog.
+  In this file, in order: constants, the list parts shared with the other tabs of "Việc cần xử lý" (filters in the
+  address, filter bar, "Không tìm thấy", order code link), helpers, the page, the assign dialog, the set-aside dialog.
 */
 
 // ============================================================
 // CONSTANTS
 // ============================================================
 
-const PAGE_SIZE = 20;
-
 // Fired after an assign / set-aside so the red alert in the sidebar refreshes its count at once
 export const UNMATCHED_TRANSFERS_CHANGED_EVENT = 'unmatched-transfers-changed';
 
-const STATUS_TABS: Array<{ key: UnmatchedTransfer['status']; label: string }> = [
-  { key: 'open', label: 'Chưa xử lý' },
-  { key: 'matched', label: 'Đã gán vào đơn' },
-  { key: 'ignored', label: 'Đã bỏ qua' }
+const STATUS_OPTIONS: Array<{ value: UnmatchedTransfer['status']; label: string }> = [
+  { value: 'open', label: 'Chưa xử lý' },
+  { value: 'matched', label: 'Đã gán vào đơn' },
+  { value: 'ignored', label: 'Đã bỏ qua' }
 ];
+
+// ============================================================
+// SHARED WITH THE OTHER TABS OF "VIỆC CẦN XỬ LÝ" (ActionItemsContent imports them from here)
+// ============================================================
+
+/** Rows per page when the address has none (the server allows up to 50) */
+export const ACTION_ITEMS_PAGE_SIZE = 20;
+
+/** The list filters of every tab: status ('open' = waiting) and the search text */
+export const ACTION_ITEM_FILTER_DEFAULTS = { status: 'open', q: '' };
+export type ActionItemFilters = typeof ACTION_ITEM_FILTER_DEFAULTS;
+
+/** The filters of the open tab, in the address. Status and search are never remembered between visits. */
+export function useActionItemFilters(): ListFilters<ActionItemFilters> {
+  return useListFilters({ key: 'action_items', defaults: ACTION_ITEM_FILTER_DEFAULTS, pageSize: ACTION_ITEMS_PAGE_SIZE });
+}
+
+/** The search text back to empty; the status pill stays (it chooses the list, it does not hide rows) */
+export const clear_search = (list: ListFilters<any>) => () => list.setFilter('q', '');
+
+/** The filter bar of a tab: status pills and the search, "N kết quả · Bỏ lọc" at the end */
+export function IssueFilterBar(props: {
+  list: ListFilters<any>;
+  statusOptions: Array<{ value: string; label: string }>;
+  status: string;
+  placeholder: string;
+  summary: string;
+}) {
+  const { list, statusOptions, status, placeholder, summary } = props;
+  return (
+    <AdminFilterBar
+      className="mb-4"
+      summary={summary}
+      activeCount={list.filters.q ? 1 : 0}
+      onClear={clear_search(list)}
+    >
+      <FilterSegment label="Trạng thái" value={status} onChange={(value) => list.setFilter('status', value)} options={statusOptions} />
+      <FilterSearch value={list.filters.q} onSearch={(text) => list.setFilter('q', text)} placeholder={placeholder} className="sm:w-80" />
+    </AdminFilterBar>
+  );
+}
+
+/** Nothing found by the search: never "all handled", so staff do not think the work is done (P1) */
+export function SearchEmptyState({ onClear }: { onClear: () => void }) {
+  return <EmptyState title="Không tìm thấy" description="Không có mục nào khớp từ khóa." action={<ClearFiltersButton onClick={onClear} />} />;
+}
+
+/** A transfer code (CS…) that opens the order in "Đơn hàng", searched by that code */
+export function OrderCodeLink({ code, size }: { code: string; size?: 'sm' | 'base' | 'lg' }) {
+  if (!code) return <span className="text-slate-400">—</span>;
+  return (
+    <Link to={`/transactions?q=${encodeURIComponent(code)}`} title="Mở đơn này ở Đơn hàng" className="rounded hover:bg-blue-50 hover:underline">
+      <CodeText size={size} className="text-blue-700">
+        {code}
+      </CodeText>
+    </Link>
+  );
+}
 
 // ============================================================
 // HELPERS
@@ -82,28 +143,35 @@ function receiving_account(transfer: UnmatchedTransfer) {
 // reload_key: raised by that "Làm mới" button; the list reloads with the status, search and page it has.
 export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_key?: number }) {
   const can_resolve = useStaffPermission('ticket_check', 'validate');
-  const [status, set_status] = useState<UnmatchedTransfer['status']>('open');
-  const [search_text, set_search_text] = useState('');
-  const [query, set_query] = useState('');
-  const [page, set_page] = useState(1);
+  const list = useActionItemFilters();
+  // A status of the other tabs ("done") typed in the address reads as "waiting"
+  const status: UnmatchedTransfer['status'] = STATUS_OPTIONS.some((option) => option.value === list.filters.status)
+    ? (list.filters.status as UnmatchedTransfer['status'])
+    : 'open';
+  const query = list.filters.q;
+  const { page, pageSize } = list;
   const [items, set_items] = useState<UnmatchedTransfer[]>([]);
   const [total, set_total] = useState(0);
   const [loading, set_loading] = useState(true);
   const [assign_target, set_assign_target] = useState<UnmatchedTransfer | null>(null);
   const [ignore_target, set_ignore_target] = useState<UnmatchedTransfer | null>(null);
+  // Only the answer of the last request is shown (the search sends one per pause in typing)
+  const last_request = useRef(0);
 
   const load = useCallback(async () => {
+    const request_no = ++last_request.current;
     set_loading(true);
     try {
-      const oData = await getUnmatchedTransfersApi({ status, q: query, page, pageSize: PAGE_SIZE });
+      const oData = await getUnmatchedTransfersApi({ status, q: query, page, pageSize });
+      if (request_no !== last_request.current) return;
       set_items(oData.items || []);
       set_total(oData.total || 0);
     } catch (error) {
-      notify.error(error, 'Không tải được danh sách chuyển khoản');
+      if (request_no === last_request.current) notify.error(error, 'Không tải được danh sách chuyển khoản');
     } finally {
-      set_loading(false);
+      if (request_no === last_request.current) set_loading(false);
     }
-  }, [status, query, page]);
+  }, [status, query, page, pageSize]);
 
   useEffect(() => {
     void load();
@@ -114,7 +182,7 @@ export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_k
     void load();
   };
 
-  const total_pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const total_pages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div>
@@ -123,49 +191,26 @@ export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_k
         nhận vé, hoặc bỏ qua kèm lý do.
       </p>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => {
-              set_status(tab.key);
-              set_page(1);
-            }}
-            className={`h-10 rounded-xl px-4 text-sm font-semibold transition-colors ${
-              status === tab.key ? 'bg-blue-600 text-white' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-        <form
-          className="relative ml-auto w-full sm:w-80"
-          onSubmit={(event) => {
-            event.preventDefault();
-            set_query(search_text.trim());
-            set_page(1);
-          }}
-        >
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <Input
-            id="fmi_unmatched_search"
-            value={search_text}
-            onChange={(event) => set_search_text(event.target.value)}
-            placeholder="Nội dung CK, SĐT, mã GD, số tiền"
-            className={`${ADMIN_INPUT} pl-9`}
-          />
-        </form>
-      </div>
+      <IssueFilterBar
+        list={list}
+        statusOptions={STATUS_OPTIONS}
+        status={status}
+        placeholder="Nội dung CK, SĐT, mã GD, số tiền (120.000 / 120k)"
+        summary={`${total} khoản chuyển`}
+      />
 
       <div className={`${ADMIN_CARD} overflow-x-auto`}>
         {loading ? (
           <TableSkeleton rows={5} />
         ) : items.length === 0 ? (
-          <EmptyState
-            title={status === 'open' ? 'Không có chuyển khoản nào cần xử lý' : 'Chưa có dữ liệu'}
-            description={status === 'open' ? 'Mọi khoản tiền vào đều đã khớp với đơn.' : undefined}
-          />
+          query ? (
+            <SearchEmptyState onClear={clear_search(list)} />
+          ) : (
+            <EmptyState
+              title={status === 'open' ? 'Không có chuyển khoản nào cần xử lý' : 'Chưa có dữ liệu'}
+              description={status === 'open' ? 'Mọi khoản tiền vào đều đã khớp với đơn.' : undefined}
+            />
+          )
         ) : (
           <table className="w-full min-w-[760px] text-sm">
             <thead className={ADMIN_TABLE_HEAD}>
@@ -220,9 +265,14 @@ export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_k
                     ) : (
                       <div className="space-y-1 text-xs text-slate-600">
                         {item.status === 'matched' ? (
-                          <StatusBadge tone="success">
-                            Đã gán đơn {item.pay_txt_code ? <CodeText>{item.pay_txt_code}</CodeText> : ''}
-                          </StatusBadge>
+                          <>
+                            <StatusBadge tone="success">Đã gán vào đơn</StatusBadge>
+                            {item.pay_txt_code ? (
+                              <p>
+                                <OrderCodeLink code={item.pay_txt_code} />
+                              </p>
+                            ) : null}
+                          </>
                         ) : (
                           <>
                             <StatusBadge tone="neutral">Đã bỏ qua</StatusBadge>
@@ -249,8 +299,10 @@ export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_k
         className="mt-4"
         page={page}
         totalPages={total_pages}
-        onPageChange={set_page}
+        onPageChange={list.setPage}
         totalLabel={`${total} khoản chuyển`}
+        pageSize={pageSize}
+        onPageSizeChange={list.setPageSize}
       />
 
       <AssignDialog transfer={assign_target} onClose={() => set_assign_target(null)} onDone={after_change} />

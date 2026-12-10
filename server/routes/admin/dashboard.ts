@@ -1,24 +1,88 @@
-import { count, sum, eq, inArray, and, or, gte, lte, sql, isNull, isNotNull } from 'drizzle-orm';
-import { formatDateForDb } from '../../../server/lib/date-utils';
+import { count, sum, eq, inArray, and, gte, lt, sql, isNotNull } from 'drizzle-orm';
 import {
-  currentVnYear,
   vnDayStart,
   vnYmd,
   vnYearRange,
   vnMonthRange,
   vnDateStringRange,
-  vnDayRange,
-  sqlRevenueTimeInRange,
+  currentVnYear,
   sqlPaidInRange,
   sqlListedInRange,
-  sqlCreatedInRange
+  sqlCreatedInRange,
+  type IsoRange
 } from '../../../server/lib/vn-time';
+import * as schema from '../../../shared/schema';
+
+// ============================================================
+// ADMIN DASHBOARD: THE NUMBERS OF THE CHOSEN PERIOD ("Kỳ xem")
+//   In this file, in order:
+//   - dashboardPeriod:         the period the screen picked (day / month / year + value), read like GET /revenue-series
+//   - topPackagesFromRows:     the Top 5 packages from grouped order lines
+//   - SQL helpers, also used by dashboard-daily.ts
+//   - getDashboardMetricsImpl: Top 5 packages, top customers, tickets used, orders by outcome, booking hours and
+//                              check-ins per weekday, all for the same period and branches
+//   - the older revenue endpoints (one day, the last 7 days, by month)
+// ============================================================
+
+/** Top packages and top customers listed */
+const TOP_LIST_SIZE = 5;
+
+// ============================================================
+// THE PERIOD
+// ============================================================
+
+export type DashboardPeriodMode = 'day' | 'month' | 'year';
+
+/** What the screen sends: mode + date "YYYY-MM-DD", month "YYYY-MM" or year */
+export type DashboardPeriodInput = { mode?: string; date?: string; month?: string; year?: number };
+
+export type DashboardPeriod = { mode: DashboardPeriodMode; from: string; to: string; range: IsoRange };
+
+function pad2(value: number) {
+  return String(value).padStart(2, '0');
+}
+
+function lastDayOfMonth(year: number, month: number) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
 
 /**
- * The window for the "top tickets" list inside the selected year, from 00:00 Vietnam time.
- * week = the last 7 days, month = the last 30 days, anything else = the whole year.
- * For a year that is not the current one the window ends at the end of that year.
+ * The period of everything under the "Hôm nay" cards. It is read like GET /revenue-series reads it, so the Top 5, the
+ * top customers and the indicators always cover the days of the revenue total shown next to them:
+ *   day = that Vietnam day, month = that Vietnam month, year = that Vietnam year.
+ * A missing or broken value gives the current day / month / year; a missing mode gives month.
  */
+export function dashboardPeriod(input: DashboardPeriodInput = {}, now: Date = new Date()): DashboardPeriod {
+  const today = vnYmd(now);
+
+  if (input.mode === 'day') {
+    const typed = String(input.date || '').trim();
+    const chosen = vnDateStringRange(typed) ? typed : vnKey(today);
+    return { mode: 'day', from: chosen, to: chosen, range: vnDateStringRange(chosen)! };
+  }
+
+  if (input.mode === 'year') {
+    const typedYear = Number(input.year);
+    const year = Number.isInteger(typedYear) && typedYear > 2000 && typedYear < 10000 ? typedYear : today.year;
+    return { mode: 'year', from: `${year}-01-01`, to: `${year}-12-31`, range: vnYearRange(year) };
+  }
+
+  const match = /^(\d{4})-(\d{2})$/.exec(String(input.month || '').trim());
+  const typedMonth = match ? Number(match[2]) : 0;
+  const isValid = typedMonth >= 1 && typedMonth <= 12;
+  const year = isValid ? Number(match![1]) : today.year;
+  const month = isValid ? typedMonth : today.month;
+  return {
+    mode: 'month',
+    from: `${year}-${pad2(month)}-01`,
+    to: `${year}-${pad2(month)}-${pad2(lastDayOfMonth(year, month))}`,
+    range: vnMonthRange(year, month)
+  };
+}
+
+// ============================================================
+// TOP PACKAGES FROM ROWS
+// ============================================================
 
 /** One group of order lines for the "top packages" table: a package (or, without one, a name) and its totals. */
 type TopPackageRow = {
@@ -69,25 +133,14 @@ export function topPackagesFromRows(rows: TopPackageRow[]) {
       branchIds: Array.from(branchIds).sort((a, b) => a - b)
     }))
     .sort((a, b) => b.revenue - a.revenue)
-    .slice(0, 5);
+    .slice(0, TOP_LIST_SIZE);
 }
 
-export function topTicketsRange(period: string, selectedYear: number, now: Date = new Date()) {
-  const yearRange = vnYearRange(selectedYear);
-  const days = period === 'week' ? 7 : period === 'month' ? 30 : 0;
-  if (days === 0) return yearRange;
-
-  const anchor = selectedYear === currentVnYear(now) ? now : new Date(Date.parse(yearRange.end) - 1);
-  const anchorDay = vnYmd(anchor);
-  const start = vnDayStart(anchorDay.year, anchorDay.month, anchorDay.day - (days - 1)).toISOString();
-  return { start: start < yearRange.start ? yearRange.start : start, end: yearRange.end };
-}
-import { sqlInStaffBranches } from '../../lib/catalog-scope';
-import * as schema from '../../../shared/schema';
-
-// ---- SQL aggregation helpers ----
+// ============================================================
+// SQL HELPERS
 // Dates are stored as ISO text in UTC. Vietnam is UTC+7 all year (no daylight saving), so "+7 hours" gives the
-// Vietnam wall clock. A row whose date cannot be read gives NULL and is left out, as the JS version skipped it.
+// Vietnam wall clock. A row whose date cannot be read gives NULL and is left out.
+// ============================================================
 
 /** The paid time of an order (paid_at, or created_at for old rows), like revenueInstant(). Empty text counts as missing. */
 export function sqlRevenueInstant(bookingsTable: any) {
@@ -128,174 +181,21 @@ export function sqlVrPartOfOrder(bookingsTable: any) {
   return sql`min(max(coalesce(${lineSum}, 0), 0), ${total})`;
 }
 
-function buildBranchMovieCondition(moviesTable: any, restrictToBranchIds: number[] | null | undefined) {
-  if (restrictToBranchIds === null || restrictToBranchIds === undefined) return undefined;
-  if (restrictToBranchIds.length === 0) return sql`1 = 0`;
-  return sqlInStaffBranches('movie', restrictToBranchIds);
-}
+// ============================================================
+// THE NUMBERS OF THE PERIOD
+// ============================================================
 
-export async function getDashboardMetricsImpl(
-  anyDb: any,
-  tables: { movies: any; toys?: any; users: any; bookings: any; ticket_packages: any; branches?: any },
-  topPeriod: string = 'week',
-  year?: number,
-  restrictToBranchIds: number[] | null = null,
-  options: { canViewRevenue?: boolean } = {}
-) {
-  // The money fields are only returned to staff who have the view_revenue right
-  const canViewRevenue = options.canViewRevenue === true;
+type MetricsTables = { bookings: any; ticket_packages?: any; branches?: any };
 
-  // Use the current year (Vietnam time) if not provided
-  const selectedYear = year || currentVnYear();
-
-  // Year boundaries in Vietnam time. yearEnd is the last millisecond of the year.
-  const yearRange = vnYearRange(selectedYear);
-  const yearStart = new Date(yearRange.start);
-  const yearEnd = new Date(Date.parse(yearRange.end) - 1);
-
-  // Revenue: paid orders count on the day they were PAID (created_at only for old orders without paid_at).
-  // Always used next to the "paid" status condition.
-  const yearCondition = sqlRevenueTimeInRange(tables.bookings, yearRange);
-  // Numbers that belong to the moment of ordering (payment health, busiest booking hours) use the creation time.
-  const createdYearCondition = sqlCreatedInRange(tables.bookings, yearRange);
-  const branchConditionBookings = buildBranchBookingCondition(tables.bookings, restrictToBranchIds);
-  const branchConditionMovies = buildBranchMovieCondition(tables.movies, restrictToBranchIds);
-
-  // Year-filtered counts based on created_at
-  const [totalMoviesRes] = await anyDb
-    .select({ count: count() })
-    .from(tables.movies)
-    .where(
-      and(
-        eq(tables.movies.is_active, true),
-        isNull(tables.movies.deleted_at),
-        ...(branchConditionMovies ? [branchConditionMovies] : []),
-        gte(tables.movies.created_at, formatDateForDb(yearStart)),
-        lte(tables.movies.created_at, formatDateForDb(yearEnd))
-      )
-    );
-  const totalMovies = totalMoviesRes?.count || 0;
-
-  const totalToys = await (async () => {
-    try {
-      if (!tables.toys) return 0;
-      const [r] = await anyDb
-        .select({ count: count() })
-        .from(tables.toys)
-        .where(
-          and(
-            isNull(tables.toys.deleted_at),
-            gte(tables.toys.created_at, formatDateForDb(yearStart)),
-            lte(tables.toys.created_at, formatDateForDb(yearEnd))
-          )
-        );
-      return r?.count || 0;
-    } catch {
-      return 0;
-    }
-  })();
-
-  // Branch staff only count customers who booked at their branches (users have no branch of their own)
-  const [totalUsersRes] = await anyDb
-    .select({ count: count() })
-    .from(tables.users)
-    .where(
-      and(
-        gte(tables.users.created_at, formatDateForDb(yearStart)),
-        lte(tables.users.created_at, formatDateForDb(yearEnd)),
-        ...(branchConditionBookings
-          ? [
-              inArray(
-                tables.users.id,
-                anyDb.select({ userId: tables.bookings.user_id }).from(tables.bookings).where(branchConditionBookings)
-              )
-            ]
-          : [])
-      )
-    );
-  const totalUsers = totalUsersRes?.count || 0;
-
-  // Year-filtered transactions and revenue
-  const [totalTransactionsRes] = await anyDb
-    .select({ count: count() })
-    .from(tables.bookings)
-    .where(and(inArray(tables.bookings.payment_status, ['paid']), yearCondition, branchConditionBookings));
-  const totalTransactions = totalTransactionsRes?.count || 0;
-
-  const [revenueYearRes] = await anyDb
-    .select({ sum: sum(tables.bookings.total_price) })
-    .from(tables.bookings)
-    .where(and(inArray(tables.bookings.payment_status, ['paid']), yearCondition, branchConditionBookings));
-  const revenueTotal = Number(revenueYearRes?.sum || 0);
-
-  // Revenue by method (year-filtered)
-  const [revenueCashYearAgg] = await anyDb
-    .select({ sum: sum(tables.bookings.total_price) })
-    .from(tables.bookings)
-    .where(
-      and(
-        inArray(tables.bookings.payment_status, ['paid']),
-        inArray(tables.bookings.payment_method, ['cash', 'Cash']),
-        yearCondition,
-        branchConditionBookings
-      )
-    );
-
-  const [revenueVietqrYearAgg] = await anyDb
-    .select({ sum: sum(tables.bookings.total_price) })
-    .from(tables.bookings)
-    .where(
-      and(
-        inArray(tables.bookings.payment_status, ['paid']),
-        inArray(tables.bookings.payment_method, ['vietqr', 'VietQR']),
-        yearCondition,
-        branchConditionBookings
-      )
-    );
-
-  const revenueByMethod = {
-    cash: Number(revenueCashYearAgg?.sum || 0),
-    vietqr: Number(revenueVietqrYearAgg?.sum || 0)
-  };
-
-  // Payment method rankings (year-filtered)
-  const [cashYearAgg] = await anyDb
-    .select({ sum: sum(tables.bookings.total_price), count: count() })
-    .from(tables.bookings)
-    .where(
-      and(
-        inArray(tables.bookings.payment_status, ['paid']),
-        inArray(tables.bookings.payment_method, ['cash', 'Cash']),
-        yearCondition,
-        branchConditionBookings
-      )
-    );
-
-  const [vietqrYearAgg] = await anyDb
-    .select({ sum: sum(tables.bookings.total_price), count: count() })
-    .from(tables.bookings)
-    .where(
-      and(
-        inArray(tables.bookings.payment_status, ['paid']),
-        inArray(tables.bookings.payment_method, ['vietqr', 'VietQR']),
-        yearCondition,
-        branchConditionBookings
-      )
-    );
-
-  const paymentStats = [
-    { method: 'CASH', revenue: Number(cashYearAgg?.sum || 0), count: Number(cashYearAgg?.count || 0) },
-    { method: 'VIETQR', revenue: Number(vietqrYearAgg?.sum || 0), count: Number(vietqrYearAgg?.count || 0) }
-  ].sort((a, b) => b.revenue - a.revenue);
-
-  // Top Tickets window, inside the selected year, from 00:00 Vietnam time
-  const topRange = topTicketsRange(topPeriod, selectedYear);
-
-  // Every line of the paid orders counts at what it charged (line_total: after its share of the voucher), movie and
-  // VR alike. Lines are grouped by package; a line whose package was removed (package_id empty) is grouped by the name
-  // it was bought under, so it is never left out. Each group shows the name of its most recent line.
+/**
+ * Top 5 packages of the paid orders in the period. Every line counts at what it charged (line_total: after its share
+ * of the voucher), movie and VR alike. A line whose package was removed (package_id empty) is grouped by the name it
+ * was bought under, so it is never left out. Each package comes with the branches that sold it and its current code
+ * (the screen opens "Gói vé" searched by that code; a removed package has none).
+ */
+async function topPackagesOfPeriod(anyDb: any, tables: MetricsTables, paidInPeriod: any) {
   const items = schema.booking_items;
-  const topRows = await anyDb
+  const rows = await anyDb
     .select({
       package_id: items.package_id,
       package_name: items.package_name,
@@ -306,250 +206,177 @@ export async function getDashboardMetricsImpl(
     })
     .from(items)
     .innerJoin(tables.bookings, eq(tables.bookings.id, items.booking_id))
-    .where(
-      and(
-        inArray(tables.bookings.payment_status, ['paid']),
-        branchConditionBookings,
-        sqlRevenueTimeInRange(tables.bookings, topRange)
-      )
-    )
+    .where(paidInPeriod)
     .groupBy(items.package_id, items.package_name, tables.bookings.branch_id);
-  const topPackages = topPackagesFromRows(topRows);
+  const top = topPackagesFromRows(rows);
 
-  // The names of the branches that sold each top package, shown under its name (read only, totals unchanged)
-  const topBranchIds = Array.from(new Set(topPackages.flatMap((item) => item.branchIds)));
+  const branchIds = Array.from(new Set(top.flatMap((item) => item.branchIds)));
   const branchNameById = new Map<number, string>();
-  if (topBranchIds.length > 0 && tables.branches) {
+  if (branchIds.length > 0 && tables.branches) {
     const branchRows = await anyDb
       .select({ id: tables.branches.id, name: tables.branches.name })
       .from(tables.branches)
-      .where(inArray(tables.branches.id, topBranchIds));
+      .where(inArray(tables.branches.id, branchIds));
     for (const branch of branchRows) branchNameById.set(Number(branch.id), String(branch.name));
   }
-  const topTicketsWeek = topPackages.map(({ branchIds, ...item }) => ({
-    ...item,
-    branchNames: branchIds.map((branchId) => branchNameById.get(branchId)).filter((name): name is string => !!name)
-  }));
 
-  // Top VIP Users (year-filtered)
-  const topUsersRaw = await anyDb
+  const packageIds = top.map((item) => item.id).filter((packageId) => packageId > 0);
+  const codeById = new Map<number, string>();
+  if (packageIds.length > 0 && tables.ticket_packages) {
+    const packageRows = await anyDb
+      .select({ id: tables.ticket_packages.id, code: tables.ticket_packages.code })
+      .from(tables.ticket_packages)
+      .where(inArray(tables.ticket_packages.id, packageIds));
+    for (const row of packageRows) if (row.code) codeById.set(Number(row.id), String(row.code));
+  }
+
+  return top.map(({ branchIds: soldIn, ...item }) => ({
+    ...item,
+    code: codeById.get(item.id) || null,
+    branchNames: soldIn.map((branchId) => branchNameById.get(branchId)).filter((name): name is string => !!name)
+  }));
+}
+
+/** The customers who paid the most in the period (an account, or a guest e-mail) */
+async function topCustomersOfPeriod(anyDb: any, tables: MetricsTables, paidInPeriod: any) {
+  const bookings = tables.bookings;
+  const rows = await anyDb
     .select({
-      user_id: tables.bookings.user_id,
-      email: tables.bookings.email,
+      user_id: bookings.user_id,
+      email: bookings.email,
       // A customer can have typed different names on different bookings, so one of them is taken
-      name: sql<string>`max(${tables.bookings.name})`,
-      total_spent: sum(tables.bookings.total_price),
+      name: sql<string>`max(${bookings.name})`,
+      total_spent: sum(bookings.total_price),
       booking_count: count()
     })
-    .from(tables.bookings)
-    .where(and(inArray(tables.bookings.payment_status, ['paid']), yearCondition, branchConditionBookings))
-    .groupBy(tables.bookings.user_id, tables.bookings.email)
-    .orderBy(sql`sum(${tables.bookings.total_price}) DESC`)
-    .limit(5);
-
-  const topVipUsers = topUsersRaw.map((u: any) => ({
-    userId: u.user_id,
-    name: u.name || '',
-    email: u.email || 'Khách vãng lai',
-    totalSpent: Number(u.total_spent || 0),
-    bookingCount: Number(u.booking_count || 0)
+    .from(bookings)
+    .where(paidInPeriod)
+    .groupBy(bookings.user_id, bookings.email)
+    .orderBy(sql`sum(${bookings.total_price}) DESC`)
+    .limit(TOP_LIST_SIZE);
+  return rows.map((row: any) => ({
+    userId: row.user_id ?? null,
+    name: row.name || '',
+    email: row.email || 'Khách vãng lai',
+    totalSpent: Number(row.total_spent || 0),
+    bookingCount: Number(row.booking_count || 0)
   }));
+}
 
-  let branchInfo: { id: number; name: string; code: string } | null = null;
-  if (restrictToBranchIds && restrictToBranchIds.length === 1 && tables.branches) {
-    try {
-      const [b] = await anyDb
-        .select({ id: tables.branches.id, name: tables.branches.name, code: tables.branches.code })
-        .from(tables.branches)
-        .where(eq(tables.branches.id, restrictToBranchIds[0]))
-        .limit(1);
-      if (b) branchInfo = b;
-    } catch {}
+/** Tickets of the orders paid in the period, and how many of them were checked in */
+async function ticketUsageOfPeriod(anyDb: any, tables: MetricsTables, paidInPeriod: any) {
+  const bookings = tables.bookings;
+  const [row] = await anyDb
+    .select({
+      total: sqlMoneySum(bookings.ticket_count),
+      used: sql<number>`coalesce(sum(case when ${bookings.checked_in_at} is not null then coalesce(${bookings.ticket_count}, 0) else 0 end), 0)`
+    })
+    .from(bookings)
+    .where(paidInPeriod);
+  return { used: Number(row?.used || 0), total: Number(row?.total || 0) };
+}
+
+/**
+ * The orders made in the period, by what became of them: paid; abandoned (the QR expired unpaid, mostly customers who
+ * left); cancelled (by staff or the customer, or failed); still waiting for payment.
+ */
+async function orderOutcomesOfPeriod(anyDb: any, tables: MetricsTables, range: IsoRange, branchCondition: any) {
+  const bookings = tables.bookings;
+  const status = sql<string>`lower(coalesce(${bookings.payment_status}, ''))`;
+  const rows = await anyDb
+    .select({ status, orders: count() })
+    .from(bookings)
+    .where(and(sqlCreatedInRange(bookings, range), branchCondition))
+    .groupBy(status);
+  const outcomes = { paid: 0, abandoned: 0, cancelled: 0, pending: 0 };
+  for (const row of rows) {
+    const orders = Number(row.orders || 0);
+    if (row.status === 'paid') outcomes.paid += orders;
+    else if (row.status === 'expired') outcomes.abandoned += orders;
+    else if (row.status === 'cancelled' || row.status === 'failed') outcomes.cancelled += orders;
+    else if (row.status === 'pending') outcomes.pending += orders;
   }
+  return outcomes;
+}
 
-  const metrics = {
-    branch_id: branchInfo
-      ? branchInfo.id
-      : restrictToBranchIds && restrictToBranchIds.length === 1
-        ? restrictToBranchIds[0]
-        : null,
-    branch_name: branchInfo ? branchInfo.name : null,
-    branch_ids: restrictToBranchIds || null,
-    branch: branchInfo || null,
-    totalMovies,
-    totalToys,
-    totalUsers,
-    totalTransactions,
-    revenueTotal,
-    revenueByMethod,
-    topTicketsWeek,
-    paymentStats,
-    topVipUsers,
-    ticketUsage: await (async () => {
-      const [used] = await anyDb
-        .select({ sum: sum(tables.bookings.ticket_count) })
-        .from(tables.bookings)
-        .where(
-          and(
-            inArray(tables.bookings.payment_status, ['paid']),
-            isNotNull(tables.bookings.checked_in_at),
-            yearCondition,
-            branchConditionBookings
-          )
-        );
-      const [total] = await anyDb
-        .select({ sum: sum(tables.bookings.ticket_count) })
-        .from(tables.bookings)
-        .where(and(inArray(tables.bookings.payment_status, ['paid']), yearCondition, branchConditionBookings));
-      return { used: Number(used?.sum || 0), total: Number(total?.sum || 0) };
-    })(),
-    paymentHealth: await (async () => {
-      const rows = await anyDb
-        .select({
-          status: tables.bookings.payment_status,
-          cnt: count()
-        })
-        .from(tables.bookings)
-        .where(
-          and(
-            inArray(tables.bookings.payment_status, ['paid', 'pending', 'failed', 'expired', 'cancelled']),
-            createdYearCondition,
-            branchConditionBookings
-          )
-        )
-        .groupBy(tables.bookings.payment_status);
+/** Paid orders per Vietnam hour of ordering, for the orders made in the period */
+async function bookingHoursOfPeriod(anyDb: any, tables: MetricsTables, range: IsoRange, branchCondition: any) {
+  const bookings = tables.bookings;
+  const hourSql = sqlVnFormat('%H', bookings.created_at);
+  const rows = await anyDb
+    .select({ hour: hourSql, orders: count() })
+    .from(bookings)
+    .where(and(inArray(bookings.payment_status, ['paid']), sqlCreatedInRange(bookings, range), branchCondition))
+    .groupBy(hourSql);
+  const hours = Array(24).fill(0);
+  for (const row of rows) {
+    const hour = Number(row.hour);
+    if (row.hour !== null && hour >= 0 && hour < 24) hours[hour] += Number(row.orders || 0);
+  }
+  return hours;
+}
 
-      let paid = 0, pending = 0, failed = 0;
-      for (const r of rows) {
-        if (r.status === 'paid') paid += Number(r.cnt || 0);
-        else if (r.status === 'pending') pending += Number(r.cnt || 0);
-        else failed += Number(r.cnt || 0);
-      }
-      return { paid, pending, failed };
-    })(),
-    bookingHours: await (async () => {
-      // Paid orders per Vietnam hour of ordering, counted by the database
-      const hourSql = sqlVnFormat('%H', tables.bookings.created_at);
-      const rows = await anyDb
-        .select({ hour: hourSql, cnt: count() })
-        .from(tables.bookings)
-        .where(and(inArray(tables.bookings.payment_status, ['paid']), createdYearCondition, branchConditionBookings))
-        .groupBy(hourSql);
-      const hours = Array(24).fill(0);
-      for (const row of rows) {
-        const hour = Number(row.hour);
-        if (row.hour !== null && hour >= 0 && hour < 24) hours[hour] += Number(row.cnt || 0);
-      }
-      return hours;
-    })(),
-    revenueBreakdown: await (async () => {
-      // Movie / VR split of the paid revenue, summed by the database.
-      // VR part of an order = what its VR lines charged (line_total, after their share of the voucher; the lines of
-      // an order add up to its total). The part is kept between 0 and the order total.
-      const total = sql`coalesce(${tables.bookings.total_price}, 0)`;
-      const vrPart = sqlVrPartOfOrder(tables.bookings);
-      const [row] = await anyDb
-        .select({ total: sql<number>`coalesce(sum(${total}), 0)`, vr: sql<number>`coalesce(sum(${vrPart}), 0)` })
-        .from(tables.bookings)
-        .where(and(inArray(tables.bookings.payment_status, ['paid']), yearCondition, branchConditionBookings));
-      const vr = Number(row?.vr || 0);
-      // The two parts add up to the revenue total
-      return { movie: Number(row?.total || 0) - vr, vr };
-    })(),
-    checkinTraffic: await (async () => {
-      // Check-ins per Vietnam weekday, Sunday (0) to Saturday (6), counted by the database
-      const weekdaySql = sqlVnFormat('%w', tables.bookings.checked_in_at);
-      const rows = await anyDb
-        .select({ weekday: weekdaySql, cnt: count() })
-        .from(tables.bookings)
-        .where(
-          and(
-            inArray(tables.bookings.payment_status, ['paid']),
-            isNotNull(tables.bookings.checked_in_at),
-            isNotNull(tables.bookings.checked_in_at),
-            yearCondition,
-            branchConditionBookings
-          )
-        )
-        .groupBy(weekdaySql);
-      const arr = Array(7).fill(0);
-      for (const row of rows) {
-        const weekday = Number(row.weekday);
-        if (row.weekday !== null && weekday >= 0 && weekday <= 6) arr[weekday] += Number(row.cnt || 0);
-      }
-      return arr;
-    })(),
-    voucherImpact: await (async () => {
-      // The discount of the paid orders that used a voucher (docs/thiet-ke-database-dat-ve.md, D7); the year and the
-      // branch of the order decide what is counted
-      const conditions = [
-        inArray(tables.bookings.payment_status, ['paid']),
-        isNotNull(tables.bookings.voucher_id),
-        branchConditionBookings
-      ];
-      if (year !== undefined) conditions.push(yearCondition);
-      const [res] = await anyDb
-        .select({ total: sum(tables.bookings.voucher_discount_amount) })
-        .from(tables.bookings)
-        .where(and(...conditions));
-      return Number(res?.total || 0);
-    })(),
-    ticketBurnRate: await (async () => {
-      // Average hours from payment to check-in (check-ins before the payment time are left out), by the database
-      const holdDays = sql`julianday(${tables.bookings.checked_in_at}) - julianday(${tables.bookings.paid_at})`;
-      const [row] = await anyDb
-        .select({ avgDays: sql<number | null>`avg(${holdDays})` })
-        .from(tables.bookings)
-        .where(
-          and(
-            inArray(tables.bookings.payment_status, ['paid']),
-            isNotNull(tables.bookings.checked_in_at),
-            isNotNull(tables.bookings.checked_in_at),
-            isNotNull(tables.bookings.paid_at),
-            sql`${holdDays} >= 0`,
-            yearCondition,
-            branchConditionBookings
-          )
-        );
-      return row?.avgDays ? Number(row.avgDays) * 24 : 0;
-    })(),
-    customerRetention: await (async () => {
-      // Customers who paid in the period: "new" when their account was made in the selected year (Vietnam time),
-      // otherwise "returning" (all of them when no year is selected). Counted by the database.
-      const payingCustomers = anyDb
-        .select({ userId: tables.bookings.user_id })
-        .from(tables.bookings)
-        .where(and(inArray(tables.bookings.payment_status, ['paid']), isNotNull(tables.bookings.user_id), yearCondition, branchConditionBookings));
-      const createdYear = sqlVnFormat('%Y', tables.users.created_at);
-      const [row] = await anyDb
-        .select({
-          total: count(),
-          newUsers: year ? sql<number>`coalesce(sum(case when ${createdYear} = ${String(year)} then 1 else 0 end), 0)` : sql<number>`0`
-        })
-        .from(tables.users)
-        .where(inArray(tables.users.id, payingCustomers));
-      const total = Number(row?.total || 0);
-      const newUsers = Number(row?.newUsers || 0);
-      return { newUsers, returningUsers: total - newUsers };
-    })()
+/** Check-ins made in the period per Vietnam weekday, Sunday (0) to Saturday (6) */
+async function checkinsByWeekdayOfPeriod(anyDb: any, tables: MetricsTables, range: IsoRange, branchCondition: any) {
+  const bookings = tables.bookings;
+  const weekdaySql = sqlVnFormat('%w', bookings.checked_in_at);
+  const rows = await anyDb
+    .select({ weekday: weekdaySql, orders: count() })
+    .from(bookings)
+    .where(
+      and(
+        inArray(bookings.payment_status, ['paid']),
+        isNotNull(bookings.checked_in_at),
+        gte(bookings.checked_in_at, range.start),
+        lt(bookings.checked_in_at, range.end),
+        branchCondition
+      )
+    )
+    .groupBy(weekdaySql);
+  const weekdays = Array(7).fill(0);
+  for (const row of rows) {
+    const weekday = Number(row.weekday);
+    if (row.weekday !== null && weekday >= 0 && weekday <= 6) weekdays[weekday] += Number(row.orders || 0);
+  }
+  return weekdays;
+}
+
+/**
+ * Everything under the "Hôm nay" cards except the revenue chart, for one period and the given branches
+ * (null = every branch). Staff without the view_revenue right get no money and no customer e-mails: the package
+ * revenues and the top customers are left out and revenue_hidden is true.
+ */
+export async function getDashboardMetricsImpl(
+  anyDb: any,
+  tables: MetricsTables,
+  periodInput: DashboardPeriodInput = {},
+  restrictToBranchIds: number[] | null = null,
+  options: { canViewRevenue?: boolean; now?: Date } = {}
+) {
+  const canViewRevenue = options.canViewRevenue === true;
+  const period = dashboardPeriod(periodInput, options.now);
+  const branchCondition = buildBranchBookingCondition(tables.bookings, restrictToBranchIds);
+  // Packages, customers and tickets count the orders PAID in the period, like the revenue next to them
+  const paidInPeriod = and(sqlPaidInRange(tables.bookings, period.range), branchCondition);
+
+  const topPackages = await topPackagesOfPeriod(anyDb, tables, paidInPeriod);
+  const result = {
+    period: { mode: period.mode, from: period.from, to: period.to },
+    topPackages: canViewRevenue ? topPackages : topPackages.map(({ revenue, ...item }) => item),
+    ticketUsage: await ticketUsageOfPeriod(anyDb, tables, paidInPeriod),
+    // Outcomes and booking hours belong to the moment of ordering, so they count the orders MADE in the period
+    orderOutcomes: await orderOutcomesOfPeriod(anyDb, tables, period.range, branchCondition),
+    bookingHours: await bookingHoursOfPeriod(anyDb, tables, period.range, branchCondition),
+    checkinTraffic: await checkinsByWeekdayOfPeriod(anyDb, tables, period.range, branchCondition)
   };
 
-  if (!canViewRevenue) {
-    const { revenueTotal, revenueByMethod, revenueBreakdown, voucherImpact, topVipUsers, ...withoutMoney } = metrics as any;
-    return {
-      ...withoutMoney,
-      revenue_hidden: true,
-      topTicketsWeek: (metrics.topTicketsWeek || []).map((item: any) => ({
-        id: item.id,
-        title: item.title,
-        count: item.count,
-        branchNames: item.branchNames
-      })),
-      paymentStats: (metrics.paymentStats || []).map((item: any) => ({ method: item.method, count: item.count }))
-    };
-  }
-  return metrics;
+  if (!canViewRevenue) return { ...result, revenue_hidden: true as const };
+  return { ...result, topVipUsers: await topCustomersOfPeriod(anyDb, tables, paidInPeriod) };
 }
+
+// ============================================================
+// OLDER REVENUE ENDPOINTS
+// ============================================================
 
 /**
  * Revenue of one Vietnam day ("YYYY-MM-DD"), or of a whole year when no date is given.

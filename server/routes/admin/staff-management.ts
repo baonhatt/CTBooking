@@ -34,14 +34,46 @@ async function revokeStaffSessions(db: any, staffTokens: any, staffId: number, r
     .where(and(eq(staffTokens.staffId, staffId), eq(staffTokens.type, 'session'), isNull(staffTokens.revokedAt)));
 }
 
+// The "Trạng thái" choices of the staff list. "Chưa đổi mật khẩu" = an active account whose owner has not replaced the
+// password they were given (a locked account is listed as locked, whatever its password).
+const STAFF_STATUS_FILTERS: Record<string, (staffs: any) => any> = {
+  active: (staffs) => eq(staffs.isActive, true),
+  inactive: (staffs) => eq(staffs.isActive, false),
+  must_change_password: (staffs) => and(eq(staffs.isActive, true), eq(staffs.forcePasswordChange, true))
+};
+
 export async function listStaffImpl(
   db: any,
   tables: any,
-  params: { page: number; pageSize: number; q?: string; includeInactive?: boolean; roleId?: number; branchId?: number; restrictToBranchIds?: number[] | null }
+  params: {
+    page: number;
+    pageSize: number;
+    q?: string;
+    includeInactive?: boolean;
+    roleId?: number;
+    branchId?: number;
+    restrictToBranchIds?: number[] | null;
+    // STAFF_STATUS_FILTERS key; '' = every staff member not deleted (locked ones only with includeInactive)
+    status?: string;
+    // STAFF_SORTS key; unknown = newest account first
+    sort?: string;
+    dir?: string;
+  }
 ) {
   const { staffs, staffRoles, roles, staffBranches, branches } = tables;
-  const { page = 1, pageSize = 20, q = '', includeInactive = false, roleId, branchId, restrictToBranchIds } = params;
+  const { page = 1, pageSize = 20, includeInactive = false, roleId, branchId, restrictToBranchIds, status = '', sort, dir } = params;
+  const q = String(params.q || '').trim();
   const offset = (page - 1) * pageSize;
+  const statusFilter = STAFF_STATUS_FILTERS[status];
+  // The columns a click on their title sorts by; ties keep the newest account first
+  const STAFF_SORTS: Record<string, any> = {
+    fullname: staffs.fullname,
+    lastLoginAt: staffs.lastLoginAt,
+    createdAt: staffs.createdAt
+  };
+  const sortColumn = STAFF_SORTS[String(sort || '')] || staffs.createdAt;
+  // "Đăng nhập cuối" newest first puts the never-signed-in last; oldest first puts them first
+  const sortOrder = dir === 'asc' ? asc(sortColumn) : desc(sortColumn);
 
   // Only what the staff screen, the audit-log filter and the voucher form read.
   // The role filter is a sub-query, so a staff member with several roles is still one row.
@@ -59,21 +91,24 @@ export async function listStaffImpl(
       updatedAt: staffs.updatedAt
     })
     .from(staffs)
-    .orderBy(desc(staffs.createdAt))
+    .orderBy(sortOrder, desc(staffs.createdAt), desc(staffs.id))
     .limit(pageSize)
     .offset(offset);
   const conditions = [];
-  
-  if (includeInactive) {
+
+  // A status filter names locked staff itself, so it works without includeInactive
+  if (statusFilter) {
+    conditions.push(isNull(staffs.deletedAt), statusFilter(staffs));
+  } else if (includeInactive) {
     conditions.push(isNull(staffs.deletedAt));
   } else {
     conditions.push(and(eq(staffs.isActive, true), isNull(staffs.deletedAt)));
   }
 
   if (q) {
-    // or() puts the pair in brackets. A bare "a OR b" inside and() let a match on email skip the branch
+    // or() puts the group in brackets. A bare "a OR b" inside and() let a match on email skip the branch
     // and super-admin limits below.
-    conditions.push(or(like(staffs.email, `%${q}%`), like(staffs.fullname, `%${q}%`)));
+    conditions.push(or(like(staffs.email, `%${q}%`), like(staffs.fullname, `%${q}%`), like(staffs.phone, `%${q}%`)));
   }
 
   if (roleId) {
@@ -817,17 +852,24 @@ export async function restoreStaffImpl(
 export async function listDeletedStaffImpl(
   db: any,
   tables: any,
-  options: { page?: number; pageSize?: number; search?: string; sort?: string; dir?: string } = {},
+  // branchId: only staff of that branch (inside the caller's own branches, which still apply)
+  options: { page?: number; pageSize?: number; search?: string; sort?: string; dir?: string; branchId?: number } = {},
   restrictToBranchIds: number[] | null = null
 ) {
   const { staffs, staffBranches, staffRoles, roles } = tables;
-  const { page = 1, pageSize = 10, search = '', sort, dir } = options;
+  const { page = 1, pageSize = 10, sort, dir } = options;
+  const search = String(options.search || '').trim();
 
   const conditions = [];
   if (search) {
-    conditions.push(or(like(staffs.fullname, `%${search}%`), like(staffs.email, `%${search}%`)));
+    conditions.push(or(like(staffs.fullname, `%${search}%`), like(staffs.email, `%${search}%`), like(staffs.phone, `%${search}%`)));
   }
   conditions.push(isNotNull(staffs.deletedAt));
+  if (options.branchId) {
+    conditions.push(
+      inArray(staffs.id, db.select({ staffId: staffBranches.staffId }).from(staffBranches).where(eq(staffBranches.branchId, options.branchId)))
+    );
+  }
 
   // Same scope as the normal staff list: no Super Admins, only staff of the caller's branches (null = Super Admin)
   if (restrictToBranchIds && restrictToBranchIds.length === 0) {
@@ -864,7 +906,8 @@ export async function listDeletedStaffImpl(
     .orderBy(
       sort === 'name'
         ? dir === 'asc' ? asc(staffs.fullname) : desc(staffs.fullname)
-        : dir === 'asc' ? asc(staffs.deletedAt) : desc(staffs.deletedAt)
+        : dir === 'asc' ? asc(staffs.deletedAt) : desc(staffs.deletedAt),
+      desc(staffs.id)
     );
 
   const rows = await query;
@@ -882,7 +925,12 @@ export async function listDeletedStaffImpl(
       roleNamesByStaff.set(roleRow.staffId, [...(roleNamesByStaff.get(roleRow.staffId) || []), roleRow.roleName]);
     }
   }
-  const items = rows.map((row: any) => ({ ...row, role: (roleNamesByStaff.get(row.id) || []).join(', ') || null }));
+  // roles: the stored names, so the screen shows each one translated; role: the same names as one text
+  const items = rows.map((row: any) => ({
+    ...row,
+    roles: roleNamesByStaff.get(row.id) || [],
+    role: (roleNamesByStaff.get(row.id) || []).join(', ') || null
+  }));
 
   const [countResult] = await db.select({ count: count() }).from(staffs).where(whereClause);
 

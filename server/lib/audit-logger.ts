@@ -190,7 +190,9 @@ export async function getAuditLogsImpl(
   }
 ) {
   const { auditLogs } = tables;
-  const { module, action, staffId, from, to, search } = params;
+  const { module, action, staffId, from, to } = params;
+  // Spaces typed around the words never stop a match
+  const search = String(params.search || '').trim();
   // The page size is capped at 100 and a bad page number becomes 1
   const { page, pageSize } = clampPage(params.page, params.pageSize);
   const offset = (page - 1) * pageSize;

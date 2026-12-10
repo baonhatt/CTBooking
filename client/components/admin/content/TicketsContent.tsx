@@ -1,18 +1,5 @@
-import React, { useState } from 'react';
-import {
-  Check,
-  History,
-  Loader2,
-  RefreshCw,
-  Pencil,
-  Trash2,
-  Ticket as TicketIcon,
-  Plus,
-  Gamepad2,
-  Film,
-  SortDesc,
-  SortAsc
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Check, History, Pencil, Trash2, Ticket as TicketIcon, Plus, Gamepad2, Film, ListOrdered } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import { Switch } from '@/components/ui/switch';
@@ -27,8 +14,9 @@ import { PackageTypeTitle, TicketPackageForm, TICKET_FIELD_ORDER, cover_file_err
 import { chip_list_of } from '@/components/admin/common/ChipInput';
 import { focus_first_field_error } from '@/components/admin/common/focusFieldError';
 import type { HiddenAtBranch } from '@/lib/api/tickets';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { createTicketApi, updateTicketApi, getAdminBranchOptions, toggleTicketStatusApi, getTicketById } from '@/lib/api';
+import { getAllMoviesForPicker } from '@/lib/api/movies';
 import { uploadDirectToCloudinary } from '@/lib/api/uploads';
 import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import { useStaffStore } from '@/store/staffStore';
@@ -42,6 +30,12 @@ import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState'
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { notify } from '@/components/admin/common/notify';
 import { CodeText } from '@/components/admin/common/CodeText';
+import { AdminFilterBar, FilterGroup, FilterSearch, FilterSegment, FilterSelect } from '@/components/admin/common/AdminFilterBar';
+import { BranchFilterSelect, type BranchOption } from '@/components/admin/common/BranchFilterSelect';
+import { SortableHead, next_sort, type SortDir } from '@/components/admin/common/SortableHead';
+import { RefreshButton } from '@/components/admin/common/RefreshButton';
+import type { ListFilters } from '@/components/admin/common/useListFilters';
+import type { TicketFilters } from '@/pages/admin/Tickets';
 import {
   ADMIN_BTN_OUTLINE,
   ADMIN_BTN_PRIMARY,
@@ -130,6 +124,53 @@ function ticket_form_title(form: any): string {
   return 'Thêm gói mới';
 }
 
+// ==== FILTER CHOICES ====
+const TYPE_OPTIONS = [
+  { value: '', label: 'Tất cả' },
+  { value: 'movie', label: 'Vé phim', icon: Film },
+  { value: 'vr', label: 'Gói VR', icon: Gamepad2 }
+];
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'Mọi trạng thái' },
+  { value: 'active', label: 'Đang bán' },
+  { value: 'inactive', label: 'Ngừng bán' }
+];
+
+// The first click on the price or the update time shows the largest / newest first
+const SORT_FIRST_DIR: Record<string, SortDir> = {
+  name: 'asc',
+  type: 'asc',
+  price: 'desc',
+  updated_at: 'desc'
+};
+
+// One movie of the "Phim" filter
+type MovieOption = { id: number; title: string };
+
+// Every movie (active or not) for the "Phim" filter, loaded once; [] while loading or after a failure
+function use_movie_filter_options() {
+  const [movies, set_movies] = useState<MovieOption[]>([]);
+  const [loading, set_loading] = useState(true);
+  useEffect(() => {
+    let cancelled = false;
+    getAllMoviesForPicker({ status: 'all' })
+      .then(({ items }) => {
+        if (!cancelled) set_movies((items || []).map((movie) => ({ id: Number(movie.id), title: String(movie.title) })));
+      })
+      .catch(() => {
+        if (!cancelled) set_movies([]);
+      })
+      .finally(() => {
+        if (!cancelled) set_loading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return { movies, loading };
+}
+
 interface TicketPackage {
   id: number;
   name: string;
@@ -163,39 +204,28 @@ interface TicketPackage {
 
 interface Props {
   data: TicketPackage[];
+  // The real number of packages matching the filters (every page)
+  total: number;
   totalPages: number;
-  currentPage: number;
-  setPage: React.Dispatch<React.SetStateAction<number>>;
+  // Filters, page and page size, kept in the address bar
+  list: ListFilters<TicketFilters>;
+  // The branches of the branch filter (useBranchOptions)
+  branchFilter: { branches: BranchOption[]; loading: boolean; failed: boolean };
   onCreate: () => void;
   onEdit: (data: TicketPackage) => void;
   onClone?: (data: TicketPackage) => void;
-  setTickets: React.Dispatch<React.SetStateAction<TicketPackage[]>>;
   isEditOpen: boolean;
   setIsEditOpen: (open: boolean) => void;
   editData: any;
   setEditData: (data: any) => void;
   onRefresh: () => Promise<void>;
-  deleteTicketApi: (id: number) => Promise<any>;
   isLoading?: boolean;
-  showActiveOnly: boolean;
-  setShowActiveOnly: (v: boolean) => void;
-  typeFilter?: 'all' | 'movie' | 'vr';
-  setTypeFilter?: (v: 'all' | 'movie' | 'vr') => void;
-  branches?: any[];
-  selectedBranchId?: number | 'all' | null;
-  setSelectedBranchId?: (id: number | 'all' | null) => void;
   onDelete?: (ticket: TicketPackage) => void;
-  onViewDetail?: (ticket: TicketPackage) => void;
   isCodeEditable?: boolean;
   setIsCodeEditable?: (editable: boolean) => void;
-  sortKey?: string;
-  sortDir?: 'asc' | 'desc';
-  setSortKey?: (k: string) => void;
-  setSortDir?: (d: 'asc' | 'desc') => void;
 }
 
 export default function TicketsContent(props: Props) {
-  const navigate = useNavigate();
   const permissions = useStaffPermissions();
   const isSuperAdmin = useIsSuperAdmin();
   const staffBranchIds = useStaffStore((state) => state.branchIds);
@@ -210,49 +240,42 @@ export default function TicketsContent(props: Props) {
 
   const {
     data,
+    total,
     totalPages,
-    currentPage,
-    setPage,
+    list,
+    branchFilter,
     onCreate,
     onEdit,
     onClone,
-    setTickets,
     isEditOpen,
     setIsEditOpen,
     editData,
     setEditData,
     onRefresh,
-    deleteTicketApi,
-    showActiveOnly,
-    setShowActiveOnly,
-    typeFilter = 'all',
-    setTypeFilter = () => {},
-    branches = [],
-    selectedBranchId = null,
-    setSelectedBranchId = () => {},
+    isLoading = false,
     onDelete,
-    onViewDetail,
     isCodeEditable = false,
-    setIsCodeEditable = () => {},
-    sortKey = 'updated_at',
-    setSortKey = () => {},
-    sortDir = 'desc',
-    setSortDir = () => {}
+    setIsCodeEditable = () => {}
   } = props;
-  const { isLoading = false } = props as any;
+  const branches = branchFilter.branches;
+  const { filters, setFilter, setFilters } = list;
+  const movieFilter = use_movie_filter_options();
 
-  // Any filter hiding packages? The active switch counts (on by default, it hides turned-off packages); the branch only
-  // for the Super Admin (branch staff always see one branch).
-  const isFiltered =
-    typeFilter !== 'all' || showActiveOnly || (isSuperAdmin && selectedBranchId !== null && selectedBranchId !== 'all');
+  // FILTERS. Sorting is not a filter: "Bỏ lọc" keeps it
+  const filterCount = [filters.q, filters.type, filters.branch, filters.movie, filters.status].filter(Boolean).length;
+  const isFiltered = filterCount > 0;
+  const clear_filters = () => setFilters({ q: '', type: '', branch: '', movie: '', status: '' });
 
-  // "Bỏ lọc": type, active switch and (Super Admin) branch back to "show everything"
-  const clear_filters = () => {
-    setTypeFilter('all');
-    setShowActiveOnly(false);
-    if (isSuperAdmin) setSelectedBranchId('all');
-    setPage(1);
+  // A VR package sells no movie: choosing "Gói VR" drops the movie filter
+  const set_type = (value: string) => setFilters({ type: value, movie: value === 'vr' ? '' : filters.movie });
+
+  // No column clicked: the order customers see. The first click on a column sorts by it; "Như khách thấy" goes back.
+  const sort_by = (column: string) => {
+    const current = { sort: filters.sort, dir: (filters.dir as SortDir) || 'asc' };
+    const next = next_sort(current, column, SORT_FIRST_DIR[column] || 'asc');
+    setFilters({ sort: next.sort, dir: next.dir });
   };
+  const sortState = { sort: filters.sort, dir: (filters.dir as SortDir) || 'asc', onSort: sort_by };
 
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
@@ -273,34 +296,6 @@ export default function TicketsContent(props: Props) {
   const clearTicketError = (field: string) => {
     setTicketErrors((previous) => (previous[field] ? { ...previous, [field]: '' } : previous));
   };
-
-  const toggleSort = (key: string) => {
-    if (sortKey === key) {
-      setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
-    } else {
-      setSortKey(key);
-      setSortDir(key === 'updated_at' ? 'desc' : 'asc');
-    }
-    setPage(1);
-  };
-
-  // Column title that sorts the list on the server when clicked. align = the same ADMIN_COL_* as the column's cells
-  const renderSortableHead = (label: string, key: string, align: string = ADMIN_COL_TEXT) => (
-    <TableHead
-      className={`${ADMIN_TH} py-3 ${align}`}
-      aria-sort={sortKey === key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-    >
-      <button
-        type="button"
-        onClick={() => toggleSort(key)}
-        className="inline-flex items-center gap-1 uppercase hover:text-slate-900"
-        title={`Sắp xếp theo ${label.toLowerCase()}`}
-      >
-        {label}
-        {sortKey === key && (sortDir === 'asc' ? <SortAsc className="w-3 h-3" /> : <SortDesc className="w-3 h-3" />)}
-      </button>
-    </TableHead>
-  );
 
   // Dirty = any editable field differs from the snapshot taken when the form opened (null until then)
   const isDirty = React.useMemo(() => {
@@ -504,165 +499,108 @@ export default function TicketsContent(props: Props) {
       .catch(() => setDetailLoadError(true));
   };
 
+  // TOOLBAR: search + type | branch, movie, status (each group stays on one line when the bar wraps)
+  const renderMovieFilter = () => {
+    if (filters.type === 'vr') return null;
+    const options = [
+      { value: '', label: movieFilter.loading ? 'Đang tải phim…' : 'Mọi phim' },
+      ...movieFilter.movies.map((movie) => ({ value: String(movie.id), label: movie.title }))
+    ];
+    // A movie from the address that is not in the list (deleted, or still loading) still shows as chosen
+    if (filters.movie && !options.some((option) => option.value === filters.movie)) {
+      options.push({ value: filters.movie, label: movieFilter.loading ? 'Đang tải phim…' : 'Phim đã chọn (không còn trong danh sách)' });
+    }
+    return (
+      <FilterSelect label="Phim" value={filters.movie} onChange={(value) => setFilter('movie', value)} options={options} widthClass="w-48" />
+    );
+  };
+
+  const renderSortSummary = () =>
+    filters.sort ? (
+      <button
+        type="button"
+        onClick={() => setFilters({ sort: '', dir: 'asc' })}
+        title="Bỏ sắp xếp theo cột, xếp lại theo thứ tự khách thấy trên website"
+        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-blue-700 hover:bg-blue-50"
+      >
+        <ListOrdered className="h-4 w-4" />
+        Như khách thấy
+      </button>
+    ) : undefined;
+
+  const renderToolbar = () => (
+    <AdminFilterBar
+      summary={
+        isFiltered || filters.sort ? (
+          <span className="inline-flex items-center gap-2">
+            {isFiltered && <span>{total} kết quả</span>}
+            {renderSortSummary()}
+          </span>
+        ) : undefined
+      }
+      activeCount={filterCount}
+      onClear={clear_filters}
+    >
+      <FilterGroup>
+        <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên hoặc mã gói" />
+        <FilterSegment label="Loại gói" value={filters.type} onChange={set_type} options={TYPE_OPTIONS} />
+      </FilterGroup>
+      <FilterGroup>
+        <BranchFilterSelect
+          value={filters.branch}
+          onChange={(value) => setFilter('branch', value)}
+          branches={branches}
+          loading={branchFilter.loading}
+          failed={branchFilter.failed}
+        />
+        {renderMovieFilter()}
+        <FilterSelect
+          label="Trạng thái"
+          value={filters.status}
+          onChange={(value) => setFilter('status', value)}
+          options={STATUS_OPTIONS}
+          widthClass="w-40"
+        />
+      </FilterGroup>
+    </AdminFilterBar>
+  );
+
   return (
-    <div className="space-y-6">
-      {/* PAGE HEADER */}
+    <div className="space-y-4">
+      {/* PAGE HEADER: Làm mới, Gói đã xóa, Thêm gói */}
       <PageHeader
         title="Gói vé & bảng giá"
-        description={`Đang hiển thị ${data.length} gói`}
+        description={isFiltered ? `${total} gói khớp bộ lọc` : `Tổng cộng ${total} gói`}
+        actions={
+          <>
+            <RefreshButton onClick={onRefresh} loading={isLoading} />
+            {hasPermission('tickets', 'view_deleted') && (
+              <Link to="/deleted/tickets" className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}>
+                <Trash2 className="h-4 w-4" />
+                Gói đã xóa
+              </Link>
+            )}
+            {hasPermission('tickets', 'create') && (
+              <Button onClick={onCreate} className={`${ADMIN_BTN_PRIMARY} gap-2`}>
+                <Plus className="h-4 w-4" /> Thêm gói
+              </Button>
+            )}
+          </>
+        }
       />
 
-      {/* TOOLBAR */}
-      <div className={`${ADMIN_CARD} flex flex-col items-start justify-between gap-4 p-4 xl:flex-row xl:items-center`}>
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Type Filter Pills */}
-          <div className="flex items-center rounded-xl border border-slate-200 bg-slate-100 p-1">
-            <button
-              type="button"
-              onClick={() => {
-                setTypeFilter('all');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                typeFilter === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              Tất cả
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTypeFilter('movie');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                typeFilter === 'movie' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <Film className="w-3.5 h-3.5" /> Vé phim
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTypeFilter('vr');
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                typeFilter === 'vr' ? 'bg-purple-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
-              <Gamepad2 className="w-3.5 h-3.5" /> Gói VR
-            </button>
-          </div>
-
-          <div className="flex h-10 items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
-            <span className="text-xs font-medium text-slate-500 whitespace-nowrap">Chỉ hiện đang hoạt động</span>
-            <Switch
-              checked={showActiveOnly}
-              onCheckedChange={setShowActiveOnly}
-              className="data-[state=checked]:bg-green-500 data-[state=unchecked]:bg-gray-300 cursor-pointer"
-            />
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <select
-            value={sortKey}
-            onChange={(e) => setSortKey?.(e.target.value)}
-            aria-label="Sắp xếp theo"
-            className="h-10 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="updated_at">Mới cập nhật</option>
-            <option value="name">Tên gói</option>
-            <option value="price">Giá</option>
-            <option value="type">Phân loại</option>
-            <option value="display_order">Thứ tự hiển thị</option>
-          </select>
-
-          <Button
-            variant="outline"
-            onClick={() => setSortDir?.(sortDir === 'asc' ? 'desc' : 'asc')}
-            className={`${ADMIN_BTN_OUTLINE} w-10 shrink-0 px-0`}
-            title={sortDir === 'asc' ? 'Tăng dần' : 'Giảm dần'}
-            aria-label={sortDir === 'asc' ? 'Đang tăng dần, bấm để giảm dần' : 'Đang giảm dần, bấm để tăng dần'}
-          >
-            {sortDir === 'desc' ? (
-              <SortDesc className="w-4 h-4 text-slate-600" />
-            ) : (
-              <SortAsc className="w-4 h-4 text-slate-600" />
-            )}
-          </Button>
-
-          {branches.length > 0 ? (
-            <select
-              value={selectedBranchId || 'all'}
-              onChange={(e) => setSelectedBranchId(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-              aria-label="Lọc theo chi nhánh"
-              className="h-10 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              {isSuperAdmin && <option value="all">Tất cả chi nhánh</option>}
-              {branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <div className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-500">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
-              <span>Đang tải chi nhánh...</span>
-            </div>
-          )}
-          {hasPermission('tickets', 'view_deleted') && (
-            <Button
-              variant="outline"
-              onClick={() => navigate('/deleted/tickets')}
-              className={`${ADMIN_BTN_OUTLINE} flex items-center gap-2`}
-            >
-              <Trash2 className="w-4 h-4" />
-              <span className="hidden sm:inline">Xem đã xóa</span>
-            </Button>
-          )}
-          {hasPermission('tickets', 'create') && (
-            <Button onClick={onCreate} className={`${ADMIN_BTN_PRIMARY} gap-2`}>
-              <Plus className="w-4 h-4" /> Thêm gói
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            onClick={onRefresh}
-            className={`${ADMIN_BTN_OUTLINE} w-10 shrink-0 px-0`}
-            title={ADMIN_TEXT.refresh}
-            aria-label="Làm mới danh sách"
-          >
-            <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </Button>
-        </div>
-      </div>
+      {renderToolbar()}
 
       {/* TICKET TABLE */}
       <div className={`${ADMIN_CARD} overflow-hidden`}>
         <Table className="[&_td]:px-3 [&_th]:px-3">
           <TableHeader className={ADMIN_TABLE_HEAD}>
             <TableRow className="border-none hover:bg-transparent">
-              {renderSortableHead('Tên gói / Dịch vụ', 'name')}
-              {renderSortableHead('Phân loại', 'type')}
-              {renderSortableHead('Giá niêm yết', 'price', ADMIN_COL_NUM)}
-              {/* No "Thứ tự" column: the display order is set in the form and stays a sort choice above */}
-              <TableHead
-                className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}
-                aria-sort={sortKey === 'updated_at' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-              >
-                <button
-                  type="button"
-                  onClick={() => toggleSort('updated_at')}
-                  className="inline-flex items-center gap-1 uppercase hover:text-slate-900"
-                  title="Sắp xếp theo cập nhật"
-                >
-                  Cập nhật
-                  {sortKey === 'updated_at' &&
-                    (sortDir === 'asc' ? <SortAsc className="w-3 h-3" /> : <SortDesc className="w-3 h-3" />)}
-                </button>
-              </TableHead>
+              <SortableHead label="Tên gói / Dịch vụ" column="name" {...sortState} />
+              <SortableHead label="Phân loại" column="type" {...sortState} />
+              <SortableHead label="Giá niêm yết" column="price" align={ADMIN_COL_NUM} {...sortState} />
+              {/* No "Thứ tự" column: no column clicked = the display order customers see ("Như khách thấy") */}
+              <SortableHead label="Cập nhật" column="updated_at" {...sortState} />
               <TableHead className={`${ADMIN_TH} min-w-[120px] py-3 ${ADMIN_COL_TEXT}`}>Chi nhánh</TableHead>
               <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
               <TableHead className={`${ADMIN_TH} py-3 pr-4 ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
@@ -692,6 +630,9 @@ export default function TicketsContent(props: Props) {
               data.map((t) => {
                 const isVR = t.type === 'vr';
                 const can_modify = canModifyTicket(t);
+                const can_create = hasPermission('tickets', 'create');
+                const can_edit = hasPermission('tickets', 'edit');
+                const can_delete = hasPermission('tickets', 'delete');
                 const no_permission_text =
                   'Chỉ siêu quản trị sửa được gói này (gói dùng cho tất cả chi nhánh hoặc có chi nhánh bạn không phụ trách)';
                 return (
@@ -790,31 +731,41 @@ export default function TicketsContent(props: Props) {
                           }}
                         />
                       ) : (
-                        <span title={!can_modify ? no_permission_text : undefined}>
+                        <span
+                          title={
+                            !hasPermission('tickets', 'toggle_status')
+                              ? 'Bạn không có quyền đổi trạng thái gói vé'
+                              : no_permission_text
+                          }
+                        >
                           <StatusBadge status={t.is_active ? 'active' : 'inactive'} />
                         </span>
                       )}
                     </TableCell>
+                    {/* Row buttons are always shown; locked with the reason when the staff member may not use them */}
                     <TableCell className={`pr-4 ${ADMIN_COL_ACTIONS}`}>
                       <RowActions>
                         <RowActionButton action="view" label={`Xem chi tiết gói ${t.name}`} onClick={() => open_detail(t)} />
-                        {onClone && hasPermission('tickets', 'create') && (
-                          <RowActionButton action="copy" label={`Nhân bản gói ${t.name}`} onClick={() => onClone({ ...t })} />
-                        )}
-                        {hasPermission('tickets', 'edit') && (
+                        {onClone && (
                           <RowActionButton
-                            action="edit"
-                            label={can_modify ? `Chỉnh sửa gói ${t.name}` : no_permission_text}
-                            disabled={!can_modify}
-                            onClick={() => can_modify && onEdit(t)}
+                            action="copy"
+                            label={can_create ? `Nhân bản gói ${t.name}` : 'Bạn không có quyền thêm gói vé'}
+                            disabled={!can_create}
+                            onClick={() => can_create && onClone({ ...t })}
                           />
                         )}
-                        {onDelete && hasPermission('tickets', 'delete') && (
+                        <RowActionButton
+                          action="edit"
+                          label={!can_edit ? 'Bạn không có quyền sửa gói vé' : can_modify ? `Chỉnh sửa gói ${t.name}` : no_permission_text}
+                          disabled={!can_edit || !can_modify}
+                          onClick={() => can_edit && can_modify && onEdit(t)}
+                        />
+                        {onDelete && (
                           <RowActionButton
                             action="delete"
-                            label={can_modify ? `Xóa gói ${t.name}` : no_permission_text}
-                            disabled={!can_modify}
-                            onClick={() => can_modify && onDelete(t)}
+                            label={!can_delete ? 'Bạn không có quyền xóa gói vé' : can_modify ? `Xóa gói ${t.name}` : no_permission_text}
+                            disabled={!can_delete || !can_modify}
+                            onClick={() => can_delete && can_modify && onDelete(t)}
                           />
                         )}
                       </RowActions>
@@ -826,7 +777,14 @@ export default function TicketsContent(props: Props) {
           </TableBody>
         </Table>
         <div className="border-t border-slate-200 px-4">
-          <AdminPagination page={currentPage} totalPages={totalPages} onPageChange={setPage} />
+          <AdminPagination
+            page={list.page}
+            totalPages={totalPages}
+            onPageChange={list.setPage}
+            totalLabel={`${total} gói`}
+            pageSize={list.pageSize}
+            onPageSizeChange={list.setPageSize}
+          />
         </div>
       </div>
 

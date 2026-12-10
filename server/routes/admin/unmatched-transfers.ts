@@ -99,6 +99,23 @@ function transferInScope(row: any, keys: string[] | null): boolean {
   return [row?.account_number, row?.sub_account].map(accountKey).some((key) => key && keys.includes(key));
 }
 
+/**
+ * An amount as staff type it in a search box, in đồng: "120000", "120.000", "120,000", "120.000 đ", "120k", "1,5k".
+ * Null when the text is not an amount (a name, a code). Also used by the "Việc cần xử lý" order search.
+ */
+export function parseMoneySearch(text: unknown): number | null {
+  const compact = String(text ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/(vnđ|vnd|đ|d)$/u, '');
+  const thousands = compact.match(/^(\d+(?:[.,]\d+)?)k$/);
+  if (thousands) return Math.round(Number(thousands[1].replace(',', '.')) * 1000);
+  if (/^\d{1,3}(?:[.,]\d{3})+$/.test(compact)) return Number(compact.replace(/[.,]/g, ''));
+  if (/^\d+$/.test(compact)) return Number(compact);
+  return null;
+}
+
 export async function listUnmatchedTransfersImpl(
   db: any,
   tables: Tables,
@@ -112,9 +129,12 @@ export async function listUnmatchedTransfersImpl(
   const conditions: any[] = [unmatchedRows(payments), eq(payments.result, STATUS_RESULT[status])];
   const search = String(args.q || '').trim();
   if (search) {
-    // Staff look for a phone number, a name or an amount the customer wrote
+    // Staff look for a phone number, a name or an amount the customer wrote ("120.000" and "120k" are 120000 đ)
     const pattern = `%${search}%`;
-    conditions.push(or(like(payments.content, pattern), like(payments.bank_ref, pattern), sql`cast(${payments.amount} as text) = ${search}`));
+    const amount = parseMoneySearch(search);
+    const matches: any[] = [like(payments.content, pattern), like(payments.bank_ref, pattern)];
+    if (amount !== null) matches.push(eq(payments.amount, amount));
+    conditions.push(or(...matches));
   }
   const scope = scopeCondition(payments, await staffAccountKeys(db, restrictToBranchIds));
   if (scope) conditions.push(scope);

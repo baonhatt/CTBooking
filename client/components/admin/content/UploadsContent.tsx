@@ -12,7 +12,6 @@ import {
   updateSiteMediaApi,
   deleteSiteMediaApi
 } from '@/lib/api/uploads';
-import { getAdminBranchOptions } from '@/lib/api/branches';
 import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
 import { BranchMultiSelect } from '@/components/admin/BranchMultiSelect';
 import {
@@ -53,7 +52,8 @@ import {
   Filter,
   ArrowUpDown,
   Play,
-  Maximize2
+  Maximize2,
+  ListX
 } from 'lucide-react';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
@@ -62,6 +62,8 @@ import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { EmptyState, InlineLoading } from '@/components/admin/common/EmptyState';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
+import { FilterSelect } from '@/components/admin/common/AdminFilterBar';
+import { BranchFilterSelect, useBranchOptions } from '@/components/admin/common/BranchFilterSelect';
 import { FormField } from '@/components/admin/common/FormField';
 import { notify } from '@/components/admin/common/notify';
 import { useHasStaffPermission, useIsSuperAdmin, useStaffBranchIds } from '@/hooks/useStaffPermission';
@@ -146,17 +148,12 @@ export default function UploadsContent() {
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'section'>('newest');
   const [itemToDelete, setItemToDelete] = useState<any | null>(null);
 
-  // Branches, only to turn the branch ids of a media item into names
-  const [branches, setBranches] = useState<{ id: number; name: string }[]>([]);
-
-  useEffect(() => {
-    // The light options list (id and name), not the branch list with its statistics
-    getAdminBranchOptions({ includeInactive: true })
-      .then((res) => setBranches((res.items || []).map((branch) => ({ id: branch.id, name: branch.name }))))
-      .catch(() => {
-        // Without the names the badge falls back to the branch count, so the library still works
-      });
-  }, []);
+  // Branches: the names of a media item's branch ids, the branch choice of an upload and the library's branch filter.
+  // Without the names the badge falls back to the branch count, so the library still works when they fail to load.
+  const { branches, loading: branchesLoading, failed: branchesFailed } = useBranchOptions();
+  // Library filters, on the client (the library is loaded whole): branch id ('' = all) and 'active' / 'inactive' ('' = all)
+  const [libraryBranch, setLibraryBranch] = useState('');
+  const [libraryStatus, setLibraryStatus] = useState('');
 
   // What to call a media item: its title, else the file name taken from the URL
   const media_display_name = (media: any): string => {
@@ -564,10 +561,29 @@ export default function UploadsContent() {
       (media.section || '').toLowerCase().includes(search_text)
     );
   };
+  // A file shown at every branch is shown at the chosen branch too
+  const matches_branch = (media: any) => {
+    if (!libraryBranch) return true;
+    if (media.all_branches) return true;
+    return (Array.isArray(media.branch_ids) ? media.branch_ids : []).map(Number).includes(Number(libraryBranch));
+  };
+  const matches_status = (media: any) => {
+    if (libraryStatus === 'active') return media.is_active !== false;
+    if (libraryStatus === 'inactive') return media.is_active === false;
+    return true;
+  };
+  const library_filter_count = [searchQuery.trim(), libraryBranch, libraryStatus].filter(Boolean).length;
+  const clear_library_filters = () => {
+    setSearchQuery('');
+    setLibraryBranch('');
+    setLibraryStatus('');
+  };
   const media_time = (media: any) => new Date(media.created_at || media.updated_at || 0).getTime();
   const visible_media = mediaItems
     .filter(matches_folder)
     .filter(matches_search)
+    .filter(matches_branch)
+    .filter(matches_status)
     .sort((a, b) => (sortBy === 'oldest' ? media_time(a) - media_time(b) : media_time(b) - media_time(a)));
 
   const folder_nav_items = [
@@ -663,7 +679,8 @@ export default function UploadsContent() {
       await load_media_library();
       if (focus) {
         setSelectedFolder(focus.folder);
-        setSearchQuery('');
+        // The file asked for must be in the list: no filter may hide it
+        clear_library_filters();
         setSelectedMediaItem(focus.item ?? null);
       }
       setOpenMediaModal(true);
@@ -1040,7 +1057,7 @@ export default function UploadsContent() {
                 title="Xóa hàng chờ"
                 aria-label="Xóa hàng chờ"
               >
-                <RefreshCw className="h-4 w-4" />
+                <ListX className="h-4 w-4" />
               </Button>
 
               <div className="hidden sm:block sm:flex-1" />
@@ -1271,7 +1288,9 @@ export default function UploadsContent() {
         subtitle={`Thư viện / ${selectedFolder === 'all' ? 'Tất cả tệp' : getSectionLabel(selectedFolder)}`}
         footer={
           <>
-            <span className="mr-auto text-xs text-slate-500">{mediaItems.length} mục trong thư viện</span>
+            <span className="mr-auto text-xs text-slate-500">
+              {visible_media.length} / {mediaItems.length} mục trong thư viện
+            </span>
             <AdminDialogFooter onCancel={close_media_library} cancelText={ADMIN_TEXT.close} />
           </>
         }
@@ -1300,6 +1319,25 @@ export default function UploadsContent() {
                 </button>
               )}
             </div>
+
+            <BranchFilterSelect
+              value={libraryBranch}
+              onChange={setLibraryBranch}
+              branches={branches}
+              loading={branchesLoading}
+              failed={branchesFailed}
+            />
+            <FilterSelect
+              label="Trạng thái"
+              value={libraryStatus}
+              onChange={setLibraryStatus}
+              widthClass="w-40"
+              options={[
+                { value: '', label: 'Mọi trạng thái' },
+                { value: 'active', label: ADMIN_TEXT.active },
+                { value: 'inactive', label: ADMIN_TEXT.inactive }
+              ]}
+            />
 
             <Button
               variant="outline"
@@ -1424,7 +1462,7 @@ export default function UploadsContent() {
             {/* Main directory area */}
             <div className="flex min-w-0 flex-1 flex-col overflow-y-auto bg-slate-50/50 p-3 sm:p-5">
               {/* Folder shortcuts (all view, no search; the chip strip does this on a phone) */}
-              {selectedFolder === 'all' && !searchQuery && (
+              {selectedFolder === 'all' && library_filter_count === 0 && (
                 <div className="mb-6 hidden space-y-3 md:block">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
                     <Folder className="h-4 w-4 text-amber-500" />
@@ -1458,7 +1496,8 @@ export default function UploadsContent() {
               {/* Items header */}
               <div className="mb-4 flex items-center justify-between border-b border-slate-200 pb-2">
                 <div className="text-xs font-medium text-slate-500">
-                  Hiển thị <span className="font-bold text-slate-800">{visible_media.length}</span> tệp media
+                  Hiển thị <span className="font-bold text-slate-800">{visible_media.length}</span> /{' '}
+                  {mediaItems.filter(matches_folder).length} tệp media
                 </div>
               </div>
 
@@ -1547,7 +1586,7 @@ export default function UploadsContent() {
                               />
                               <RowActionButton
                                 action="view"
-                                label="Xem trực tiếp"
+                                label="Mở tab mới"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   window.open(m.url, '_blank');
@@ -1573,8 +1612,8 @@ export default function UploadsContent() {
                 ) : (
                   <EmptyState
                     icon={<FolderOpen className="h-6 w-6" />}
-                    title="Không có tệp khớp tìm kiếm"
-                    action={<ClearFiltersButton onClick={() => setSearchQuery('')} />}
+                    title="Không có tệp khớp bộ lọc"
+                    action={<ClearFiltersButton onClick={clear_library_filters} />}
                   />
                 ))}
             </div>

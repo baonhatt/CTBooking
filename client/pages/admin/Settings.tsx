@@ -10,7 +10,7 @@ import { useStaffPermission } from '@/hooks/useStaffPermission';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_BTN_PRIMARY, ADMIN_CARD, ADMIN_INPUT, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
+import { ADMIN_BTN_PRIMARY, ADMIN_BTN_GHOST, ADMIN_CARD, ADMIN_INPUT, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
 
 // ====================================================================================================================
 // TYPES AND CONSTANTS
@@ -73,11 +73,17 @@ function OtpCard({ title, description, savedConfig, canEdit, isSaving, onSave }:
   const [draft, setDraft] = useState(config_to_draft(savedConfig));
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // Start again from the saved values whenever they change (after loading or after a save)
-  useEffect(() => {
+  // Back to the saved values: after loading, after a save, and on "Hoàn tác"
+  const resetToSaved = () => {
     setIsEnabled(savedConfig.enable_2fa);
     setDraft(config_to_draft(savedConfig));
     setErrors({});
+  };
+
+  // Start again from the saved values whenever they change (after loading or after a save)
+  useEffect(() => {
+    resetToSaved();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [savedConfig]);
 
   const isDirty =
@@ -150,7 +156,13 @@ function OtpCard({ title, description, savedConfig, canEdit, isSaving, onSave }:
 
       <div className="flex items-center justify-end gap-3 px-5 py-3 border-t border-slate-100 bg-slate-50/60 rounded-b-xl">
         {isDirty && <span className="text-xs text-amber-600">Có thay đổi chưa lưu</span>}
+        {isDirty && (
+          <button type="button" onClick={resetToSaved} disabled={isSaving} className={`${ADMIN_BTN_GHOST} disabled:opacity-40`}>
+            Hoàn tác
+          </button>
+        )}
         <button
+          type="button"
           onClick={handleSave}
           disabled={!isDirty || isSaving || !canEdit}
           className={`${ADMIN_BTN_PRIMARY} disabled:opacity-40 disabled:cursor-not-allowed`}

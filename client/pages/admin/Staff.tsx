@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { roleDisplayName } from './roleConstants';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { isValidStaffPhone, STAFF_PHONE_INVALID_MESSAGE } from '@shared/staff-profile';
@@ -19,6 +19,11 @@ import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
+import { RefreshButton } from '@/components/admin/common/RefreshButton';
+import { useListFilters } from '@/components/admin/common/useListFilters';
+import { AdminFilterBar, FilterGroup, FilterSearch, FilterSelect } from '@/components/admin/common/AdminFilterBar';
+import { BranchFilterSelect } from '@/components/admin/common/BranchFilterSelect';
+import { SortableHead, next_sort, type SortDir } from '@/components/admin/common/SortableHead';
 import { CodeText } from '@/components/admin/common/CodeText';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
 import { notify } from '@/components/admin/common/notify';
@@ -43,8 +48,6 @@ import { useStaffPermission, useStaffPermissions, useIsSuperAdmin } from '@/hook
 import { formatVnDate, formatVnDateTime } from '@/lib/format';
 import {
   Info,
-  Search,
-  RefreshCw,
   Plus,
   Trash2,
   Key,
@@ -55,7 +58,10 @@ import {
   Building2,
   History,
   UserPlus,
-  UserCog
+  UserCog,
+  ScrollText,
+  Lock,
+  LockOpen
 } from 'lucide-react';
 
 // Branches listed in the table row; the rest collapse into a +N chip with a tooltip
@@ -63,6 +69,60 @@ const MAX_BRANCHES_SHOWN = 2;
 
 // Under the locked email of the edit form: nobody changes a staff email, the Super Admin included (the server's words)
 const STAFF_EMAIL_LOCKED_HINT = 'Email đăng nhập không đổi được. Cần email khác thì tạo tài khoản nhân viên mới.';
+
+// The filters of the staff list with their "show everything" value. They live in the address bar.
+export const STAFF_FILTER_DEFAULTS = {
+  q: '',
+  // role id
+  role: '',
+  // branch id; '' = every branch (of mine, for a staff member who is not Super Admin)
+  branch: '',
+  // '' / 'active' / 'inactive' / 'must_change_password'
+  status: '',
+  // Column title clicked last; '' = newest account first
+  sort: '',
+  dir: 'desc'
+};
+
+const STAFF_PAGE_SIZE = 20; // rows per page when the address has none
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'Mọi trạng thái' },
+  { value: 'active', label: 'Đang hoạt động' },
+  { value: 'inactive', label: 'Đã khóa' },
+  { value: 'must_change_password', label: 'Chưa đổi mật khẩu' }
+];
+
+// The first click on a date column shows the newest first
+const SORT_FIRST_DIR: Record<string, SortDir> = { fullname: 'asc', lastLoginAt: 'desc', createdAt: 'desc' };
+
+// Why a row button is greyed out (shown on hover)
+const NO_RIGHT_HINT = 'Bạn chưa có quyền này';
+
+// "Khóa tài khoản" / "Mở khóa tài khoản": what the lock button of a row does
+const lockActionLabel = (row: { isActive?: boolean }) => (row.isActive === false ? 'Mở khóa tài khoản' : 'Khóa tài khoản');
+
+// The staff member a lock / unlock confirmation is about
+interface LockTarget {
+  id: number;
+  fullname: string;
+  // true = the account is locked now, so the confirmation unlocks it
+  is_locked: boolean;
+}
+
+// A page button greyed out with its reason: the span takes the hover, a disabled button gets no mouse events
+function DisabledHint({ hint, children }: { hint: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex" tabIndex={0}>
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 interface Staff {
   id: number;
@@ -111,28 +171,18 @@ export default function StaffPage() {
   const permissions = useStaffPermissions();
   const isSuperAdmin = useIsSuperAdmin();
 
-  const [page, setPage] = useState(1);
-  const [pageSize] = useState(20);
-  const [search, setSearch] = useState('');
-  const [localSearch, setLocalSearch] = useState('');
-
-  const handleSearchStaff = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setSearch(localSearch);
-    setPage(1);
-  };
-  const [filterRole, setFilterRole] = useState('');
-  const [filterBranch, setFilterBranch] = useState(isSuperAdmin ? 'all' : '');
-  // '' and 'all' both mean "every role / every branch"
-  const isFiltered = !!search || (!!filterRole && filterRole !== 'all') || (!!filterBranch && filterBranch !== 'all');
-  // "Bỏ lọc": search, role and branch back to "show everything"
-  const clear_filters = () => {
-    setLocalSearch('');
-    setSearch('');
-    setFilterRole('');
-    setFilterBranch(isSuperAdmin ? 'all' : '');
-    setPage(1);
-  };
+  const list = useListFilters({
+    key: 'staff',
+    defaults: STAFF_FILTER_DEFAULTS,
+    remember: ['role', 'branch', 'status', 'sort', 'dir'],
+    pageSize: STAFF_PAGE_SIZE
+  });
+  const { filters, setFilter, setFilters, page, pageSize } = list;
+  // Sorting is not a filter: "Bỏ lọc" keeps it
+  const filterCount = [filters.q, filters.role, filters.branch, filters.status].filter(Boolean).length;
+  const isFiltered = filterCount > 0;
+  const clear_filters = () => setFilters({ q: '', role: '', branch: '', status: '' });
+  const [lockTarget, setLockTarget] = useState<LockTarget | null>(null);
   const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -169,8 +219,15 @@ export default function StaffPage() {
 
 
   // Fetch staff list
-  const { data: staffData, isFetching: staffLoading } = useQuery({
-    queryKey: ['staff', page, pageSize, search, filterRole, filterBranch],
+  // The old rows stay on screen while the next page loads
+  const {
+    data: staffData,
+    isFetching: staffLoading,
+    isPending: staffFirstLoad,
+    refetch: refetchStaff
+  } = useQuery({
+    queryKey: ['staff', page, pageSize, filters],
+    placeholderData: (previous) => previous,
     queryFn: async () => {
       const params = new URLSearchParams({
         page: String(page),
@@ -178,9 +235,14 @@ export default function StaffPage() {
       });
       // Deactivated staff are listed too (with a badge), otherwise they could never be seen or reactivated
       params.append('includeInactive', 'true');
-      if (search) params.append('q', search);
-      if (filterRole && filterRole !== 'all') params.append('roleId', filterRole);
-      if (filterBranch && filterBranch !== 'all') params.append('branchId', filterBranch);
+      if (filters.q) params.append('q', filters.q);
+      if (filters.role) params.append('roleId', filters.role);
+      if (filters.branch) params.append('branchId', filters.branch);
+      if (filters.status) params.append('status', filters.status);
+      if (filters.sort) {
+        params.append('sort', filters.sort);
+        params.append('dir', filters.dir);
+      }
       return request(`/api/admin/staff?${params}`) as Promise<StaffListResponse>;
     }
   });
@@ -207,7 +269,7 @@ export default function StaffPage() {
   });
 
   // Fetch branches
-  const { data: branchesData } = useQuery({
+  const { data: branchesData, isPending: branchesLoading, isError: branchesFailed } = useQuery({
     queryKey: ['branches'],
     queryFn: async () => {
       return getAdminBranchOptions({ includeInactive: true });
@@ -240,7 +302,6 @@ export default function StaffPage() {
       setIsCreateDialogOpen(false);
       resetForm();
       queryClient.invalidateQueries({ queryKey: ['staff'] });
-      queryClient.invalidateQueries({ queryKey: ['staff', page, pageSize, search, filterRole, filterBranch] });
     },
     onError: (err: any) => {
       notify.error(err, 'Không tạo được nhân viên');
@@ -308,6 +369,23 @@ export default function StaffPage() {
     },
     onError: (err: any) => {
       notify.error(err, 'Không đặt lại được mật khẩu');
+    }
+  });
+
+  // Lock / unlock from the row: only the "active" flag is sent; the server signs a locked staff member out everywhere
+  const lockMutation = useMutation({
+    mutationFn: async (target: LockTarget) =>
+      request(`/api/admin/staff/${target.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ isActive: target.is_locked })
+      }),
+    onSuccess: (_data: any, target: LockTarget) => {
+      notify.success(target.is_locked ? 'Đã mở khóa tài khoản nhân viên' : 'Đã khóa tài khoản nhân viên');
+      setLockTarget(null);
+      queryClient.invalidateQueries({ queryKey: ['staff'] });
+    },
+    onError: (err: any) => {
+      notify.error(err, 'Không đổi được trạng thái tài khoản');
     }
   });
 
@@ -483,6 +561,19 @@ export default function StaffPage() {
   const staffList = (staffData as any)?.items || [];
   const total = (staffData as any)?.total || 0;
   const totalPages = Math.ceil(total / pageSize);
+  const canViewAuditLogs = hasPermission('audit_logs', 'view');
+
+  const sort_by = (column: string) => {
+    const current = { sort: filters.sort || 'createdAt', dir: (filters.dir as SortDir) || 'desc' };
+    const next = next_sort(current, column, SORT_FIRST_DIR[column] || 'asc');
+    setFilters({ sort: next.sort === 'createdAt' && next.dir === 'desc' ? '' : next.sort, dir: next.dir });
+  };
+  const sortState = { sort: filters.sort || 'createdAt', dir: (filters.dir as SortDir) || 'desc', onSort: sort_by };
+
+  const roleOptions = [
+    { value: '', label: 'Mọi vai trò' },
+    ...roles.map((role: Role) => ({ value: String(role.id), label: roleDisplayName(role.name) }))
+  ];
 
   const handleLogout = () => {
     clearStaff();
@@ -531,6 +622,237 @@ export default function StaffPage() {
 
 
 
+  // PAGE BUTTONS: Làm mới, Nhân viên đã xóa, Thêm nhân viên
+  const renderPageActions = () => {
+    const canCreate = hasPermission('staff', 'create');
+    const addButton = (
+      <Button
+        disabled={!canCreate}
+        onClick={() => {
+          resetForm();
+          setIsCreateDialogOpen(true);
+        }}
+        className={`${ADMIN_BTN_PRIMARY} gap-2`}
+      >
+        <Plus className="h-4 w-4" /> Thêm nhân viên
+      </Button>
+    );
+    return (
+      <>
+        <RefreshButton onClick={() => refetchStaff()} loading={staffLoading} />
+        {hasPermission('staff', 'view_deleted') && (
+          <Button variant="outline" onClick={() => navigate('/deleted/staff')} className={`${ADMIN_BTN_OUTLINE} gap-2`}>
+            <Trash2 className="h-4 w-4" />
+            Nhân viên đã xóa
+          </Button>
+        )}
+        {canCreate ? addButton : <DisabledHint hint={NO_RIGHT_HINT}>{addButton}</DisabledHint>}
+      </>
+    );
+  };
+
+  // TOOLBAR: search | status | role + branch (each hidden when there is nothing to choose)
+  const renderToolbar = () => (
+    <AdminFilterBar summary={`${total} nhân viên`} activeCount={filterCount} onClear={clear_filters}>
+      <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên, email hoặc số điện thoại" />
+      <FilterSelect label="Trạng thái" value={filters.status} onChange={(value) => setFilter('status', value)} options={STATUS_OPTIONS} />
+      <FilterGroup>
+        {canViewRoles && roles.length > 0 && (
+          <FilterSelect label="Vai trò" value={filters.role} onChange={(value) => setFilter('role', value)} options={roleOptions} />
+        )}
+        {canViewBranches && (
+          <BranchFilterSelect
+            value={filters.branch}
+            onChange={(value) => setFilter('branch', value)}
+            branches={branches}
+            loading={branchesLoading}
+            failed={branchesFailed}
+          />
+        )}
+      </FilterGroup>
+    </AdminFilterBar>
+  );
+
+  // ROW BUTTONS: always shown; greyed out with the reason when they cannot be used on this row
+  const renderRowActions = (row: Staff) => {
+    const isSelf = row.id === currentStaffId;
+    const canEdit = hasPermission('staff', 'edit');
+    const lockHint = !canEdit
+      ? `${lockActionLabel(row)}: ${NO_RIGHT_HINT.toLowerCase()}`
+      : row.isSuperAdmin
+        ? 'Không khóa được tài khoản siêu quản trị'
+        : isSelf
+          ? 'Không tự khóa tài khoản của mình'
+          : '';
+    const resetHint = !isSuperAdmin || !hasPermission('staff', 'reset_password')
+      ? 'Chỉ siêu quản trị được đặt lại mật khẩu'
+      : isSelf
+        ? 'Đổi mật khẩu của mình ở trang Hồ sơ'
+        : '';
+    const deleteHint = !hasPermission('staff', 'delete')
+      ? `Xóa: ${NO_RIGHT_HINT.toLowerCase()}`
+      : row.isSuperAdmin
+        ? 'Không xóa được tài khoản siêu quản trị'
+        : isSelf
+          ? 'Không tự xóa tài khoản của mình'
+          : '';
+    const isLocked = row.isActive === false;
+    return (
+      <RowActions>
+        <RowActionButton action="view" label={`Xem chi tiết ${row.fullname}`} onClick={() => openDetailDialog(row)} />
+        <RowActionButton
+          action="edit"
+          label={canEdit ? undefined : `Chỉnh sửa: ${NO_RIGHT_HINT.toLowerCase()}`}
+          disabled={!canEdit}
+          onClick={() => openEditDialog(row)}
+        />
+        <RowActionButton
+          action={isLocked ? 'unlock' : 'lock'}
+          label={lockHint || undefined}
+          disabled={Boolean(lockHint)}
+          onClick={() => setLockTarget({ id: row.id, fullname: row.fullname, is_locked: isLocked })}
+        />
+        <RowActionButton
+          action="resetPassword"
+          label={resetHint || undefined}
+          disabled={Boolean(resetHint)}
+          onClick={() => {
+            setSelectedStaff(row);
+            setIsResetPasswordDialogOpen(true);
+          }}
+        />
+        <RowActionButton
+          action="delete"
+          label={deleteHint || undefined}
+          disabled={Boolean(deleteHint)}
+          onClick={() => {
+            setSelectedStaff(row);
+            setIsDeleteDialogOpen(true);
+          }}
+        />
+      </RowActions>
+    );
+  };
+
+  // Role names may wrap to a second line instead of widening the table
+  const renderRolesCell = (row: Staff) => {
+    if (row.isSuperAdmin) return <span className="whitespace-nowrap font-semibold text-purple-700">Siêu quản trị</span>;
+    const names = row.roles?.map(roleDisplayName).join(', ') || '';
+    return (
+      <span className="line-clamp-2 block max-w-[150px] whitespace-normal leading-snug" title={names}>
+        {names || '-'}
+      </span>
+    );
+  };
+
+  const renderBranchesCell = (row: Staff) => {
+    if (row.isSuperAdmin) return <span className="whitespace-nowrap italic text-slate-500">Tất cả chi nhánh</span>;
+    if (!row.branchNames?.length) return '-';
+    // One branch per line, a long name wraps instead of being cut
+    return (
+      <span className="flex items-start gap-1.5">
+        <span className="min-w-[7rem] max-w-[190px] whitespace-normal leading-snug" title={row.branchNames.join(', ')}>
+          {row.branchNames.slice(0, MAX_BRANCHES_SHOWN).map((branch_name: string) => (
+            <span key={branch_name} className="block">
+              {branch_name}
+            </span>
+          ))}
+        </span>
+        {row.branchNames.length > MAX_BRANCHES_SHOWN && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="shrink-0 cursor-default rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                +{row.branchNames.length - MAX_BRANCHES_SHOWN}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              {row.branchNames.map((branch_name: string) => (
+                <div key={branch_name}>{branch_name}</div>
+              ))}
+            </TooltipContent>
+          </Tooltip>
+        )}
+      </span>
+    );
+  };
+
+  // Name, email and phone in one cell, so the 5 row buttons fit at 1366
+  const renderStaffRow = (row: Staff) => (
+    <TableRow key={row.id}>
+      {/* Limits sit on the text, not on the cell: a table cell grows to fit text that does not wrap */}
+      <TableCell className={ADMIN_COL_TEXT}>
+        <div className="max-w-[180px] truncate text-[13px] font-medium text-slate-900" title={row.fullname}>
+          {row.fullname}
+        </div>
+        <div className="max-w-[180px] truncate text-xs text-slate-500" title={row.email}>
+          {row.email}
+        </div>
+        {row.phone && <div className="text-[11px] tabular-nums text-slate-500">{row.phone}</div>}
+      </TableCell>
+      <TableCell className={ADMIN_COL_TEXT}>{renderRolesCell(row)}</TableCell>
+      <TableCell className={ADMIN_COL_TEXT}>{renderBranchesCell(row)}</TableCell>
+      <TableCell className={ADMIN_COL_CHIP}>
+        <StatusBadge status={row.isActive === false ? 'inactive' : 'active'} />
+        {/* The account is not set up yet: the staff member has not replaced the password they were given */}
+        {row.forcePasswordChange && (
+          <span className="mt-0.5 block text-[11px] font-medium text-amber-700" title="Nhân viên phải đổi mật khẩu ở lần đăng nhập đầu">
+            Chưa đổi mật khẩu
+          </span>
+        )}
+      </TableCell>
+      <TableCell className={`hidden whitespace-nowrap text-xs xl:table-cell ${ADMIN_COL_TEXT}`}>
+        {row.lastLoginAt ? formatVnDateTime(row.lastLoginAt) : 'Chưa đăng nhập'}
+      </TableCell>
+      <TableCell className={`hidden whitespace-nowrap text-xs 2xl:table-cell ${ADMIN_COL_TEXT}`}>{formatVnDate(row.createdAt)}</TableCell>
+      <TableCell className={ADMIN_COL_ACTIONS}>{renderRowActions(row)}</TableCell>
+    </TableRow>
+  );
+
+  const renderTable = () => {
+    if (staffFirstLoad) return <TableSkeleton />;
+    if (staffList.length === 0) {
+      return isFiltered ? (
+        <EmptyState title="Không có nhân viên khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
+      ) : (
+        <EmptyState title="Chưa có nhân viên nào" />
+      );
+    }
+    // Cells a little tighter than the default, so the table fits its card at 1366
+    return (
+      <Table className="[&_td]:px-3 [&_th]:px-3">
+        <TableHeader className={ADMIN_TABLE_HEAD}>
+          <TableRow className="hover:bg-transparent">
+            <SortableHead label="Nhân viên" column="fullname" {...sortState} />
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Vai trò</TableHead>
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Chi nhánh phụ trách</TableHead>
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
+            <SortableHead label="Đăng nhập cuối" column="lastLoginAt" className="hidden xl:table-cell" {...sortState} />
+            <SortableHead label="Ngày tạo" column="createdAt" className="hidden 2xl:table-cell" {...sortState} />
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_ACTIONS}`}>Thao tác</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody className={staffLoading ? 'opacity-60 transition-opacity' : undefined}>{staffList.map(renderStaffRow)}</TableBody>
+      </Table>
+    );
+  };
+
+  // DETAIL FOOTER: "Xem nhật ký" opens the activity log filtered to this staff member
+  const renderDetailLeading = () => {
+    if (!selectedStaff) return undefined;
+    const button = (
+      <Button
+        type="button"
+        variant="outline"
+        disabled={!canViewAuditLogs}
+        onClick={() => navigate(`/audit-logs?staff=${selectedStaff.id}`)}
+        className={`${ADMIN_BTN_OUTLINE} gap-2`}
+      >
+        <ScrollText className="h-4 w-4" /> Xem nhật ký
+      </Button>
+    );
+    return canViewAuditLogs ? button : <DisabledHint hint="Cần quyền xem nhật ký hoạt động">{button}</DisabledHint>;
+  };
+
   return (
     <AdminLayout
       active={'staff' as any}
@@ -539,222 +861,25 @@ export default function StaffPage() {
       handleLogout={handleLogout}
     >
       <div className="space-y-6">
-        <PageHeader title="Tài khoản nhân viên" description={`Tổng cộng ${staffData?.total || 0} nhân viên trong hệ thống`} />
+        <PageHeader
+          title="Tài khoản nhân viên"
+          description={`Tổng cộng ${total} nhân viên${isFiltered ? ' khớp bộ lọc' : ''}`}
+          actions={renderPageActions()}
+        />
 
-        {/* TOOLBAR */}
-        <div className={`${ADMIN_CARD} flex flex-col items-start justify-between gap-4 p-4 xl:flex-row xl:items-center`}>
-          <form onSubmit={handleSearchStaff} className="flex w-full gap-2 xl:w-auto">
-            <div className="relative w-[320px] max-w-full">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <Input
-                type="text"
-                placeholder="Tìm theo email hoặc tên..."
-                value={localSearch}
-                onChange={(e) => setLocalSearch(e.target.value)}
-                className={`${ADMIN_INPUT} pl-10`}
-              />
-            </div>
-            <Button type="submit" className={`${ADMIN_BTN_PRIMARY} shrink-0 gap-1.5`}>
-              <Search className="h-4 w-4" /> Tìm kiếm
-            </Button>
-          </form>
+        {renderToolbar()}
 
-          <div className="flex w-full flex-wrap items-center justify-start gap-2.5 xl:w-auto xl:justify-end">
-            <select
-              value={filterRole}
-              onChange={(e) => {
-                setFilterRole(e.target.value);
-                setPage(1);
-              }}
-              className="h-10 min-w-[140px] cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-sm shadow-sm outline-none focus:ring-2 focus:ring-blue-600/20"
-            >
-              <option value="all">Tất cả vai trò</option>
-              {roles.map((role: Role) => (
-                <option key={role.id} value={String(role.id)}>
-                  {roleDisplayName(role.name)}
-                </option>
-              ))}
-            </select>
+        <div className={`${ADMIN_CARD} overflow-hidden`}>{renderTable()}</div>
 
-            <select
-              value={filterBranch}
-              onChange={(e) => {
-                setFilterBranch(e.target.value);
-                setPage(1);
-              }}
-              className="h-10 min-w-[140px] cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-sm shadow-sm outline-none focus:ring-2 focus:ring-blue-600/20"
-            >
-              <option value="all">Tất cả chi nhánh</option>
-              {branches.map((branch: Branch) => (
-                <option key={branch.id} value={String(branch.id)}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
-
-            {hasPermission('staff', 'view_deleted') && (
-              <Button variant="outline" onClick={() => navigate('/deleted/staff')} className={`${ADMIN_BTN_OUTLINE} gap-2`}>
-                <Trash2 className="h-4 w-4" />
-                <span className="hidden sm:inline">Xem đã xóa</span>
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => queryClient.invalidateQueries({ queryKey: ['staff'] })}
-              className={`${ADMIN_BTN_OUTLINE} gap-2`}
-            >
-              <RefreshCw className="h-4 w-4" /> Làm mới
-            </Button>
-
-            {hasPermission('staff', 'create') && (
-              <Button
-                onClick={() => {
-                  resetForm();
-                  setIsCreateDialogOpen(true);
-                }}
-                className={`${ADMIN_BTN_PRIMARY} gap-2`}
-              >
-                <Plus className="h-4 w-4" /> Thêm nhân viên
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className={`${ADMIN_CARD} overflow-hidden`}>
-          {staffLoading ? (
-            <TableSkeleton />
-          ) : (
-            <Table>
-              <TableHeader className={ADMIN_TABLE_HEAD}>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Nhân viên</TableHead>
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>SĐT</TableHead>
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Vai trò</TableHead>
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Chi nhánh phụ trách</TableHead>
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
-                  <TableHead className={`hidden xl:table-cell ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Đăng nhập cuối</TableHead>
-                  <TableHead className={`hidden 2xl:table-cell ${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Ngày tạo</TableHead>
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_ACTIONS}`}>Thao tác</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {staffList.length === 0 && (
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={8} className="p-0">
-                      {isFiltered ? (
-                        <EmptyState title="Không có nhân viên khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
-                      ) : (
-                        <EmptyState title="Chưa có nhân viên nào" />
-                      )}
-                    </TableCell>
-                  </TableRow>
-                )}
-                {staffList.map((staff: Staff) => (
-                  <TableRow key={staff.id}>
-                    {/* Limits sit on the text, not on the cell: a table cell grows to fit text that does not wrap */}
-                    <TableCell className={ADMIN_COL_TEXT}>
-                      <div className="max-w-[180px] truncate text-[13px] font-medium text-slate-900" title={staff.fullname}>
-                        {staff.fullname}
-                      </div>
-                      <div className="max-w-[180px] truncate text-xs text-slate-500" title={staff.email}>
-                        {staff.email}
-                      </div>
-                    </TableCell>
-                    <TableCell className={ADMIN_COL_TEXT}>{staff.phone || '-'}</TableCell>
-                    <TableCell className={ADMIN_COL_TEXT}>
-                      {staff.isSuperAdmin ? (
-                        <span className="whitespace-nowrap font-semibold text-purple-700">Siêu quản trị</span>
-                      ) : (
-                        <span
-                          className="block max-w-[150px] truncate"
-                          title={staff.roles?.map(roleDisplayName).join(', ') || ''}
-                        >
-                          {staff.roles?.map(roleDisplayName).join(', ') || '-'}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className={ADMIN_COL_TEXT}>
-                      {staff.isSuperAdmin ? (
-                        <span className="whitespace-nowrap italic text-slate-500">Tất cả chi nhánh</span>
-                      ) : !staff.branchNames?.length ? (
-                        '-'
-                      ) : (
-                        // One branch per line, a long name wraps instead of being cut; the column takes the room left
-                        <span className="flex items-start gap-1.5">
-                          <span className="min-w-[8rem] max-w-[240px] whitespace-normal leading-snug" title={staff.branchNames.join(', ')}>
-                            {staff.branchNames.slice(0, MAX_BRANCHES_SHOWN).map((branch_name: string) => (
-                              <span key={branch_name} className="block">
-                                {branch_name}
-                              </span>
-                            ))}
-                          </span>
-                          {staff.branchNames.length > MAX_BRANCHES_SHOWN && (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <span className="shrink-0 cursor-default rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-                                  +{staff.branchNames.length - MAX_BRANCHES_SHOWN}
-                                </span>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                {staff.branchNames.map((branch_name: string) => (
-                                  <div key={branch_name}>{branch_name}</div>
-                                ))}
-                              </TooltipContent>
-                            </Tooltip>
-                          )}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className={ADMIN_COL_CHIP}>
-                      <StatusBadge status={staff.isActive === false ? 'inactive' : 'active'} />
-                      {/* The account is not set up yet: the staff member has not replaced the password they were given */}
-                      {staff.forcePasswordChange && (
-                        <span
-                          className="mt-0.5 block text-[11px] font-medium text-amber-700"
-                          title="Nhân viên phải đổi mật khẩu ở lần đăng nhập đầu"
-                        >
-                          Chưa đổi mật khẩu
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className={`hidden xl:table-cell ${ADMIN_COL_TEXT}`}>
-                      {staff.lastLoginAt ? formatVnDateTime(staff.lastLoginAt) : 'Chưa đăng nhập'}
-                    </TableCell>
-                    <TableCell className={`hidden 2xl:table-cell ${ADMIN_COL_TEXT}`}>{formatVnDate(staff.createdAt)}</TableCell>
-                    <TableCell className={ADMIN_COL_ACTIONS}>
-                      <RowActions>
-                        <RowActionButton action="view" onClick={() => openDetailDialog(staff)} />
-                        {hasPermission('staff', 'edit') && <RowActionButton action="edit" onClick={() => openEditDialog(staff)} />}
-                        {isSuperAdmin && hasPermission('staff', 'reset_password') && staff.id !== currentStaffId && (
-                          <RowActionButton
-                            action="resetPassword"
-                            onClick={() => {
-                              setSelectedStaff(staff);
-                              setIsResetPasswordDialogOpen(true);
-                            }}
-                          />
-                        )}
-                        {!staff.isSuperAdmin && hasPermission('staff', 'delete') && (
-                          <RowActionButton
-                            action="delete"
-                            onClick={() => {
-                              setSelectedStaff(staff);
-                              setIsDeleteDialogOpen(true);
-                            }}
-                          />
-                        )}
-                      </RowActions>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </div>
-
-        <AdminPagination page={page} totalPages={totalPages || 1} onPageChange={setPage} totalLabel={`${total} nhân viên`} />
+        <AdminPagination
+          page={page}
+          totalPages={totalPages || 1}
+          onPageChange={list.setPage}
+          totalLabel={`${total} nhân viên`}
+          pageSize={pageSize}
+          onPageSizeChange={list.setPageSize}
+          pageSizeOptions={[20, 50, 100]}
+        />
 
         {/* CREATE DIALOG */}
         <AdminDialog
@@ -971,9 +1096,32 @@ export default function StaffPage() {
           onOpenChange={setIsDeleteDialogOpen}
           variant="danger"
           title="Xóa nhân viên"
-          description={<>Bạn có chắc chắn muốn xóa nhân viên "{selectedStaff?.fullname}"? Bạn có thể khôi phục lại từ mục "Xem đã xóa".</>}
+          description={<>Bạn có chắc chắn muốn xóa nhân viên "{selectedStaff?.fullname}"? Bạn có thể khôi phục lại từ mục "Nhân viên đã xóa".</>}
           onConfirm={handleDelete}
           busy={deleteMutation.isPending}
+        />
+
+        {/* LOCK / UNLOCK DIALOG */}
+        <ConfirmDialog
+          open={Boolean(lockTarget)}
+          onOpenChange={(open) => {
+            if (!open && !lockMutation.isPending) setLockTarget(null);
+          }}
+          variant={lockTarget?.is_locked ? 'restore' : 'warning'}
+          title={lockTarget?.is_locked ? 'Mở khóa tài khoản nhân viên' : 'Khóa tài khoản nhân viên'}
+          confirmText={lockTarget?.is_locked ? 'Mở khóa' : 'Khóa tài khoản'}
+          busy={lockMutation.isPending}
+          onConfirm={() => lockTarget && lockMutation.mutate(lockTarget)}
+          description={
+            lockTarget?.is_locked ? (
+              <>Mở khóa tài khoản của "{lockTarget?.fullname}"? Nhân viên sẽ đăng nhập lại được.</>
+            ) : (
+              <>
+                Khóa tài khoản của "{lockTarget?.fullname}"? Nhân viên bị đăng xuất khỏi mọi thiết bị và không đăng nhập được cho
+                đến khi được mở khóa. Dữ liệu và nhật ký của nhân viên vẫn giữ nguyên.
+              </>
+            )
+          }
         />
 
         {/* RESET PASSWORD DIALOG */}
@@ -1035,6 +1183,7 @@ export default function StaffPage() {
             <AdminDialogFooter
               onCancel={() => setIsDetailDialogOpen(false)}
               cancelText={ADMIN_TEXT.close}
+              leading={renderDetailLeading()}
               onSubmit={
                 selectedStaff && hasPermission('staff', 'edit')
                   ? () => {

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import AdminLayout from '@/admin/layouts/AdminLayout';
 import {
   getBranches,
@@ -64,6 +64,10 @@ import {
   ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 import { formatVnDateTime } from '@/lib/format';
+import { useListFilters } from '@/components/admin/common/useListFilters';
+import { AdminFilterBar, FilterGroup, FilterSearch, FilterSelect } from '@/components/admin/common/AdminFilterBar';
+import { SortableHead, next_sort, type SortDir } from '@/components/admin/common/SortableHead';
+import { RefreshButton } from '@/components/admin/common/RefreshButton';
 
 // Shown when staff try to hide the default branch; the same words as the server's refusal
 const DEFAULT_BRANCH_HIDE_MESSAGE =
@@ -92,6 +96,36 @@ interface Branch {
   updated_by_staff_name?: string;
 }
 
+// LIST FILTERS: kept in the address bar (useListFilters); the status, open state and sort come back next time
+const BRANCH_FILTER_DEFAULTS = {
+  q: '',
+  // '' / 'active' / 'inactive'
+  status: '',
+  // '' / 'open' / 'closed'
+  open: '',
+  // Column title clicked last ('name' / 'code'); '' = default branch first, then the oldest
+  sort: '',
+  dir: 'asc'
+};
+
+const BRANCH_STATUS_OPTIONS = [
+  { value: '', label: 'Mọi trạng thái' },
+  { value: 'active', label: 'Đang hoạt động' },
+  { value: 'inactive', label: 'Ngừng hoạt động' }
+];
+
+const BRANCH_OPEN_OPTIONS = [
+  { value: '', label: 'Mở & đóng cửa' },
+  { value: 'open', label: 'Đang mở cửa' },
+  { value: 'closed', label: 'Đang đóng cửa' }
+];
+
+const NO_RIGHT = {
+  create: 'Bạn không có quyền thêm chi nhánh',
+  edit: 'Bạn không có quyền sửa chi nhánh',
+  delete: 'Bạn không có quyền xóa chi nhánh'
+};
+
 export default function BranchesPage() {
   const navigate = useNavigate();
   const permissions = useStaffPermissions();
@@ -102,42 +136,34 @@ export default function BranchesPage() {
     return permissions.some((p) => p.module === module && p.action === action);
   };
 
-  const getInitialFilters = () => {
-    try {
-      const raw = localStorage.getItem('admin_branches_filters');
-      if (raw) return JSON.parse(raw);
-    } catch {}
-    return {};
-  };
-
-  const initialFilters = getInitialFilters();
+  const list = useListFilters({ key: 'branches', defaults: BRANCH_FILTER_DEFAULTS, remember: ['status', 'open', 'sort', 'dir'] });
+  const { filters, setFilter, setFilters, page, pageSize } = list;
 
   const [branches, setBranches] = useState<Branch[]>([]);
-  const [page, setPage] = useState(initialFilters.page || 1);
-  const pageSize = 10;
   const [total, setTotal] = useState(0);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const [activeTab, setActiveTab] = useState('branches');
 
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editData, setEditData] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [showActiveOnly, setShowActiveOnly] = useState(initialFilters.showActiveOnly ?? true);
-  const [searchQuery, setSearchQuery] = useState(initialFilters.searchQuery || '');
-  const [localSearchQuery, setLocalSearchQuery] = useState(initialFilters.searchQuery || '');
+  // true at first, so the empty-list message never flashes before the first answer
+  const [isLoading, setIsLoading] = useState(true);
 
-  const handleSearchBranch = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setSearchQuery(localSearchQuery);
-    setPage(1);
+  // Sorting is not a filter: "Bỏ lọc" keeps it
+  const filterCount = [filters.q, filters.status, filters.open].filter(Boolean).length;
+  const clear_filters = () => setFilters({ q: '', status: '', open: '' });
+
+  // Click a title: ascending, then descending, then back to the default order (default branch first)
+  const sort_by = (column: string) => {
+    if (filters.sort === column && filters.dir === 'desc') {
+      setFilters({ sort: '', dir: 'asc' });
+      return;
+    }
+    const next = next_sort({ sort: filters.sort, dir: (filters.dir as SortDir) || 'asc' }, column, 'asc');
+    setFilters({ sort: next.sort, dir: next.dir });
   };
-  // "Bỏ lọc": no search, and the turned-off branches shown too
-  const clear_filters = () => {
-    setLocalSearchQuery('');
-    setSearchQuery('');
-    setShowActiveOnly(false);
-    setPage(1);
-  };
+  const sortState = { sort: filters.sort, dir: (filters.dir as SortDir) || 'asc', onSort: sort_by };
+
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [branchToDelete, setBranchToDelete] = useState<number | null>(null);
   const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false);
@@ -196,14 +222,19 @@ export default function BranchesPage() {
     return code;
   };
 
-  const handleRefresh = async () => {
+  const handleRefresh = useCallback(async () => {
     setIsLoading(true);
     try {
+      // includeInactive: the status select decides; '' shows the turned-off branches too
       const { items, total } = await getBranches({
         page,
         pageSize,
-        q: searchQuery,
-        includeInactive: !showActiveOnly
+        q: filters.q,
+        includeInactive: true,
+        status: filters.status,
+        open: filters.open,
+        sort: filters.sort || undefined,
+        dir: filters.sort ? (filters.dir as SortDir) : undefined
       });
       setBranches(items);
       setTotal(total);
@@ -212,18 +243,11 @@ export default function BranchesPage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [page, pageSize, filters]);
 
   useEffect(() => {
     handleRefresh();
-  }, [page, showActiveOnly, searchQuery]);
-
-  useEffect(() => {
-    try {
-      const state = { page, showActiveOnly, searchQuery };
-      localStorage.setItem('admin_branches_filters', JSON.stringify(state));
-    } catch {}
-  }, [page, showActiveOnly, searchQuery]);
+  }, [handleRefresh]);
 
   const openCreate = () => {
     setEditData({ id: 0, name: '', code: generateCode(), is_default: false, is_active: true });
@@ -311,6 +335,157 @@ export default function BranchesPage() {
   // BRANCH TO DELETE (for the confirm text)
   const branchToDeleteItem = branches.find((item) => item.id === branchToDelete) || null;
 
+  // PAGE BUTTONS: Làm mới, "Chi nhánh đã xóa" (Super Admin only, as the server), Thêm chi nhánh
+  const canCreate = hasPermission('branches', 'create');
+  const renderPageActions = () => (
+    <>
+      <RefreshButton onClick={handleRefresh} loading={isLoading} />
+      {isSuperAdmin && (
+        <Button variant="outline" onClick={() => navigate('/deleted/branches')} className={`${ADMIN_BTN_OUTLINE} gap-2`}>
+          <Trash2 className="h-4 w-4" />
+          Chi nhánh đã xóa
+        </Button>
+      )}
+      {/* A disabled button gets no mouse events, so the reason is on a wrapper */}
+      <span title={canCreate ? undefined : NO_RIGHT.create} className={canCreate ? undefined : 'cursor-not-allowed'}>
+        <Button onClick={openCreate} disabled={!canCreate} className={`${ADMIN_BTN_PRIMARY} gap-2`}>
+          <Plus className="h-4 w-4" /> Thêm chi nhánh
+        </Button>
+      </span>
+    </>
+  );
+
+  // FILTER BAR: search, status, open / closed
+  const renderFilterBar = () => (
+    <AdminFilterBar summary={`${total} chi nhánh`} activeCount={filterCount} onClear={clear_filters}>
+      <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên, mã hoặc địa chỉ chi nhánh" />
+      <FilterGroup>
+        <FilterSelect label="Trạng thái" value={filters.status} onChange={(value) => setFilter('status', value)} options={BRANCH_STATUS_OPTIONS} />
+        <FilterSelect label="Mở cửa" value={filters.open} onChange={(value) => setFilter('open', value)} options={BRANCH_OPEN_OPTIONS} />
+      </FilterGroup>
+    </AdminFilterBar>
+  );
+
+  const renderRowActions = (branch: Branch) => {
+    const canEdit = hasPermission('branches', 'edit');
+    const canDelete = hasPermission('branches', 'delete');
+    return (
+      <RowActions>
+        <RowActionButton
+          action="view"
+          onClick={() => {
+            setSelectedBranch(branch);
+            setIsDetailDialogOpen(true);
+          }}
+        />
+        <RowActionButton action="edit" disabled={!canEdit} label={canEdit ? undefined : NO_RIGHT.edit} onClick={() => openEdit(branch)} />
+        <RowActionButton
+          action="delete"
+          disabled={!canDelete}
+          label={canDelete ? undefined : NO_RIGHT.delete}
+          onClick={() => handleDelete(branch.id)}
+        />
+      </RowActions>
+    );
+  };
+
+  const renderBranchRow = (branch: Branch) => (
+    <TableRow key={branch.id} className="h-[52px]">
+      <TableCell className={`whitespace-normal font-medium text-slate-900 ${ADMIN_COL_TEXT}`}>
+        <span className="line-clamp-2 min-w-[172px] max-w-[240px] break-words leading-snug" title={branch.name}>
+          {branch.name}
+        </span>
+        {/* The default branch is one row out of many, so a small tag under the name instead of a mostly empty column */}
+        {branch.is_default && (
+          <StatusBadge tone="info" className="mt-1 px-2 py-0 text-[11px]">
+            Mặc định
+          </StatusBadge>
+        )}
+      </TableCell>
+      <TableCell className={`text-xs text-slate-500 ${ADMIN_COL_TEXT}`}>{branch.code}</TableCell>
+      <TableCell className={`text-sm text-slate-600 ${ADMIN_COL_TEXT}`}>
+        {/* The limit is on the text, not on the cell: a table cell grows to fit text that does not wrap */}
+        <span className="block max-w-[180px] truncate" title={branch.address || ''}>
+          {branch.address || '-'}
+        </span>
+        {(branch.phone || branch.email) && (
+          <span
+            className="mt-0.5 block max-w-[180px] truncate text-xs text-slate-500"
+            title={[branch.phone, branch.email].filter(Boolean).join(' · ')}
+          >
+            {[branch.phone, branch.email].filter(Boolean).join(' · ')}
+          </span>
+        )}
+      </TableCell>
+      <TableCell className={`text-sm tabular-nums text-slate-700 ${ADMIN_COL_CHIP}`}>
+        <span title={`${branch.movie_count} phim, ${branch.package_count} gói vé`}>
+          {branch.movie_count} / {branch.package_count}
+        </span>
+      </TableCell>
+      <TableCell className={`text-sm tabular-nums ${ADMIN_COL_CHIP}`}>
+        <span title={`${branch.pending_bookings_count} đơn chờ thanh toán, ${branch.paid_unused_count} vé đã thanh toán chưa dùng`}>
+          <span className={branch.pending_bookings_count > 0 ? 'font-semibold text-amber-600' : 'text-slate-700'}>
+            {branch.pending_bookings_count}
+          </span>
+          <span className="text-slate-400"> / </span>
+          <span className="text-slate-700">{branch.paid_unused_count}</span>
+        </span>
+      </TableCell>
+      <TableCell className={ADMIN_COL_CHIP}>
+        {/* Opening / closing a branch stays with the Super Admin (the server refuses others) */}
+        {isSuperAdmin ? (
+          <button
+            type="button"
+            onClick={() => setStatusAction({ kind: 'open', branch })}
+            className="rounded-full transition-opacity hover:opacity-80"
+            aria-label={`Đổi trạng thái mở cửa của ${branch.name}`}
+          >
+            <StatusBadge tone={branch.is_open ? 'success' : 'danger'}>{branch.is_open ? 'Mở cửa' : 'Đóng cửa'}</StatusBadge>
+          </button>
+        ) : (
+          <span title="Chỉ siêu quản trị mở hoặc đóng cửa chi nhánh">
+            <StatusBadge tone={branch.is_open ? 'success' : 'danger'}>{branch.is_open ? 'Mở cửa' : 'Đóng cửa'}</StatusBadge>
+          </span>
+        )}
+      </TableCell>
+      <TableCell className={ADMIN_COL_CHIP}>
+        <BranchActiveToggle branch={branch} canToggle={hasPermission('branches', 'toggle_status')} onToggle={() => requestToggleActive(branch)} />
+      </TableCell>
+      <TableCell className={ADMIN_COL_ACTIONS}>{renderRowActions(branch)}</TableCell>
+    </TableRow>
+  );
+
+  const renderTable = () => {
+    if (isLoading) return <TableSkeleton />;
+    if (branches.length === 0) {
+      return filterCount > 0 ? (
+        <EmptyState title="Không có chi nhánh khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
+      ) : (
+        <EmptyState title="Chưa có chi nhánh nào" />
+      );
+    }
+    return (
+      <Table className="[&_td]:px-3 [&_th]:px-3" /* tighter cells: every column fits the card at 1366 */>
+        <TableHeader className={ADMIN_TABLE_HEAD}>
+          <TableRow className="border-none hover:bg-transparent">
+            <SortableHead label="Tên" column="name" {...sortState} />
+            <SortableHead label="Mã" column="code" {...sortState} />
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Địa chỉ & liên hệ</TableHead>
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Phim / Gói</TableHead>
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>
+              <span className="block leading-tight">Đơn chờ /</span>
+              <span className="block leading-tight">Vé chưa dùng</span>
+            </TableHead>
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Mở cửa</TableHead>
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>{branches.map(renderBranchRow)}</TableBody>
+      </Table>
+    );
+  };
+
   return (
     <AdminLayout
       active={activeTab as any}
@@ -323,183 +498,25 @@ export default function BranchesPage() {
         window.location.href = '/';
       }}
     >
-      <div className="space-y-6">
-        <PageHeader title="Quản lý chi nhánh" description={`Tổng cộng ${total} chi nhánh trong hệ thống`} />
+      <div className="space-y-4">
+        <PageHeader
+          title="Quản lý chi nhánh"
+          description={filterCount > 0 ? `${total} chi nhánh khớp bộ lọc` : `Tổng cộng ${total} chi nhánh`}
+          actions={renderPageActions()}
+        />
 
-        {/* TOOLBAR */}
-        <div className={`${ADMIN_CARD} flex flex-col items-start justify-between gap-4 p-4 xl:flex-row xl:items-center`}>
-          <div className="flex w-full flex-wrap items-center gap-3 xl:w-auto">
-            <form onSubmit={handleSearchBranch} className="flex gap-2">
-              <div className="relative w-[320px] max-w-full">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <Input
-                  type="text"
-                  placeholder="Tìm theo tên, mã, địa chỉ..."
-                  value={localSearchQuery}
-                  onChange={(e) => setLocalSearchQuery(e.target.value)}
-                  className={`${ADMIN_INPUT} pl-10`}
-                />
-              </div>
-              <Button type="submit" className={`${ADMIN_BTN_PRIMARY} shrink-0 gap-1.5`}>
-                <Search className="h-4 w-4" /> Tìm kiếm
-              </Button>
-            </form>
-            <div className="flex h-10 items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3">
-              <span className="whitespace-nowrap text-sm font-medium text-slate-600">Chỉ hiện đang hoạt động</span>
-              <Switch
-                checked={showActiveOnly}
-                onCheckedChange={(checked) => {
-                  setShowActiveOnly(checked);
-                  setPage(1);
-                }}
-                className="cursor-pointer data-[state=checked]:bg-green-500 data-[state=unchecked]:bg-gray-300"
-              />
-            </div>
-          </div>
+        {renderFilterBar()}
 
-          <div className="flex w-full flex-wrap items-center justify-start gap-2.5 xl:w-auto xl:justify-end">
-            {hasPermission('branches', 'view_deleted') && (
-              <Button variant="outline" onClick={() => navigate('/deleted/branches')} className={`${ADMIN_BTN_OUTLINE} gap-2`}>
-                <Trash2 className="h-4 w-4" />
-                <span className="hidden sm:inline">Xem đã xóa</span>
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleRefresh}
-              className={`${ADMIN_BTN_OUTLINE} gap-2`}
-            >
-              <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} /> Làm mới
-            </Button>
-            {hasPermission('branches', 'create') && (
-              <Button onClick={openCreate} className={`${ADMIN_BTN_PRIMARY} gap-2`}>
-                <Plus className="h-4 w-4" /> Thêm chi nhánh
-              </Button>
-            )}
-          </div>
-        </div>
+        <div className={`${ADMIN_CARD} overflow-hidden`}>{renderTable()}</div>
 
-        <div className={`${ADMIN_CARD} overflow-hidden`}>
-          {isLoading ? (
-            <TableSkeleton />
-          ) : (
-            <Table>
-              <TableHeader className={ADMIN_TABLE_HEAD}>
-                <TableRow className="border-none hover:bg-transparent">
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Tên</TableHead>
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Mã</TableHead>
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Địa chỉ & liên hệ</TableHead>
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Phim / Gói</TableHead>
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>
-                    <span className="block leading-tight">Đơn chờ /</span>
-                    <span className="block leading-tight">Vé chưa dùng</span>
-                  </TableHead>
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Mở cửa</TableHead>
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
-                  <TableHead className={`${ADMIN_TH} ${ADMIN_COL_ACTIONS}`}>Thao tác</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {branches.length === 0 && (
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={8} className="p-0">
-                      {/* The active switch counts as a filter: it is on by default and hides the turned-off branches */}
-                      {searchQuery || showActiveOnly ? (
-                        <EmptyState title="Không có chi nhánh khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
-                      ) : (
-                        <EmptyState title="Chưa có chi nhánh nào" />
-                      )}
-                    </TableCell>
-                  </TableRow>
-                )}
-                {branches.map((branch) => (
-                  <TableRow key={branch.id} className="h-[52px]">
-                    <TableCell className={`whitespace-normal font-medium text-slate-900 ${ADMIN_COL_TEXT}`}>
-                      <span className="line-clamp-2 min-w-[172px] max-w-[240px] break-words leading-snug" title={branch.name}>
-                        {branch.name}
-                      </span>
-                      {/* The default branch is one row out of many, so a small tag under the name instead of a mostly empty column */}
-                      {branch.is_default && (
-                        <StatusBadge tone="info" className="mt-1 px-2 py-0 text-[11px]">
-                          Mặc định
-                        </StatusBadge>
-                      )}
-                    </TableCell>
-                    <TableCell className={`text-xs text-slate-500 ${ADMIN_COL_TEXT}`}>{branch.code}</TableCell>
-                    <TableCell className={`text-sm text-slate-600 ${ADMIN_COL_TEXT}`}>
-                      {/* The limit is on the text, not on the cell: a table cell grows to fit text that does not wrap */}
-                      <span className="block max-w-[210px] truncate" title={branch.address || ''}>
-                        {branch.address || '-'}
-                      </span>
-                      {(branch.phone || branch.email) && (
-                        <span
-                          className="mt-0.5 block max-w-[210px] truncate text-xs text-slate-500"
-                          title={[branch.phone, branch.email].filter(Boolean).join(' · ')}
-                        >
-                          {[branch.phone, branch.email].filter(Boolean).join(' · ')}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className={`text-sm tabular-nums text-slate-700 ${ADMIN_COL_CHIP}`}>
-                      <span title={`${branch.movie_count} phim, ${branch.package_count} gói vé`}>
-                        {branch.movie_count} / {branch.package_count}
-                      </span>
-                    </TableCell>
-                    <TableCell className={`text-sm tabular-nums ${ADMIN_COL_CHIP}`}>
-                      <span title={`${branch.pending_bookings_count} đơn chờ thanh toán, ${branch.paid_unused_count} vé đã thanh toán chưa dùng`}>
-                        <span className={branch.pending_bookings_count > 0 ? 'font-semibold text-amber-600' : 'text-slate-700'}>
-                          {branch.pending_bookings_count}
-                        </span>
-                        <span className="text-slate-400"> / </span>
-                        <span className="text-slate-700">{branch.paid_unused_count}</span>
-                      </span>
-                    </TableCell>
-                    <TableCell className={ADMIN_COL_CHIP}>
-                      {/* Opening / closing a branch stays with the Super Admin (the server refuses others) */}
-                      {isSuperAdmin ? (
-                        <button
-                          type="button"
-                          onClick={() => setStatusAction({ kind: 'open', branch })}
-                          className="rounded-full transition-opacity hover:opacity-80"
-                          aria-label={`Đổi trạng thái mở cửa của ${branch.name}`}
-                        >
-                          <StatusBadge tone={branch.is_open ? 'success' : 'danger'}>{branch.is_open ? 'Mở cửa' : 'Đóng cửa'}</StatusBadge>
-                        </button>
-                      ) : (
-                        <StatusBadge tone={branch.is_open ? 'success' : 'danger'}>{branch.is_open ? 'Mở cửa' : 'Đóng cửa'}</StatusBadge>
-                      )}
-                    </TableCell>
-                    <TableCell className={ADMIN_COL_CHIP}>
-                      <BranchActiveToggle
-                        branch={branch}
-                        canToggle={hasPermission('branches', 'toggle_status')}
-                        onToggle={() => requestToggleActive(branch)}
-                      />
-                    </TableCell>
-                    <TableCell className={ADMIN_COL_ACTIONS}>
-                      <RowActions>
-                        <RowActionButton
-                          action="view"
-                          onClick={() => {
-                            setSelectedBranch(branch);
-                            setIsDetailDialogOpen(true);
-                          }}
-                        />
-                        {hasPermission('branches', 'edit') && <RowActionButton action="edit" onClick={() => openEdit(branch)} />}
-                        {hasPermission('branches', 'delete') && (
-                          <RowActionButton action="delete" onClick={() => handleDelete(branch.id)} />
-                        )}
-                      </RowActions>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </div>
-
-        <AdminPagination page={page} totalPages={totalPages} onPageChange={setPage} totalLabel={`${total} chi nhánh trong hệ thống`} />
+        <AdminPagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={list.setPage}
+          totalLabel={`${total} chi nhánh`}
+          pageSize={pageSize}
+          onPageSizeChange={list.setPageSize}
+        />
       </div>
 
       {isEditOpen && (
@@ -520,8 +537,8 @@ export default function BranchesPage() {
         title="Xóa chi nhánh"
         description={
           <>
-            Bạn có chắc chắn muốn xóa chi nhánh {branchToDeleteItem ? `"${branchToDeleteItem.name}"` : 'này'}? Bạn có thể khôi phục lại
-            từ mục "Xem đã xóa".
+            Bạn có chắc chắn muốn xóa chi nhánh {branchToDeleteItem ? `"${branchToDeleteItem.name}"` : 'này'}?{' '}
+            {isSuperAdmin ? 'Bạn có thể khôi phục lại ở trang "Chi nhánh đã xóa".' : 'Chỉ siêu quản trị khôi phục lại được.'}
           </>
         }
         busy={isDeleting}

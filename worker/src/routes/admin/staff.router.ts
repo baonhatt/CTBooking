@@ -83,6 +83,11 @@ staffRouter.get('/api/admin/staff', requireStaffAuth, requirePermission('staff',
     const roleId = c.req.query('roleId') ? Number(c.req.query('roleId')) : undefined;
     const branchId = c.req.query('branchId') ? Number(c.req.query('branchId')) : undefined;
     const restrictToBranchIds = getRestrictBranchIds(c);
+    // '' / 'active' / 'inactive' / 'must_change_password'
+    const status = String(c.req.query('status') || '');
+    // 'fullname' / 'lastLoginAt' / 'createdAt'
+    const sort = String(c.req.query('sort') || '');
+    const dir = c.req.query('dir') === 'asc' ? 'asc' : 'desc';
 
     const db = drizzle(c.env.cinema_db, { schema });
 
@@ -99,7 +104,7 @@ staffRouter.get('/api/admin/staff', requireStaffAuth, requirePermission('staff',
 
         branches: schema.branches
       },
-      { page, pageSize, q, includeInactive, roleId, branchId, restrictToBranchIds }
+      { page, pageSize, q, includeInactive, roleId, branchId, restrictToBranchIds, status, sort, dir }
     );
 
     return c.json(r);
@@ -275,14 +280,15 @@ staffRouter.get('/api/admin/deleted/staff', requireStaffAuth, requirePermission(
   try {
     // The page size is capped at 100 and a bad page number becomes 1
     const { page, pageSize } = clampPage(c.req.query('page'), c.req.query('pageSize'), { defaultPageSize: 10 });
-    const search = String(c.req.query('search') || '');
+    const search = String(c.req.query('search') || '').trim();
+    const branchId = Number(c.req.query('branchId')) || undefined;
 
     const db = drizzle(c.env.cinema_db, { schema });
 
     const r = await listDeletedStaffImpl(
       db,
       { staffs: schema.staffs, staffBranches: schema.staffBranches, staffRoles: schema.staffRoles, roles: schema.roles },
-      { page, pageSize, search, sort: String(c.req.query('sort') || ''), dir: String(c.req.query('dir') || '') },
+      { page, pageSize, search, branchId, sort: String(c.req.query('sort') || ''), dir: String(c.req.query('dir') || '') },
       getRestrictBranchIds(c)
     );
 

@@ -27,7 +27,9 @@ function mapShowtimeRow(row: any) {
     movie_title: row.movie_title ?? null,
     movie_duration_min: row.movie_duration_min ?? 0,
     movie_cover_image: row.movie_cover_image ?? null,
-    movie_deleted: Boolean(row.movie_deleted_at)
+    movie_deleted: Boolean(row.movie_deleted_at),
+    // A movie turned off ("Ngừng hoạt động"): customers no longer see it, so its slots show nothing on the site
+    movie_inactive: !row.movie_deleted_at && (row.movie_is_active === false || row.movie_is_active === 0)
   };
 }
 
@@ -77,7 +79,8 @@ export async function listShowtimesImpl(
       movie_title: tables.movies.title,
       movie_duration_min: tables.movies.duration_min,
       movie_cover_image: tables.movies.cover_image,
-      movie_deleted_at: tables.movies.deleted_at
+      movie_deleted_at: tables.movies.deleted_at,
+      movie_is_active: tables.movies.is_active
     })
     .from(tables.showtimes)
     .leftJoin(tables.movies, eq(tables.showtimes.movie_id, tables.movies.id))
@@ -109,7 +112,8 @@ export async function listShowtimesForAllBranchesImpl(
       movie_title: tables.movies.title,
       movie_duration_min: tables.movies.duration_min,
       movie_cover_image: tables.movies.cover_image,
-      movie_deleted_at: tables.movies.deleted_at
+      movie_deleted_at: tables.movies.deleted_at,
+      movie_is_active: tables.movies.is_active
     })
     .from(tables.showtimes)
     .leftJoin(tables.movies, eq(tables.showtimes.movie_id, tables.movies.id))

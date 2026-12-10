@@ -14,6 +14,7 @@ import {
   LogOut,
   Settings,
   Mail,
+  MailOpen,
   User,
   Menu,
   X,
@@ -200,7 +201,7 @@ export default function AdminLayout({
         { key: 'audit-logs', label: 'Nhật ký hoạt động', icon: <History className="h-4 w-4 text-purple-400" /> },
         { key: 'uploads', label: 'Quản lý tệp media', icon: <UploadCloud className="h-4 w-4 text-purple-400" /> },
         { key: 'email-logs', label: 'Nhật ký email', icon: <Mail className="h-4 w-4 text-purple-400" /> },
-        { key: 'email-templates', label: 'Mẫu email', icon: <Mail className="h-4 w-4 text-purple-400" /> }
+        { key: 'email-templates', label: 'Mẫu email', icon: <MailOpen className="h-4 w-4 text-purple-400" /> }
       ]
     }
   ];

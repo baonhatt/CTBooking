@@ -71,7 +71,8 @@ export default function RoleDetailPage() {
   const [isSaveDialogOpen, setIsSaveDialogOpen] = useState(false);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialMode = searchParams.get('mode') || 'edit';
+  // Opens to read (a click on the list row); ?mode=edit (the pencil button) opens straight in edit mode
+  const initialMode = searchParams.get('mode') === 'edit' ? 'edit' : 'view';
   const [isEditMode, setIsEditMode] = useState(canEditRole ? initialMode === 'edit' : false);
   const [dirty, setDirty] = useState(false);
   const [permissionIds, setPermissionIds] = useState<number[]>([]);
@@ -359,6 +360,13 @@ export default function RoleDetailPage() {
     );
   };
 
+  // Why "Xóa vai trò" is greyed out, or '' when the role can be deleted
+  const deleteBlockReason = !canDeleteRole
+    ? 'Chỉ siêu quản trị được xóa vai trò'
+    : (role?.staffCount || 0) > 0
+      ? `Đang giao cho ${role.staffCount} nhân viên: gỡ vai trò khỏi họ trước khi xóa`
+      : '';
+
   const handleLogout = () => {
     clearStaff();
     navigate('/login');
@@ -518,28 +526,24 @@ export default function RoleDetailPage() {
                   </Button>
                 </>
               ) : (
-                canEditRole &&
-                (!role.isSystem || isSuperAdmin) && (
-                  <Button variant="outline" onClick={handleEditMode} className={ADMIN_BTN_OUTLINE}>
+                // Greyed out with the reason instead of hidden, so staff know the button exists
+                <span title={canEditRole ? undefined : 'Chỉ siêu quản trị được sửa vai trò'}>
+                  <Button variant="outline" onClick={handleEditMode} disabled={!canEditRole} className={`${ADMIN_BTN_OUTLINE} disabled:opacity-50`}>
                     {ADMIN_TEXT.edit}
                   </Button>
-                )
+                </span>
               )}
-              {!role.isSystem && canDeleteRole && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    if ((role.staffCount || 0) > 0) {
-                      notify.error(`Không xóa được vai trò này vì đã được giao cho ${role.staffCount} nhân viên`);
-                      return;
-                    }
-                    setIsDeleteDialogOpen(true);
-                  }}
-                  disabled={deleteMutation.isPending}
-                  className="h-10 rounded-xl border-red-200 px-4 text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700"
-                >
-                  Xóa vai trò
-                </Button>
+              {!role.isSystem && (
+                <span title={deleteBlockReason || undefined}>
+                  <Button
+                    variant="outline"
+                    onClick={() => setIsDeleteDialogOpen(true)}
+                    disabled={deleteMutation.isPending || Boolean(deleteBlockReason)}
+                    className="h-10 rounded-xl border-red-200 px-4 text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                  >
+                    Xóa vai trò
+                  </Button>
+                </span>
               )}
             </div>
           </div>
@@ -688,7 +692,7 @@ export default function RoleDetailPage() {
           onOpenChange={setIsDeleteDialogOpen}
           variant="danger"
           title="Xóa vai trò"
-          description={<>Bạn có chắc chắn muốn xóa vai trò "{roleDisplayName(role.name)}"? Bạn có thể khôi phục lại từ mục "Xem đã xóa".</>}
+          description={<>Bạn có chắc chắn muốn xóa vai trò "{roleDisplayName(role.name)}"? Bạn có thể khôi phục lại từ mục "Vai trò đã xóa".</>}
           onConfirm={handleDelete}
           busy={deleteMutation.isPending}
         />

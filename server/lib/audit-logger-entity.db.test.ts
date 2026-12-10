@@ -53,6 +53,9 @@ describe('logAuditAction description', () => {
 
     const found: any = await getAuditLogsImpl(db, tables, { page: 1, pageSize: 20, search: 'Super Admin' });
     expect(found.total).toBe(1);
+    // Spaces typed around the words are left out
+    const trimmed: any = await getAuditLogsImpl(db, tables, { page: 1, pageSize: 20, search: '  Super Admin  ' });
+    expect(trimmed.total).toBe(1);
   });
 });
 

@@ -9,6 +9,7 @@ import {
   readScopeInput,
   runBatch,
   sqlInStaffBranches,
+  sqlServesBranch,
   withBranchScope,
   type BranchScope
 } from '../../lib/catalog-scope';
@@ -129,20 +130,36 @@ export async function listPostsImpl(
     withStaffNames?: boolean;
     /** Admin list for branch staff: posts for all branches or for one of theirs (null = Super Admin, every post) */
     restrictToBranchIds?: number[] | null;
+    /** Only the posts shown at this branch (posts for every branch included) */
+    branch_id?: number | null;
+    /** 'yes' = only featured posts, 'no' = only the others */
+    featured?: string;
+    /** Column title clicked on the list: updated_at / published_at / view_count; none = status, then newest */
+    sort?: string;
+    dir?: string;
   } = {}
 ) {
-  const { page = 1, pageSize = 10, q, status, withStaffNames = false, restrictToBranchIds = null } = options;
+  const { page = 1, pageSize = 10, status, withStaffNames = false, restrictToBranchIds = null, branch_id = null, featured, sort, dir } = options;
+  const q = String(options.q || '').trim();
 
   let whereCondition: any = undefined;
   const conditions: any[] = [];
 
+  // Title and summary: the article HTML matched tag and style text ("span", "color") and made the results unclear
   if (q) {
-    conditions.push(or(like(tables.posts.title, `%${q}%`), like(tables.posts.content, `%${q}%`)));
+    conditions.push(or(like(tables.posts.title, `%${q}%`), like(tables.posts.excerpt, `%${q}%`)));
   }
 
   if (status && status !== 'all') {
     conditions.push(eq(tables.posts.status, status));
   }
+
+  if (branch_id) {
+    conditions.push(sqlServesBranch('post', branch_id));
+  }
+
+  if (featured === 'yes') conditions.push(eq(tables.posts.is_featured, true));
+  if (featured === 'no') conditions.push(sql`(${tables.posts.is_featured} IS NULL OR ${tables.posts.is_featured} = 0)`);
 
   if (restrictToBranchIds) {
     conditions.push(sqlInStaffBranches('post', restrictToBranchIds));
@@ -158,22 +175,32 @@ export async function listPostsImpl(
     .where(whereCondition)
     .then((rows: any[]) => Number(rows[0]?.count || 0));
 
-  const items = await anyDb.query.posts.findMany({
-    where: whereCondition,
-    // The list screen shows no article text and no SEO fields: those are read when one post is opened
-    columns: POST_LIST_COLUMNS,
-    orderBy: [
-      // Sort by status priority: published (1) > draft (2) > archived (3)
-      sql`CASE 
+  const sortColumns: Record<string, any> = {
+    updated_at: tables.posts.updated_at,
+    published_at: tables.posts.published_at,
+    view_count: tables.posts.view_count
+  };
+  const sortColumn = sort ? sortColumns[sort] : undefined;
+  const orderBy = sortColumn
+    ? [dir === 'asc' ? asc(sortColumn) : desc(sortColumn), desc(tables.posts.id)]
+    : [
+        // Sort by status priority: published (1) > draft (2) > archived (3)
+        sql`CASE
                                 WHEN ${tables.posts.status} = 'published' THEN 1
                                 WHEN ${tables.posts.status} = 'draft' THEN 2
                                 WHEN ${tables.posts.status} = 'archived' THEN 3
                                 ELSE 4
                         END`,
-      // Then sort by published_at DESC (if published) or created_at DESC
-      desc(tables.posts.published_at),
-      desc(tables.posts.created_at)
-    ],
+        // Then sort by published_at DESC (if published) or created_at DESC
+        desc(tables.posts.published_at),
+        desc(tables.posts.created_at)
+      ];
+
+  const items = await anyDb.query.posts.findMany({
+    where: whereCondition,
+    // The list screen shows no article text and no SEO fields: those are read when one post is opened
+    columns: POST_LIST_COLUMNS,
+    orderBy,
     limit: pageSize,
     offset: (page - 1) * pageSize
   });

@@ -10,6 +10,9 @@ import { notify } from '@/components/admin/common/notify';
 import { ADMIN_BTN_OUTLINE, ADMIN_CARD } from '@/components/admin/common/adminTokens';
 import { EmptyState, InlineLoading } from '@/components/admin/common/EmptyState';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { PageHeader } from '@/components/admin/common/PageHeader';
+import { cn } from '@/lib/utils';
 
 interface TemplateConfig {
   id: string;
@@ -47,6 +50,40 @@ function missing_brand_settings(brand?: BrandSettings): string[] {
   if (!brand.hotline) missing.push('hotline');
   if (!brand.companyAddress) missing.push('địa chỉ');
   return missing;
+}
+
+// One icon button of the viewer toolbar: the name is in the tooltip and read by screen readers, so the toolbar stays
+// one line at 1366 px. `selected` marks the chosen view in a group (Máy tính / Điện thoại, Xem trước / Văn bản / Mã nguồn).
+function ToolbarIconButton({
+  label,
+  icon: Icon,
+  selected,
+  onClick
+}: {
+  label: string;
+  icon: React.ElementType;
+  selected?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          aria-pressed={selected}
+          onClick={onClick}
+          className={cn(
+            'inline-flex h-7 w-8 items-center justify-center rounded-md transition-colors',
+            selected ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+          )}
+        >
+          <Icon className="h-4 w-4" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
 }
 
 export default function EmailPreviewPage() {
@@ -151,176 +188,166 @@ export default function EmailPreviewPage() {
     );
   }
 
-  const toggle_class = (selected: boolean) =>
-    `h-7 px-3 text-xs font-semibold rounded-md ${selected ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`;
-
   return with_layout(
-    <div className="flex flex-col h-[calc(100vh-8rem)] bg-slate-50 md:flex-row overflow-hidden border border-slate-200 mt-2 mx-2 rounded-xl shadow-sm">
-      {/* SIDEBAR */}
-      <div className="w-full md:w-[290px] shrink-0 bg-white border-r border-slate-200 flex flex-col max-h-60 md:max-h-none">
-        <div className="p-4 border-b border-slate-100 flex items-center gap-3 shrink-0">
-          <div className="h-8 w-8 rounded-lg bg-blue-50 flex items-center justify-center border border-blue-100 text-blue-600">
-            <Eye className="w-4 h-4" />
+    <div className="space-y-4">
+      <PageHeader title="Mẫu email" description="Xem trước các email hệ thống gửi cho khách hàng và nhân viên" />
+      <div className="flex flex-col h-[calc(100vh-12rem)] min-h-[480px] bg-slate-50 md:flex-row overflow-hidden border border-slate-200 rounded-xl shadow-sm">
+        {/* SIDEBAR */}
+        <div className="w-full md:w-[290px] shrink-0 bg-white border-r border-slate-200 flex flex-col max-h-60 md:max-h-none">
+          <div className="p-4 border-b border-slate-100 flex items-center gap-3 shrink-0">
+            <div className="h-8 w-8 rounded-lg bg-blue-50 flex items-center justify-center border border-blue-100 text-blue-600">
+              <Eye className="w-4 h-4" />
+            </div>
+            <h2 className="font-bold text-slate-800 text-sm">Danh sách mẫu email</h2>
           </div>
-          <h2 className="font-bold text-slate-800 text-sm">Danh sách mẫu email</h2>
-        </div>
-        <ScrollArea className="flex-1">
-          <div className="p-3 space-y-4">
-            {AUDIENCE_GROUPS.map((group) => {
-              const items = templates.filter((tmpl) => tmpl.audience === group.audience);
-              if (items.length === 0) return null;
-              return (
-                <div key={group.audience} className="space-y-1">
-                  <div className="px-2 pb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
-                    {group.icon}
-                    {group.label}
+          <ScrollArea className="flex-1">
+            <div className="p-3 space-y-4">
+              {AUDIENCE_GROUPS.map((group) => {
+                const items = templates.filter((tmpl) => tmpl.audience === group.audience);
+                if (items.length === 0) return null;
+                return (
+                  <div key={group.audience} className="space-y-1">
+                    <div className="px-2 pb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                      {group.icon}
+                      {group.label}
+                    </div>
+                    {items.map((tmpl) => (
+                      <button
+                        key={tmpl.id}
+                        onClick={() => setActiveTab(tmpl.id)}
+                        className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium transition-all flex items-start gap-3
+                          ${activeTab === tmpl.id
+                            ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                          }`}
+                      >
+                        <FileCode2 className={`w-4 h-4 mt-0.5 shrink-0 ${activeTab === tmpl.id ? 'text-blue-200' : 'text-slate-400'}`} />
+                        <span className="leading-snug">
+                          {tmpl.name}
+                          {!tmpl.sent && (
+                            <span
+                              title="Chưa có chức năng nào gửi email này"
+                              className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-bold ${activeTab === tmpl.id ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-700'}`}
+                            >
+                              Chưa dùng
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    ))}
                   </div>
-                  {items.map((tmpl) => (
-                    <button
-                      key={tmpl.id}
-                      onClick={() => setActiveTab(tmpl.id)}
-                      className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium transition-all flex items-start gap-3
-                        ${activeTab === tmpl.id
-                          ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20'
-                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                        }`}
-                    >
-                      <FileCode2 className={`w-4 h-4 mt-0.5 shrink-0 ${activeTab === tmpl.id ? 'text-blue-200' : 'text-slate-400'}`} />
-                      <span className="leading-snug">
-                        {tmpl.name}
-                        {!tmpl.sent && (
-                          <span className={`ml-2 rounded px-1.5 py-0.5 text-[10px] font-bold ${activeTab === tmpl.id ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-700'}`}>
-                            Chưa gửi
-                          </span>
-                        )}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        </ScrollArea>
-      </div>
+                );
+              })}
+            </div>
+          </ScrollArea>
+        </div>
 
-      {/* VIEWER PORTION */}
-      <div className="flex-1 flex flex-col min-w-0 bg-slate-100/50 relative">
-        <div className="min-h-14 border-b border-slate-200 bg-white shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-lg shrink-0">
-            <Button variant="ghost" size="sm" onClick={() => setViewMode('desktop')} className={toggle_class(viewMode === 'desktop')}>
-              <Monitor className="w-3.5 h-3.5 mr-1.5" />
-              Máy tính
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setViewMode('mobile')} className={toggle_class(viewMode === 'mobile')}>
-              <Smartphone className="w-3.5 h-3.5 mr-1.5" />
-              Điện thoại
-            </Button>
-          </div>
+        {/* VIEWER PORTION */}
+        <div className="flex-1 flex flex-col min-w-0 bg-slate-100/50 relative">
+          {/* VIEWER TOOLBAR: the view choices as icon buttons, then the test send on its own line (Super Admin only) */}
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4 py-2">
+            <div className="flex shrink-0 items-center gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label="Khung xem">
+              <ToolbarIconButton label="Xem trên máy tính" icon={Monitor} selected={viewMode === 'desktop'} onClick={() => setViewMode('desktop')} />
+              <ToolbarIconButton label="Xem trên điện thoại" icon={Smartphone} selected={viewMode === 'mobile'} onClick={() => setViewMode('mobile')} />
+            </div>
 
-          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-lg shrink-0">
-            <Button variant="ghost" size="sm" onClick={() => setRenderMode('render')} className={toggle_class(renderMode === 'render')}>
-              <Eye className="w-3.5 h-3.5 mr-1.5" />
-              Xem trước
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setRenderMode('text')} className={toggle_class(renderMode === 'text')}>
-              <FileText className="w-3.5 h-3.5 mr-1.5" />
-              Văn bản thuần
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setRenderMode('source')} className={toggle_class(renderMode === 'source')}>
-              <Code className="w-3.5 h-3.5 mr-1.5" />
-              Mã nguồn
-            </Button>
-          </div>
+            <div className="flex shrink-0 items-center gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label="Cách hiển thị">
+              <ToolbarIconButton label="Xem trước" icon={Eye} selected={renderMode === 'render'} onClick={() => setRenderMode('render')} />
+              <ToolbarIconButton label="Văn bản thuần" icon={FileText} selected={renderMode === 'text'} onClick={() => setRenderMode('text')} />
+              <ToolbarIconButton label="Mã nguồn HTML" icon={Code} selected={renderMode === 'source'} onClick={() => setRenderMode('source')} />
+            </div>
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={copy_source}
-            className={`${ADMIN_BTN_OUTLINE} h-8 shrink-0 px-3 text-xs`}
-            title="Sao chép mã nguồn HTML của mẫu đang chọn"
-          >
-            <Copy className="w-3.5 h-3.5 mr-1.5" />
-            Sao chép mã nguồn
-          </Button>
-
-          {can_send_test && (
-          <form
-            className="flex shrink-0 items-center gap-1.5"
-            onSubmit={(event) => {
-              event.preventDefault();
-              send_test.mutate({ templateId: currentTemplate.id, toEmail: test_email.trim() });
-            }}
-          >
-            <input
-              type="email"
-              value={test_email}
-              onChange={(event) => setTestEmail(event.target.value)}
-              placeholder="Địa chỉ nhận email thử"
-              aria-label="Địa chỉ nhận email thử"
-              required
-              className="h-8 w-56 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-blue-600/20"
-            />
             <Button
-              type="submit"
               variant="outline"
               size="sm"
-              disabled={send_test.isPending || !test_email.trim()}
-              className={`${ADMIN_BTN_OUTLINE} h-8 shrink-0 px-3 text-xs`}
-              title="Gửi mẫu đang chọn tới email vừa nhập để xem trong hộp thư thật"
+              onClick={copy_source}
+              className={`${ADMIN_BTN_OUTLINE} ml-auto h-8 shrink-0 px-3 text-xs`}
+              title="Sao chép mã nguồn HTML của mẫu đang chọn"
             >
-              <Send className="w-3.5 h-3.5 mr-1.5" />
-              {send_test.isPending ? 'Đang gửi...' : 'Gửi thử'}
+              <Copy className="w-3.5 h-3.5 mr-1.5" />
+              Sao chép mã nguồn
             </Button>
-          </form>
-          )}
-        </div>
-
-        <div className="border-b border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">
-          <span className="font-semibold text-slate-500">Tiêu đề email: </span>
-          <span className="font-medium text-slate-800">{currentTemplate.subject}</span>
-        </div>
-
-        {missing_settings.length > 0 && (
-          <div className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>
-              Chân email chưa có <strong>{missing_settings.join(', ')}</strong> nên dòng này đang bị bỏ khỏi email. Hãy vào
-              Quản lý chi nhánh, sửa chi nhánh mặc định: nhập Địa chỉ (mục Thông tin chung) và Hotline hỗ trợ (mục Liên hệ
-              & bản đồ). Hoặc nhờ bộ phận kỹ thuật cài sẵn.
-            </span>
           </div>
-        )}
 
-        <div className="flex-1 p-4 md:p-8 overflow-y-auto w-full flex justify-center">
-          {renderMode === 'render' && (
-            <Card className={`overflow-hidden transition-all duration-300 mx-auto border-slate-200 border-x-4 border-t-8 border-b-8 rounded-xl shadow-sm ${
-              viewMode === 'mobile' ? 'max-w-[375px] w-full min-h-[667px]' : 'w-full max-w-4xl'
-            } bg-white flex flex-col`}>
-              {/* An empty sandbox blocks scripts, forms and navigation inside the previewed email */}
-              <iframe
-                sandbox=""
-                srcDoc={currentTemplate.html}
-                className="w-full flex-1 border-0 h-[900px] min-h-[600px] bg-white transition-all"
-                title="Xem trước email"
+          {can_send_test && (
+            <form
+              className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-4 py-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                send_test.mutate({ templateId: currentTemplate.id, toEmail: test_email.trim() });
+              }}
+            >
+              <span className="text-xs font-semibold text-slate-500">Gửi thử mẫu này tới:</span>
+              <input
+                type="email"
+                value={test_email}
+                onChange={(event) => setTestEmail(event.target.value)}
+                placeholder="Địa chỉ nhận email thử"
+                aria-label="Địa chỉ nhận email thử"
+                required
+                className="h-8 w-64 max-w-full rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-blue-600/20"
               />
-            </Card>
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                disabled={send_test.isPending || !test_email.trim()}
+                className={`${ADMIN_BTN_OUTLINE} h-8 shrink-0 px-3 text-xs`}
+                title="Gửi mẫu đang chọn tới email vừa nhập để xem trong hộp thư thật"
+              >
+                <Send className="w-3.5 h-3.5 mr-1.5" />
+                {send_test.isPending ? 'Đang gửi...' : 'Gửi thử'}
+              </Button>
+            </form>
           )}
-          {renderMode === 'text' && (
-            <Card className="w-full max-w-3xl mx-auto overflow-hidden bg-white border-slate-200 flex flex-col p-0">
-              <ScrollArea className="flex-1">
-                <div className="text-sm text-slate-700 p-6 whitespace-pre-wrap leading-relaxed">{currentTemplate.text}</div>
-              </ScrollArea>
-            </Card>
+
+          <div className="border-b border-slate-200 bg-white px-4 py-2 text-xs text-slate-600">
+            <span className="font-semibold text-slate-500">Tiêu đề email: </span>
+            <span className="font-medium text-slate-800">{currentTemplate.subject}</span>
+          </div>
+
+          {missing_settings.length > 0 && (
+            <div className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>
+                Chân email chưa có <strong>{missing_settings.join(', ')}</strong> nên dòng này đang bị bỏ khỏi email. Hãy vào
+                Quản lý chi nhánh, sửa chi nhánh mặc định: nhập Địa chỉ (mục Thông tin chung) và Hotline hỗ trợ (mục Liên hệ
+                & bản đồ). Hoặc nhờ bộ phận kỹ thuật cài sẵn.
+              </span>
+            </div>
           )}
-          {renderMode === 'source' && (
-            <Card className="w-full max-w-5xl mx-auto overflow-hidden bg-slate-900 border-slate-800 flex flex-col p-0">
-              <ScrollArea className="flex-1">
-                <pre className="text-xs font-mono text-emerald-400 p-6 break-all whitespace-pre-wrap leading-relaxed selection:bg-emerald-500/30">
-                  {currentTemplate.html}
-                </pre>
-              </ScrollArea>
-            </Card>
-          )}
+
+          <div className="flex-1 p-4 md:p-8 overflow-y-auto w-full flex justify-center">
+            {renderMode === 'render' && (
+              <Card className={`overflow-hidden transition-all duration-300 mx-auto border-slate-200 border-x-4 border-t-8 border-b-8 rounded-xl shadow-sm ${
+                viewMode === 'mobile' ? 'max-w-[375px] w-full min-h-[667px]' : 'w-full max-w-4xl'
+              } bg-white flex flex-col`}>
+                {/* An empty sandbox blocks scripts, forms and navigation inside the previewed email */}
+                <iframe
+                  sandbox=""
+                  srcDoc={currentTemplate.html}
+                  className="w-full flex-1 border-0 h-[900px] min-h-[600px] bg-white transition-all"
+                  title="Xem trước email"
+                />
+              </Card>
+            )}
+            {renderMode === 'text' && (
+              <Card className="w-full max-w-3xl mx-auto overflow-hidden bg-white border-slate-200 flex flex-col p-0">
+                <ScrollArea className="flex-1">
+                  <div className="text-sm text-slate-700 p-6 whitespace-pre-wrap leading-relaxed">{currentTemplate.text}</div>
+                </ScrollArea>
+              </Card>
+            )}
+            {renderMode === 'source' && (
+              <Card className="w-full max-w-5xl mx-auto overflow-hidden bg-slate-900 border-slate-800 flex flex-col p-0">
+                <ScrollArea className="flex-1">
+                  <pre className="text-xs font-mono text-emerald-400 p-6 break-all whitespace-pre-wrap leading-relaxed selection:bg-emerald-500/30">
+                    {currentTemplate.html}
+                  </pre>
+                </ScrollArea>
+              </Card>
+            )}
+          </div>
         </div>
       </div>
     </div>

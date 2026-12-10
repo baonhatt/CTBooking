@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
-import { listRolesImpl, restoreRoleImpl } from './roles';
+import { listRolesImpl, listDeletedRolesImpl, restoreRoleImpl } from './roles';
 
 // The roles list on a real in-memory SQLite database.
 
@@ -56,6 +56,21 @@ describe('roles list', () => {
         permissionCount: 2
       }
     ]);
+  });
+});
+
+describe('deleted roles list', () => {
+  it('finds a role by its description and ignores spaces around the search', async () => {
+    insertRows(raw, 'roles', [
+      { id: 4, name: 'Kế toán', description: 'Đối soát chuyển khoản', is_system: 0, level: 0, created_at: 'x', updated_at: 'x', deleted_at: '2026-03-01' }
+    ]);
+
+    const byDescription: any = await listDeletedRolesImpl(db, tables, { search: '  chuyển khoản ' });
+    const byName: any = await listDeletedRolesImpl(db, tables, { search: ' Cũ ' });
+
+    expect(byDescription.items.map((role: any) => role.id)).toEqual([4]);
+    expect(byDescription.total).toBe(1);
+    expect(byName.items.map((role: any) => role.id)).toEqual([2]);
   });
 });
 

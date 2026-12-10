@@ -1,0 +1,268 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import * as schema from '../../../shared/schema';
+import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
+import { listAdminMoviesImpl, listDeletedMoviesImpl } from './movies';
+import { listTicketPackagesImpl, listDeletedTicketPackagesImpl } from './tickets';
+import { listPostsImpl } from './posts';
+import { listShowtimesForAllBranchesImpl } from './showtimes';
+
+// The filters of the "Vận hành rạp" lists (movies, ticket packages, posts, showtimes) on a real in-memory SQLite
+// database, so the new WHERE and ORDER BY clauses really run.
+
+const TABLES = [
+  'movies',
+  'movie_branches',
+  'ticket_packages',
+  'package_branches',
+  'package_movies',
+  'genres',
+  'movie_genres',
+  'package_features',
+  'branches',
+  'staffs',
+  'posts',
+  'post_branches',
+  'showtimes',
+  'auditLogs'
+];
+
+const S: any = schema;
+const NOW = '2026-12-10T03:00:00.000Z';
+let db: any;
+let raw: any;
+
+function movie(id: number, overrides: Record<string, unknown> = {}) {
+  return { id, title: `Movie ${id}`, description: 'desc', all_branches: 1, is_active: 1, created_at: NOW, updated_at: NOW, ...overrides };
+}
+
+function ticketPackage(id: number, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    name: `Gói ${id}`,
+    code: `CODE${id}`,
+    price: 100000,
+    type: 'movie',
+    movie_scope: 'selected',
+    is_active: 1,
+    all_branches: 1,
+    display_order: 0,
+    created_at: NOW,
+    updated_at: NOW,
+    ...overrides
+  };
+}
+
+function link(tableName: string, keyColumn: string, pairs: Array<[number, number]>) {
+  insertRows(
+    raw,
+    tableName,
+    pairs.map(([recordId, branchId]) => ({ [keyColumn]: recordId, branch_id: branchId, created_at: NOW, updated_at: NOW }))
+  );
+}
+
+const ids = (result: { items: any[] }) => result.items.map((item: any) => item.id);
+
+beforeEach(() => {
+  ({ db, raw } = makeSqliteDb(TABLES));
+  insertRows(raw, 'branches', [
+    { id: 1, name: 'CN Hà Nội', is_active: 1, created_at: NOW, updated_at: NOW },
+    { id: 2, name: 'CN Sài Gòn', is_active: 1, created_at: NOW, updated_at: NOW }
+  ]);
+});
+
+describe('movie list: the "Gói vé" filter (packages)', () => {
+  beforeEach(() => {
+    // 1: every branch, selected by package 10 and sold by package 11 (every movie at branch 1). 2: branch 1 only, sold by the "every movie" package 11 of branch 1.
+    // 3: branch 2 only, no package. 4: inactive, no branch yet, so no package.
+    insertRows(raw, 'movies', [
+      movie(1),
+      movie(2, { all_branches: 0 }),
+      movie(3, { all_branches: 0 }),
+      movie(4, { is_active: 0, all_branches: 0 })
+    ]);
+    link('movie_branches', 'movie_id', [[2, 1], [3, 2]]);
+    insertRows(raw, 'ticket_packages', [
+      ticketPackage(10, { all_branches: 0 }),
+      ticketPackage(11, { all_branches: 0, movie_scope: 'all_at_branch' }),
+      // Turned off and deleted packages sell nothing
+      ticketPackage(12, { is_active: 0 }),
+      ticketPackage(13, { deleted_at: NOW })
+    ]);
+    link('package_branches', 'package_id', [[10, 1], [11, 1]]);
+    insertRows(raw, 'package_movies', [
+      { package_id: 10, movie_id: 1 },
+      { package_id: 12, movie_id: 3 },
+      { package_id: 13, movie_id: 4 }
+    ]);
+  });
+
+  const list = (options: Record<string, unknown> = {}) =>
+    listAdminMoviesImpl(db, { movies: S.movies }, { page: 1, pageSize: 10, sort: 'title', dir: 'asc', ...options });
+
+  it('none: only the movies no active package sells, counted over every page', async () => {
+    const result = await list({ packages: 'none' });
+    expect(ids(result)).toEqual([3, 4]);
+    expect(result.total).toBe(2);
+    expect(result.items.every((item: any) => item.package_count === 0)).toBe(true);
+  });
+
+  it('some: only the movies a package sells, with their count, scope and genres', async () => {
+    const result = await list({ packages: 'some' });
+    expect(ids(result)).toEqual([1, 2]);
+    expect(result.items.map((item: any) => item.package_count)).toEqual([2, 1]);
+    expect(result.items[1]).toMatchObject({ all_branches: false, branch_ids: [1], genres: [] });
+  });
+
+  it('pages after the filter and keeps the other filters', async () => {
+    const second = await list({ packages: 'none', pageSize: 1, page: 2 });
+    expect(ids(second)).toEqual([4]);
+    expect(second.total).toBe(2);
+    expect(ids(await list({ packages: 'none', status: 'active' }))).toEqual([3]);
+    expect(ids(await list({ packages: 'none', branch_id: 2 }))).toEqual([3]);
+  });
+
+  it('branch staff count only the packages of their branches', async () => {
+    // Staff of branch 2 do not see packages 10 and 11 (branch 1), so movie 1 has no package for them
+    expect(ids(await list({ packages: 'none', restrictToBranchIds: [2] }))).toEqual([1, 3]);
+  });
+
+  it('without the filter the list is unchanged', async () => {
+    const result = await list();
+    expect(ids(result)).toEqual([1, 2, 3, 4]);
+    expect(result.total).toBe(4);
+  });
+});
+
+describe('deleted movies: search', () => {
+  it('ignores the spaces around the text', async () => {
+    insertRows(raw, 'movies', [movie(1, { title: 'Avatar', deleted_at: NOW }), movie(2, { title: 'Dune', deleted_at: NOW })]);
+    const result = await listDeletedMoviesImpl(db, { movies: S.movies, staffs: S.staffs }, { search: '  avat  ' });
+    expect(ids(result)).toEqual([1]);
+  });
+});
+
+describe('ticket package list: search, status, movie and order', () => {
+  const tables = { ticket_packages: S.ticket_packages, movies: S.movies };
+  const list = (options: Record<string, unknown> = {}) =>
+    listTicketPackagesImpl(db, tables, { page: 1, pageSize: 10, q: '', status: 'all', ...options } as any);
+
+  beforeEach(() => {
+    insertRows(raw, 'movies', [movie(1, { all_branches: 0 }), movie(2), movie(3, { all_branches: 0 })]);
+    link('movie_branches', 'movie_id', [[1, 1], [3, 2]]);
+    insertRows(raw, 'ticket_packages', [
+      // Selects movie 1
+      ticketPackage(1, { name: 'Vé thường', code: 'STD', display_order: 2, price: 50000 }),
+      // Every movie at branch 1 (movie 1 is shown there, movie 3 is not)
+      ticketPackage(2, { name: 'Vé mọi phim', code: 'ALL1', movie_scope: 'all_at_branch', all_branches: 0, display_order: 1, price: 90000 }),
+      // VR: never sells a movie
+      ticketPackage(3, { name: 'VR Space', code: 'VR01', type: 'vr', display_order: 1, price: 30000 }),
+      // Turned off, selects movie 3
+      ticketPackage(4, { name: 'Vé cũ', code: 'OLD', is_active: 0, display_order: 0, price: 70000 }),
+      // An old row without movie_scope reads as "selected"
+      ticketPackage(5, { name: 'Vé lẻ', code: 'LE', movie_scope: null, display_order: 3, price: 10000 })
+    ]);
+    link('package_branches', 'package_id', [[2, 1]]);
+    insertRows(raw, 'package_movies', [
+      { package_id: 1, movie_id: 1 },
+      { package_id: 4, movie_id: 3 },
+      { package_id: 5, movie_id: 2 }
+    ]);
+  });
+
+  it('finds a package by its code, spaces around the text ignored', async () => {
+    expect(ids(await list({ q: '  all1 ' }))).toEqual([2]);
+    expect(ids(await list({ q: 'vr01' }))).toEqual([3]);
+  });
+
+  it('status: active, inactive and all; includeInactive still works without a status', async () => {
+    expect(ids(await list({ status: 'inactive' }))).toEqual([4]);
+    expect(ids(await list({ status: 'active' }))).not.toContain(4);
+    expect((await list({ status: 'all' })).total).toBe(5);
+    expect((await list({ status: undefined, includeInactive: false })).total).toBe(4);
+    expect((await list({ status: undefined, includeInactive: true })).total).toBe(5);
+  });
+
+  it('movie_id: the packages that select the movie, or sell every movie at one of its branches', async () => {
+    expect(ids(await list({ movie_id: 1 }))).toEqual([2, 1]);
+    // Movie 3 is shown at branch 2 only: the "every movie at branch 1" package does not sell it
+    expect(ids(await list({ movie_id: 3 }))).toEqual([4]);
+    // Movie 2 is for every branch, so every "every movie" package sells it; package 5 has no movie_scope
+    expect(ids(await list({ movie_id: 2 }))).toEqual([2, 5]);
+    expect(ids(await list({ movie_id: 1, type: 'vr' }))).toEqual([]);
+  });
+
+  it('no sort: the order customers see (display order, then price, then id)', async () => {
+    expect(ids(await list())).toEqual([4, 3, 2, 1, 5]);
+  });
+
+  it('total is the real count over every page', async () => {
+    const result = await list({ pageSize: 2 });
+    expect(result.items).toHaveLength(2);
+    expect(result.total).toBe(5);
+  });
+
+  it('deleted packages: found by name or code, spaces ignored', async () => {
+    insertRows(raw, 'ticket_packages', [ticketPackage(20, { name: 'Gói Tết', code: 'TET26', deleted_at: NOW })]);
+    const deleted = (search: string) =>
+      listDeletedTicketPackagesImpl(db, { ticket_packages: S.ticket_packages, staffs: S.staffs, branches: S.branches }, { search });
+    expect(ids(await deleted(' tet26 '))).toEqual([20]);
+    expect(ids(await deleted('gói tết'))).toEqual([20]);
+  });
+});
+
+describe('post list: branch, featured, sort and search', () => {
+  const tables = { posts: S.posts, auditLogs: S.auditLogs };
+  const list = (options: Record<string, unknown> = {}) => listPostsImpl(db, tables, { page: 1, pageSize: 10, ...options });
+
+  beforeEach(() => {
+    insertRows(raw, 'posts', [
+      { id: 1, title: 'Khai trương', slug: 'a', content: '<span>x</span>', excerpt: 'Rạp mới', status: 'published', all_branches: 1, is_featured: 1, view_count: 5, published_at: '2026-12-01', created_at: NOW, updated_at: '2026-12-01' },
+      { id: 2, title: 'Ưu đãi', slug: 'b', content: '<p>giảm giá</p>', excerpt: 'Giảm 20%', status: 'draft', all_branches: 0, is_featured: 0, view_count: 50, created_at: NOW, updated_at: '2026-12-03' },
+      { id: 3, title: 'Lịch nghỉ', slug: 'c', content: '<p>nghỉ</p>', excerpt: null, status: 'archived', all_branches: 0, is_featured: null, view_count: 9, created_at: NOW, updated_at: '2026-12-02' }
+    ]);
+    insertRows(raw, 'post_branches', [
+      { post_id: 2, branch_id: 1, created_at: NOW, updated_at: NOW },
+      { post_id: 3, branch_id: 2, created_at: NOW, updated_at: NOW }
+    ]);
+  });
+
+  it('branch_id: the posts shown at that branch, posts for every branch included', async () => {
+    expect(ids(await list({ branch_id: 1 }))).toEqual([1, 2]);
+    expect((await list({ branch_id: 2 })).total).toBe(2);
+  });
+
+  it('featured: yes and no (a post without the flag is not featured)', async () => {
+    expect(ids(await list({ featured: 'yes' }))).toEqual([1]);
+    expect(ids(await list({ featured: 'no' }))).toEqual([2, 3]);
+  });
+
+  it('sorts by views and by last update, both directions', async () => {
+    expect(ids(await list({ sort: 'view_count', dir: 'desc' }))).toEqual([2, 3, 1]);
+    expect(ids(await list({ sort: 'updated_at', dir: 'asc' }))).toEqual([1, 3, 2]);
+    // An unknown column keeps the default order (published, draft, archived)
+    expect(ids(await list({ sort: 'content' }))).toEqual([1, 2, 3]);
+  });
+
+  it('searches the title and the summary, not the article HTML, spaces ignored', async () => {
+    expect(ids(await list({ q: ' 20% ' }))).toEqual([2]);
+    expect(ids(await list({ q: 'span' }))).toEqual([]);
+    expect(ids(await list({ q: 'lịch' }))).toEqual([3]);
+  });
+});
+
+describe('showtimes: movie state on each slot', () => {
+  it('marks the slots of a turned-off movie, not those of a deleted one', async () => {
+    insertRows(raw, 'movies', [movie(1), movie(2, { is_active: 0 }), movie(3, { is_active: 0, deleted_at: NOW })]);
+    insertRows(raw, 'showtimes', [
+      { id: 1, branch_id: 1, movie_id: 1, start_time: '10:00', end_time: '11:00', created_at: NOW, updated_at: NOW },
+      { id: 2, branch_id: 1, movie_id: 2, start_time: '12:00', end_time: '13:00', created_at: NOW, updated_at: NOW },
+      { id: 3, branch_id: 1, movie_id: 3, start_time: '14:00', end_time: '15:00', created_at: NOW, updated_at: NOW }
+    ]);
+    const { items } = await listShowtimesForAllBranchesImpl(db, { showtimes: S.showtimes, movies: S.movies }, null);
+    expect(items.map((slot: any) => [slot.id, slot.movie_inactive, slot.movie_deleted])).toEqual([
+      [1, false, false],
+      [2, true, false],
+      [3, false, true]
+    ]);
+  });
+});

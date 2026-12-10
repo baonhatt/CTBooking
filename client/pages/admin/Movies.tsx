@@ -1,14 +1,47 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { getMoviesAdmin, updateMovieStatus, getAdminBranchOptions, deleteMovieApi } from '@/lib/api';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { getMoviesAdmin, updateMovieStatus, deleteMovieApi } from '@/lib/api';
 import AdminLayout from '@/admin/layouts/AdminLayout';
 import MoviesContent from '@/components/admin/content/MoviesContent';
-import { useStaffPermission, useStaffBranchIds } from '@/hooks/useStaffPermission';
+import { useStaffBranchIds } from '@/hooks/useStaffPermission';
 import { MovieEditModal } from '@/components/admin/dialogs/MovieEditModal';
 import { useStaffStore } from '@/store/staffStore';
 import { useNavigate } from 'react-router-dom';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { notify } from '@/components/admin/common/notify';
+import { useListFilters } from '@/components/admin/common/useListFilters';
+import { useBranchOptions } from '@/components/admin/common/BranchFilterSelect';
 import { branch_scope_of, listed_branches_scope, type BranchScope } from '@/lib/branch-scope';
+
+// The filters of the movie list, with their "show everything" value. They live in the address bar.
+export const MOVIE_FILTER_DEFAULTS = {
+  q: '',
+  // Branch id as text; '' = every branch (of mine, for branch staff: the server limits the rows)
+  branch: '',
+  // '' / 'active' / 'inactive'
+  status: '',
+  // '' / 'none' (no package sells the movie) / 'some'
+  packages: '',
+  // Column title clicked last; '' = last updated first
+  sort: '',
+  dir: 'desc'
+};
+export type MovieFilters = typeof MOVIE_FILTER_DEFAULTS;
+
+// One row of the API list, in the shape the table uses
+const map_movie_row = (movie: any) => ({
+  id: String(movie.id),
+  title: movie.title,
+  duration: movie?.duration_min ? `${Number(movie.duration_min)}` : '',
+  genres: Array.isArray(movie.genres) ? movie.genres : [],
+  posterUrl: movie.cover_image || '',
+  release_date: movie.release_date ? new Date(movie.release_date).toISOString() : null,
+  updated_at: movie.updated_at ? new Date(movie.updated_at).toISOString() : null,
+  rating: movie.rating ?? null,
+  is_active: Boolean(movie.is_active),
+  // "Gói đang bán" column
+  package_count: Number(movie.package_count ?? 0),
+  ...branch_scope_of(movie)
+});
 
 export default function MoviesPage() {
   const navigate = useNavigate();
@@ -17,141 +50,70 @@ export default function MoviesPage() {
   const clearStaff = useStaffStore((state) => state.clearStaff);
   const [activeTab, setActiveTab] = useState('movies');
 
-  const getInitialFilters = () => {
-    try {
-      const raw = localStorage.getItem('admin_movies_filters');
-      if (raw) return JSON.parse(raw);
-    } catch {}
-    return {};
-  };
+  const list = useListFilters({ key: 'movies', defaults: MOVIE_FILTER_DEFAULTS, remember: ['branch', 'status', 'packages', 'sort', 'dir'] });
+  const { filters, page, pageSize, setFilter } = list;
+  const branchOptions = useBranchOptions();
 
-  const initialFilters = getInitialFilters();
-
-  const [moviesLocal, setMoviesLocal] = useState<any[]>([]);
-  const [movieStatus, setMovieStatus] = useState<Record<string, 'active' | 'inactive'>>({});
+  const [movies, setMovies] = useState<any[]>([]);
   const [totalMovies, setTotalMovies] = useState(0);
-  const [moviesPage, setMoviesPage] = useState(1);
-  const [searchQuery, setSearchQuery] = useState<string>(initialFilters.searchQuery ?? '');
-  const [sortKey, setSortKey] = useState<'updated_at' | 'release_date' | 'title' | 'rating'>(
-    initialFilters.sortKey ?? 'updated_at'
-  );
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>(initialFilters.sortDir ?? 'desc');
-  const [selectedBranchId, setSelectedBranchId] = useState<number | 'all' | null>(() => {
-    if (initialFilters.branchId !== undefined) return initialFilters.branchId;
-    if (staff?.isSuperAdmin) return 'all';
-    return null;
-  });
-  const canViewBranches = useStaffPermission('branches', 'view');
-  const [branches, setBranches] = useState<any[]>([]);
-  const pageSize = 10;
-  const [isEditOpen, setIsEditOpen] = useState(false);
-  const [editType, setEditType] = useState<'movie' | null>(null);
-  const [editData, setEditData] = useState<any>({});
   const [isLoading, setIsLoading] = useState(false);
-  const [showActiveOnly, setShowActiveOnly] = useState<boolean>(initialFilters.showActiveOnly ?? false);
-
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editData, setEditData] = useState<any>({});
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedMovieId, setSelectedMovieId] = useState<number | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [movieToDelete, setMovieToDelete] = useState<number | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Load branches accessible by staff (always, not just canViewBranches)
+  // A remembered branch the staff member no longer has would show an empty list with a select that looks unset
   useEffect(() => {
-    (async () => {
-      try {
-        const { items } = await getAdminBranchOptions({ includeInactive: true });
-        setBranches(items || []);
+    if (branchOptions.loading || branchOptions.failed || !filters.branch) return;
+    if (!branchOptions.branches.some((branch) => String(branch.id) === filters.branch)) setFilter('branch', '');
+  }, [branchOptions.loading, branchOptions.failed, branchOptions.branches, filters.branch, setFilter]);
 
-        // If not superadmin, auto-select first branch when no valid branch is set
-        if (!staff?.isSuperAdmin && items && items.length > 0) {
-          const hasValidSelection =
-            selectedBranchId !== null &&
-            selectedBranchId !== 'all' &&
-            items.some((b: any) => b.id === selectedBranchId);
-          if (!hasValidSelection) {
-            setSelectedBranchId(items[0].id);
-          }
-        }
-      } catch (error) {
-        console.error('Error loading branches:', error);
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [staff]);
-
-  useEffect(() => {
-    (async () => {
-      setIsLoading(true);
-      const { items, total } = await getMoviesAdmin({
-        page: moviesPage,
-        pageSize,
-        q: searchQuery,
-        sort: sortKey,
-        dir: sortDir,
-        status: showActiveOnly ? 'active' : 'all',
-        branch_id: selectedBranchId
-      });
-      const mapped = items.map((m: any) => ({
-        id: String(m.id),
-        title: m.title,
-        year: new Date(m.release_date || Date.now()).getFullYear(),
-        duration: m?.duration_min ? `${Number(m.duration_min)}` : '',
-        genres: Array.isArray(m.genres) ? m.genres : [],
-        posterUrl: m.cover_image || '',
-        release_date: m.release_date ? new Date(m.release_date).toISOString() : null,
-        updated_at: m.updated_at ? new Date(m.updated_at).toISOString() : null,
-        rating: m.rating ?? null,
-        is_active: m.is_active,
-        // "Gói đang bán" column
-        package_count: Number(m.package_count ?? 0),
-        ...branch_scope_of(m)
-      }));
-      setMoviesLocal(mapped);
-      setTotalMovies(total);
-      setMovieStatus((prev) => ({
-        ...prev,
-        ...Object.fromEntries(items.map((m: any) => [String(m.id), m.is_active ? 'active' : 'inactive']))
-      }));
-      setIsLoading(false);
-    })();
+  const loadMovies = useCallback(async () => {
+    setIsLoading(true);
     try {
-      const state = { searchQuery, sortKey, sortDir, showActiveOnly, branchId: selectedBranchId };
-      localStorage.setItem('admin_movies_filters', JSON.stringify(state));
-    } catch {}
-  }, [moviesPage, pageSize, searchQuery, sortKey, sortDir, showActiveOnly, selectedBranchId]);
+      const { items, total } = await getMoviesAdmin({
+        page,
+        pageSize,
+        q: filters.q,
+        sort: (filters.sort || 'updated_at') as any,
+        dir: filters.dir === 'asc' ? 'asc' : 'desc',
+        status: filters.status === 'active' || filters.status === 'inactive' ? filters.status : 'all',
+        packages: filters.packages === 'none' || filters.packages === 'some' ? filters.packages : 'all',
+        branch_id: filters.branch ? Number(filters.branch) : null
+      });
+      setMovies(items.map(map_movie_row));
+      setTotalMovies(Number(total || 0));
+    } catch (error: any) {
+      notify.error(error, 'Không tải được danh sách phim');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [page, pageSize, filters]);
 
-  const moviesTotalPages = useMemo(() => Math.max(1, Math.ceil(totalMovies / pageSize)), [totalMovies]);
-  const filteredMovies = useMemo(
-    () => (showActiveOnly ? moviesLocal.filter((m) => (movieStatus[m.id] || 'active') === 'active') : moviesLocal),
-    [showActiveOnly, moviesLocal, movieStatus]
-  );
-  // The server already filters "đang chiếu" and counts every page; only movies hidden here since the last load
-  // (still in the list, now inactive) are taken off its total
-  const displayTotal = useMemo(
-    () => Math.max(0, totalMovies - (moviesLocal.length - filteredMovies.length)),
-    [moviesLocal, filteredMovies, totalMovies]
-  );
+  useEffect(() => {
+    loadMovies();
+  }, [loadMovies]);
 
-
+  const totalPages = useMemo(() => Math.max(1, Math.ceil(totalMovies / pageSize)), [totalMovies, pageSize]);
 
   const handleOpenEdit = (_type: 'movie', data: any) => {
-    setEditType('movie');
     setEditData(data);
-    setIsDetailsOpen(false); // Đóng modal chi tiết nếu đang mở
+    setIsDetailsOpen(false);
     setIsEditOpen(true);
   };
+
   const handleOpenCreate = () => {
-    setEditType('movie');
     // The branch being viewed, else the staff member's own branches, else (Super Admin) every branch
-    const defaultScope: BranchScope =
-      selectedBranchId && selectedBranchId !== 'all'
-        ? { all_branches: false, branch_ids: [Number(selectedBranchId)] }
-        : staffBranchIds && staffBranchIds.length > 0
-          ? { all_branches: false, branch_ids: [...staffBranchIds] }
-          : staff?.isSuperAdmin
-            ? listed_branches_scope(branches)
-            : { all_branches: false, branch_ids: [] };
+    const defaultScope: BranchScope = filters.branch
+      ? { all_branches: false, branch_ids: [Number(filters.branch)] }
+      : staffBranchIds && staffBranchIds.length > 0
+        ? { all_branches: false, branch_ids: [...staffBranchIds] }
+        : staff?.isSuperAdmin
+          ? listed_branches_scope(branchOptions.branches)
+          : { all_branches: false, branch_ids: [] };
 
     setEditData({
       id: '',
@@ -166,68 +128,24 @@ export default function MoviesPage() {
     setIsEditOpen(true);
   };
 
-  const handleViewDetails = (id: number) => {
-    setSelectedMovieId(id);
-    setIsEditOpen(false);
-    setIsDetailsOpen(true);
-  };
-
-  const handleRefresh = async () => {
-    setIsLoading(true);
-    const { items, total } = await getMoviesAdmin({
-      page: moviesPage,
-      pageSize,
-      q: searchQuery,
-      sort: sortKey,
-      dir: sortDir,
-      status: showActiveOnly ? 'active' : 'all',
-      branch_id: selectedBranchId
-    });
-    const mapped = items.map((m: any) => ({
-      id: String(m.id),
-      title: m.title,
-      year: new Date(m.release_date || Date.now()).getFullYear(),
-      duration: m?.duration_min ? `${Number(m.duration_min)}` : '',
-      genres: Array.isArray(m.genres) ? m.genres : [],
-      posterUrl: m.cover_image || '',
-      release_date: m.release_date ? new Date(m.release_date).toISOString() : null,
-      rating: m.rating ?? null,
-      is_active: m.is_active,
-      // "Gói đang bán" column
-      package_count: Number(m.package_count ?? 0),
-      ...branch_scope_of(m),
-      updated_at: m.updated_at ? new Date(m.updated_at).toISOString() : null
-    }));
-    setMoviesLocal(mapped);
-    setTotalMovies(total);
-    setMovieStatus((prev) => ({
-      ...prev,
-      ...Object.fromEntries(items.map((m: any) => [String(m.id), m.is_active ? 'active' : 'inactive']))
-    }));
-    setIsLoading(false);
-  };
-  // Thêm hàm này vào file cha (MoviesPage.tsx)
-  // In client/pages/admin/Movies.tsx
-
+  // The list reloads after the change, so a "Đang hoạt động" filter drops the movie that was just turned off
   const handleToggleStatus = async (id: string | number, currentStatus: boolean) => {
     try {
       const newStatus = !currentStatus;
       const response = await updateMovieStatus(Number(id), newStatus);
-      setMovieStatus((prev) => ({
-        ...prev,
-        [String(id)]: newStatus ? 'active' : 'inactive'
-      }));
-
       if (response.status == 'success') notify.success(newStatus ? 'Đã kích hoạt phim' : 'Đã ngừng hoạt động phim', response.message);
       else notify.error(response.message || 'Cập nhật trạng thái thất bại');
+      loadMovies();
     } catch (e: any) {
       notify.error(e);
     }
   };
+
   const handleDelete = (id: number) => {
     setMovieToDelete(id);
     setDeleteDialogOpen(true);
   };
+
   const handleConfirmDelete = async () => {
     if (!movieToDelete) return;
     setIsDeleting(true);
@@ -235,13 +153,14 @@ export default function MoviesPage() {
       await deleteMovieApi(movieToDelete);
       notify.deleted('phim');
       setDeleteDialogOpen(false);
-      handleRefresh();
+      loadMovies();
     } catch (e: any) {
       notify.error(e);
     } finally {
       setIsDeleting(false);
     }
   };
+
   const handleLogout = () => {
     clearStaff();
     navigate('/login');
@@ -255,35 +174,20 @@ export default function MoviesPage() {
       handleLogout={handleLogout}
     >
       <MoviesContent
-        data={filteredMovies}
-        totalPages={moviesTotalPages}
-        currentPage={moviesPage}
-        setPage={setMoviesPage}
-        movieStatus={movieStatus}
+        data={movies}
+        total={totalMovies}
+        totalPages={totalPages}
+        list={list}
+        branchOptions={branchOptions}
         onToggleStatus={handleToggleStatus}
         onEdit={handleOpenEdit}
         onCreate={handleOpenCreate}
-        moviesLength={displayTotal}
-        onRefresh={handleRefresh}
-        searchQuery={searchQuery}
-        onSearchChange={(query) => {
-          setSearchQuery(query);
-          setMoviesPage(1);
-        }}
-        sortKey={sortKey}
-        sortDir={sortDir}
-        setSortKey={setSortKey}
-        setSortDir={setSortDir}
+        onRefresh={loadMovies}
         isLoading={isLoading}
-        showActiveOnly={showActiveOnly}
-        setShowActiveOnly={setShowActiveOnly}
         isDetailsOpen={isDetailsOpen}
         setIsDetailsOpen={setIsDetailsOpen}
         selectedMovieId={selectedMovieId}
         setSelectedMovieId={setSelectedMovieId}
-        branches={branches}
-        selectedBranchId={selectedBranchId}
-        setSelectedBranchId={setSelectedBranchId}
         onDelete={handleDelete}
       />
       <MovieEditModal
@@ -291,8 +195,8 @@ export default function MoviesPage() {
         setIsEditOpen={setIsEditOpen}
         editData={editData}
         setEditData={setEditData}
-        branchesProp={branches}
-        onRefresh={handleRefresh}
+        branchesProp={branchOptions.branches}
+        onRefresh={loadMovies}
       />
       <ConfirmDialog
         open={deleteDialogOpen}

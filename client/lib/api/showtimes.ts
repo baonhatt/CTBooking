@@ -12,6 +12,8 @@ export type ShowtimeItem = {
   movie_duration_min?: number;
   movie_cover_image?: string | null;
   movie_deleted?: boolean;
+  /** The movie is turned off: customers do not see it, so the slot shows nothing on the site */
+  movie_inactive?: boolean;
 };
 
 /** Every branch's schedule in one request (only the staff member's branches); rows carry branch_id */

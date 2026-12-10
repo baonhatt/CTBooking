@@ -1,4 +1,4 @@
-import { eq, desc, asc, count, and, or, sql, isNull, isNotNull, like, gte, inArray } from 'drizzle-orm';
+import { eq, desc, asc, count, and, or, sql, isNull, isNotNull, gte, inArray } from 'drizzle-orm';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
@@ -105,18 +105,27 @@ export async function listBranchesImpl(
     q: string;
     includeInactive?: boolean;
     onlyOpen?: boolean;
+    /** 'active' / 'inactive' (deleted branches never); anything else = as includeInactive says */
+    status?: string;
+    /** 'open' / 'closed' (is_open, customers can book or not); anything else = both */
+    open?: string;
+    /** Column title clicked last (BRANCH_SORTS); unknown = default branch first, then oldest */
+    sort?: string;
+    dir?: string;
     /** No longer used: the unused ticket codes are read on demand (listBranchUnusedCodesImpl). Kept so old callers compile. */
     codesForBranchIds?: number[] | null;
     /** The staff member's branches (null = Super Admin, every branch) */
     restrictToBranchIds?: number[] | null;
   }
 ) {
-  const { page, pageSize, q, includeInactive = false, onlyOpen = false } = args;
+  const { page, pageSize, includeInactive = false, onlyOpen = false, sort, dir } = args;
+  const q = String(args.q || '').trim();
   const restrictToBranchIds = args.restrictToBranchIds ?? null;
+  // The list's "Trạng thái" select; without it, includeInactive decides as before (old callers)
+  const status = args.status === 'active' || args.status === 'inactive' ? args.status : includeInactive ? '' : 'active';
 
-  let whereCondition = includeInactive
-    ? isNull(tables.branches.deleted_at)
-    : and(eq(tables.branches.is_active, true), isNull(tables.branches.deleted_at));
+  let whereCondition: any = isNull(tables.branches.deleted_at);
+  if (status) whereCondition = and(whereCondition, eq(tables.branches.is_active, status === 'active'));
 
   // Staff of some branches see only their own branches
   if (restrictToBranchIds) {
@@ -124,10 +133,8 @@ export async function listBranchesImpl(
     whereCondition = and(whereCondition, scopeCondition);
   }
 
-  if (onlyOpen) {
-    const openCondition = eq(tables.branches.is_open, true);
-    whereCondition = whereCondition ? and(whereCondition, openCondition) : openCondition;
-  }
+  if (onlyOpen || args.open === 'open') whereCondition = and(whereCondition, eq(tables.branches.is_open, true));
+  if (args.open === 'closed' && !onlyOpen) whereCondition = and(whereCondition, eq(tables.branches.is_open, false));
 
   if (q) {
     const lowerSearch = q.toLowerCase();
@@ -139,13 +146,18 @@ export async function listBranchesImpl(
     whereCondition = whereCondition ? and(whereCondition, searchCondition) : searchCondition;
   }
 
+  // A click on a column title sorts by it; ties (and no click) keep the default branch first, then the oldest
+  const BRANCH_SORTS: Record<string, any> = { name: tables.branches.name, code: tables.branches.code };
+  const sortColumn = BRANCH_SORTS[String(sort || '')];
+  const sortOrder = sortColumn ? [dir === 'desc' ? desc(sortColumn) : asc(sortColumn)] : [];
+
   const [totalResArray, branchList] = await Promise.all([
     anyDb.select({ count: count() }).from(tables.branches).where(whereCondition),
     anyDb
       .select()
       .from(tables.branches)
       .where(whereCondition)
-      .orderBy(desc(tables.branches.is_default), asc(tables.branches.id))
+      .orderBy(...sortOrder, desc(tables.branches.is_default), asc(tables.branches.id))
       .limit(pageSize)
       .offset((page - 1) * pageSize)
   ]);
@@ -855,6 +867,13 @@ export async function toggleBranchStatusImpl(
   return { ok: true, is_active: newStatus };
 }
 
+/** Order of the deleted branch list: a clicked column (name, code) or the deletion time, newest first by default */
+function deletedBranchOrder(branches: any, sort: string | undefined, dir: string | undefined) {
+  const columns: Record<string, any> = { name: branches.name, code: branches.code, deleted_at: branches.deleted_at };
+  const column = columns[String(sort || '')] || branches.deleted_at;
+  return dir === 'asc' ? asc(column) : desc(column);
+}
+
 export async function listDeletedBranchesImpl(
   anyDb: any,
   tables: { branches: any; staffs: any },
@@ -869,12 +888,21 @@ export async function listDeletedBranchesImpl(
   } = {}
 ) {
   const { branches, staffs } = tables;
-  const { page = 1, pageSize = 10, search = '', sort, dir } = options;
+  const { page = 1, pageSize = 10, sort, dir } = options;
+  const search = String(options.search || '').trim().toLowerCase();
   const restrictToBranchIds = options.restrictToBranchIds ?? null;
 
   const conditions = [];
+  // The page says "Tên, mã hoặc địa chỉ": all three are searched, in any case
   if (search) {
-    conditions.push(like(branches.name, `%${search}%`));
+    const pattern = `%${search}%`;
+    conditions.push(
+      or(
+        sql`LOWER(${branches.name}) LIKE ${pattern}`,
+        sql`LOWER(${branches.code}) LIKE ${pattern}`,
+        sql`LOWER(${branches.address}) LIKE ${pattern}`
+      )
+    );
   }
   conditions.push(isNotNull(branches.deleted_at));
   if (restrictToBranchIds) {
@@ -900,11 +928,7 @@ export async function listDeletedBranchesImpl(
     .where(whereClause)
     .limit(pageSize)
     .offset((page - 1) * pageSize)
-    .orderBy(
-      sort === 'name'
-        ? dir === 'asc' ? asc(branches.name) : desc(branches.name)
-        : dir === 'asc' ? asc(branches.deleted_at) : desc(branches.deleted_at)
-    );
+    .orderBy(deletedBranchOrder(branches, sort, dir), desc(branches.id));
 
   const [countResult] = await anyDb.select({ count: count() }).from(branches).where(whereClause);
 

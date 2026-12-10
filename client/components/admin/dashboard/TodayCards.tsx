@@ -1,14 +1,19 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 import { formatVnd } from '@/lib/format';
-import type { DashboardToday } from '@/lib/api';
-import { ChangeText, dayMonthLabel, dayRangeLabel } from './revenueChange';
+import { ADMIN_CARD } from '@/components/admin/common/adminTokens';
+import type { DashboardToday } from '@/lib/api/dashboard';
+import { ChangeText, dayMonthLabel } from './revenueChange';
+import { DASHBOARD_HINT } from './DashboardCard';
 
 // ============================================================
-// DASHBOARD: THE CARDS AT THE TOP (numbers used every day)
-//   Doanh thu hôm nay · Doanh thu tháng này · Đơn hôm nay · Việc cần xử lý · Vé sắp hết hạn
+// DASHBOARD: THE "HÔM NAY" CARDS (numbers used every day, not tied to the "Kỳ xem")
+//   Doanh thu hôm nay · Đơn hôm nay · Việc cần xử lý · Vé sắp hết hạn
+//   The revenue of the month is in the "Doanh thu" chart (Kỳ xem = Tháng), not here.
 //   "Việc cần xử lý" is only shown to staff who may open that page; it opens /action-items.
+//   "Vé sắp hết hạn" opens the orders list filtered on those tickets when the staff member may open it.
 // ============================================================
 
 /** The action items count as the sidebar alert gets it (null = no right to see them) */
@@ -18,56 +23,77 @@ type TodayCardsProps = {
   today: DashboardToday | null;
   actionItems: ActionItemsCount;
   isLoading: boolean;
+  /** Where "Vé sắp hết hạn" leads, or null when the staff member may not open the orders list */
+  expiringLink: string | null;
 };
 
-const CARD_CLASS = 'min-w-0 rounded-xl border bg-white p-4 shadow-sm';
-const LABEL_CLASS = 'text-[11px] font-bold uppercase tracking-wide text-slate-500';
+const CARD_CLASS = cn(ADMIN_CARD, 'min-w-0 p-4');
+const CLICKABLE_CLASS =
+  'text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40';
+const LABEL_CLASS = 'text-sm font-medium text-slate-600';
 const VALUE_CLASS = 'mt-1.5 text-xl font-bold tabular-nums text-slate-900 sm:text-2xl';
-const HINT_CLASS = 'mt-1 text-xs leading-snug text-slate-500';
+const HINT_CLASS = cn('mt-1', DASHBOARD_HINT);
 
-function CardShell({
-  label,
-  children,
-  isLoading,
-  className = 'border-slate-200',
-  labelClassName = LABEL_CLASS,
-  extra
-}: {
-  label: string;
-  children: React.ReactNode;
-  isLoading: boolean;
-  className?: string;
-  labelClassName?: string;
-  extra?: React.ReactNode;
-}) {
+/* ---------- Card shells ---------- */
+
+function CardHead({ label, linkText, labelClassName }: { label: string; linkText?: string; labelClassName?: string }) {
   return (
-    <div className={`${CARD_CLASS} ${className}`}>
-      <div className="flex items-center justify-between gap-2">
-        <p className={labelClassName}>{label}</p>
-        {extra}
-      </div>
+    <div className="flex items-center justify-between gap-2">
+      <p className={cn(LABEL_CLASS, labelClassName)}>{label}</p>
+      {linkText && <span className="shrink-0 text-xs font-semibold text-blue-600">{linkText}</span>}
+    </div>
+  );
+}
+
+function CardShell({ label, isLoading, children }: { label: string; isLoading: boolean; children: React.ReactNode }) {
+  return (
+    <div className={CARD_CLASS}>
+      <CardHead label={label} />
       {isLoading ? <Skeleton className="mt-2 h-8 w-28 rounded-lg" /> : children}
     </div>
   );
 }
 
-/* ---------- Revenue ---------- */
-
-function NoRevenueRight() {
+/** A card that opens another screen */
+function LinkCard({
+  label,
+  to,
+  ariaLabel,
+  className,
+  labelClassName,
+  linkText = 'Mở →',
+  isLoading,
+  children
+}: {
+  label: string;
+  to: string;
+  ariaLabel: string;
+  className?: string;
+  labelClassName?: string;
+  linkText?: string;
+  isLoading: boolean;
+  children: React.ReactNode;
+}) {
+  const navigate = useNavigate();
   return (
-    <>
-      <p className={`${VALUE_CLASS} text-slate-300`}>—</p>
-      <p className={HINT_CLASS}>Không có quyền xem doanh thu</p>
-    </>
+    <button type="button" onClick={() => navigate(to)} className={cn(CARD_CLASS, CLICKABLE_CLASS, className)} aria-label={ariaLabel}>
+      <CardHead label={label} linkText={linkText} labelClassName={labelClassName} />
+      {isLoading ? <Skeleton className="mt-2 h-8 w-16 rounded-lg" /> : children}
+    </button>
   );
 }
+
+/* ---------- Revenue ---------- */
 
 function RevenueTodayCard({ today, isLoading }: { today: DashboardToday | null; isLoading: boolean }) {
   const revenue = today?.revenue;
   return (
     <CardShell label="Doanh thu hôm nay" isLoading={isLoading}>
       {!revenue ? (
-        <NoRevenueRight />
+        <>
+          <p className={cn(VALUE_CLASS, 'text-slate-300')}>—</p>
+          <p className={HINT_CLASS}>Không có quyền xem doanh thu</p>
+        </>
       ) : (
         <>
           <p className={VALUE_CLASS}>{formatVnd(revenue.today)}</p>
@@ -80,27 +106,7 @@ function RevenueTodayCard({ today, isLoading }: { today: DashboardToday | null; 
   );
 }
 
-function RevenueMonthCard({ today, isLoading }: { today: DashboardToday | null; isLoading: boolean }) {
-  const revenue = today?.revenue;
-  const monthNumber = today ? Number(today.date.slice(5, 7)) : null;
-  return (
-    <CardShell label={monthNumber ? `Doanh thu tháng ${monthNumber}` : 'Doanh thu tháng này'} isLoading={isLoading}>
-      {!revenue ? (
-        <NoRevenueRight />
-      ) : (
-        <>
-          <p className={VALUE_CLASS}>{formatVnd(revenue.month)}</p>
-          <p className={HINT_CLASS} title={`Cùng kỳ tháng trước: ${formatVnd(revenue.previous_month)}`}>
-            <ChangeText current={revenue.month} previous={revenue.previous_month} /> so với{' '}
-            {dayRangeLabel(revenue.previous_month_from, revenue.previous_month_to)}
-          </p>
-        </>
-      )}
-    </CardShell>
-  );
-}
-
-/* ---------- Orders and tickets ---------- */
+/* ---------- Orders ---------- */
 
 function OrdersTodayCard({ today, isLoading }: { today: DashboardToday | null; isLoading: boolean }) {
   const orders = today?.orders_today;
@@ -116,8 +122,9 @@ function OrdersTodayCard({ today, isLoading }: { today: DashboardToday | null; i
   );
 }
 
+/* ---------- Action items ---------- */
+
 function ActionItemsCard({ actionItems, isLoading }: { actionItems: NonNullable<ActionItemsCount>; isLoading: boolean }) {
-  const navigate = useNavigate();
   const hasWork = actionItems.total > 0;
   const parts = [
     actionItems.unmatched > 0 ? `${actionItems.unmatched} chuyển khoản chưa khớp` : '',
@@ -125,63 +132,68 @@ function ActionItemsCard({ actionItems, isLoading }: { actionItems: NonNullable<
     actionItems.emails > 0 ? `${actionItems.emails} email lỗi` : ''
   ].filter(Boolean);
   return (
-    <button
-      type="button"
-      onClick={() => navigate('/action-items')}
-      className={`${CARD_CLASS} text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
-        hasWork ? 'border-amber-300 bg-amber-50/70 hover:bg-amber-50' : 'border-slate-200 hover:bg-slate-50'
-      }`}
-      aria-label={`Việc cần xử lý: ${actionItems.total}. Bấm để mở danh sách.`}
+    <LinkCard
+      label="Việc cần xử lý"
+      to="/action-items"
+      ariaLabel={`Việc cần xử lý: ${actionItems.total}. Bấm để mở danh sách.`}
+      className={hasWork ? 'border-amber-300 bg-amber-50/70 hover:bg-amber-50' : undefined}
+      labelClassName={hasWork ? 'text-amber-800' : undefined}
+      isLoading={isLoading}
     >
-      <div className="flex items-center justify-between gap-2">
-        <p className={`${LABEL_CLASS} ${hasWork ? 'text-amber-700' : ''}`}>Việc cần xử lý</p>
-        <span className={`text-[11px] font-bold ${hasWork ? 'text-amber-700' : 'text-blue-600'}`}>Mở →</span>
-      </div>
-      {isLoading ? (
-        <Skeleton className="mt-2 h-8 w-16 rounded-lg" />
-      ) : (
-        <>
-          <p className={`${VALUE_CLASS} ${hasWork ? 'text-amber-700' : 'text-emerald-600'}`}>{actionItems.total}</p>
-          <p className={`${HINT_CLASS} ${hasWork ? 'text-amber-800' : ''}`}>{hasWork ? parts.join(' · ') : 'Không có việc tồn'}</p>
-        </>
-      )}
-    </button>
+      <p className={cn(VALUE_CLASS, hasWork ? 'text-amber-700' : 'text-emerald-600')}>{actionItems.total}</p>
+      <p className={cn(HINT_CLASS, hasWork && 'text-amber-800')}>{hasWork ? parts.join(' · ') : 'Không có việc tồn'}</p>
+    </LinkCard>
   );
 }
 
-function ExpiringTicketsCard({ today, isLoading }: { today: DashboardToday | null; isLoading: boolean }) {
+/* ---------- Tickets about to expire ---------- */
+
+function ExpiringNumbers({ today }: { today: DashboardToday | null }) {
   const expiring = today?.expiring_soon;
-  const days = expiring?.days ?? 3;
-  const firstExpiry = expiring?.first_expiry ? new Date(expiring.first_expiry) : null;
+  if (!expiring || expiring.tickets === 0) {
+    return (
+      <>
+        <p className={cn(VALUE_CLASS, 'text-slate-400')}>0</p>
+        <p className={HINT_CLASS}>Không có vé đã trả tiền sắp hết hạn</p>
+      </>
+    );
+  }
+  const firstExpiry = expiring.first_expiry ? new Date(expiring.first_expiry) : null;
   return (
-    <CardShell label={`Vé sắp hết hạn (${days} ngày)`} isLoading={isLoading}>
-      {!expiring || expiring.tickets === 0 ? (
-        <>
-          <p className={`${VALUE_CLASS} text-slate-400`}>0</p>
-          <p className={HINT_CLASS}>Không có vé đã trả tiền sắp hết hạn</p>
-        </>
-      ) : (
-        <>
-          <p className={VALUE_CLASS}>
-            {expiring.tickets} <span className="text-sm font-semibold text-slate-500">vé · {expiring.orders} đơn</span>
-          </p>
-          <p className={HINT_CLASS}>
-            Đã trả tiền, chưa soát{firstExpiry ? ` · sớm nhất hết hạn ${dayMonthLabel(firstExpiry)}` : ''}
-          </p>
-        </>
-      )}
-    </CardShell>
+    <>
+      <p className={VALUE_CLASS}>
+        {expiring.tickets} <span className="text-sm font-semibold text-slate-500">vé · {expiring.orders} đơn</span>
+      </p>
+      <p className={HINT_CLASS}>Đã trả tiền, chưa soát{firstExpiry ? ` · sớm nhất hết hạn ${dayMonthLabel(firstExpiry)}` : ''}</p>
+    </>
   );
 }
 
-export function TodayCards({ today, actionItems, isLoading }: TodayCardsProps) {
+function ExpiringTicketsCard({ today, isLoading, link }: { today: DashboardToday | null; isLoading: boolean; link: string | null }) {
+  const label = `Vé sắp hết hạn (${today?.expiring_soon?.days ?? 3} ngày)`;
+  if (!link) {
+    return (
+      <CardShell label={label} isLoading={isLoading}>
+        <ExpiringNumbers today={today} />
+      </CardShell>
+    );
+  }
   return (
-    <div className={`grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 ${actionItems ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
+    <LinkCard label={label} to={link} ariaLabel={`${label}. Bấm để mở danh sách đơn.`} linkText="Xem đơn →" isLoading={isLoading}>
+      <ExpiringNumbers today={today} />
+    </LinkCard>
+  );
+}
+
+/* ---------- The row ---------- */
+
+export function TodayCards({ today, actionItems, isLoading, expiringLink }: TodayCardsProps) {
+  return (
+    <div className={cn('grid grid-cols-2 gap-3 sm:gap-4', actionItems ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
       <RevenueTodayCard today={today} isLoading={isLoading} />
-      <RevenueMonthCard today={today} isLoading={isLoading} />
       <OrdersTodayCard today={today} isLoading={isLoading} />
       {actionItems && <ActionItemsCard actionItems={actionItems} isLoading={isLoading} />}
-      <ExpiringTicketsCard today={today} isLoading={isLoading} />
+      <ExpiringTicketsCard today={today} isLoading={isLoading} link={expiringLink} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import AdminLayout from '@/admin/layouts/AdminLayout';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,7 @@ import { formatVnDateTime } from '@/lib/format';
 import { uploadDirectToCloudinary } from '@/lib/api/uploads';
 import { branch_scope_of, branch_scope_payload, staff_may_modify_scope, type BranchScope } from '@/lib/branch-scope';
 import { useStaffStore } from '@/store/staffStore';
-import { POST_LOCKED_TEXT } from '@/components/admin/content/PostManagement';
+import { POST_LOCKED_TEXT, type PostListReturnState } from '@/components/admin/content/PostManagement';
 
 interface PostData {
   id: number;
@@ -96,6 +96,7 @@ function CollapsibleCard({
 export default function PostEditPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const isSuperAdmin = useIsSuperAdmin();
   const permissions = useStaffPermissions();
@@ -201,13 +202,19 @@ export default function PostEditPage() {
 
   const hasUnsavedChanges = () => initialSnapshotRef.current !== snapshotEditData(editData);
 
+  // Back to the post list as it was left (filters and page come in the router state from the list)
+  const backToList = () => {
+    const listSearch = (location.state as PostListReturnState | null)?.list_search;
+    navigate(typeof listSearch === 'string' && listSearch.startsWith('?') ? `/posts${listSearch}` : '/posts');
+  };
+
   // Back: leave at once, or ask first when there are unsaved changes
   const askLeave = () => {
     if (isSaving) return;
     if (initialSnapshotRef.current !== '' && hasUnsavedChanges()) {
       setIsLeaveConfirmOpen(true);
     } else {
-      navigate('/posts');
+      backToList();
     }
   };
 
@@ -836,7 +843,7 @@ export default function PostEditPage() {
         confirmText="Thoát, bỏ thay đổi"
         onConfirm={() => {
           setIsLeaveConfirmOpen(false);
-          navigate('/posts');
+          backToList();
         }}
       />
 

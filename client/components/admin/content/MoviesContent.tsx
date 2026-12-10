@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
@@ -8,9 +9,7 @@ import {
   Pencil,
   Clock,
   Star,
-  Search,
   FilterX,
-  RefreshCw,
   Plus,
   History,
   Trash2,
@@ -18,10 +17,7 @@ import {
   Image,
   Calendar,
   Ticket,
-  AlertCircle,
-  SortDesc,
-  SortAsc,
-  Loader2
+  AlertCircle
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { vi } from 'date-fns/locale';
@@ -35,6 +31,12 @@ import { PageHeader } from '@/components/admin/common/PageHeader';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton, InlineLoading } from '@/components/admin/common/EmptyState';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
+import { AdminFilterBar, FilterGroup, FilterSearch, FilterSelect } from '@/components/admin/common/AdminFilterBar';
+import { BranchFilterSelect, type BranchOption } from '@/components/admin/common/BranchFilterSelect';
+import { SortableHead, next_sort, type SortDir } from '@/components/admin/common/SortableHead';
+import { RefreshButton } from '@/components/admin/common/RefreshButton';
+import type { ListFilters } from '@/components/admin/common/useListFilters';
+import type { MovieFilters } from '@/pages/admin/Movies';
 import {
   ADMIN_BTN_PRIMARY,
   ADMIN_BTN_OUTLINE,
@@ -50,7 +52,6 @@ import {
 import { optimizeCloudinaryUrl } from '@/lib/utils';
 import { formatDurationMinutes } from '@shared/duration';
 
-import { useNavigate } from 'react-router-dom';
 import { useStaffPermissions, useIsSuperAdmin, useStaffBranchIds } from '@/hooks/useStaffPermission';
 import { branch_scope_of } from '@/lib/branch-scope';
 
@@ -63,6 +64,7 @@ interface MovieData {
   release_date: string | null;
   rating: number | null;
   updated_at: string;
+  is_active?: boolean;
   cover_image?: string;
   created_by_staff_name?: string;
   updated_by_staff_name?: string;
@@ -96,69 +98,74 @@ function packages_by_branch(movie: any, branches: { id: number; name: string }[]
   });
 }
 
+// ==== FILTER CHOICES ====
+const STATUS_OPTIONS = [
+  { value: '', label: 'Mọi trạng thái' },
+  { value: 'active', label: 'Đang hoạt động' },
+  { value: 'inactive', label: 'Ngừng hoạt động' }
+];
+
+const PACKAGE_OPTIONS = [
+  { value: '', label: 'Có gói hoặc chưa' },
+  { value: 'none', label: 'Chưa có gói vé' },
+  { value: 'some', label: 'Đã có gói vé' }
+];
+
+// The first click on a number or date column shows the largest / newest first
+const SORT_FIRST_DIR: Record<string, SortDir> = {
+  title: 'asc',
+  rating: 'desc',
+  release_date: 'desc',
+  updated_at: 'desc'
+};
+
+// Shown on the row buttons and switch of a movie a branch staff member may not change
+const MOVIE_LOCKED_TEXT =
+  'Chỉ siêu quản trị sửa được phim này (phim dùng cho tất cả chi nhánh, chưa gắn chi nhánh, hoặc có chi nhánh bạn không phụ trách)';
+
 interface Props {
   data: MovieData[];
+  // The real number of movies matching the filters (every page)
+  total: number;
   totalPages: number;
-  currentPage: number;
-  setPage: (p: number) => void;
-  movieStatus: Record<string, string>; // Changed from "active" | "inactive" to string
+  // Filters, page and page size, kept in the address bar
+  list: ListFilters<MovieFilters>;
+  branchOptions: { branches: BranchOption[]; loading: boolean; failed: boolean };
   onToggleStatus: (id: string | number, currentStatus: boolean) => void;
   onEdit: (type: 'movie', data: any) => void;
   onCreate: () => void;
-  moviesLength: number;
   onRefresh: () => void;
-  searchQuery?: string;
-  onSearchChange?: (query: string) => void;
-  sortKey?: string;
-  sortDir?: 'asc' | 'desc';
-  setSortKey?: (k: any) => void;
-  setSortDir?: (d: 'asc' | 'desc') => void;
   isLoading?: boolean;
-  showActiveOnly?: boolean;
-  setShowActiveOnly?: (v: boolean) => void;
   isDetailsOpen: boolean;
   setIsDetailsOpen: (v: boolean) => void;
   selectedMovieId: number | null;
   setSelectedMovieId: (id: number | null) => void;
-  branches?: any[];
-  selectedBranchId?: number | 'all' | null;
-  setSelectedBranchId?: (id: number | 'all' | null) => void;
   onDelete?: (id: number) => void;
 }
 
 export default function MoviesContent({
   data,
+  total,
   totalPages,
-  currentPage,
-  setPage,
-  movieStatus,
+  list,
+  branchOptions,
   onToggleStatus,
   onEdit,
   onCreate,
-  moviesLength,
   onRefresh,
-  searchQuery = '',
-  onSearchChange = () => {},
-  sortKey = 'updated_at',
-  setSortKey = () => {},
-  sortDir = 'desc',
-  setSortDir = () => {},
   isLoading = false,
-  showActiveOnly = false,
-  setShowActiveOnly = () => {},
   isDetailsOpen = false,
   setIsDetailsOpen = () => {},
   selectedMovieId = null,
   setSelectedMovieId = () => {},
-  branches = [],
-  selectedBranchId = null,
-  setSelectedBranchId = () => {},
   onDelete
 }: Props) {
   const navigate = useNavigate();
   const permissions = useStaffPermissions();
   const isSuperAdmin = useIsSuperAdmin();
   const staffBranchIds = useStaffBranchIds();
+  const branches = branchOptions.branches;
+  const { filters, setFilter, setFilters } = list;
 
   const canModifyMovie = (movie: any) => {
     if (isSuperAdmin) return true;
@@ -173,7 +180,6 @@ export default function MoviesContent({
     if (isSuperAdmin) return true;
     return permissions.some((p) => p.module === module && p.action === action);
   };
-
 
   const [movieDetails, setMovieDetails] = useState<any>(null);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
@@ -222,301 +228,249 @@ export default function MoviesContent({
     }
   }, [isDetailsOpen, selectedMovieId, detailsReloadKey]);
 
-  const [localSearch, setLocalSearch] = useState(searchQuery);
+  // FILTERS. Sorting is not a filter: "Bỏ lọc" keeps it
+  const filterValues = [filters.q, filters.branch, filters.status, filters.packages];
+  const filterCount = filterValues.filter(Boolean).length;
+  const isFiltered = filterCount > 0;
+  const clear_filters = () => setFilters({ q: '', branch: '', status: '', packages: '' });
 
-  useEffect(() => {
-    setLocalSearch(searchQuery);
-  }, [searchQuery]);
+  const sort_by = (column: string) => {
+    const current = { sort: filters.sort || 'updated_at', dir: (filters.dir as SortDir) || 'desc' };
+    const next = next_sort(current, column, SORT_FIRST_DIR[column] || 'asc');
+    setFilters({ sort: next.sort === 'updated_at' && next.dir === 'desc' ? '' : next.sort, dir: next.dir });
+  };
+  const sortState = { sort: filters.sort || 'updated_at', dir: (filters.dir as SortDir) || 'desc', onSort: sort_by };
 
-  const handleSearchSubmit = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    onSearchChange(localSearch);
+  // PAGE BUTTONS: Làm mới, Phim đã xóa, Thêm phim
+  const renderPageActions = () => (
+    <>
+      <RefreshButton onClick={onRefresh} loading={isLoading} />
+      {hasPermission('movies', 'view_deleted') && (
+        <Link to="/deleted/movies" className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}>
+          <Trash2 className="h-4 w-4" />
+          Phim đã xóa
+        </Link>
+      )}
+      {hasPermission('movies', 'create') && (
+        <Button onClick={onCreate} className={`${ADMIN_BTN_PRIMARY} gap-2`}>
+          <Plus className="h-4 w-4" /> Thêm phim
+        </Button>
+      )}
+    </>
+  );
+
+  // TOOLBAR: search | branch, status, packages (each group stays on one line when the bar wraps)
+  const renderToolbar = () => (
+    <AdminFilterBar summary={isFiltered ? `${total} kết quả` : undefined} activeCount={filterCount} onClear={clear_filters}>
+      <FilterGroup>
+        <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên hoặc mô tả phim" />
+      </FilterGroup>
+      <FilterGroup>
+        <BranchFilterSelect
+          value={filters.branch}
+          onChange={(value) => setFilter('branch', value)}
+          branches={branches}
+          loading={branchOptions.loading}
+          failed={branchOptions.failed}
+        />
+        <FilterSelect
+          label="Trạng thái"
+          value={filters.status}
+          onChange={(value) => setFilter('status', value)}
+          options={STATUS_OPTIONS}
+          widthClass="w-40"
+        />
+        <FilterSelect
+          label="Gói vé"
+          value={filters.packages}
+          onChange={(value) => setFilter('packages', value)}
+          options={PACKAGE_OPTIONS}
+          widthClass="w-40"
+        />
+      </FilterGroup>
+    </AdminFilterBar>
+  );
+
+  // STATUS CELL: the switch for those who may turn the movie on or off, otherwise the label (never both)
+  const renderStatusCell = (movie: MovieData, isActive: boolean, canEditThisMovie: boolean) => {
+    if (hasPermission('movies', 'toggle_status') && canEditThisMovie) {
+      return (
+        <Switch
+          checked={isActive}
+          onCheckedChange={() => setStatusTarget({ movie, isActive })}
+          aria-label={`${isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'}: đổi trạng thái phim ${movie.title}`}
+          title={isActive ? 'Đang hoạt động, bấm để ngừng' : 'Ngừng hoạt động, bấm để kích hoạt'}
+          className="cursor-pointer border-2 border-transparent transition-all"
+          style={{ opacity: 1, backgroundColor: isActive ? '#10b981' : '#d1d5db', boxShadow: 'none' }}
+        />
+      );
+    }
+    const reason = hasPermission('movies', 'toggle_status') ? MOVIE_LOCKED_TEXT : 'Bạn không có quyền đổi trạng thái phim';
+    return (
+      <span title={reason}>
+        <StatusBadge status={isActive ? 'active' : 'inactive'} />
+      </span>
+    );
   };
 
-  // Any filter hiding movies? The branch only counts for the Super Admin (branch staff always see one branch).
-  const isFiltered =
-    !!searchQuery || showActiveOnly || (isSuperAdmin && selectedBranchId !== null && selectedBranchId !== 'all');
+  // ROW BUTTONS: always shown; locked with the reason when the staff member may not use them
+  const renderRowActions = (movie: MovieData, canEditThisMovie: boolean) => {
+    const canEdit = hasPermission('movies', 'edit');
+    const canDelete = Boolean(onDelete) && hasPermission('movies', 'delete');
+    return (
+      <RowActions>
+        <RowActionButton
+          action="view"
+          label={`Xem chi tiết phim ${movie.title}`}
+          onClick={() => {
+            setSelectedMovieId(Number(movie.id));
+            setIsDetailsOpen(true);
+          }}
+        />
+        <RowActionButton
+          action="edit"
+          disabled={!canEdit || !canEditThisMovie}
+          label={!canEdit ? 'Bạn không có quyền sửa phim' : canEditThisMovie ? `Chỉnh sửa phim ${movie.title}` : MOVIE_LOCKED_TEXT}
+          onClick={() => canEdit && canEditThisMovie && onEdit('movie', movie)}
+        />
+        <RowActionButton
+          action="delete"
+          disabled={!canDelete || !canEditThisMovie}
+          label={!canDelete ? 'Bạn không có quyền xóa phim' : canEditThisMovie ? `Xóa phim ${movie.title}` : MOVIE_LOCKED_TEXT}
+          onClick={() => canDelete && canEditThisMovie && onDelete?.(Number(movie.id))}
+        />
+      </RowActions>
+    );
+  };
 
-  // "Bỏ lọc": search, active switch and (Super Admin) branch back to "show everything"
-  const clear_filters = () => {
-    setLocalSearch('');
-    onSearchChange('');
-    setShowActiveOnly(false);
-    if (isSuperAdmin) setSelectedBranchId('all');
-    setPage(1);
+  const renderMovieRow = (movie: MovieData) => {
+    const isActive = Boolean(movie.is_active);
+    const canEditThisMovie = canModifyMovie(movie);
+    return (
+      <TableRow key={movie.id} className="group h-[52px] border-b border-slate-200 transition-colors hover:bg-slate-50">
+        <TableCell className={ADMIN_COL_TEXT}>
+          <div className="flex items-center gap-3 py-2">
+            <div className="relative shrink-0 transition-transform group-hover:scale-105">
+              <img
+                src={optimizeCloudinaryUrl(movie.posterUrl, 200) || 'https://placehold.co/400x600?text=No+Poster'}
+                loading="lazy"
+                className="h-16 w-12 rounded-lg border border-slate-100 object-cover shadow-sm"
+                alt=""
+              />
+            </div>
+            <div className="flex min-w-0 max-w-[260px] flex-col gap-0.5">
+              <h4 className="line-clamp-2 font-bold leading-tight text-slate-900" title={movie.title}>
+                {movie.title}
+              </h4>
+              <p className="line-clamp-1 text-[11px] text-slate-500" title={movie.genres.join(' • ')}>
+                {movie.genres.length > 0 ? movie.genres.join(' • ') : '-'}
+              </p>
+              {/* Same wording as the customer site ("8 phút 22 giây"); too long for a badge on the poster */}
+              {formatDurationMinutes(movie.duration) && (
+                <p className="flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-slate-600">
+                  <Clock size={10} className="text-slate-400" /> {formatDurationMinutes(movie.duration)}
+                </p>
+              )}
+            </div>
+          </div>
+        </TableCell>
+        <TableCell className={ADMIN_COL_CHIP}>
+          <div className="inline-flex items-center gap-1 rounded-md border border-yellow-100 bg-yellow-50 px-2 py-0.5">
+            <Star size={10} className="fill-yellow-500 text-yellow-500" />
+            {/* A blank rating is shown as "-", not as 0 */}
+            <span className="text-xs font-black text-yellow-700">
+              {movie.rating === null || movie.rating === undefined ? '-' : movie.rating}
+            </span>
+          </div>
+        </TableCell>
+        <TableCell className={`text-xs text-slate-600 ${ADMIN_COL_TEXT}`}>{formatVnDate(movie.release_date)}</TableCell>
+        <TableCell className={`hidden 2xl:table-cell ${ADMIN_COL_TEXT}`}>
+          <div className="flex flex-col text-[11px]">
+            <span className="flex items-center gap-1 font-medium text-slate-600">
+              <History size={10} className="text-slate-400" />
+              {formatVnDateTime(movie.updated_at)}
+            </span>
+            <span className="cursor-help italic text-slate-400" title={formatVnDateTime(movie.updated_at)}>
+              {movie.updated_at ? formatDistanceToNow(new Date(movie.updated_at), { addSuffix: true, locale: vi }) : ''}
+            </span>
+          </div>
+        </TableCell>
+        <TableCell className={ADMIN_COL_TEXT}>
+          <BranchIdsBadge all_branches={movie.all_branches} branch_ids={movie.branch_ids} branches={branches} />
+        </TableCell>
+        {/* A count, so it sits on the right. No package sells it: customers cannot buy a ticket for this movie yet */}
+        <TableCell className={`text-xs ${ADMIN_COL_NUM}`}>
+          {movie.package_count ? (
+            <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
+              <Ticket size={12} className="text-slate-400" />
+              {movie.package_count} gói
+            </span>
+          ) : (
+            <span className="font-medium text-amber-600">Chưa có gói</span>
+          )}
+        </TableCell>
+        <TableCell className={ADMIN_COL_CHIP}>{renderStatusCell(movie, isActive, canEditThisMovie)}</TableCell>
+        <TableCell className={`pr-6 ${ADMIN_COL_ACTIONS}`}>{renderRowActions(movie, canEditThisMovie)}</TableCell>
+      </TableRow>
+    );
+  };
+
+  const renderTable = () => {
+    if (isLoading) return <TableSkeleton rows={5} />;
+    if (data.length === 0) {
+      return isFiltered ? (
+        <EmptyState
+          icon={<FilterX className="h-6 w-6" />}
+          title="Không có phim khớp bộ lọc"
+          action={<ClearFiltersButton onClick={clear_filters} />}
+        />
+      ) : (
+        <EmptyState title="Chưa có phim nào" />
+      );
+    }
+    return (
+      <Table>
+        <TableHeader className={ADMIN_TABLE_HEAD}>
+          <TableRow className="border-none hover:bg-transparent">
+            <SortableHead label="Phim & thể loại" column="title" {...sortState} />
+            <SortableHead label="Đánh giá" column="rating" align={ADMIN_COL_CHIP} {...sortState} />
+            <SortableHead label="Ngày phát hành" column="release_date" {...sortState} />
+            {/* Low priority: hidden below 2xl so the action column always fits next to the open sidebar */}
+            <SortableHead label="Cập nhật" column="updated_at" className="hidden 2xl:table-cell" {...sortState} />
+            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Chi nhánh</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_NUM}`} title="Số gói vé đang bán phim này">
+              Gói đang bán
+            </TableHead>
+            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
+            <TableHead className={`${ADMIN_TH} py-3 pr-6 ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>{data.map(renderMovieRow)}</TableBody>
+      </Table>
+    );
   };
 
   return (
     <div className="space-y-4 font-sans">
-      <PageHeader title="Danh sách phim" description={`Tổng cộng ${moviesLength} phim trong hệ thống`} />
+      <PageHeader
+        title="Danh sách phim"
+        description={isFiltered ? `${total} phim khớp bộ lọc` : `Tổng cộng ${total} phim`}
+        actions={renderPageActions()}
+      />
 
-      {/* TOOLBAR: filters on the left, actions on the right. When both do not fit on one row the actions
-          move down together (never one button alone); on narrow screens each group wraps inside itself. */}
-      <div className={`${ADMIN_CARD} flex flex-wrap items-center gap-3 p-4`}>
-        {/* FILTERS */}
-        <div className="flex max-w-full flex-wrap items-center gap-3">
-          <form onSubmit={handleSearchSubmit} className="flex w-full gap-2 sm:w-auto">
-            <div className="relative min-w-0 flex-1 sm:w-[240px] sm:flex-none">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Tìm tên hoặc mô tả phim..."
-                value={localSearch}
-                onChange={(e) => setLocalSearch(e.target.value)}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm outline-none transition-all focus:bg-white focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-            <Button type="submit" className={`${ADMIN_BTN_PRIMARY} shrink-0 gap-1.5`}>
-              <Search className="h-4 w-4" /> {ADMIN_TEXT.search}
-            </Button>
-          </form>
-
-          <div className="flex h-10 items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
-            <span className="whitespace-nowrap text-xs font-medium text-slate-500">Chỉ hiện phim đang hoạt động</span>
-            <Switch
-              checked={showActiveOnly}
-              onCheckedChange={setShowActiveOnly}
-              className="cursor-pointer data-[state=checked]:bg-green-500 data-[state=unchecked]:bg-gray-300"
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5 rounded-xl border border-slate-100 bg-slate-50 p-1">
-            <select
-              value={sortKey}
-              onChange={(e) => setSortKey(e.target.value as any)}
-              aria-label="Sắp xếp theo"
-              className="h-9 cursor-pointer rounded-lg border border-slate-200 bg-white px-3 text-xs shadow-sm outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="updated_at">Mới cập nhật</option>
-              <option value="title">Theo tên phim</option>
-              <option value="rating">Đánh giá cao</option>
-              <option value="release_date">Ngày phát hành</option>
-            </select>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => setSortDir?.(sortDir === 'asc' ? 'desc' : 'asc')}
-              className="h-9 w-9 shrink-0 rounded-lg border-slate-200 shadow-sm transition-all hover:bg-slate-50 active:scale-95"
-              title={sortDir === 'asc' ? 'Tăng dần' : 'Giảm dần'}
-              aria-label={sortDir === 'asc' ? 'Đang tăng dần, bấm để giảm dần' : 'Đang giảm dần, bấm để tăng dần'}
-            >
-              {sortDir === 'desc' ? (
-                <SortDesc className="h-4 w-4 text-slate-600" />
-              ) : (
-                <SortAsc className="h-4 w-4 text-slate-600" />
-              )}
-            </Button>
-          </div>
-
-          {branches.length > 0 ? (
-            <select
-              value={selectedBranchId || 'all'}
-              onChange={(e) => setSelectedBranchId(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-              aria-label="Lọc theo chi nhánh"
-              className="h-10 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-xs shadow-sm outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              {isSuperAdmin && <option value="all">Tất cả chi nhánh</option>}
-              {branches.map((branch) => (
-                <option key={branch.id} value={branch.id}>
-                  {branch.name}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <div className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-500">
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
-              <span>Đang tải chi nhánh...</span>
-            </div>
-          )}
-        </div>
-
-        {/* ACTIONS */}
-        <div className="ml-auto flex max-w-full flex-wrap items-center gap-2.5">
-          {hasPermission('movies', 'view_deleted') && (
-            <Button variant="outline" onClick={() => navigate('/deleted/movies')} className={`${ADMIN_BTN_OUTLINE} gap-2`}>
-              <Trash2 className="h-4 w-4" />
-              <span className="hidden sm:inline">Xem đã xóa</span>
-            </Button>
-          )}
-
-          {hasPermission('movies', 'create') && (
-            <Button onClick={onCreate} className={`${ADMIN_BTN_PRIMARY} gap-2`}>
-              <Plus className="h-4 w-4" /> Thêm phim
-            </Button>
-          )}
-
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onRefresh}
-            className={`${ADMIN_BTN_OUTLINE} w-10 shrink-0 px-0`}
-            title={ADMIN_TEXT.refresh}
-            aria-label="Làm mới danh sách"
-          >
-            <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </Button>
-        </div>
-      </div>
+      {renderToolbar()}
 
       {/* TABLE */}
-      <div className={`${ADMIN_CARD} overflow-hidden font-sans`}>
-        {isLoading ? (
-          <TableSkeleton rows={5} />
-        ) : data.length === 0 ? (
-          isFiltered ? (
-            <EmptyState
-              icon={<FilterX className="h-6 w-6" />}
-              title="Không có phim khớp bộ lọc"
-              action={<ClearFiltersButton onClick={clear_filters} />}
-            />
-          ) : (
-            <EmptyState title="Chưa có phim nào" />
-          )
-        ) : (
-          <Table>
-            <TableHeader className={ADMIN_TABLE_HEAD}>
-              <TableRow className="border-none hover:bg-transparent">
-                <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Phim & thể loại</TableHead>
-                <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_CHIP}`}>Đánh giá</TableHead>
-                <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Ngày phát hành</TableHead>
-                {/* Low priority: hidden below 2xl so the action column always fits next to the open sidebar */}
-                <TableHead className={`${ADMIN_TH} hidden py-3 2xl:table-cell ${ADMIN_COL_TEXT}`}>Cập nhật</TableHead>
-                <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Chi nhánh</TableHead>
-                <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_NUM}`} title="Số gói vé đang bán phim này">
-                  Gói đang bán
-                </TableHead>
-                <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
-                <TableHead className={`${ADMIN_TH} py-3 pr-6 ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.map((movie) => {
-                const isActive = movieStatus[movie.id] === 'active';
-                const canEditThisMovie = canModifyMovie(movie);
-                return (
-                  <TableRow key={movie.id} className="group h-[52px] border-b border-slate-200 transition-colors hover:bg-slate-50">
-                    <TableCell className={ADMIN_COL_TEXT}>
-                      <div className="flex items-center gap-3 py-2">
-                        <div className="relative shrink-0 transition-transform group-hover:scale-105">
-                          <img
-                            src={optimizeCloudinaryUrl(movie.posterUrl, 200) || 'https://placehold.co/400x600?text=No+Poster'}
-                            loading="lazy"
-                            className="h-16 w-12 rounded-lg border border-slate-100 object-cover shadow-sm"
-                            alt=""
-                          />
-                        </div>
-                        <div className="flex min-w-0 max-w-[260px] flex-col gap-0.5">
-                          <h4 className="line-clamp-2 font-bold leading-tight text-slate-900" title={movie.title}>
-                            {movie.title}
-                          </h4>
-                          <p className="line-clamp-1 text-[11px] text-slate-500" title={movie.genres.join(' • ')}>
-                            {movie.genres.length > 0 ? movie.genres.join(' • ') : '-'}
-                          </p>
-                          {/* Same wording as the customer site ("8 phút 22 giây"); too long for a badge on the poster */}
-                          {formatDurationMinutes(movie.duration) && (
-                            <p className="flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-slate-600">
-                              <Clock size={10} className="text-slate-400" /> {formatDurationMinutes(movie.duration)}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className={ADMIN_COL_CHIP}>
-                      <div className="inline-flex items-center gap-1 rounded-md border border-yellow-100 bg-yellow-50 px-2 py-0.5">
-                        <Star size={10} className="fill-yellow-500 text-yellow-500" />
-                        {/* A blank rating is shown as "-", not as 0 */}
-                        <span className="text-xs font-black text-yellow-700">
-                          {movie.rating === null || movie.rating === undefined ? '-' : movie.rating}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell className={`text-xs text-slate-600 ${ADMIN_COL_TEXT}`}>{formatVnDate(movie.release_date)}</TableCell>
-                    <TableCell className={`hidden 2xl:table-cell ${ADMIN_COL_TEXT}`}>
-                      <div className="flex flex-col text-[11px]">
-                        <span className="flex items-center gap-1 font-medium text-slate-600">
-                          <History size={10} className="text-slate-400" />
-                          {formatVnDateTime(movie.updated_at)}
-                        </span>
-                        <span className="cursor-help italic text-slate-400" title={formatVnDateTime(movie.updated_at)}>
-                          {movie.updated_at
-                            ? formatDistanceToNow(new Date(movie.updated_at), { addSuffix: true, locale: vi })
-                            : ''}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell className={ADMIN_COL_TEXT}>
-                      <BranchIdsBadge all_branches={movie.all_branches} branch_ids={movie.branch_ids} branches={branches || []} />
-                    </TableCell>
-                    {/* A count, so it sits on the right. No package sells it: customers cannot buy a ticket for this movie yet */}
-                    <TableCell className={`text-xs ${ADMIN_COL_NUM}`}>
-                      {movie.package_count ? (
-                        <span className="inline-flex items-center gap-1 font-semibold text-slate-700">
-                          <Ticket size={12} className="text-slate-400" />
-                          {movie.package_count} gói
-                        </span>
-                      ) : (
-                        <span className="font-medium text-amber-600">Chưa có gói</span>
-                      )}
-                    </TableCell>
-                    <TableCell className={ADMIN_COL_CHIP}>
-                      <div className="flex items-center justify-center gap-2 py-2">
-                        {hasPermission('movies', 'toggle_status') && canEditThisMovie ? (
-                          <Switch
-                            checked={isActive}
-                            onCheckedChange={() => setStatusTarget({ movie, isActive })}
-                            aria-label={`Đổi trạng thái phim ${movie.title}`}
-                            className="cursor-pointer border-2 border-transparent transition-all"
-                            style={{ opacity: 1, backgroundColor: isActive ? '#10b981' : '#d1d5db', boxShadow: 'none' }}
-                          />
-                        ) : (
-                          <Switch
-                            checked={isActive}
-                            disabled
-                            className="cursor-not-allowed opacity-40"
-                            style={{ backgroundColor: isActive ? '#10b981' : '#d1d5db' }}
-                          />
-                        )}
-                        <StatusBadge status={isActive ? 'active' : 'inactive'} />
-                      </div>
-                    </TableCell>
-
-                    <TableCell className={`pr-6 ${ADMIN_COL_ACTIONS}`}>
-                      <RowActions>
-                        <RowActionButton
-                          action="view"
-                          label={`Xem chi tiết phim ${movie.title}`}
-                          onClick={() => {
-                            setSelectedMovieId(Number(movie.id));
-                            setIsDetailsOpen(true);
-                          }}
-                        />
-                        {hasPermission('movies', 'edit') && (
-                          <RowActionButton
-                            action="edit"
-                            disabled={!canEditThisMovie}
-                            label={canEditThisMovie ? undefined : 'Chỉ siêu quản trị sửa được phim này (phim dùng cho tất cả chi nhánh, chưa gắn chi nhánh, hoặc có chi nhánh bạn không phụ trách)'}
-                            onClick={() => canEditThisMovie && onEdit('movie', movie)}
-                          />
-                        )}
-                        {onDelete && hasPermission('movies', 'delete') && canEditThisMovie && (
-                          <RowActionButton action="delete" label={`Xóa phim ${movie.title}`} onClick={() => onDelete(Number(movie.id))} />
-                        )}
-                      </RowActions>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
-      </div>
+      <div className={`${ADMIN_CARD} overflow-hidden font-sans`}>{renderTable()}</div>
 
       {/* PAGINATION */}
       <AdminPagination
-        page={currentPage}
+        page={list.page}
         totalPages={totalPages}
-        onPageChange={setPage}
-        totalLabel={`${moviesLength} phim trong hệ thống`}
+        onPageChange={list.setPage}
+        totalLabel={`${total} phim`}
+        pageSize={list.pageSize}
+        onPageSizeChange={list.setPageSize}
       />
 
       {/* STATUS CONFIRM */}
@@ -690,7 +644,7 @@ export default function MoviesContent({
                     <BranchIdsBadge
                       all_branches={movieDetails.all_branches}
                       branch_ids={movieDetails.branch_ids}
-                      branches={branches || []}
+                      branches={branches}
                     />
                   </div>
                 </section>
@@ -717,19 +671,19 @@ export default function MoviesContent({
                       </span>
                     )}
                   </h3>
-                  {/* Packages are managed on the ticket packages screen */}
+                  {/* Packages are managed on the ticket packages screen: it opens filtered on this movie */}
                   <Button
                     variant="ghost"
                     size="sm"
                     className="h-6 text-[11px] text-blue-600 hover:bg-blue-50"
-                    onClick={() => navigate('/tickets')}
+                    onClick={() => navigate(`/tickets?movie=${movieDetails.id}`)}
                   >
                     Sửa ở trang Gói vé
                   </Button>
                 </div>
                 {Array.isArray(movieDetails.applicable_packages) && movieDetails.applicable_packages.length > 0 ? (
                   <div className="max-h-[300px] overflow-y-auto">
-                    {packages_by_branch(movieDetails, branches || []).map((group) => (
+                    {packages_by_branch(movieDetails, branches).map((group) => (
                       <div key={group.branch_id} className="border-b border-slate-100 last:border-b-0">
                         <div className="sticky top-0 flex items-center justify-between bg-white px-4 pb-1 pt-2.5">
                           <span className="text-xs font-semibold text-slate-700">{group.label}</span>

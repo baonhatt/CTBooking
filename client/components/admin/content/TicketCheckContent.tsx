@@ -41,7 +41,7 @@ import {
   Info,
   Loader2,
   Clock,
-  RefreshCw,
+  X,
   Gamepad2,
   Tag,
   Percent,
@@ -356,10 +356,15 @@ export default function TicketCheckContent() {
   const [useLoading, setUseLoading] = useState(false);
   const isActionSubmittingRef = useRef(false);
   const [resendLoading, setResendLoading] = useState(false);
+  // The text of a lookup that found nothing: offered as a search in "Đơn hàng" (a phone or an email is found there)
+  const [notFoundCode, setNotFoundCode] = useState('');
 
-  // Parse URL if being redirected from Transactions page
-  const [searchParams] = useSearchParams();
-  const initCode = searchParams.get('code');
+  // ?code= in the address: a link from another screen (Đơn hàng) looks the order up at once, and every lookup writes its
+  // code there, so a reload or Back shows the same order again
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initCode = (searchParams.get('code') || '').trim().toUpperCase();
+  // The code already looked up for the address, so writing ?code= after a lookup does not look it up a second time
+  const lookedUpCodeRef = useRef('');
 
   // BRANCH WHERE THE TICKETS ARE CHECKED
   // Only compared with the ticket's branch to show the "other branch" warning; nothing is sent to the server (paying and
@@ -424,22 +429,39 @@ export default function TicketCheckContent() {
     if (isSuperAdmin) return true;
     return permissions.some((p) => p.module === module && p.action === action);
   };
+  const canViewOrders = hasPermission('transactions', 'view');
   
-  const [hasAutoSearched, setHasAutoSearched] = useState(false);
-
+  // Waits for the rights to load (a reload starts with none); the code goes to handleSearch directly, no state round trip
   useEffect(() => {
-    if (initCode && !hasAutoSearched && (isSuperAdmin || permissions.length > 0)) {
-      setCode(initCode);
-      setHasAutoSearched(true);
-      
-      // Đợi component render xong state code rồi mới gọi search
-      setTimeout(() => {
-        if (hasPermission('ticket_check', 'scan')) {
-          handleSearch(initCode);
-        }
-      }, 50);
-    }
-  }, [initCode, hasAutoSearched, permissions, isSuperAdmin]);
+    if (!initCode || initCode === lookedUpCodeRef.current) return;
+    if (!isSuperAdmin && permissions.length === 0) return;
+    lookedUpCodeRef.current = initCode;
+    setCode(initCode);
+    void handleSearch(initCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initCode, permissions, isSuperAdmin]);
+
+  /** Writes the looked-up code into the address (replace: Back leaves the screen, it does not step through codes) */
+  const remember_code_in_address = (lookedUpCode: string) => {
+    lookedUpCodeRef.current = lookedUpCode;
+    setSearchParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (lookedUpCode) next.set('code', lookedUpCode);
+        else next.delete('code');
+        return next;
+      },
+      { replace: true }
+    );
+  };
+
+  const clear_result = () => {
+    setCode('');
+    setTicketInfo(null);
+    setError(null);
+    remember_code_in_address('');
+    notify.info('Đã xóa kết quả, sẵn sàng soát vé tiếp theo');
+  };
 
   // Send the confirmation email of a paid order again, then reload the order to show the new email status
   const handleResendEmail = async () => {
@@ -472,11 +494,14 @@ export default function TicketCheckContent() {
 
     setIsLoading(true);
     setError(null);
+    setNotFoundCode('');
+    if (searchCode !== initCode) remember_code_in_address(searchCode);
     try {
       const data = await getBookingByCodeApi(searchCode);
       setTicketInfo(data);
     } catch (err: any) {
       setError(err.message || 'Không tìm thấy đơn');
+      setNotFoundCode(searchCode);
       setTicketInfo(null);
     } finally {
       setIsLoading(false);
@@ -645,18 +670,9 @@ export default function TicketCheckContent() {
                 )}
               </div>
             )}
-            <Button
-              variant="outline"
-              onClick={() => {
-                setCode('');
-                setTicketInfo(null);
-                setError(null);
-                notify.info('Đã xóa kết quả, sẵn sàng soát vé tiếp theo');
-              }}
-              className={ADMIN_BTN_OUTLINE}
-              title="Xóa kết quả"
-            >
-              <RefreshCw className="mr-1.5 h-4 w-4" />
+            {/* X, not the refresh arrows: it empties the screen for the next customer, it does not reload anything */}
+            <Button variant="outline" onClick={clear_result} className={ADMIN_BTN_OUTLINE} title="Xóa kết quả để soát khách tiếp theo">
+              <X className="mr-1.5 h-4 w-4" />
               Xóa kết quả
             </Button>
           </>
@@ -670,7 +686,7 @@ export default function TicketCheckContent() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
             <Input
               className={`${code ? CODE_TEXT : ''} pl-12 h-14 text-lg shadow-xl shadow-slate-100/50 border-slate-200 focus:ring-4 focus:ring-blue-100 rounded-2xl transition-all`}
-              placeholder="Quét hoặc nhập mã đặt vé..."
+              placeholder="Quét hoặc nhập mã đặt vé, nội dung CK (CS…)"
               autoFocus
               value={code}
               onChange={(e) => setCode(e.target.value)}
@@ -692,7 +708,15 @@ export default function TicketCheckContent() {
             <span>
               Nhập mã đặt vé khách đưa (ví dụ <CodeText className="text-slate-700">8XK64QA9</CodeText>) hoặc nội
               dung chuyển khoản bắt đầu bằng <CodeText className="text-slate-700">CS</CodeText> (ví dụ{' '}
-              <CodeText className="text-slate-700">CS172543883901</CodeText>).
+              <CodeText className="text-slate-700">CS172543883901</CodeText>). Khách chỉ nhớ SĐT hoặc email?{' '}
+              {canViewOrders ? (
+                <Link to="/transactions" className="font-semibold text-blue-700 hover:underline">
+                  Tìm ở Đơn hàng
+                </Link>
+              ) : (
+                <span title='Cần quyền "Đơn hàng – Xem"'>Tìm ở Đơn hàng (cần quyền xem đơn hàng)</span>
+              )}
+              .
             </span>
           </p>
         )}
@@ -701,7 +725,17 @@ export default function TicketCheckContent() {
       {error && (
         <Alert variant="error" className="max-w-md animate-in fade-in zoom-in duration-300">
           <AlertCircle className="h-4 w-4" />
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>
+            {error}
+            {notFoundCode && canViewOrders ? (
+              <>
+                {' '}
+                <Link to={`/transactions?q=${encodeURIComponent(notFoundCode)}`} className="font-semibold underline">
+                  Tìm “{notFoundCode}” ở Đơn hàng
+                </Link>
+              </>
+            ) : null}
+          </AlertDescription>
         </Alert>
       )}
 

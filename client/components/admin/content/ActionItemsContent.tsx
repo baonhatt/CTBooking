@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCircle2, MailWarning, RefreshCw, Send, Ticket } from 'lucide-react';
+import { CheckCircle2, MailWarning, Send, Ticket } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
@@ -9,7 +9,8 @@ import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState'
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TEXT, ADMIN_TH, ADMIN_COL_TEXT, ADMIN_COL_NUM, ADMIN_COL_ACTIONS } from '@/components/admin/common/adminTokens';
+import { ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_COL_TEXT, ADMIN_COL_NUM, ADMIN_COL_ACTIONS } from '@/components/admin/common/adminTokens';
+import { RefreshButton } from '@/components/admin/common/RefreshButton';
 import {
   AmountCheck,
   RefundFields,
@@ -32,20 +33,32 @@ import {
 } from '@/lib/api/admin';
 import { email_type_label } from '@/lib/emailTypeLabels';
 import { formatVnDateTime, formatVnd } from '@/lib/format';
-import UnmatchedTransfersContent, { UNMATCHED_TRANSFERS_CHANGED_EVENT } from './UnmatchedTransfersContent';
+import UnmatchedTransfersContent, {
+  IssueFilterBar,
+  OrderCodeLink,
+  SearchEmptyState,
+  UNMATCHED_TRANSFERS_CHANGED_EVENT,
+  clear_search,
+  useActionItemFilters
+} from './UnmatchedTransfersContent';
 
 /*
   "Việc cần xử lý": everything staff must handle by hand, on one page with one red alert in the sidebar.
-  In this file, in order: constants and helpers, the page (tabs), the orders panel, the emails panel, the note dialog.
+  In this file, in order: constants and helpers, the page (tabs), the shared list parts (filter bar, list state), the
+  orders panel, the emails panel, the note dialog.
   Tabs: unmatched transfers (UnmatchedTransfersContent), orders the system did not confirm, emails that failed.
-  The open tab is in the address (?tab=transfers | orders | emails), so other screens can link straight to one.
+  The open tab, its status, search and page are in the address (?tab=orders&status=done&q=CS…&page=2), so Back,
+  reload and a link from another screen open the same list. Changing the tab starts that tab from its defaults.
 */
 
 // ============================================================
 // CONSTANTS AND HELPERS
 // ============================================================
 
-const PAGE_SIZE = 20;
+const ISSUE_STATUS_OPTIONS = [
+  { value: 'open', label: 'Chưa xử lý' },
+  { value: 'done', label: 'Đã xử lý' }
+];
 
 type TabKey = 'transfers' | 'orders' | 'emails';
 
@@ -148,17 +161,12 @@ export default function ActionItemsContent() {
         title="Việc cần xử lý"
         description="Những việc hệ thống không tự làm được: tiền về không khớp đơn, đơn chưa được xác nhận tự động, email gửi lỗi."
         actions={
-          <button
-            type="button"
-            className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}
+          <RefreshButton
             onClick={() => {
               set_reload_key((key) => key + 1);
               void load_counts();
             }}
-          >
-            <RefreshCw className="h-4 w-4" />
-            {ADMIN_TEXT.refresh}
-          </button>
+          />
         }
       />
 
@@ -192,58 +200,41 @@ export default function ActionItemsContent() {
 }
 
 // ============================================================
-// SHARED: open / done filter and the list loader
+// SHARED: the list loader (the filter bar and the empty list are in UnmatchedTransfersContent)
 // ============================================================
 
-function StatusFilter({ value, onChange }: { value: 'open' | 'done'; onChange: (value: 'open' | 'done') => void }) {
-  return (
-    <div className="mb-4 flex gap-2">
-      {(['open', 'done'] as const).map((key) => (
-        <button
-          key={key}
-          type="button"
-          onClick={() => onChange(key)}
-          className={`h-10 rounded-xl px-4 text-sm font-semibold transition-colors ${
-            value === key ? 'bg-blue-600 text-white' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-          }`}
-        >
-          {key === 'open' ? 'Chưa xử lý' : 'Đã xử lý'}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function useIssueList<T>(kind: 'orders' | 'emails', reload_key: number) {
-  const [status, set_status] = useState<'open' | 'done'>('open');
-  const [page, set_page] = useState(1);
+  const list = useActionItemFilters();
+  // A status of the other tabs (matched / ignored) typed in the address reads as "waiting"
+  const status: 'open' | 'done' = list.filters.status === 'done' ? 'done' : 'open';
+  const { page, pageSize } = list;
+  const query = list.filters.q;
   const [items, set_items] = useState<T[]>([]);
   const [total, set_total] = useState(0);
   const [loading, set_loading] = useState(true);
+  // Only the answer of the last request is shown (the search sends one per pause in typing)
+  const last_request = useRef(0);
 
   const load = useCallback(async () => {
+    const request_no = ++last_request.current;
     set_loading(true);
     try {
-      const oData = await getActionItemsApi<T>(kind, status, page, PAGE_SIZE);
+      const oData = await getActionItemsApi<T>(kind, status, page, pageSize, query);
+      if (request_no !== last_request.current) return;
       set_items(oData.items || []);
       set_total(oData.total || 0);
     } catch (error) {
-      notify.error(error, 'Không tải được danh sách');
+      if (request_no === last_request.current) notify.error(error, 'Không tải được danh sách');
     } finally {
-      set_loading(false);
+      if (request_no === last_request.current) set_loading(false);
     }
-  }, [kind, status, page]);
+  }, [kind, status, page, pageSize, query]);
 
   useEffect(() => {
     void load();
   }, [load, reload_key]);
 
-  const change_status = (value: 'open' | 'done') => {
-    set_status(value);
-    set_page(1);
-  };
-
-  return { status, change_status, page, set_page, items, total, loading, load };
+  return { list, status, query, items, total, loading, load };
 }
 
 function ResolvedCell({ resolved }: { resolved: OrderIssue['resolved'] }) {
@@ -291,16 +282,26 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
         Tiền đã về nhưng hệ thống không tự xác nhận vé (trễ hạn, thiếu / dư, chuyển trùng, sai tài khoản). Hợp lệ thì bấm
         "Xác nhận vé", không thì "Đã xử lý"; cả hai đều ghi lý do.
       </p>
-      <StatusFilter value={list.status} onChange={list.change_status} />
+      <IssueFilterBar
+        list={list.list}
+        statusOptions={ISSUE_STATUS_OPTIONS}
+        status={list.status}
+        placeholder="Mã CS…, mã vé, tên, SĐT, email, số tiền (120.000 / 120k)"
+        summary={`${list.total} đơn`}
+      />
 
       <div className={`${ADMIN_CARD} overflow-x-auto`}>
         {list.loading ? (
           <TableSkeleton rows={4} />
         ) : list.items.length === 0 ? (
-          <EmptyState
-            title={list.status === 'open' ? 'Không có đơn nào cần xử lý' : 'Chưa có đơn đã xử lý'}
-            description={list.status === 'open' ? 'Mọi khoản tiền về đều đã được xác nhận tự động.' : undefined}
-          />
+          list.query ? (
+            <SearchEmptyState onClear={clear_search(list.list)} />
+          ) : (
+            <EmptyState
+              title={list.status === 'open' ? 'Không có đơn nào cần xử lý' : 'Chưa có đơn đã xử lý'}
+              description={list.status === 'open' ? 'Mọi khoản tiền về đều đã được xác nhận tự động.' : undefined}
+            />
+          )
         ) : (
           <table className="w-full min-w-[860px] text-sm">
             <thead className={ADMIN_TABLE_HEAD}>
@@ -359,10 +360,12 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
 
       <AdminPagination
         className="mt-4"
-        page={list.page}
-        totalPages={Math.max(1, Math.ceil(list.total / PAGE_SIZE))}
-        onPageChange={list.set_page}
+        page={list.list.page}
+        totalPages={Math.max(1, Math.ceil(list.total / list.list.pageSize))}
+        onPageChange={list.list.setPage}
         totalLabel={`${list.total} đơn`}
+        pageSize={list.list.pageSize}
+        onPageSizeChange={list.list.setPageSize}
       />
 
       <NoteDialog
@@ -413,9 +416,7 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
 function OrderCell({ issue }: { issue: OrderIssue }) {
   return (
     <td className="px-4 py-3 text-xs text-slate-700">
-      <CodeText size="base" className="text-slate-800">
-        {issue.pay_txt_code}
-      </CodeText>
+      <OrderCodeLink code={issue.pay_txt_code} size="base" />
       <p title={issue.customer_email || undefined}>
         {issue.customer_name}
         {issue.customer_phone ? ` · ${issue.customer_phone}` : ''}
@@ -492,17 +493,27 @@ function EmailsPanel({ reload_key }: { reload_key: number }) {
         Email gửi không thành công. Email vé: bấm "Gửi lại email vé". Email OTP / đặt lại mật khẩu: người nhận tự yêu cầu lại được,
         chỉ cần bấm "Đã xử lý".
       </p>
-      <StatusFilter value={list.status} onChange={list.change_status} />
+      <IssueFilterBar
+        list={list.list}
+        statusOptions={ISSUE_STATUS_OPTIONS}
+        status={list.status}
+        placeholder="Email người nhận"
+        summary={`${list.total} email`}
+      />
 
       <div className={`${ADMIN_CARD} overflow-x-auto`}>
         {list.loading ? (
           <TableSkeleton rows={4} />
         ) : list.items.length === 0 ? (
-          <EmptyState
-            icon={<MailWarning className="h-6 w-6" />}
-            title={list.status === 'open' ? 'Không có email gửi lỗi' : 'Chưa có email đã xử lý'}
-            description={list.status === 'open' ? 'Mọi email gần đây đều đã gửi thành công.' : undefined}
-          />
+          list.query ? (
+            <SearchEmptyState onClear={clear_search(list.list)} />
+          ) : (
+            <EmptyState
+              icon={<MailWarning className="h-6 w-6" />}
+              title={list.status === 'open' ? 'Không có email gửi lỗi' : 'Chưa có email đã xử lý'}
+              description={list.status === 'open' ? 'Mọi email gần đây đều đã gửi thành công.' : undefined}
+            />
+          )
         ) : (
           <table className="w-full min-w-[760px] text-sm">
             <thead className={ADMIN_TABLE_HEAD}>
@@ -561,10 +572,12 @@ function EmailsPanel({ reload_key }: { reload_key: number }) {
 
       <AdminPagination
         className="mt-4"
-        page={list.page}
-        totalPages={Math.max(1, Math.ceil(list.total / PAGE_SIZE))}
-        onPageChange={list.set_page}
+        page={list.list.page}
+        totalPages={Math.max(1, Math.ceil(list.total / list.list.pageSize))}
+        onPageChange={list.list.setPage}
         totalLabel={`${list.total} email`}
+        pageSize={list.list.pageSize}
+        onPageSizeChange={list.list.setPageSize}
       />
 
       <NoteDialog

@@ -1,165 +1,114 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { getTransactions, getAdminBranchOptions } from '@/lib/api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getTransactions } from '@/lib/api';
 import AdminLayout from '@/admin/layouts/AdminLayout';
-import TransactionsContent from '@/components/admin/content/TransactionsContent';
-import { useStaffPermission } from '@/hooks/useStaffPermission';
+import TransactionsContent, { transaction_api_filters } from '@/components/admin/content/TransactionsContent';
 import { useStaffStore } from '@/store/staffStore';
 import { useNavigate } from 'react-router-dom';
+import { useListFilters } from '@/components/admin/common/useListFilters';
+import { useBranchOptions } from '@/components/admin/common/BranchFilterSelect';
+
+// The filters of the order list, with their "show everything" value. They live in the address bar, and other screens
+// link here with them: ?q= (customer, voucher, action items), ?use_state=expiring (dashboard "Vé sắp hết hạn").
+export const TRANSACTION_FILTER_DEFAULTS = {
+  // Booking code, transfer text (CS…), phone, email, voucher code
+  q: '',
+  // '' / pending / paid / cancelled (cancelled or failed) / expired
+  status: '',
+  // '' / movie / vr (VR and combo orders) / combo
+  type: '',
+  // Branch id; '' = every branch (every branch of mine for scoped staff)
+  branch: '',
+  // Which date "Từ – Đến" reads: created / paid
+  date_field: 'created',
+  // yyyy-mm-dd, Vietnam days, both ends included
+  from: '',
+  to: '',
+  // Ticket state: '' / unused / used / expired / expiring
+  use_state: '',
+  // Column title clicked last; '' = newest order first
+  sort: '',
+  dir: 'desc'
+};
+export type TransactionListFilters = typeof TRANSACTION_FILTER_DEFAULTS;
+
+// The localStorage key of the filters before they moved to the address bar (it also kept the page): removed once
+const OLD_FILTERS_STORAGE_KEY = 'admin_transactions_filters';
+
+// One row of the API list, in the shape the table and the Excel export use
+const mapTransactionRow = (t: any) => ({
+  id: String(t.id),
+  booking_code: t.booking_code,
+  real_booking_code: t.real_booking_code || null,
+  email: t.email,
+  userName: t.userName,
+  phone: t.phone,
+  items: Array.isArray(t.items) ? t.items : [],
+  ticketCount: t.ticketCount,
+  totalPrice: t.totalPrice,
+  originalTotalPrice: t.originalTotalPrice,
+  voucher_code: t.voucher_code,
+  voucher_discount_amount: t.voucher_discount_amount,
+  sale_name: t.sale_name,
+  sale_email: t.sale_email,
+  paymentMethod: t.paymentMethod,
+  paymentStatus: t.paymentStatus,
+  is_used: t.is_used,
+  expired: t.expired,
+  createdAt: new Date(t.createdAt),
+  paidAt: t.paidAt ? new Date(t.paidAt) : null,
+  updatedAt: t.updatedAt ? new Date(t.updatedAt) : null,
+  branch_id: t.branch_id,
+  booking_type: t.booking_type || 'movie'
+});
 
 export default function TransactionsPage() {
   const navigate = useNavigate();
   const staff = useStaffStore((state) => state.staff);
   const clearStaff = useStaffStore((state) => state.clearStaff);
   const [activeTab, setActiveTab] = useState('transactions');
-
-  const getInitialFilters = () => {
-    try {
-      const raw = localStorage.getItem('admin_transactions_filters');
-      if (raw) return JSON.parse(raw);
-    } catch {}
-    return {};
-  };
-
-  const initialFilters = getInitialFilters();
-
   const [transactions, setTransactions] = useState<any[]>([]);
   const [totalTransactions, setTotalTransactions] = useState(0);
-  const [txPage, setTxPage] = useState(1);
-  const pageSize = 10;
-  const [txQuery, setTxQuery] = useState(initialFilters.txQuery ?? '');
-  const [txStatus, setTxStatus] = useState<'paid' | 'all'>(initialFilters.txStatus ?? 'all');
-  const [sortKey, setSortKey] = useState<'created_at' | 'paid_at'>(initialFilters.sortKey ?? 'created_at');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>(initialFilters.sortDir ?? 'desc');
-  // The filter offers VietQR only now; a "cash" choice saved before would filter without being shown, so it is dropped
-  const [paymentMethod, setPaymentMethod] = useState<string>(initialFilters.paymentMethod === 'vietqr' ? 'vietqr' : '');
-  const [fromDate, setFromDate] = useState<string>(initialFilters.fromDate ?? '');
-  const [toDate, setToDate] = useState<string>(initialFilters.toDate ?? '');
-  const [bookingTypeFilter, setBookingTypeFilter] = useState<'all' | 'movie' | 'vr'>(
-    initialFilters.bookingTypeFilter ?? 'all'
-  );
-  const [selectedBranchId, setSelectedBranchId] = useState<number | 'all' | null>(() => {
-    if (initialFilters.branchId !== undefined) return initialFilters.branchId;
-    if (staff?.isSuperAdmin) return 'all';
-    return null;
-  });
-  const canViewBranches = useStaffPermission('branches', 'view');
-  const [branches, setBranches] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-
-  // Load branches accessible by staff (always, not just canViewBranches)
-  useEffect(() => {
-    (async () => {
-      try {
-        const { items } = await getAdminBranchOptions({ includeInactive: true });
-        setBranches(items || []);
-
-        // If not superadmin, auto-select first branch when no valid branch is set
-        if (!staff?.isSuperAdmin && items && items.length > 0) {
-          const hasValidSelection =
-            selectedBranchId !== null &&
-            selectedBranchId !== 'all' &&
-            items.some((b: any) => b.id === selectedBranchId);
-          if (!hasValidSelection) {
-            setSelectedBranchId(items[0].id);
-          }
-        }
-      } catch (error) {
-        console.error('Error loading branches:', error);
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [staff]);
+  const branchOptions = useBranchOptions();
+  const list = useListFilters({
+    key: 'transactions',
+    defaults: TRANSACTION_FILTER_DEFAULTS,
+    remember: ['status', 'type', 'branch', 'date_field', 'sort', 'dir']
+  });
+  const { filters, page, pageSize } = list;
+  // Only the answer of the last request is shown (typing in the search sends several)
+  const lastRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
     try {
-      const state = {
-        txQuery,
-        txStatus,
-        sortKey,
-        sortDir,
-        paymentMethod,
-        fromDate,
-        toDate,
-        branchId: selectedBranchId,
-        bookingTypeFilter
-      };
-      localStorage.setItem('admin_transactions_filters', JSON.stringify(state));
-    } catch {}
-  }, [txQuery, txStatus, sortKey, sortDir, paymentMethod, fromDate, toDate, selectedBranchId, bookingTypeFilter]);
+      localStorage.removeItem(OLD_FILTERS_STORAGE_KEY);
+    } catch {
+      // Storage blocked: nothing to clean
+    }
+  }, []);
 
-  const fetchTransactions = async () => {
+  const fetchTransactions = useCallback(async () => {
+    lastRequest.current?.abort();
+    const controller = new AbortController();
+    lastRequest.current = controller;
     try {
       setIsLoading(true);
-      const { items, total } = await getTransactions({
-        page: txPage,
-        pageSize,
-        searchText: txQuery,
-        status: txStatus,
-        sort: sortKey,
-        dir: sortDir,
-        payment_method: paymentMethod || undefined,
-        from: fromDate || undefined,
-        to: toDate || undefined,
-        branch_id: selectedBranchId,
-        booking_type: bookingTypeFilter
-      });
-      setTransactions(
-        items.map((t: any) => ({
-          id: String(t.id),
-          booking_code: t.booking_code,
-          real_booking_code: t.real_booking_code || null,
-          email: t.email,
-          userName: t.userName,
-          phone: t.phone,
-          items: Array.isArray(t.items) ? t.items : [],
-          ticketCount: t.ticketCount,
-          totalPrice: t.totalPrice,
-          originalTotalPrice: t.originalTotalPrice,
-          voucher_code: t.voucher_code,
-          voucher_discount_amount: t.voucher_discount_amount,
-          sale_name: t.sale_name,
-          sale_email: t.sale_email,
-          paymentMethod: t.paymentMethod,
-          paymentStatus: t.paymentStatus,
-          is_used: t.is_used,
-          expired: t.expired,
-          createdAt: new Date(t.createdAt),
-          paidAt: t.paidAt ? new Date(t.paidAt) : null,
-          updatedAt: t.updatedAt ? new Date(t.updatedAt) : null,
-          branch_id: t.branch_id,
-          booking_type: t.booking_type || 'movie'
-        }))
-      );
+      const { items, total } = await getTransactions({ page, pageSize, ...transaction_api_filters(filters), signal: controller.signal });
+      setTransactions(items.map(mapTransactionRow));
       setTotalTransactions(total);
-    } catch (error) {
+    } catch (error: any) {
+      if (error?.name === 'AbortError') return;
       console.error('Lỗi tải danh sách đơn:', error);
     } finally {
-      setIsLoading(false);
+      if (lastRequest.current === controller) setIsLoading(false);
     }
-  };
+  }, [page, pageSize, filters]);
 
-  // Load transactions khi page hoặc query thay đổi
   useEffect(() => {
     fetchTransactions();
-  }, [
-    txPage,
-    pageSize,
-    txQuery,
-    txStatus,
-    sortKey,
-    sortDir,
-    paymentMethod,
-    fromDate,
-    toDate,
-    selectedBranchId,
-    bookingTypeFilter
-  ]);
+  }, [fetchTransactions]);
 
-  const txTotalPages = useMemo(() => Math.max(1, Math.ceil(totalTransactions / pageSize)), [totalTransactions]);
-
-  const handleRefresh = async () => {
-    await fetchTransactions();
-  };
+  const txTotalPages = useMemo(() => Math.max(1, Math.ceil(totalTransactions / pageSize)), [totalTransactions, pageSize]);
 
   const handleLogout = () => {
     clearStaff();
@@ -176,29 +125,10 @@ export default function TransactionsPage() {
       <TransactionsContent
         data={transactions}
         totalPages={txTotalPages}
-        currentPage={txPage}
-        setPage={setTxPage}
-        txQuery={txQuery}
-        setTxQuery={setTxQuery}
+        list={list}
         transactionsLength={totalTransactions}
-        onRefresh={handleRefresh}
-        txStatus={txStatus}
-        setTxStatus={setTxStatus}
-        branches={branches}
-        selectedBranchId={selectedBranchId}
-        setSelectedBranchId={setSelectedBranchId}
-        sortKey={sortKey}
-        sortDir={sortDir}
-        setSortKey={setSortKey}
-        setSortDir={setSortDir}
-        paymentMethod={paymentMethod}
-        setPaymentMethod={setPaymentMethod}
-        fromDate={fromDate}
-        toDate={toDate}
-        setFromDate={setFromDate}
-        setToDate={setToDate}
-        bookingTypeFilter={bookingTypeFilter}
-        setBookingTypeFilter={setBookingTypeFilter}
+        onRefresh={fetchTransactions}
+        branchOptions={branchOptions}
         isLoading={isLoading}
       />
     </AdminLayout>

@@ -23,6 +23,7 @@ function installBrowser(pathname: string) {
   store.set('unrelated-setting', 'keep');
   store.set('admin_vouchers_filters', '{}');
   store.set('admin_movies_filters', '{}');
+  store.set('admin_list_filters:users', '{}');
   store.set('admin_sidebar_collapsed', 'true');
 
   const location = { href: '', pathname };
@@ -65,6 +66,7 @@ describe('clearSessionStorage', () => {
 
     expect(store.has('admin_vouchers_filters')).toBe(false);
     expect(store.has('admin_movies_filters')).toBe(false);
+    expect(store.has('admin_list_filters:users')).toBe(false);
     expect(store.get('admin_sidebar_collapsed')).toBe('true');
   });
 

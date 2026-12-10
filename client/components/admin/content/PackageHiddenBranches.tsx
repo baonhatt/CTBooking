@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, EyeOff } from 'lucide-react';
 import { previewHiddenBranches, type HiddenAtBranch } from '@/lib/api/tickets';
 import { branch_scope_of } from '@/lib/branch-scope';
+import { short_branch_name } from '@/components/admin/BranchTag';
 
 /*
  * Branches where a MOVIE package is offered but none of its movies is shown there: customers don't see the package
@@ -90,17 +91,18 @@ export function HiddenBranchesWarning({ branches }: { branches: HiddenAtBranch[]
   );
 }
 
-/** "Ẩn ở: Hà Nội, Đà Nẵng (không có phim)" in the package list. */
+/** "Ẩn ở: Vạn Hạnh Mall, Hà Đông" in the package list: short names, wraps, never wider than the branch column. */
 export function HiddenBranchesLabel({ branches }: { branches?: HiddenAtBranch[] | null }) {
   if (!branches || branches.length === 0) return null;
-  const names = branches.map((branch) => branch.name).join(', ');
+  const names = branches.map((branch) => short_branch_name(branch.name)).join(', ');
+  const full_names = branches.map((branch) => branch.name).join(', ');
   return (
     <span
-      className="mt-1 inline-flex w-fit items-center gap-1 rounded border border-amber-200 bg-amber-50 px-1.5 py-[1px] text-[11px] font-semibold text-amber-700"
-      title="Không có phim nào của gói được chiếu ở các chi nhánh này, khách sẽ không thấy gói ở đó"
+      className="mt-1 inline-flex w-fit max-w-[260px] items-start gap-1 whitespace-normal rounded border border-amber-200 bg-amber-50 px-1.5 py-[1px] text-[11px] font-semibold leading-snug text-amber-700"
+      title={`Không có phim nào của gói được chiếu ở: ${full_names}. Khách sẽ không thấy gói ở đó.`}
     >
-      <EyeOff className="h-3 w-3" />
-      Ẩn ở: {names} (không có phim)
+      <EyeOff className="mt-[2px] h-3 w-3 shrink-0" />
+      <span>Ẩn ở: {names}</span>
     </span>
   );
 }

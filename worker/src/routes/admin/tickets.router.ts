@@ -177,8 +177,9 @@ ticketsRouter.get(
   async (c) => {
     try {
       const { page, pageSize } = clampPage(c.req.query('page'), c.req.query('pageSize'), { defaultPageSize: 10 });
-      const search = String(c.req.query('search') || '');
-      const branch_id = c.req.query('branch_id') ? Number(c.req.query('branch_id')) : null;
+      const search = String(c.req.query('search') || '').trim();
+      const branchNumber = Number(c.req.query('branch_id'));
+      const branch_id = Number.isInteger(branchNumber) && branchNumber > 0 ? branchNumber : null;
       const restrictBranchIds = getRestrictBranchIds(c);
 
       const db = drizzle(c.env.cinema_db, { schema });
@@ -247,22 +248,28 @@ ticketsRouter.post(
 ticketsRouter.get('/api/admin/tickets', requireStaffAuth, requirePermission('tickets', 'view'), async (c) => {
   try {
     const { page, pageSize } = clampPage(c.req.query('page'), c.req.query('pageSize'));
-    const q = String(c.req.query('q') || '');
+    const q = String(c.req.query('q') || '').trim();
     const includeInactive = c.req.query('includeInactive') === 'true';
+    // status=active|inactive|all wins over the older includeInactive=true
+    const statusRaw = c.req.query('status');
+    const status = statusRaw === 'active' || statusRaw === 'inactive' || statusRaw === 'all' ? statusRaw : undefined;
     const typeRaw = c.req.query('type') || 'all';
     const type = typeRaw === 'movie' || typeRaw === 'vr' ? typeRaw : 'all';
     const sort = c.req.query('sort');
     const dir = c.req.query('dir');
-    
+
     const db = drizzle(c.env.cinema_db, { schema });
     const restrictBranchIds = getRestrictBranchIds(c);
     const branchIdRaw = c.req.query('branch_id');
-    const branchId = branchIdRaw && branchIdRaw !== 'all' ? Number(branchIdRaw) : undefined;
+    const branchNumber = Number(branchIdRaw);
+    const branchId = branchIdRaw && branchIdRaw !== 'all' && Number.isInteger(branchNumber) && branchNumber > 0 ? branchNumber : undefined;
+    const movieNumber = Number(c.req.query('movie_id'));
+    const movieId = Number.isInteger(movieNumber) && movieNumber > 0 ? movieNumber : null;
 
     const r = await listTicketPackagesImpl(
       db,
       { ticket_packages: schema.ticket_packages, movies: schema.movies },
-      { page, pageSize, q, includeInactive, branch_id: branchId, restrictToBranchIds: restrictBranchIds, type, sort, dir }
+      { page, pageSize, q, includeInactive, status, branch_id: branchId, movie_id: movieId, restrictToBranchIds: restrictBranchIds, type, sort, dir }
     );
     return c.json(r, 200);
   } catch (err: any) {

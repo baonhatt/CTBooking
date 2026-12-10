@@ -57,6 +57,9 @@ moviesRouter.get('/api/admin/movies', requireStaffAuth, requireMovieListPermissi
     const branchRaw = c.req.query('branch_id');
     const branchNumber = Number(branchRaw);
     const branch_id = branchRaw && branchRaw !== 'all' && Number.isInteger(branchNumber) && branchNumber > 0 ? branchNumber : null;
+    // "Gói vé" filter: none = no package sells the movie, some = at least one does
+    const packagesRaw = String(c.req.query('packages') || 'all');
+    const packages = packagesRaw === 'none' || packagesRaw === 'some' ? packagesRaw : 'all';
 
     const db = drizzle(c.env.cinema_db, { schema });
     const r = await listAdminMoviesImpl(
@@ -65,11 +68,12 @@ moviesRouter.get('/api/admin/movies', requireStaffAuth, requireMovieListPermissi
       {
         page,
         pageSize,
-        q: String(c.req.query('q') || ''),
+        q: String(c.req.query('q') || '').trim(),
         sort: String(c.req.query('sort') || 'updated_at'),
         dir: String(c.req.query('dir') || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc',
         status,
         branch_id,
+        packages,
         restrictToBranchIds: getRestrictBranchIds(c)
       }
     );
@@ -324,8 +328,9 @@ moviesRouter.get(
   async (c) => {
     try {
       const { page, pageSize } = clampPage(c.req.query('page'), c.req.query('pageSize'), { defaultPageSize: 10 });
-      const search = String(c.req.query('search') || '');
-      const branch_id = c.req.query('branch_id') ? Number(c.req.query('branch_id')) : null;
+      const search = String(c.req.query('search') || '').trim();
+      const branchNumber = Number(c.req.query('branch_id'));
+      const branch_id = Number.isInteger(branchNumber) && branchNumber > 0 ? branchNumber : null;
       const restrictBranchIds = getRestrictBranchIds(c);
 
       const db = drizzle(c.env.cinema_db, { schema });

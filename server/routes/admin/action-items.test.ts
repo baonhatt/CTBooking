@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
 import { countActionItemsImpl, listEmailIssuesImpl, listOrderIssuesImpl, resolveActionItemImpl } from './action-items';
+import { listUnmatchedTransfersImpl, parseMoneySearch } from './unmatched-transfers';
 import { vnTodayDate } from '../../lib/vn-time';
 
 /** A refund is never dated before the day the money came in (the money rows here arrive now) */
@@ -348,5 +349,76 @@ describe('order money rows', () => {
   it('caps the page size', async () => {
     const result = await listOrderIssuesImpl(db, tables, { status: 'open', pageSize: 100000 }, null);
     expect(result.pageSize).toBe(50);
+  });
+});
+
+describe('search in "Việc cần xử lý"', () => {
+  beforeEach(() => {
+    insertRows(raw, 'bookings', [
+      { id: 1, branch_id: 1, payment_status: 'expired', total_price: 120000, pay_txt_code: 'CS000000000001', booking_code: 'AB12CD34', name: 'Lan', phone: '0901111222', email: 'lan@example.com' },
+      { id: 2, branch_id: 1, payment_status: 'expired', total_price: 100000, pay_txt_code: 'CS000000000002', name: 'Minh', phone: '0903333444', email: 'minh@example.com' }
+    ]);
+    insertRows(raw, 'payments', [{ ...moneyRow(11, 1), amount: 120000 }, moneyRow(12, 2)]);
+    insertRows(raw, 'email_logs', [failedEmail(21, 1), failedEmail(22, 2)]);
+  });
+
+  const orderIds = async (q: string) => (await listOrderIssuesImpl(db, tables, { status: 'open', q }, null)).items.map((item: any) => item.id);
+
+  it('orders: by transfer code, booking code, name, phone, email, bank reference; spaces and case do not matter', async () => {
+    expect(await orderIds(' cs000000000002 ')).toEqual([12]);
+    expect(await orderIds('ab12cd34')).toEqual([11]);
+    expect(await orderIds('minh')).toEqual([12]);
+    expect(await orderIds('0901111')).toEqual([11]);
+    expect(await orderIds('lan@example')).toEqual([11]);
+    expect(await orderIds('FT12')).toEqual([12]);
+    expect(await orderIds('')).toEqual([11, 12]);
+  });
+
+  it('orders: an amount as staff type it ("120.000", "120k") finds the money received or the price', async () => {
+    expect(await orderIds('120.000')).toEqual([11]);
+    expect(await orderIds('120k')).toEqual([11]);
+    expect(await orderIds('100,000')).toEqual([12]);
+  });
+
+  it('orders: the total counts only the rows found', async () => {
+    const result = await listOrderIssuesImpl(db, tables, { status: 'open', q: 'lan' }, null);
+    expect(result.total).toBe(1);
+  });
+
+  it('emails: by recipient', async () => {
+    const result = await listEmailIssuesImpl(db, tables, { status: 'open', q: ' KHACH22@ ' }, null);
+    expect(result.items.map((item: any) => item.id)).toEqual([22]);
+    expect(result.total).toBe(1);
+  });
+
+  it('unmatched transfers: "120.000" and "120k" find the 120 000 đ transfer', async () => {
+    insertRows(raw, 'payments', [
+      { ...moneyRow(31, 1), booking_id: null, issue: 'unmatched', result: 'unmatched', amount: 120000, content: 'chuyen tien', bank_ref: 'X1' },
+      { ...moneyRow(32, 1), booking_id: null, issue: 'unmatched', result: 'unmatched', amount: 50000, content: 'abc', bank_ref: 'X2' }
+    ]);
+    const found = async (q: string) => (await listUnmatchedTransfersImpl(db, tables, { status: 'open', q })).items.map((item: any) => item.id);
+    expect(await found('120.000')).toEqual([31]);
+    expect(await found('120k')).toEqual([31]);
+    expect(await found('120000')).toEqual([31]);
+    expect(await found('chuyen')).toEqual([31]);
+  });
+});
+
+describe('amounts typed in a search box', () => {
+  it('reads the usual ways of writing an amount', () => {
+    expect(parseMoneySearch('120000')).toBe(120000);
+    expect(parseMoneySearch('120.000')).toBe(120000);
+    expect(parseMoneySearch('120,000')).toBe(120000);
+    expect(parseMoneySearch(' 120.000 đ ')).toBe(120000);
+    expect(parseMoneySearch('1.200.000vnd')).toBe(1200000);
+    expect(parseMoneySearch('120k')).toBe(120000);
+    expect(parseMoneySearch('1,5k')).toBe(1500);
+  });
+
+  it('is not an amount for a name or a code', () => {
+    expect(parseMoneySearch('Lan')).toBeNull();
+    expect(parseMoneySearch('CS000000000001')).toBeNull();
+    expect(parseMoneySearch('12.5')).toBeNull();
+    expect(parseMoneySearch('')).toBeNull();
   });
 });

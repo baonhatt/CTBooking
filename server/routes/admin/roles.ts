@@ -1,4 +1,4 @@
-import { eq, and, desc, asc, count, isNull, isNotNull, like, sql, inArray } from 'drizzle-orm';
+import { eq, and, or, desc, asc, count, isNull, isNotNull, like, sql, inArray } from 'drizzle-orm';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
 import { addRequiredPermissions } from '../../../shared/permission-rules';
@@ -89,7 +89,8 @@ export async function listRolesImpl(
   params?: { page?: number; pageSize?: number; q?: string; isSystem?: boolean }
 ) {
   const { roles, rolePermissions, permissions } = tables;
-  const { page = 1, pageSize = 100, q = '', isSystem } = params || {};
+  const { page = 1, pageSize = 100, isSystem } = params || {};
+  const q = String(params?.q || '').trim();
   const offset = (page - 1) * pageSize;
 
   // Only what the roles screen and the staff form read
@@ -151,11 +152,14 @@ export async function listDeletedRolesImpl(
   options: { page?: number; pageSize?: number; search?: string; sort?: string; dir?: string } = {}
 ) {
   const { roles, staffs } = tables;
-  const { page = 1, pageSize = 10, search = '', sort, dir } = options;
+  const { page = 1, pageSize = 10, sort, dir } = options;
+  // Spaces typed around the words never hide a role
+  const search = String(options.search || '').trim();
 
   const conditions = [];
   if (search) {
-    conditions.push(like(roles.name, `%${search}%`));
+    // The name or the description, as the search box says
+    conditions.push(or(like(roles.name, `%${search}%`), like(roles.description, `%${search}%`)));
   }
   conditions.push(isNotNull(roles.deleted_at));
 

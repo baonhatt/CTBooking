@@ -1,8 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
-import { getEmailLogsApi, resendBookingEmailApi } from '@/lib/api';
-import { useHasStaffPermission } from '@/hooks/useStaffPermission';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { resendBookingEmailApi } from '@/lib/api';
+import { getEmailLogListApi } from '@/lib/api/email-logs';
+import { vnDayBoundIso } from '@/lib/audit-diff';
+import { useHasStaffPermission, useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import { formatVnDateTime } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
@@ -13,24 +17,33 @@ import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState'
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
+import { RefreshButton } from '@/components/admin/common/RefreshButton';
+import { useListFilters } from '@/components/admin/common/useListFilters';
 import {
-  ADMIN_BTN_PRIMARY,
+  AdminFilterBar,
+  DateRangeFilter,
+  FilterGroup,
+  FilterSearch,
+  FilterSegment,
+  FilterSelect
+} from '@/components/admin/common/AdminFilterBar';
+import {
   ADMIN_BTN_OUTLINE,
   ADMIN_CARD,
   ADMIN_TABLE_HEAD,
   ADMIN_TH,
-  ADMIN_TEXT
+  ADMIN_TEXT,
+  ADMIN_COL_TEXT,
+  ADMIN_COL_CHIP,
+  ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 import {
-  Search,
-  RefreshCw,
   Mail,
   Key,
   Ticket,
   Clock,
   CheckCircle2,
   AlertCircle,
-  FileJson,
   Copy,
   Send,
   User as UserIcon
@@ -38,11 +51,55 @@ import {
 import { EMAIL_TYPE_OPTIONS, email_type_label } from '@/lib/emailTypeLabels';
 import { email_log_later_time } from '@/lib/emailLogTimes';
 
+// "Nhật ký email". In this file, in order:
+//   filters (in the address bar: ?q=&status=&type=&recipient_type=&from=&to=), the list, the detail, "Gửi lại".
+// Staff who are not Super Admin see the mails of their branches' orders and staff, and the customer account mails
+// (the server limits the lines).
+
+// ==== CONSTANTS ====
+// The filters with their "show everything" value. Other screens link here with these keys.
+export const EMAIL_LOG_FILTER_DEFAULTS = {
+  q: '',
+  // '' / 'sent' / 'failed' / 'pending'
+  status: '',
+  // an email_type of EMAIL_TYPE_OPTIONS
+  type: '',
+  // '' / 'user' / 'staff'
+  recipient_type: '',
+  // yyyy-mm-dd, Vietnam days, both included
+  from: '',
+  to: ''
+};
+
+const PAGE_SIZE = 20; // rows per page when the address has none
+const PAGE_SIZE_OPTIONS = [20, 50, 100];
+
+// Same words as the status badge of each row
+const STATUS_OPTIONS = [
+  { value: '', label: 'Tất cả' },
+  { value: 'sent', label: 'Đã gửi' },
+  { value: 'failed', label: 'Thất bại' },
+  { value: 'pending', label: 'Đang chờ' }
+];
+
+const TYPE_OPTIONS = [{ value: '', label: 'Mọi loại email' }, ...EMAIL_TYPE_OPTIONS];
+
+const RECIPIENT_OPTIONS = [
+  { value: '', label: 'Mọi người nhận' },
+  { value: 'user', label: 'Khách hàng' },
+  { value: 'staff', label: 'Nhân viên' }
+];
+
+const RESEND_NO_RIGHT_HINT = 'Cần quyền soát vé (xác nhận vé) để gửi lại email vé';
+
 const recipient_type_label = (recipientType?: string | null) =>
   recipientType === 'staff' ? 'Nhân viên' : 'Khách hàng';
 
 // Email status as a standard badge: sent / failed / anything else is still waiting in the queue
 const email_status_key = (emailStatus: string) => (emailStatus === 'sent' || emailStatus === 'failed' ? emailStatus : 'queued');
+
+// Only a failed ticket email of an order can be sent again (the server checks that the order is paid)
+const is_resendable = (log: any) => log?.email_type === 'booking_confirmation' && log?.status === 'failed' && Boolean(log?.booking_id);
 
 // The clipboard can be blocked (no permission, not https), so a failure is reported instead of ignored
 const copy_text = async (text: string, what: string) => {
@@ -53,9 +110,6 @@ const copy_text = async (text: string, what: string) => {
     notify.error('Không sao chép được, hãy chọn và sao chép thủ công');
   }
 };
-
-const FILTER_SELECT_CLASS =
-  'h-10 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-600/20';
 
 const getTypeIcon = (type: string) => {
   switch (type) {
@@ -83,75 +137,101 @@ function InfoBox({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
+// "Gửi lại" on the row of a failed ticket email; greyed out with the reason when the right is missing.
+// The span carries the tooltip because a disabled button gets no mouse events.
+function ResendRowButton({ allowed, onClick }: { allowed: boolean; onClick: () => void }) {
+  const text = allowed ? 'Gửi lại email vé' : RESEND_NO_RIGHT_HINT;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex">
+          <button
+            type="button"
+            aria-label={text}
+            disabled={!allowed}
+            onClick={onClick}
+            className={cn(
+              'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-transparent text-blue-600 transition-colors',
+              'hover:border-blue-200 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent'
+            )}
+          >
+            <Send className="h-4 w-4" />
+          </button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{text}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 export default function EmailLogsContent() {
   const hasPermission = useHasStaffPermission();
+  const isSuperAdmin = useIsSuperAdmin();
+  const list = useListFilters({
+    key: 'email_logs',
+    defaults: EMAIL_LOG_FILTER_DEFAULTS,
+    remember: ['status', 'type', 'recipient_type'],
+    pageSize: PAGE_SIZE
+  });
+  const { filters, setFilter, setFilters, page, pageSize } = list;
   const [data, setData] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [limit] = useState(20);
   const [totalPages, setTotalPages] = useState(0);
-  const [status, setStatus] = useState('all');
-  const [emailType, setEmailType] = useState('all');
-  const [search, setSearch] = useState('');
-  // The search text that is actually applied (set when the form is submitted)
-  const [appliedSearch, setAppliedSearch] = useState('');
   const [loadError, setLoadError] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedLog, setSelectedLog] = useState<any>(null);
   const [isResendConfirmOpen, setIsResendConfirmOpen] = useState(false);
   const [isResending, setIsResending] = useState(false);
+  // Only the answer of the latest request is shown (a slow older one never overwrites it)
+  const pending = useRef<AbortController | null>(null);
 
-  const fetchData = async () => {
+  // The server uses the ticket_check.validate right for "Gửi lại", so the button needs it too
+  const canResendRight = hasPermission('ticket_check', 'validate');
+
+  // ==== LOAD ====
+  const fetchData = useCallback(async () => {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
     try {
       setIsLoading(true);
-      const res = await getEmailLogsApi({
+      const res = await getEmailLogListApi({
         page,
-        limit,
-        status,
-        email_type: emailType,
-        search: appliedSearch
+        limit: pageSize,
+        status: filters.status,
+        email_type: filters.type,
+        search: filters.q,
+        recipient_type: filters.recipient_type,
+        // whole Vietnam days: "Đến 30/11" includes the mails of the 30th
+        from: filters.from ? vnDayBoundIso(filters.from, 'start') : '',
+        to: filters.to ? vnDayBoundIso(filters.to, 'end') : '',
+        signal: controller.signal
       });
+      if (controller.signal.aborted) return;
       setLoadError('');
       setData(res.data);
       setTotal(res.pagination.total);
       setTotalPages(res.pagination.totalPages);
     } catch (err) {
+      if (controller.signal.aborted) return;
       console.error('Failed to fetch email logs:', err);
       setLoadError('Không tải được nhật ký email. Dữ liệu bên dưới có thể đã cũ.');
     } finally {
-      setIsLoading(false);
+      if (!controller.signal.aborted) setIsLoading(false);
     }
-  };
+  }, [page, pageSize, filters]);
 
   useEffect(() => {
     fetchData();
-  }, [page, status, emailType, appliedSearch]);
+    return () => pending.current?.abort();
+  }, [fetchData]);
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    setPage(1);
-    setAppliedSearch(search);
-  };
-
-  // "Bỏ lọc": every filter and the search back to "show everything"
-  const clear_filters = () => {
-    setSearch('');
-    setAppliedSearch('');
-    setStatus('all');
-    setEmailType('all');
-    setPage(1);
-  };
+  const clear_filters = list.clear;
+  // A date range is one filter, whether one or both ends are set
+  const filterCount = [filters.q, filters.status, filters.type, filters.recipient_type, filters.from || filters.to].filter(Boolean).length;
 
   const formatDateTime = (value: string | null) => formatVnDateTime(value);
-
-  // Only a failed confirmation of an order can be sent again (the server checks that the order is paid)
-  // The server uses the ticket_check.validate right for this action, so the button needs it too
-  const canResend = (log: any) =>
-    hasPermission('ticket_check', 'validate') &&
-    log?.email_type === 'booking_confirmation' &&
-    log?.status === 'failed' &&
-    Boolean(log?.booking_id);
 
   const handleResend = async () => {
     if (!selectedLog?.booking_id) return;
@@ -174,107 +254,47 @@ export default function EmailLogsContent() {
     setIsDetailsOpen(true);
   };
 
-  // TOOLBAR
+  const openResendConfirm = (log: any) => {
+    setSelectedLog(log);
+    setIsResendConfirmOpen(true);
+  };
+
+  // ==== FILTER BAR ====
+  // Row 1: search | status (one click shows the failed mails) | type + recipient. Row 2: the dates.
   const renderToolbar = () => (
-    <div className={`${ADMIN_CARD} flex flex-col items-start justify-between gap-4 p-4 xl:flex-row xl:items-center`}>
-      <div className="flex w-full flex-wrap items-center gap-3 xl:w-auto">
-        <form onSubmit={handleSearch} className="flex gap-2">
-          <div className="relative w-[320px]">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm outline-none transition-all focus:bg-white focus:ring-2 focus:ring-blue-600/20"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm theo email người nhận..."
-              aria-label="Tìm theo email người nhận"
-            />
-          </div>
-          <button type="submit" className={`${ADMIN_BTN_PRIMARY} inline-flex shrink-0 items-center gap-2`}>
-            <Search className="h-4 w-4" />
-            {ADMIN_TEXT.search}
-          </button>
-        </form>
-        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Lọc theo trạng thái" className={FILTER_SELECT_CLASS}>
-          <option value="all">Tất cả trạng thái</option>
-          <option value="sent">Đã gửi thành công</option>
-          <option value="failed">Gửi thất bại</option>
-          <option value="pending">Đang chờ xử lý</option>
-        </select>
-        <select
-          value={emailType}
-          onChange={(e) => setEmailType(e.target.value)}
-          aria-label="Lọc theo loại email"
-          className={FILTER_SELECT_CLASS}
-        >
-          <option value="all">Tất cả loại email</option>
-          {EMAIL_TYPE_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <button type="button" onClick={fetchData} className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}>
-        <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-        {ADMIN_TEXT.refresh}
-      </button>
-    </div>
+    <AdminFilterBar
+      summary={`${total} email`}
+      activeCount={filterCount}
+      onClear={clear_filters}
+      secondRow={
+        <DateRangeFilter
+          label="Ngày tạo"
+          from={filters.from}
+          to={filters.to}
+          onChange={(from, to) => setFilters({ from, to })}
+        />
+      }
+    >
+      <FilterSearch
+        value={filters.q}
+        onSearch={(text) => setFilter('q', text)}
+        placeholder="Email người nhận, mã đặt vé, tiêu đề"
+      />
+      <FilterSegment label="Trạng thái gửi" value={filters.status} onChange={(value) => setFilter('status', value)} options={STATUS_OPTIONS} />
+      <FilterGroup>
+        <FilterSelect label="Loại email" value={filters.type} onChange={(value) => setFilter('type', value)} options={TYPE_OPTIONS} />
+        <FilterSelect
+          label="Người nhận"
+          value={filters.recipient_type}
+          onChange={(value) => setFilter('recipient_type', value)}
+          options={RECIPIENT_OPTIONS}
+          widthClass="w-40"
+        />
+      </FilterGroup>
+    </AdminFilterBar>
   );
 
-  // TABLE
-  const renderLogRow = (log: any) => (
-    <TableRow key={log.id} className="border-b border-slate-200 transition-colors hover:bg-slate-50">
-      <TableCell>
-        <div className="flex flex-col gap-1">
-          <span className="flex items-center gap-2 text-sm font-bold text-slate-900">
-            {log.recipient}
-            <span
-              className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
-                log.recipient_type === 'staff' ? 'bg-violet-100 text-violet-700' : 'bg-sky-100 text-sky-700'
-              }`}
-            >
-              {recipient_type_label(log.recipient_type)}
-            </span>
-          </span>
-          <span className="line-clamp-1 text-[11px] italic text-slate-500">{log.subject}</span>
-          {log.booking_code && (
-            <span className="text-[11px] text-blue-600">
-              Mã đặt vé: <CodeText>{log.booking_code}</CodeText>
-            </span>
-          )}
-          {log.status === 'failed' && log.error_message && (
-            <span className="line-clamp-1 text-[11px] text-red-600" title={log.error_message}>
-              Lỗi: {log.error_message}
-            </span>
-          )}
-        </div>
-      </TableCell>
-      <TableCell>
-        <div className="flex items-center gap-2">
-          <div className="rounded-lg bg-slate-100 p-2">{getTypeIcon(log.email_type)}</div>
-          <span className="text-xs font-semibold text-slate-700">{email_type_label(log.email_type)}</span>
-        </div>
-      </TableCell>
-      <TableCell className="text-center">
-        <StatusBadge status={email_status_key(log.status)} />
-      </TableCell>
-      <TableCell>
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-            <Clock size={10} className="text-slate-400" />
-            {formatDateTime(log.created_at)}
-          </div>
-          {renderLaterTime(log)}
-        </div>
-      </TableCell>
-      <TableCell className="pr-4 text-right">
-        <RowActions>
-          <RowActionButton action="view" label="Xem chi tiết email" onClick={() => handleViewDetails(log)} />
-        </RowActions>
-      </TableCell>
-    </TableRow>
-  );
-
+  // ==== TABLE ====
   // "Gửi lúc …" / "Gửi lỗi lúc …" under the creation time, only when it is a different minute
   const renderLaterTime = (log: any) => {
     const later = email_log_later_time(log);
@@ -288,11 +308,67 @@ export default function EmailLogsContent() {
     );
   };
 
+  // The recipient may be a long address: it wraps instead of widening the table
+  const renderRecipientCell = (log: any) => (
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-900">
+        <span className="break-all">{log.recipient}</span>
+        <span
+          className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${
+            log.recipient_type === 'staff' ? 'bg-violet-100 text-violet-700' : 'bg-sky-100 text-sky-700'
+          }`}
+        >
+          {recipient_type_label(log.recipient_type)}
+        </span>
+      </span>
+      <span className="line-clamp-1 text-[11px] italic text-slate-500">{log.subject}</span>
+      {log.booking_code && (
+        <span className="text-[11px] text-blue-600">
+          Mã đặt vé: <CodeText>{log.booking_code}</CodeText>
+        </span>
+      )}
+      {log.status === 'failed' && log.error_message && (
+        <span className="line-clamp-1 text-[11px] text-red-600" title={log.error_message}>
+          Lỗi: {log.error_message}
+        </span>
+      )}
+    </div>
+  );
+
+  const renderLogRow = (log: any) => (
+    <TableRow key={log.id} className="border-b border-slate-200 transition-colors hover:bg-slate-50">
+      <TableCell className={`whitespace-normal ${ADMIN_COL_TEXT}`}>{renderRecipientCell(log)}</TableCell>
+      <TableCell className={ADMIN_COL_TEXT}>
+        <div className="flex items-center gap-2">
+          <div className="rounded-lg bg-slate-100 p-2">{getTypeIcon(log.email_type)}</div>
+          <span className="text-xs font-semibold text-slate-700">{email_type_label(log.email_type)}</span>
+        </div>
+      </TableCell>
+      <TableCell className={ADMIN_COL_CHIP}>
+        <StatusBadge status={email_status_key(log.status)} />
+      </TableCell>
+      <TableCell className={ADMIN_COL_TEXT}>
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold text-slate-600">
+            <Clock size={10} className="text-slate-400" />
+            {formatDateTime(log.created_at)}
+          </div>
+          {renderLaterTime(log)}
+        </div>
+      </TableCell>
+      <TableCell className={`pr-4 ${ADMIN_COL_ACTIONS}`}>
+        <RowActions>
+          {is_resendable(log) && <ResendRowButton allowed={canResendRight} onClick={() => openResendConfirm(log)} />}
+          <RowActionButton action="view" label="Xem chi tiết email" onClick={() => handleViewDetails(log)} />
+        </RowActions>
+      </TableCell>
+    </TableRow>
+  );
+
   const renderTable = () => {
-    if (isLoading) return <TableSkeleton rows={6} />;
+    if (isLoading && data.length === 0) return <TableSkeleton rows={6} />;
     if (data.length === 0) {
-      const isFiltered = status !== 'all' || emailType !== 'all' || Boolean(appliedSearch);
-      return isFiltered ? (
+      return list.isFiltered ? (
         <EmptyState title="Không có email khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
       ) : (
         <EmptyState title="Chưa có email nào" />
@@ -302,19 +378,19 @@ export default function EmailLogsContent() {
       <Table>
         <TableHeader className={ADMIN_TABLE_HEAD}>
           <TableRow className="border-none hover:bg-transparent">
-            <TableHead className={ADMIN_TH}>Người nhận &amp; tiêu đề</TableHead>
-            <TableHead className={ADMIN_TH}>Loại email</TableHead>
-            <TableHead className={`${ADMIN_TH} text-center`}>Trạng thái</TableHead>
-            <TableHead className={ADMIN_TH}>Thời gian</TableHead>
-            <TableHead className={`${ADMIN_TH} pr-4 text-right`}>{ADMIN_TEXT.actionColumn}</TableHead>
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Người nhận &amp; tiêu đề</TableHead>
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Loại email</TableHead>
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Thời gian</TableHead>
+            <TableHead className={`${ADMIN_TH} pr-4 ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>{data.map(renderLogRow)}</TableBody>
+        <TableBody className={cn(isLoading && 'opacity-60 transition-opacity')}>{data.map(renderLogRow)}</TableBody>
       </Table>
     );
   };
 
-  // DETAIL MODAL
+  // ==== DETAIL MODAL ====
   // The sending or failure time beside "Tạo lúc", only when it is a different minute
   const renderDetailLaterTime = () => {
     const later = email_log_later_time(selectedLog);
@@ -396,20 +472,31 @@ export default function EmailLogsContent() {
     );
   };
 
-  const renderResendButton = () =>
-    canResend(selectedLog) ? (
+  // Shown on a failed ticket email; greyed out with the reason when the right is missing
+  const renderResendButton = () => {
+    if (!is_resendable(selectedLog)) return undefined;
+    return (
       <button
         type="button"
         onClick={() => setIsResendConfirmOpen(true)}
-        className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}
+        disabled={!canResendRight}
+        title={canResendRight ? undefined : RESEND_NO_RIGHT_HINT}
+        className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50`}
       >
         <Send size={14} /> Gửi lại
       </button>
-    ) : undefined;
+    );
+  };
+
+  const scopeNote = isSuperAdmin ? '' : ' · email của chi nhánh bạn phụ trách và email tài khoản khách';
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Nhật ký email" description="Mọi email hệ thống đã gửi cho khách hàng và nhân viên" />
+      <PageHeader
+        title="Nhật ký email"
+        description={`Tổng cộng ${total} email${scopeNote}`}
+        actions={<RefreshButton onClick={fetchData} loading={isLoading} />}
+      />
 
       {renderToolbar()}
 
@@ -424,7 +511,15 @@ export default function EmailLogsContent() {
 
       <div className={`${ADMIN_CARD} overflow-hidden`}>{renderTable()}</div>
 
-      <AdminPagination page={page} totalPages={totalPages} onPageChange={setPage} totalLabel={`${total} email`} />
+      <AdminPagination
+        page={page}
+        totalPages={totalPages}
+        onPageChange={list.setPage}
+        totalLabel={`${total} email`}
+        pageSize={pageSize}
+        onPageSizeChange={list.setPageSize}
+        pageSizeOptions={PAGE_SIZE_OPTIONS}
+      />
 
       <AdminDialog
         open={isDetailsOpen}

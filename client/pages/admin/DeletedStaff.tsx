@@ -1,114 +1,210 @@
-import React, { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import AdminLayout from '@/admin/layouts/AdminLayout';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
+import { RefreshButton } from '@/components/admin/common/RefreshButton';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_BTN_PRIMARY, ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_INPUT } from '@/components/admin/common/adminTokens';
+import { useListFilters } from '@/components/admin/common/useListFilters';
+import { AdminFilterBar, FilterSearch } from '@/components/admin/common/AdminFilterBar';
+import { BranchFilterSelect, useBranchOptions } from '@/components/admin/common/BranchFilterSelect';
+import { SortableHead, next_sort, type SortDir } from '@/components/admin/common/SortableHead';
+import {
+  ADMIN_CARD,
+  ADMIN_TABLE_HEAD,
+  ADMIN_TH,
+  ADMIN_COL_TEXT,
+  ADMIN_COL_ACTIONS
+} from '@/components/admin/common/adminTokens';
 import { useNavigate } from 'react-router-dom';
 import { useStaffStore } from '@/store/staffStore';
-import { RefreshCw, ArrowLeft } from 'lucide-react';
-import { buildUrl } from '@/lib/api/http';
+import { ArrowLeft } from 'lucide-react';
+import { request } from '@/lib/api/http';
 import { useHasStaffPermission } from '@/hooks/useStaffPermission';
 import { formatVnDateTime } from '@/lib/format';
+import { roleDisplayName } from './roleConstants';
 
-interface Staff {
+// "Nhân viên đã xóa": the deleted staff of the caller's branches (the server limits them), with "Khôi phục".
+// Filters in the address bar (?q=&branch=&sort=&dir=&page=), the same bar and column sorting as the staff list.
+
+interface DeletedStaff {
   id: number;
   email: string;
   fullname: string;
-  phone?: string;
-  is_active: boolean;
+  phone?: string | null;
   deleted_at: string;
-  role?: string;
-  deleted_by_staff_name?: string;
+  // Stored role names, translated on screen
+  roles?: string[];
+  deleted_by_staff_name?: string | null;
 }
+
+// ==== CONSTANTS ====
+const DELETED_STAFF_FILTER_DEFAULTS = {
+  q: '',
+  // branch id; '' = every branch (of mine)
+  branch: '',
+  // '' = deleted most recently first
+  sort: '',
+  dir: 'desc'
+};
+
+// Column of the screen -> sort key of the server
+const SERVER_SORT: Record<string, string> = { fullname: 'name', deleted_at: 'deleted_at' };
+const SORT_FIRST_DIR: Record<string, SortDir> = { fullname: 'asc', deleted_at: 'desc' };
 
 export default function DeletedStaffPage() {
   const navigate = useNavigate();
   const hasPermission = useHasStaffPermission();
   const staffStore = useStaffStore();
   const [activeTab, setActiveTab] = useState('deleted-staff');
-  const [staff, setStaff] = useState<Staff[]>([]);
-  const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const list = useListFilters({ key: 'deleted_staff', defaults: DELETED_STAFF_FILTER_DEFAULTS, remember: ['branch', 'sort', 'dir'] });
+  const { filters, setFilter, setFilters, page, pageSize } = list;
+  const { branches, loading: branchesLoading, failed: branchesFailed } = useBranchOptions();
+  const [staff, setStaff] = useState<DeletedStaff[]>([]);
   const [total, setTotal] = useState(0);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const [isLoading, setIsLoading] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [localSearchQuery, setLocalSearchQuery] = useState('');
-
-  const handleSearch = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setSearchQuery(localSearchQuery);
-    setPage(1);
-  };
-  const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [restoreTarget, setRestoreTarget] = useState<DeletedStaff | null>(null);
   const [isRestoring, setIsRestoring] = useState(false);
-  const [staffToRestore, setStaffToRestore] = useState<number | null>(null);
-  const [sortField, setSortField] = useState<'fullname' | 'deleted_at'>('deleted_at');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  // Only the answer of the latest request is shown
+  const latest_request = useRef(0);
+  const canRestore = hasPermission('staff', 'restore');
 
-  const fetchDeletedStaff = async () => {
+  // ==== LOAD ====
+  const fetchDeletedStaff = useCallback(async () => {
+    const request_no = latest_request.current + 1;
+    latest_request.current = request_no;
     setIsLoading(true);
     try {
+      const sort_column = filters.sort || 'deleted_at';
       const params = new URLSearchParams({
         page: String(page),
         pageSize: String(pageSize),
-        search: searchQuery,
-        // Sorting is done by the server so it covers every page, not just the 10 rows on screen
-        sort: sortField === 'deleted_at' ? 'deleted_at' : 'name',
-        dir: sortDir
+        search: filters.q,
+        // Sorting is done by the server so it covers every page, not just the rows on screen
+        sort: SERVER_SORT[sort_column] || 'deleted_at',
+        dir: filters.dir
       });
-      const response = await fetch(buildUrl(`/api/admin/deleted/staff?${params}`), { credentials: 'include' });
-      if (!response.ok) throw new Error('request failed');
-      const data = await response.json();
-      const sortedItems = data.items || [];
-      setStaff(sortedItems);
+      if (filters.branch) params.set('branchId', filters.branch);
+      const data = await request<{ items: DeletedStaff[]; total: number }>(`/api/admin/deleted/staff?${params}`);
+      if (request_no !== latest_request.current) return;
+      setStaff(data.items || []);
       setTotal(data.total || 0);
     } catch (error) {
-      notify.error('Không thể tải danh sách nhân viên đã xóa');
+      if (request_no === latest_request.current) notify.error(error, 'Không tải được danh sách nhân viên đã xóa');
     } finally {
-      setIsLoading(false);
+      if (request_no === latest_request.current) setIsLoading(false);
     }
-  };
+  }, [page, pageSize, filters]);
 
   useEffect(() => {
     fetchDeletedStaff();
-  }, [page, searchQuery, sortField, sortDir]);
-
-  const handleRestore = (id: number) => {
-    setStaffToRestore(id);
-    setRestoreDialogOpen(true);
-  };
+  }, [fetchDeletedStaff]);
 
   const handleConfirmRestore = async () => {
-    if (!staffToRestore) return;
+    if (!restoreTarget) return;
     setIsRestoring(true);
     try {
-      const response = await fetch(buildUrl(`/api/admin/staff/${staffToRestore}/restore`), {
-        method: 'POST',
-        credentials: 'include'
-      });
-      const data = await response.json();
-      if (response.ok) {
-        notify.restored('nhân viên');
-        setRestoreDialogOpen(false);
-        fetchDeletedStaff();
-      } else {
-        notify.error(data.message || 'Không thể khôi phục nhân viên');
-      }
+      await request(`/api/admin/staff/${restoreTarget.id}/restore`, { method: 'POST' });
+      notify.restored('nhân viên');
+      setRestoreTarget(null);
+      fetchDeletedStaff();
     } catch (error) {
-      notify.error(error);
+      notify.error(error, 'Không khôi phục được nhân viên');
     } finally {
       setIsRestoring(false);
     }
+  };
+
+  // Sorting is not a filter: "Bỏ lọc" keeps it
+  const filterCount = [filters.q, filters.branch].filter(Boolean).length;
+  const clear_filters = () => setFilters({ q: '', branch: '' });
+
+  const sort_by = (column: string) => {
+    const current = { sort: filters.sort || 'deleted_at', dir: (filters.dir as SortDir) || 'desc' };
+    const next = next_sort(current, column, SORT_FIRST_DIR[column] || 'asc');
+    setFilters({ sort: next.sort === 'deleted_at' && next.dir === 'desc' ? '' : next.sort, dir: next.dir });
+  };
+  const sortState = { sort: filters.sort || 'deleted_at', dir: (filters.dir as SortDir) || 'desc', onSort: sort_by };
+
+  // ==== FILTER BAR ====
+  const renderToolbar = () => (
+    <AdminFilterBar summary={`${total} nhân viên`} activeCount={filterCount} onClear={clear_filters}>
+      <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên, email hoặc số điện thoại" />
+      <BranchFilterSelect
+        value={filters.branch}
+        onChange={(value) => setFilter('branch', value)}
+        branches={branches}
+        loading={branchesLoading}
+        failed={branchesFailed}
+      />
+    </AdminFilterBar>
+  );
+
+  // ==== TABLE ====
+  const renderRow = (row: DeletedStaff) => {
+    const roleNames = (row.roles || []).map(roleDisplayName).join(', ');
+    return (
+      <TableRow key={row.id}>
+        <TableCell className={ADMIN_COL_TEXT}>
+          <div className="max-w-[220px] truncate text-[13px] font-medium text-slate-900" title={row.fullname}>
+            {row.fullname}
+          </div>
+          <div className="max-w-[220px] truncate text-xs text-slate-500" title={row.email}>
+            {row.email}
+          </div>
+        </TableCell>
+        <TableCell className={`whitespace-nowrap tabular-nums ${ADMIN_COL_TEXT}`}>{row.phone || '-'}</TableCell>
+        <TableCell className={ADMIN_COL_TEXT}>
+          <span className="line-clamp-2 block max-w-[200px] whitespace-normal leading-snug" title={roleNames}>
+            {roleNames || '-'}
+          </span>
+        </TableCell>
+        <TableCell className={`text-slate-600 ${ADMIN_COL_TEXT}`}>{row.deleted_by_staff_name || '-'}</TableCell>
+        <TableCell className={`whitespace-nowrap ${ADMIN_COL_TEXT}`}>{formatVnDateTime(row.deleted_at)}</TableCell>
+        <TableCell className={ADMIN_COL_ACTIONS}>
+          <RowActions>
+            <RowActionButton
+              action="restore"
+              label={canRestore ? `Khôi phục ${row.fullname}` : 'Khôi phục: bạn chưa có quyền này'}
+              disabled={!canRestore}
+              onClick={() => setRestoreTarget(row)}
+            />
+          </RowActions>
+        </TableCell>
+      </TableRow>
+    );
+  };
+
+  const renderTable = () => {
+    if (isLoading && staff.length === 0) return <TableSkeleton />;
+    if (staff.length === 0) {
+      return filterCount > 0 ? (
+        <EmptyState title="Không có nhân viên đã xóa khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
+      ) : (
+        <EmptyState title="Chưa có nhân viên nào bị xóa" />
+      );
+    }
+    return (
+      <Table>
+        <TableHeader className={ADMIN_TABLE_HEAD}>
+          <TableRow className="hover:bg-transparent">
+            <SortableHead label="Nhân viên" column="fullname" {...sortState} />
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>SĐT</TableHead>
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Vai trò</TableHead>
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Xóa bởi</TableHead>
+            <SortableHead label="Ngày xóa" column="deleted_at" {...sortState} />
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_ACTIONS}`}>Thao tác</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody className={isLoading ? 'opacity-60 transition-opacity' : undefined}>{staff.map(renderRow)}</TableBody>
+      </Table>
+    );
   };
 
   return (
@@ -121,122 +217,45 @@ export default function DeletedStaffPage() {
         navigate('/login');
       }}
     >
-      <div className="space-y-6">
+      <div className="space-y-4">
         <PageHeader
           title="Nhân viên đã xóa"
+          description={`Tổng cộng ${total} nhân viên đã xóa`}
           leading={
-            <Button variant="ghost" size="icon" onClick={() => navigate('/staff')} className="rounded-full" title="Quay lại">
-              <ArrowLeft className="w-5 h-5" />
+            <Button variant="ghost" size="icon" onClick={() => navigate('/staff')} className="rounded-full" title="Quay lại Tài khoản nhân viên">
+              <ArrowLeft className="h-5 w-5" />
             </Button>
           }
-          actions={
-            <Button onClick={fetchDeletedStaff} variant="outline" className={ADMIN_BTN_OUTLINE}>
-              <RefreshCw className="w-4 h-4 mr-2" />
-              Làm mới
-            </Button>
-          }
+          actions={<RefreshButton onClick={fetchDeletedStaff} loading={isLoading} />}
         />
 
-        <form onSubmit={handleSearch} className="mb-4 flex max-w-md gap-2">
-          <Input
-            placeholder="Tìm kiếm theo email, tên..."
-            value={localSearchQuery}
-            onChange={(e) => setLocalSearchQuery(e.target.value)}
-            className={`flex-1 ${ADMIN_INPUT}`}
-          />
-          <Button type="submit" className={ADMIN_BTN_PRIMARY}>
-            Tìm kiếm
-          </Button>
-        </form>
+        {renderToolbar()}
 
-        <div className={`${ADMIN_CARD} overflow-hidden`}>
-          {isLoading ? (
-            <TableSkeleton />
-          ) : (
-            <Table>
-              <TableHeader className={ADMIN_TABLE_HEAD}>
-                <TableRow>
-                  <TableHead className={ADMIN_TH}>Email</TableHead>
-                  <TableHead
-                    className={`cursor-pointer hover:bg-slate-100 ${ADMIN_TH}`}
-                    onClick={() => {
-                      setSortField('fullname');
-                      setSortDir(sortField === 'fullname' && sortDir === 'asc' ? 'desc' : 'asc');
-                    }}
-                  >
-                    Họ và tên {sortField === 'fullname' && (sortDir === 'asc' ? '↑' : '↓')}
-                  </TableHead>
-                  <TableHead className={ADMIN_TH}>SĐT</TableHead>
-                  <TableHead className={ADMIN_TH}>Vai trò</TableHead>
-                  <TableHead className={ADMIN_TH}>Xóa bởi</TableHead>
-                  <TableHead
-                    className={`cursor-pointer hover:bg-slate-100 ${ADMIN_TH}`}
-                    onClick={() => {
-                      setSortField('deleted_at');
-                      setSortDir(sortField === 'deleted_at' && sortDir === 'asc' ? 'desc' : 'asc');
-                    }}
-                  >
-                    Ngày xóa {sortField === 'deleted_at' && (sortDir === 'asc' ? '↑' : '↓')}
-                  </TableHead>
-                  <TableHead className={`text-right ${ADMIN_TH}`}>Thao tác</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {staff.map((s) => (
-                  <TableRow key={s.id}>
-                    <TableCell className="font-medium">{s.email}</TableCell>
-                    <TableCell>{s.fullname}</TableCell>
-                    <TableCell>{s.phone || '-'}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{s.role || '-'}</Badge>
-                    </TableCell>
-                    <TableCell className="text-gray-600">{s.deleted_by_staff_name || '-'}</TableCell>
-                    <TableCell>{formatVnDateTime(s.deleted_at)}</TableCell>
-                    <TableCell className="text-right">
-                      {hasPermission('staff', 'restore') && (
-                        <RowActions>
-                          <RowActionButton action="restore" onClick={() => handleRestore(s.id)} />
-                        </RowActions>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {staff.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={7} className="p-0">
-                      {searchQuery ? (
-                        <EmptyState
-                          title="Không có nhân viên đã xóa khớp tìm kiếm"
-                          action={
-                            <ClearFiltersButton
-                              onClick={() => {
-                                setLocalSearchQuery('');
-                                setSearchQuery('');
-                                setPage(1);
-                              }}
-                            />
-                          }
-                        />
-                      ) : (
-                        <EmptyState title="Chưa có nhân viên nào bị xóa" />
-                      )}
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          )}
-        </div>
+        <div className={`${ADMIN_CARD} overflow-hidden`}>{renderTable()}</div>
 
-        <AdminPagination page={page} totalPages={totalPages} onPageChange={setPage} totalLabel={`${total} nhân viên`} />
+        <AdminPagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={list.setPage}
+          totalLabel={`${total} nhân viên`}
+          pageSize={pageSize}
+          onPageSizeChange={list.setPageSize}
+        />
       </div>
 
       <ConfirmDialog
-        open={restoreDialogOpen}
-        onOpenChange={setRestoreDialogOpen}
+        open={Boolean(restoreTarget)}
+        onOpenChange={(open) => {
+          if (!open && !isRestoring) setRestoreTarget(null);
+        }}
         variant="restore"
         title="Khôi phục nhân viên"
-        description="Bạn có chắc chắn muốn khôi phục nhân viên này?"
+        description={
+          <>
+            Khôi phục nhân viên <strong>{restoreTarget?.fullname}</strong> ({restoreTarget?.email})? Tài khoản hoạt động trở lại, giữ vai trò và
+            chi nhánh như trước khi xóa.
+          </>
+        }
         busy={isRestoring}
         onConfirm={handleConfirmRestore}
       />

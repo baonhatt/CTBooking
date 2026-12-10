@@ -40,7 +40,8 @@ function metrics(headers: Record<string, string>) {
   return dashboardRouter.request('/api/admin/dashboard/metrics?year=2026', { method: 'GET', headers }, env, executionContext);
 }
 
-const canViewRevenueSentToImpl = () => (getDashboardMetricsImpl as any).mock.calls[0][5];
+// getDashboardMetricsImpl(db, tables, period, branchIds, options)
+const canViewRevenueSentToImpl = () => (getDashboardMetricsImpl as any).mock.calls[0][4];
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -70,6 +71,37 @@ describe('GET /api/admin/dashboard/metrics: who gets the money fields', () => {
   it('staff with no permissions do not', async () => {
     await metrics({});
     expect(canViewRevenueSentToImpl()).toEqual({ canViewRevenue: false });
+  });
+});
+
+describe('GET /api/admin/dashboard/metrics: the period and the branch', () => {
+  function metricsAt(query: string, headers: Record<string, string> = { 'x-test-super': '1' }) {
+    return dashboardRouter.request('/api/admin/dashboard/metrics' + query, { method: 'GET', headers }, env, executionContext);
+  }
+  const callOfMetrics = () => (getDashboardMetricsImpl as any).mock.calls[0];
+
+  it('passes the same mode and value as the revenue series takes', async () => {
+    await metricsAt('?mode=day&date=2026-12-05');
+    expect(callOfMetrics()[2]).toMatchObject({ mode: 'day', date: '2026-12-05' });
+    vi.clearAllMocks();
+    await metricsAt('?mode=month&month=2026-11');
+    expect(callOfMetrics()[2]).toMatchObject({ mode: 'month', month: '2026-11' });
+    vi.clearAllMocks();
+    await metricsAt('?mode=year&year=2025');
+    expect(callOfMetrics()[2]).toMatchObject({ mode: 'year', year: 2025 });
+  });
+
+  it('drops a year that is not a number (the current year is used then)', async () => {
+    await metricsAt('?mode=year&year=abc');
+    expect(callOfMetrics()[2].year).toBeUndefined();
+  });
+
+  it('keeps the picked branch inside the staff branches', async () => {
+    await metricsAt('?mode=month&branch_id=2', { 'x-test-permissions': 'dashboard:view' });
+    expect(callOfMetrics()[3]).toEqual([]);
+    vi.clearAllMocks();
+    await metricsAt('?mode=month&branch_id=2');
+    expect(callOfMetrics()[3]).toEqual([2]);
   });
 });
 

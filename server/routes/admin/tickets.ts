@@ -114,6 +114,26 @@ async function ordersOfPackage(anyDb: any, packageId: number): Promise<number> {
 }
 
 /**
+ * SQL: the package of the outer query sells this movie, by the rule of the movie detail's "Gói vé áp dụng"
+ * (movies.ts packagesSellingMovie): a movie package that selects the movie, or a movie package for every movie at the
+ * branch that is sold at one of the movie's branches (or where the package or the movie is for every branch).
+ * Plain table names in the sub-selects, as in catalog-scope linkNames.
+ */
+function sqlPackageSellsMovie(movieId: number) {
+  const packages = schema.ticket_packages;
+  const isMoviePackage = sql`(${packages.type} IS NULL OR ${packages.type} != 'vr')`;
+  const sharesBranch = sql`(${packages.all_branches} = 1
+    OR EXISTS (SELECT 1 FROM "movies" WHERE "movies"."id" = ${movieId} AND "movies"."all_branches" = 1)
+    OR EXISTS (SELECT 1 FROM "package_branches" JOIN "movie_branches" ON "movie_branches"."branch_id" = "package_branches"."branch_id"
+      WHERE "package_branches"."package_id" = ${packages.id} AND "movie_branches"."movie_id" = ${movieId}))`;
+  const selectsMovie = sql`EXISTS (SELECT 1 FROM "package_movies"
+    WHERE "package_movies"."package_id" = ${packages.id} AND "package_movies"."movie_id" = ${movieId})`;
+  // An old row without movie_scope reads as 'selected' (readMovieScope)
+  const scope = sql`COALESCE(${packages.movie_scope}, 'selected')`;
+  return sql`(${isMoviePackage} AND ((${scope} = 'all_at_branch' AND ${sharesBranch}) OR (${scope} != 'all_at_branch' AND ${selectsMovie})))`;
+}
+
+/**
  * Lấy danh sách các gói vé có phân trang và tìm kiếm
  * @param anyDb Kết nối database
  * @param tables Danh sách các bảng cần sử dụng
@@ -128,19 +148,25 @@ export async function listTicketPackagesImpl(
     pageSize: number;
     q: string;
     includeInactive?: boolean;
+    // 'active' / 'inactive' / 'all'; when given it wins over includeInactive (kept for older callers)
+    status?: 'all' | 'active' | 'inactive';
     branch_id?: number;
+    // Only the movie packages that sell this movie (same rule as the movie detail's "Gói vé áp dụng")
+    movie_id?: number | null;
     restrictToBranchIds?: number[] | null;
     type?: 'all' | 'movie' | 'vr';
     sort?: string;
     dir?: string;
   }
 ) {
-  const { page, pageSize, q, includeInactive = false, branch_id, restrictToBranchIds = null, type = 'all', sort, dir } = args;
+  const { page, pageSize, includeInactive = false, branch_id, movie_id = null, restrictToBranchIds = null, type = 'all', sort, dir } = args;
+  const q = String(args.q || '').trim();
+  const status = args.status ?? (includeInactive ? 'all' : 'active');
 
   // 1. Xây dựng điều kiện where
-  let whereCondition = includeInactive
-    ? isNull(tables.ticket_packages.deleted_at)
-    : and(eq(tables.ticket_packages.is_active, true), isNull(tables.ticket_packages.deleted_at));
+  let whereCondition: any = isNull(tables.ticket_packages.deleted_at);
+  if (status === 'active') whereCondition = and(whereCondition, eq(tables.ticket_packages.is_active, true));
+  if (status === 'inactive') whereCondition = and(whereCondition, eq(tables.ticket_packages.is_active, false));
 
   // Type filter
   if (type === 'movie') {
@@ -153,8 +179,10 @@ export async function listTicketPackagesImpl(
 
   if (q) {
     const lowerSearch = q.toLowerCase();
+    // "Tên hoặc mã gói": the code too, so staff find a package by the code printed on an order
     const searchCondition = or(
       sql`LOWER(${tables.ticket_packages.name}) LIKE ${`%${lowerSearch}%`}`,
+      sql`LOWER(${tables.ticket_packages.code}) LIKE ${`%${lowerSearch}%`}`,
       sql`LOWER(${tables.ticket_packages.description}) LIKE ${`%${lowerSearch}%`}`,
       sql`LOWER(${tables.ticket_packages.type}) LIKE ${`%${lowerSearch}%`}`
     );
@@ -165,12 +193,19 @@ export async function listTicketPackagesImpl(
     const branchFilter = sqlServesBranch('package', branch_id);
     whereCondition = whereCondition ? and(whereCondition, branchFilter) : branchFilter;
   }
+  if (movie_id) {
+    whereCondition = and(whereCondition, sqlPackageSellsMovie(movie_id));
+  }
   if (restrictToBranchIds) {
     const staffFilter = sqlInStaffBranches('package', restrictToBranchIds);
     whereCondition = whereCondition ? and(whereCondition, staffFilter) : staffFilter;
   }
-  // Determine order by
-  let orderByClause = [asc(tables.ticket_packages.display_order), desc(tables.ticket_packages.id)];
+  // No sort chosen: the order customers see the packages in (catalog-scope packagesAtBranch)
+  let orderByClause = [
+    asc(tables.ticket_packages.display_order),
+    asc(tables.ticket_packages.price),
+    asc(tables.ticket_packages.id)
+  ];
   if (sort) {
     const directionFn = dir === 'asc' ? asc : desc;
     switch (sort) {
@@ -702,8 +737,10 @@ export async function listDeletedTicketPackagesImpl(
   const { page = 1, pageSize = 10, search = '', sort, dir, branch_id, restrictToBranchIds = null } = options;
 
   const conditions = [];
-  if (search) {
-    conditions.push(like(ticket_packages.name, `%${search}%`));
+  // "Tên hoặc mã gói", spaces around the text ignored
+  const searchText = String(search || '').trim();
+  if (searchText) {
+    conditions.push(or(like(ticket_packages.name, `%${searchText}%`), like(ticket_packages.code, `%${searchText}%`)));
   }
   if (branch_id) {
     conditions.push(sqlServesBranch('package', branch_id));

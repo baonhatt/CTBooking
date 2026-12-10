@@ -107,6 +107,28 @@ describe('GET /api/admin/transactions/export', () => {
     });
   });
 
+  it('passes the newer filters too, so the file holds what the screen lists (date field, ticket state, combo, trimmed search)', async () => {
+    fakeList(1);
+
+    await get('/api/admin/transactions/export?status=cancelled&booking_type=combo&date_field=paid&use_state=expiring&searchText=%20CS12%20');
+
+    expect((listTransactionsImpl as any).mock.calls[0][2]).toMatchObject({
+      status: 'cancelled',
+      booking_type: 'combo',
+      date_field: 'paid',
+      use_state: 'expiring',
+      searchText: 'CS12'
+    });
+  });
+
+  it('list and export drop unknown values of the choice filters', async () => {
+    fakeList(1);
+
+    await get('/api/admin/transactions?booking_type=toys&date_field=x&use_state=y');
+
+    expect((listTransactionsImpl as any).mock.calls[0][2]).toMatchObject({ booking_type: 'all', date_field: '', use_state: '' });
+  });
+
   it('gives the Super Admin no branch limit', async () => {
     fakeList(1);
     await get('/api/admin/transactions/export');

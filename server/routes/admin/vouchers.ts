@@ -77,8 +77,11 @@ export function formatVoucherDescription(
   return cleanNote || null;
 }
 
-/** Status filters of the voucher list (expired, not started yet, quota used up, quota nearly used up). */
-export const VOUCHER_STATUS_FILTERS = ['expired', 'upcoming', 'out_of_quota', 'low_quota'];
+/**
+ * Status filters of the voucher list ("Tình trạng"): switched on / off, not started yet, expired, quota nearly used up,
+ * quota used up, and "usable" (a customer can use it now: switched on, started, not expired, uses left).
+ */
+export const VOUCHER_STATUS_FILTERS = ['active', 'inactive', 'upcoming', 'expired', 'low_quota', 'out_of_quota', 'usable'];
 
 /** A voucher counts as "nearly out" when this share of its quota is used (and some is still left). */
 const LOW_QUOTA_SHARE = 0.9;
@@ -107,6 +110,18 @@ export function voucherStatusCondition(vouchers: any, status?: string) {
   }
   if (status === 'low_quota') {
     return sql`(${vouchers.usage_limit} IS NOT NULL AND ${vouchers.usage_limit} > 0 AND ${vouchers.used_count} < ${vouchers.usage_limit} AND ${vouchers.used_count} >= ${vouchers.usage_limit} * ${LOW_QUOTA_SHARE})`;
+  }
+  // The on / off switch of the "Trạng thái" column, as a status (it used to be a separate switch above the list)
+  if (status === 'active') return eq(vouchers.is_active, true);
+  if (status === 'inactive') return eq(vouchers.is_active, false);
+  if (status === 'usable') {
+    // The opposite of each reason a customer is refused: off, not started, expired, no use left
+    return and(
+      eq(vouchers.is_active, true),
+      sql`(${vouchers.valid_from} IS NULL OR datetime(${vouchers.valid_from}) <= datetime('now'))`,
+      sql`(${vouchers.valid_until} IS NULL OR datetime(${vouchers.valid_until}) >= datetime('now'))`,
+      sql`(${vouchers.usage_limit} IS NULL OR ${vouchers.used_count} < ${vouchers.usage_limit})`
+    );
   }
   return null;
 }
@@ -183,7 +198,9 @@ export async function listVouchersImpl(
     restrictToBranchIds?: number[] | null;
   }
 ) {
-  const { page, pageSize, q, scope, is_active, sale_staff_id, status, sort_by, sort_dir, branch_id, restrictToBranchIds = null } = args;
+  const { page, pageSize, scope, is_active, sale_staff_id, status, sort_by, sort_dir, branch_id, restrictToBranchIds = null } = args;
+  // Spaces around a pasted code never hide the voucher
+  const q = String(args.q || '').trim();
   const conditions = [] as any[];
   conditions.push(isNull(tables.vouchers.deleted_at));
 
@@ -208,7 +225,12 @@ export async function listVouchersImpl(
   const branchCondition = voucherBranchCondition(tables.vouchers, branch_id);
   if (branchCondition) conditions.push(branchCondition);
 
-  if (sale_staff_id && sale_staff_id !== 'all') {
+  if (sale_staff_id === 'none') {
+    // "Voucher chung": no Sale in the description (missing, null or 0, the same as parseVoucherDescription reads it)
+    conditions.push(
+      sql`COALESCE(CASE WHEN json_valid(${tables.vouchers.description}) THEN CAST(json_extract(${tables.vouchers.description}, '$.sale_staff_id') AS INTEGER) END, 0) = 0`
+    );
+  } else if (sale_staff_id && sale_staff_id !== 'all') {
     const targetStaffId = Number(sale_staff_id);
     // The Sale is a field of the JSON in description (parseVoucherDescription). Read it as a number, so Sale 1 never
     // matches 10 or 11; a description that is plain text (not JSON) has no Sale
@@ -316,7 +338,8 @@ export async function listDeletedVouchersImpl(
   } = {}
 ) {
   const { vouchers } = tables;
-  const { page = 1, pageSize = 10, search = '', scope, is_active, branch_id, restrictToBranchIds = null } = options;
+  const { page = 1, pageSize = 10, scope, is_active, branch_id, restrictToBranchIds = null } = options;
+  const search = String(options.search || '').trim();
   const conditions = [] as any[];
   if (search) {
     const lowerQ = search.toLowerCase();

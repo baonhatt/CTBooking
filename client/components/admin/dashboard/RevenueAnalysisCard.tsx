@@ -2,15 +2,16 @@ import React from 'react';
 import { TrendingUp } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/admin/common/EmptyState';
-import { VnDateInput, VnMonthInput } from '@/components/admin/common/VnDateInput';
 import { BranchName } from '@/components/admin/BranchName';
 import { formatVnd } from '@/lib/format';
-import type { RevenueSeries, RevenueSeriesMode } from '@/lib/api';
+import type { RevenueSeries, RevenueSeriesMode } from '@/lib/api/dashboard';
 import { ChangeText, dayRangeLabel } from './revenueChange';
+import { DashboardCard, DASHBOARD_LABEL } from './DashboardCard';
 
 // ============================================================
-// DASHBOARD: "PHÂN TÍCH DOANH THU"
-//   In this file, in order: constants, the period picker, the totals, the bars, the split per branch, the card.
+// DASHBOARD: "DOANH THU"
+//   In this file, in order: constants, labels, the totals, the bars, the split per branch, the card.
+//   The period comes from the "Kỳ xem" at the top of the page; the card has no picker of its own.
 //   Ngày  = the 14 days up to the chosen day (the chosen day dark blue)
 //   Tháng = each day of the month; grey bars = the same day of the month before
 //   Năm   = each month; grey bars = the same month of the year before
@@ -22,26 +23,8 @@ const CHART_HEIGHT_CLASS = 'h-44';
 /** Month view: the day numbers written under the bars (the last day is always written) */
 const MONTH_LABEL_DAYS = [1, 5, 10, 15, 20, 25];
 
-const MODE_BUTTONS: Array<{ mode: RevenueSeriesMode; label: string }> = [
-  { mode: 'day', label: 'Ngày' },
-  { mode: 'month', label: 'Tháng' },
-  { mode: 'year', label: 'Năm' }
-];
-
-const PICKER_INPUT_CLASS =
-  'h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-500/20';
-
 type RevenueAnalysisCardProps = {
   canViewRevenue: boolean;
-  mode: RevenueSeriesMode;
-  onModeChange: (mode: RevenueSeriesMode) => void;
-  day: string;
-  onDayChange: (day: string) => void;
-  month: string;
-  onMonthChange: (month: string) => void;
-  year: number;
-  onYearChange: (year: number) => void;
-  yearOptions: number[];
   series: RevenueSeries | null;
   isLoading: boolean;
   /** Every branch is selected: the split per branch is shown under the bars */
@@ -88,61 +71,12 @@ function legendNames(series: RevenueSeries) {
   return { current: 'Doanh thu theo ngày', previous: null };
 }
 
-/* ---------- Period picker ---------- */
-
-function PeriodPicker(props: RevenueAnalysisCardProps) {
-  const { mode, day, onDayChange, month, onMonthChange, year, onYearChange, yearOptions } = props;
-  if (mode === 'day') {
-    return <VnDateInput value={day} onChange={(value) => value && onDayChange(value)} aria-label="Chọn ngày" inputClassName={PICKER_INPUT_CLASS} />;
-  }
-  if (mode === 'month') {
-    return (
-      <VnMonthInput value={month} onChange={(value) => value && onMonthChange(value)} aria-label="Chọn tháng" inputClassName={PICKER_INPUT_CLASS} />
-    );
-  }
-  return (
-    <select
-      value={year}
-      onChange={(event) => onYearChange(Number(event.target.value))}
-      aria-label="Chọn năm"
-      className={`${PICKER_INPUT_CLASS} cursor-pointer`}
-    >
-      {yearOptions.map((option) => (
-        <option key={option} value={option}>
-          Năm {option}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-function ModeTabs({ mode, onModeChange }: { mode: RevenueSeriesMode; onModeChange: (mode: RevenueSeriesMode) => void }) {
-  return (
-    <div className="flex items-center rounded-xl bg-slate-100/80 p-1" role="tablist" aria-label="Xem doanh thu theo">
-      {MODE_BUTTONS.map((button) => (
-        <button
-          key={button.mode}
-          type="button"
-          role="tab"
-          aria-selected={mode === button.mode}
-          onClick={() => onModeChange(button.mode)}
-          className={`whitespace-nowrap rounded-lg px-4 py-1.5 text-xs font-bold transition-colors ${
-            mode === button.mode ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'
-          }`}
-        >
-          {button.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /* ---------- Totals ---------- */
 
 function TotalsRow({ series }: { series: RevenueSeries }) {
   return (
     <div>
-      <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{periodTitle(series)}</p>
+      <p className={DASHBOARD_LABEL}>{periodTitle(series)}</p>
       <div className="mt-1 flex flex-wrap items-end gap-x-4 gap-y-2">
         <p className="whitespace-nowrap text-3xl font-bold tabular-nums text-slate-900">{formatVnd(series.total)}</p>
         <div className="flex flex-wrap items-center gap-1.5 pb-1 text-xs">
@@ -231,7 +165,7 @@ function RevenueBars({ series }: { series: RevenueSeries }) {
           </span>
         ))}
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
         <span className="flex items-center gap-1.5">
           <i className="inline-block h-2.5 w-2.5 rounded-sm bg-blue-500" />
           {legend.current}
@@ -255,7 +189,7 @@ function BranchSplit({ series }: { series: RevenueSeries }) {
   const max = Math.max(1, ...rows.map((row) => row.revenue));
   return (
     <div className="mt-5 border-t border-slate-100 pt-4">
-      <p className="mb-3 text-[11px] font-bold uppercase tracking-wide text-slate-500">Doanh thu theo chi nhánh</p>
+      <p className={`mb-3 ${DASHBOARD_LABEL}`}>Doanh thu theo chi nhánh</p>
       {rows.length === 0 ? (
         <p className="text-sm text-slate-400">Chưa có doanh thu trong kỳ này</p>
       ) : (
@@ -269,7 +203,7 @@ function BranchSplit({ series }: { series: RevenueSeries }) {
               <div className="mt-1 h-2 rounded-full bg-slate-100">
                 <div className="h-2 rounded-full bg-blue-500" style={{ width: `${(row.revenue / max) * 100}%` }} />
               </div>
-              <p className="mt-0.5 text-[11px] text-slate-400">
+              <p className="mt-0.5 text-xs text-slate-400">
                 {series.total > 0 ? `${Math.round((row.revenue / series.total) * 100)}% · ` : ''}
                 {row.orders} đơn
               </p>
@@ -283,44 +217,30 @@ function BranchSplit({ series }: { series: RevenueSeries }) {
 
 /* ---------- The card ---------- */
 
-export function RevenueAnalysisCard(props: RevenueAnalysisCardProps) {
-  const { canViewRevenue, mode, onModeChange, series, isLoading, showBranchSplit } = props;
+export function RevenueAnalysisCard({ canViewRevenue, series, isLoading, showBranchSplit }: RevenueAnalysisCardProps) {
   return (
-    <section className="relative rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2.5 whitespace-nowrap text-lg font-bold text-slate-900">
-          <span className="rounded-lg bg-blue-50 p-2 text-blue-600">
-            <TrendingUp size={18} />
-          </span>
-          Phân tích doanh thu
-        </h2>
-        {canViewRevenue && (
-          <div className="flex flex-wrap items-center gap-2">
-            <ModeTabs mode={mode} onModeChange={onModeChange} />
-            <PeriodPicker {...props} />
-          </div>
-        )}
-      </div>
-
+    <DashboardCard
+      title="Doanh thu"
+      info="Tính theo lúc khách trả tiền. Cột xám là kỳ trước (cùng ngày của tháng trước, hoặc cùng tháng của năm trước)."
+      isRefreshing={isLoading && !!series}
+    >
       {!canViewRevenue ? (
         <div className="py-10">
           <EmptyState title="Không có quyền xem doanh thu" icon={<TrendingUp className="h-6 w-6" />} />
         </div>
       ) : !series ? (
-        <div className="mt-5 space-y-3">
+        <div className="space-y-3">
           <Skeleton className="h-4 w-32" />
           <Skeleton className="h-9 w-56" />
           <Skeleton className="h-44 w-full" />
         </div>
       ) : (
-        <div className={isLoading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-          <div className="mt-4">
-            <TotalsRow series={series} />
-          </div>
+        <>
+          <TotalsRow series={series} />
           <RevenueBars series={series} />
           {showBranchSplit && <BranchSplit series={series} />}
-        </div>
+        </>
       )}
-    </section>
+    </DashboardCard>
   );
 }

@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
-import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
-import { Search, RefreshCw, Trash2, Plus } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useHasStaffPermission, useIsSuperAdmin } from '@/hooks/useStaffPermission';
+import { MoreHorizontal, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import { request } from '@/lib/api/http';
 import AdminLayout from '@/admin/layouts/AdminLayout';
 import { useStaffStore } from '@/store/staffStore';
@@ -20,15 +21,29 @@ import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState'
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { FormField } from '@/components/admin/common/FormField';
 import { notify } from '@/components/admin/common/notify';
+import { AdminFilterBar, FilterSearch, FilterSegment } from '@/components/admin/common/AdminFilterBar';
+import { SortableHead, next_sort, type SortDir } from '@/components/admin/common/SortableHead';
+import { RefreshButton } from '@/components/admin/common/RefreshButton';
+import { useListFilters } from '@/components/admin/common/useListFilters';
 import {
   ADMIN_BTN_PRIMARY,
   ADMIN_BTN_OUTLINE,
   ADMIN_CARD,
   ADMIN_TABLE_HEAD,
   ADMIN_TH,
-  ADMIN_INPUT
+  ADMIN_INPUT,
+  ADMIN_COL_NUM,
+  ADMIN_COL_TEXT,
+  ADMIN_COL_CHIP,
+  ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 import { roleDisplayName, permissionLabel, roleLevelLabel, TOTAL_APPLICABLE_PERMISSIONS } from './roleConstants';
+
+// The roles list. There are only a few roles, so all of them are read at once (pageSize 100) and searched, filtered
+// and sorted here: the search then also finds a default role by its Vietnamese name ("Quản lý rạp" = manager),
+// which the server only knows by its stored English name.
+//
+// In this file, in order: filters and helpers, the page (toolbar, table, create / seed / delete dialogs), the seed preview.
 
 interface Role {
   id: number;
@@ -43,30 +58,103 @@ interface Role {
   updatedAt?: string;
 }
 
+// ==================== FILTERS ====================
+
+// The filters of the roles list with their "show everything" value; they live in the address bar
+const ROLE_FILTER_DEFAULTS = {
+  q: '',
+  // '' / 'system' (Mặc định) / 'custom' (Tùy chỉnh)
+  type: '',
+  // Column title clicked last; '' = the server order (highest level first)
+  sort: '',
+  dir: 'asc'
+};
+
+const TYPE_OPTIONS = [
+  { value: '', label: 'Tất cả' },
+  { value: 'system', label: 'Mặc định' },
+  { value: 'custom', label: 'Tùy chỉnh' }
+];
+
+// The first click on a number or date column shows the largest / newest first
+const SORT_FIRST_DIR: Record<string, SortDir> = {
+  name: 'asc',
+  staffCount: 'desc',
+  permissionCount: 'desc',
+  createdAt: 'desc'
+};
+
+/** Lower case without Vietnamese accents, so "quan ly" finds "Quản lý rạp" */
+function plain_text(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim();
+}
+
+/** The Vietnamese name, the stored name and the description of a role, for the search */
+function role_search_text(role: Role): string {
+  return plain_text(`${roleDisplayName(role.name)} ${role.name} ${role.description || ''}`);
+}
+
+function sort_value(role: Role, column: string): string | number {
+  if (column === 'name') return plain_text(roleDisplayName(role.name));
+  if (column === 'staffCount') return role.staffCount || 0;
+  if (column === 'permissionCount') return role.permissionCount || 0;
+  return role.createdAt || '';
+}
+
+/** The roles that match the filters, in the order of the clicked column (the server order when none) */
+function filter_roles(roles: Role[], filters: typeof ROLE_FILTER_DEFAULTS): Role[] {
+  const words = plain_text(filters.q).split(/\s+/).filter(Boolean);
+  const matching = roles.filter((role) => {
+    if (filters.type === 'system' && !role.isSystem) return false;
+    if (filters.type === 'custom' && role.isSystem) return false;
+    if (words.length === 0) return true;
+    const haystack = role_search_text(role);
+    return words.every((word) => haystack.includes(word));
+  });
+  if (!filters.sort) return matching;
+  const direction = filters.dir === 'desc' ? -1 : 1;
+  return [...matching].sort((left, right) => {
+    const left_value = sort_value(left, filters.sort);
+    const right_value = sort_value(right, filters.sort);
+    if (left_value < right_value) return -direction;
+    if (left_value > right_value) return direction;
+    return 0;
+  });
+}
+
+// Why the delete button of a role is greyed out, or '' when it can be deleted
+function delete_block_reason(role: Role, can_delete: boolean): string {
+  if (!can_delete) return 'Chỉ siêu quản trị được xóa vai trò';
+  if (role.isSystem) return 'Không xóa được vai trò mặc định';
+  if ((role.staffCount || 0) > 0) return `Đang giao cho ${role.staffCount} nhân viên: gỡ vai trò khỏi họ trước khi xóa`;
+  return '';
+}
+
+// ==================== PAGE ====================
+
 export default function RolesPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const staff = useStaffStore((state) => state.staff);
   const clearStaff = useStaffStore((state) => state.clearStaff);
-  const permissions = useStaffPermissions();
+  const hasPermission = useHasStaffPermission();
   const isSuperAdmin = useIsSuperAdmin();
+  // The server lets only the Super Admin create, edit and delete roles, so the buttons say the same
+  const canCreate = isSuperAdmin && hasPermission('roles', 'create');
+  const canEdit = isSuperAdmin && hasPermission('roles', 'edit');
+  const canDelete = isSuperAdmin && hasPermission('roles', 'delete');
 
-  const hasPermission = (module: string, action: string) => {
-    if (isSuperAdmin) return true;
-    return permissions.some((p) => p.module === module && p.action === action);
-  };
+  const list = useListFilters({ key: 'roles', defaults: ROLE_FILTER_DEFAULTS, remember: ['type', 'sort', 'dir'] });
+  const { filters, setFilter, setFilters } = list;
 
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [roleToDelete, setRoleToDelete] = useState<Role | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [localSearchQuery, setLocalSearchQuery] = useState('');
-
-  const handleSearchRole = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setSearchQuery(localSearchQuery);
-  };
-  const [showSystemOnly, setShowSystemOnly] = useState(false);
 
   // Form state for create
   const [formData, setFormData] = useState({
@@ -75,16 +163,14 @@ export default function RolesPage() {
     level: '0'
   });
 
-  // Fetch roles
-  const { data: rolesData, isFetching: rolesLoading } = useQuery({
-    queryKey: ['roles', searchQuery, showSystemOnly],
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      params.set('pageSize', '100');
-      if (searchQuery) params.set('q', searchQuery);
-      if (showSystemOnly) params.set('isSystem', 'true');
-      return request(`/api/admin/roles?${params.toString()}`);
-    }
+  // Every role at once; the filters work on this list
+  const {
+    data: rolesData,
+    isFetching: rolesLoading,
+    refetch: refetchRoles
+  } = useQuery({
+    queryKey: ['roles', 'all'],
+    queryFn: async () => request(`/api/admin/roles?pageSize=100`)
   });
 
   // Create role mutation
@@ -95,7 +181,7 @@ export default function RolesPage() {
         body: JSON.stringify(data)
       });
     },
-    onSuccess: (data: any) => {
+    onSuccess: () => {
       notify.created('vai trò');
       setIsCreateDialogOpen(false);
       resetForm();
@@ -115,7 +201,6 @@ export default function RolesPage() {
     },
     onSuccess: () => {
       notify.deleted('vai trò');
-      setIsDeleteDialogOpen(false);
       setRoleToDelete(null);
       queryClient.invalidateQueries({ queryKey: ['roles'] });
     },
@@ -188,8 +273,159 @@ export default function RolesPage() {
     navigate('/login');
   };
 
-  const roles = (rolesData as any)?.items || [];
+  const allRoles: Role[] = (rolesData as any)?.items || [];
+  const roles = useMemo(() => filter_roles(allRoles, filters), [allRoles, filters]);
   const isCreateDirty = formData.name.trim() !== '' || formData.description.trim() !== '' || formData.level !== '0';
+
+  // Sorting is not a filter: "Bỏ lọc" keeps it
+  const filterCount = [filters.q, filters.type].filter(Boolean).length;
+  const clearFilters = () => setFilters({ q: '', type: '' });
+  const sortBy = (column: string) => {
+    const next = next_sort({ sort: filters.sort, dir: (filters.dir as SortDir) || 'asc' }, column, SORT_FIRST_DIR[column] || 'asc');
+    setFilters({ sort: next.sort, dir: next.dir });
+  };
+  const sortState = { sort: filters.sort, dir: (filters.dir as SortDir) || 'asc', onSort: sortBy };
+
+  // PAGE BUTTONS: Làm mới, Vai trò đã xóa, Thêm vai trò, then the rarely used actions in "⋯"
+  const renderPageActions = () => (
+    <>
+      <RefreshButton onClick={() => refetchRoles()} loading={rolesLoading} />
+      {hasPermission('roles', 'view_deleted') && (
+        <Button variant="outline" onClick={() => navigate('/deleted/roles')} className={`${ADMIN_BTN_OUTLINE} gap-2`}>
+          <Trash2 className="h-4 w-4" />
+          Vai trò đã xóa
+        </Button>
+      )}
+      {canCreate && (
+        <Button
+          onClick={() => {
+            resetForm();
+            setIsCreateDialogOpen(true);
+          }}
+          className={`${ADMIN_BTN_PRIMARY} gap-2`}
+        >
+          <Plus className="h-4 w-4" /> Thêm vai trò
+        </Button>
+      )}
+      {isSuperAdmin && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" aria-label="Thao tác khác" title="Thao tác khác" className={`${ADMIN_BTN_OUTLINE} w-10 px-0`}>
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem disabled={seedMutation.isPending || isLoadingSeedPlan} onSelect={() => void handleSeed()}>
+              <ShieldCheck className="mr-2 h-4 w-4" />
+              {isLoadingSeedPlan ? 'Đang kiểm tra...' : 'Khởi tạo vai trò mặc định'}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </>
+  );
+
+  // TOOLBAR
+  const renderToolbar = () => (
+    <AdminFilterBar summary={`${roles.length} vai trò`} activeCount={filterCount} onClear={clearFilters}>
+      <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên vai trò hoặc mô tả" />
+      <FilterSegment label="Loại vai trò" value={filters.type} onChange={(value) => setFilter('type', value)} options={TYPE_OPTIONS} />
+    </AdminFilterBar>
+  );
+
+  // TABLE
+  const renderRowActions = (role: Role) => {
+    const deleteReason = delete_block_reason(role, canDelete);
+    return (
+      <RowActions>
+        <RowActionButton action="view" onClick={() => navigate(`/roles/${role.id}?mode=view`)} />
+        <RowActionButton
+          action="edit"
+          disabled={!canEdit}
+          label={canEdit ? undefined : 'Chỉ siêu quản trị được sửa vai trò'}
+          onClick={() => navigate(`/roles/${role.id}?mode=edit`)}
+        />
+        <RowActionButton
+          action="delete"
+          disabled={Boolean(deleteReason)}
+          label={deleteReason || `Xóa vai trò ${roleDisplayName(role.name)}`}
+          onClick={() => setRoleToDelete(role)}
+        />
+      </RowActions>
+    );
+  };
+
+  // A click on the row opens the role to read; editing is the pencil button
+  const renderRoleRow = (role: Role) => (
+    <TableRow key={role.id} className="cursor-pointer" onClick={() => navigate(`/roles/${role.id}?mode=view`)}>
+      <TableCell className={`font-medium ${ADMIN_COL_TEXT}`}>
+        <span className="block truncate" title={roleDisplayName(role.name)}>
+          {roleDisplayName(role.name)}
+        </span>
+        {roleLevelLabel(role.level) !== roleDisplayName(role.name) && (
+          <span className="block truncate text-xs font-normal text-slate-500">Cấp độ: {roleLevelLabel(role.level)}</span>
+        )}
+      </TableCell>
+      <TableCell className={ADMIN_COL_CHIP}>
+        {role.isSystem ? <StatusBadge tone="neutral">Mặc định</StatusBadge> : <StatusBadge tone="info">Tùy chỉnh</StatusBadge>}
+      </TableCell>
+      <TableCell className={ADMIN_COL_NUM}>{role.staffCount || 0}</TableCell>
+      <TableCell className={ADMIN_COL_NUM}>
+        {role.permissionCount || 0}/{TOTAL_APPLICABLE_PERMISSIONS}
+      </TableCell>
+      <TableCell className={`whitespace-normal text-slate-600 ${ADMIN_COL_TEXT}`}>
+        <span className="line-clamp-2" title={role.description || ''}>
+          {role.description || '-'}
+        </span>
+      </TableCell>
+      <TableCell className={`text-xs leading-snug text-slate-600 ${ADMIN_COL_TEXT}`}>
+        <span className="block">Tạo {formatVnDate(role.createdAt)}</span>
+        <span className="block text-slate-400">Sửa {formatVnDate(role.updatedAt)}</span>
+      </TableCell>
+      <TableCell className={ADMIN_COL_ACTIONS} onClick={(e) => e.stopPropagation()}>
+        {renderRowActions(role)}
+      </TableCell>
+    </TableRow>
+  );
+
+  const renderTable = () => {
+    if (rolesLoading && allRoles.length === 0) return <TableSkeleton />;
+    if (roles.length === 0) {
+      return filterCount > 0 ? (
+        <EmptyState title="Không có vai trò khớp bộ lọc" action={<ClearFiltersButton onClick={clearFilters} />} />
+      ) : (
+        <EmptyState title="Chưa có vai trò nào" />
+      );
+    }
+    return (
+      <Table className="min-w-[1000px] table-fixed">
+        {/* Fixed widths per column (816 px in all); the description takes whatever is left, about 240 px on a
+            1366 px screen. There is no level column: a default role is named after its level, so the level is
+            shown under the name only when it differs. Created and updated dates share one column. */}
+        <colgroup>
+          <col className="w-[260px]" />
+          <col className="w-[110px]" />
+          <col className="w-[110px]" />
+          <col className="w-[96px]" />
+          <col />
+          <col className="w-[130px]" />
+          <col className="w-[120px]" />
+        </colgroup>
+        <TableHeader className={ADMIN_TABLE_HEAD}>
+          <TableRow className="hover:bg-transparent">
+            <SortableHead label="Tên vai trò" column="name" {...sortState} />
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_CHIP}`}>Loại</TableHead>
+            <SortableHead label="Nhân viên" column="staffCount" align={ADMIN_COL_NUM} {...sortState} />
+            <SortableHead label="Quyền" column="permissionCount" align={ADMIN_COL_NUM} {...sortState} />
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_TEXT}`}>Mô tả</TableHead>
+            <SortableHead label="Thời gian" column="createdAt" {...sortState} />
+            <TableHead className={`${ADMIN_TH} ${ADMIN_COL_ACTIONS}`}>Thao tác</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>{roles.map(renderRoleRow)}</TableBody>
+      </Table>
+    );
+  };
 
   return (
     <AdminLayout
@@ -206,178 +442,16 @@ export default function RolesPage() {
           </div>
         </div>
       )}
-      <div className="space-y-6">
-        <PageHeader title="Quyền & vai trò" description={`Tổng cộng ${roles.length} vai trò trong hệ thống`} />
+      <div className="space-y-4">
+        <PageHeader
+          title="Quyền & vai trò"
+          description={`Tổng cộng ${allRoles.length} vai trò trong hệ thống`}
+          actions={renderPageActions()}
+        />
 
-        {/* TOOLBAR */}
-        <div className={`${ADMIN_CARD} flex flex-col items-start justify-between gap-4 p-4 xl:flex-row xl:items-center`}>
-          <form onSubmit={handleSearchRole} className="flex w-full gap-2 xl:w-auto">
-            <div className="relative w-[320px] max-w-full">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <Input
-                type="text"
-                placeholder="Tìm theo tên vai trò..."
-                value={localSearchQuery}
-                onChange={(e) => setLocalSearchQuery(e.target.value)}
-                className={`${ADMIN_INPUT} pl-10`}
-              />
-            </div>
-            <Button type="submit" className={`${ADMIN_BTN_PRIMARY} shrink-0 gap-1.5`}>
-              <Search className="h-4 w-4" /> Tìm kiếm
-            </Button>
-          </form>
+        {renderToolbar()}
 
-          <div className="flex w-full flex-wrap items-center justify-start gap-2.5 xl:w-auto xl:justify-end">
-            {hasPermission('roles', 'view_deleted') && (
-              <Button variant="outline" onClick={() => navigate('/deleted/roles')} className={`${ADMIN_BTN_OUTLINE} gap-2`}>
-                <Trash2 className="h-4 w-4" />
-                <span className="hidden sm:inline">Xem đã xóa</span>
-              </Button>
-            )}
-
-            {isSuperAdmin && (
-              <Button
-                variant="outline"
-                onClick={handleSeed}
-                disabled={seedMutation.isPending || isLoadingSeedPlan}
-                className={ADMIN_BTN_OUTLINE}
-              >
-                {seedMutation.isPending ? 'Đang khởi tạo...' : isLoadingSeedPlan ? 'Đang kiểm tra...' : 'Khởi tạo vai trò mặc định'}
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => queryClient.invalidateQueries({ queryKey: ['roles'] })}
-              className={`${ADMIN_BTN_OUTLINE} gap-2`}
-            >
-              <RefreshCw className="h-4 w-4" /> Làm mới
-            </Button>
-
-            {isSuperAdmin && hasPermission('roles', 'create') && (
-              <Button
-                onClick={() => {
-                  resetForm();
-                  setIsCreateDialogOpen(true);
-                }}
-                className={`${ADMIN_BTN_PRIMARY} gap-2`}
-              >
-                <Plus className="h-4 w-4" /> Thêm vai trò
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className={`${ADMIN_CARD} overflow-hidden`}>
-          {rolesLoading ? (
-            <TableSkeleton />
-          ) : (
-            <Table className="min-w-[1000px] table-fixed">
-              {/* Fixed widths per column (816 px in all); the description takes whatever is left, about 240 px on a
-                  1366 px screen. There is no level column: a default role is named after its level, so the level is
-                  shown under the name only when it differs. Created and updated dates share one column. */}
-              <colgroup>
-                <col className="w-[260px]" />
-                <col className="w-[110px]" />
-                <col className="w-[96px]" />
-                <col className="w-[110px]" />
-                <col />
-                <col className="w-[130px]" />
-                <col className="w-[110px]" />
-              </colgroup>
-              <TableHeader className={ADMIN_TABLE_HEAD}>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className={ADMIN_TH}>Tên vai trò</TableHead>
-                  <TableHead className={ADMIN_TH}>Loại</TableHead>
-                  <TableHead className={`text-right ${ADMIN_TH}`}>Nhân viên</TableHead>
-                  <TableHead className={ADMIN_TH}>Quyền</TableHead>
-                  <TableHead className={ADMIN_TH}>Mô tả</TableHead>
-                  <TableHead className={ADMIN_TH}>Thời gian</TableHead>
-                  <TableHead className={`text-right ${ADMIN_TH}`}>Thao tác</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {roles.map((role: Role) => (
-                  <TableRow key={role.id} className="cursor-pointer" onClick={() => navigate(`/roles/${role.id}`)}>
-                    <TableCell className="font-medium">
-                      <span className="block truncate" title={roleDisplayName(role.name)}>
-                        {roleDisplayName(role.name)}
-                      </span>
-                      {roleLevelLabel(role.level) !== roleDisplayName(role.name) && (
-                        <span className="block truncate text-xs font-normal text-slate-500">
-                          Cấp độ: {roleLevelLabel(role.level)}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {role.isSystem ? (
-                        <StatusBadge tone="neutral">Mặc định</StatusBadge>
-                      ) : (
-                        <StatusBadge tone="info">Tùy chỉnh</StatusBadge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">{role.staffCount || 0}</TableCell>
-                    <TableCell>
-                      Quyền: {role.permissionCount || 0}/{TOTAL_APPLICABLE_PERMISSIONS}
-                    </TableCell>
-                    <TableCell className="whitespace-normal text-slate-600">
-                      <span className="line-clamp-2" title={role.description || ''}>
-                        {role.description || '-'}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-xs leading-snug text-slate-600">
-                      <span className="block">Tạo {formatVnDate(role.createdAt)}</span>
-                      <span className="block text-slate-400">Sửa {formatVnDate(role.updatedAt)}</span>
-                    </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <RowActions>
-                        <RowActionButton action="view" onClick={() => navigate(`/roles/${role.id}?mode=view`)} />
-                        {!role.isSystem && isSuperAdmin && hasPermission('roles', 'edit') && (
-                          <RowActionButton action="edit" onClick={() => navigate(`/roles/${role.id}?mode=edit`)} />
-                        )}
-                        {!role.isSystem && isSuperAdmin && hasPermission('roles', 'delete') && (
-                          <RowActionButton
-                            action="delete"
-                            onClick={() => {
-                              if ((role.staffCount || 0) > 0) {
-                                notify.error(`Không xóa được vai trò này vì đã được giao cho ${role.staffCount} nhân viên`);
-                                return;
-                              }
-                              setRoleToDelete(role);
-                              setIsDeleteDialogOpen(true);
-                            }}
-                          />
-                        )}
-                      </RowActions>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {roles.length === 0 && (
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={8} className="p-0">
-                      {searchQuery ? (
-                        <EmptyState
-                          title="Không có vai trò khớp tìm kiếm"
-                          action={
-                            <ClearFiltersButton
-                              onClick={() => {
-                                setLocalSearchQuery('');
-                                setSearchQuery('');
-                              }}
-                            />
-                          }
-                        />
-                      ) : (
-                        <EmptyState title="Chưa có vai trò nào" />
-                      )}
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          )}
-        </div>
+        <div className={`${ADMIN_CARD} overflow-x-auto`}>{renderTable()}</div>
 
         {/* CREATE DIALOG */}
         <AdminDialog
@@ -452,11 +526,18 @@ export default function RolesPage() {
           {seedPlan && <RoleSeedPlanView plan={seedPlan} />}
         </AdminDialog>
 
-        {/* DELETE DIALOG */}
+        {/* DELETE DIALOG: names the role as staff read it */}
         <ConfirmDeleteDialog
-          isOpen={isDeleteDialogOpen}
-          onOpenChange={setIsDeleteDialogOpen}
-          description={<>Bạn có chắc chắn muốn xóa vai trò "{roleToDelete?.name}"? Bạn có thể khôi phục lại từ mục "Xem đã xóa".</>}
+          isOpen={roleToDelete !== null}
+          onOpenChange={(open) => {
+            if (!open && !deleteMutation.isPending) setRoleToDelete(null);
+          }}
+          description={
+            <>
+              Bạn có chắc chắn muốn xóa vai trò "<strong>{roleDisplayName(roleToDelete?.name)}</strong>"? Bạn có thể khôi phục lại từ mục
+              "Vai trò đã xóa".
+            </>
+          }
           onConfirm={handleDelete}
           isDeleting={deleteMutation.isPending}
         />

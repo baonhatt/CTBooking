@@ -62,20 +62,28 @@ paymentsRouter.get('/api/admin/sepay/check', requireStaffAuth, requirePermission
   }
 });
 
-// The filters of the transaction list, read from the query string. Used by the list and by the export.
+/** One of the allowed values of a query key, else the fallback */
+function pickQuery<T extends string>(c: any, name: string, allowed: readonly T[], fallback: T): T {
+  const value = String(c.req.query(name) || '').trim();
+  return (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+}
+
+// The filters of the transaction list, read from the query string. Used by the list and by the export, so the Excel
+// file holds exactly the orders the screen lists.
 function readTransactionFilters(c: any) {
-  const searchText = String(c.req.query('searchText') || '');
-  const status = String(c.req.query('status') || 'all');
+  const searchText = String(c.req.query('searchText') || '').trim();
+  const status = String(c.req.query('status') || 'all').trim();
   const sort = String(c.req.query('sort') || 'created_at');
   const dir = String(c.req.query('dir') || 'desc').toLowerCase() === 'asc' ? 'asc' : 'desc';
   const payment_method = String(c.req.query('payment_method') || '');
   const from = String(c.req.query('from') || '');
   const to = String(c.req.query('to') || '');
-  const booking_type_raw = String(c.req.query('booking_type') || 'all');
-  const booking_type = (['all', 'movie', 'vr'].includes(booking_type_raw) ? booking_type_raw : 'all') as 'all' | 'movie' | 'vr';
+  const booking_type = pickQuery(c, 'booking_type', ['all', 'movie', 'vr', 'combo'] as const, 'all');
+  const date_field = pickQuery(c, 'date_field', ['', 'created', 'paid'] as const, '');
+  const use_state = pickQuery(c, 'use_state', ['', 'unused', 'used', 'expired', 'expiring'] as const, '');
   const branch_id_raw = c.req.query('branch_id');
   const branch_id = branch_id_raw && branch_id_raw !== 'all' ? Number(branch_id_raw) : undefined;
-  return { searchText, status, sort, dir, payment_method, from, to, booking_type, branch_id } as const;
+  return { searchText, status, sort, dir, payment_method, from, to, booking_type, date_field, use_state, branch_id } as const;
 }
 
 const TRANSACTION_TABLES = {
@@ -91,43 +99,17 @@ paymentsRouter.get('/api/admin/transactions', requireStaffAuth, requirePermissio
   try {
     // The page size is capped at 100 and a bad page number becomes 1
     const { page, pageSize } = clampPage(c.req.query('page'), c.req.query('pageSize'));
-    const { searchText, status, sort, dir, payment_method, from, to, booking_type, branch_id } = readTransactionFilters(c);
+    const filters = readTransactionFilters(c);
 
     const db = drizzle(c.env.cinema_db, { schema });
     const restrictBranchIds = getRestrictBranchIds(c);
 
-    const r = await listTransactionsImpl(
-      db,
-      {
-        bookings: schema.bookings,
-        users: schema.users,
-        accounts: schema.accounts,
-        movies: schema.movies,
-        ticket_packages: schema.ticket_packages,
-        vouchers: (schema as any).vouchers,
-      },
-      {
-        page,
-        pageSize,
-
-        searchText,
-
-        status,
-
-        sort,
-
-        dir,
-
-        payment_method,
-
-        branch_id: branch_id,
-
-        from,
-        to,
-        booking_type,
-        restrictToBranchIds: restrictBranchIds
-      }
-    );
+    const r = await listTransactionsImpl(db, TRANSACTION_TABLES, {
+      page,
+      pageSize,
+      ...filters,
+      restrictToBranchIds: restrictBranchIds
+    });
 
     return c.json(r);
   } catch (err: any) {
@@ -151,7 +133,6 @@ paymentsRouter.get('/api/admin/transactions/export', requireStaffAuth, requirePe
         page,
         pageSize: MAX_PAGE_SIZE,
         ...filters,
-        branch_id: filters.branch_id,
         restrictToBranchIds: restrictBranchIds
       });
       total = r.total;
@@ -394,7 +375,13 @@ paymentsRouter.get('/api/admin/action-items/count', requireStaffAuth, requirePer
 paymentsRouter.get('/api/admin/action-items/:kind', requireStaffAuth, requirePermission('transactions', 'view'), async (c) => {
   try {
     const db = drizzle(c.env.cinema_db, { schema });
-    const args = { status: c.req.query('status'), page: Number(c.req.query('page')), pageSize: Number(c.req.query('pageSize')) };
+    const args = {
+      status: c.req.query('status'),
+      // Order code, customer, amount (orders) / recipient (emails); filtered after the rows are read
+      q: c.req.query('q'),
+      page: Number(c.req.query('page')),
+      pageSize: Number(c.req.query('pageSize'))
+    };
     const kind = c.req.param('kind');
     if (kind !== 'orders' && kind !== 'emails') return c.json({ status: 'error', message: 'Không tìm thấy dữ liệu.' }, 404);
     const r =

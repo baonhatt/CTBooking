@@ -80,7 +80,8 @@ function ClearFiltersInline({ count, onClick }: { count: number; onClick: () => 
 }
 
 export function FilterGroup({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn('flex flex-wrap items-center gap-2', className)}>{children}</div>;
+  // max-w-full: a group inside the bar never gets wider than the bar, so its controls wrap on a phone
+  return <div className={cn('flex min-w-0 max-w-full flex-wrap items-center gap-2', className)}>{children}</div>;
 }
 
 // ==== SEARCH ====
@@ -219,7 +220,12 @@ interface FilterSegmentProps {
 
 export function FilterSegment({ value, onChange, options, label }: FilterSegmentProps) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn(CONTROL_HEIGHT, 'inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1')}>
+    // max-w-full + horizontal scroll: on a phone a long segment scrolls instead of pushing the page wider
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className={cn(CONTROL_HEIGHT, 'inline-flex max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden rounded-xl border border-slate-200 bg-slate-100 p-1')}
+    >
       {options.map((option) => {
         const selected = option.value === value;
         const Icon = option.icon;
@@ -231,7 +237,7 @@ export function FilterSegment({ value, onChange, options, label }: FilterSegment
             aria-checked={selected}
             onClick={() => onChange(option.value)}
             className={cn(
-              'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-all',
+              'inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-all',
               selected ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
             )}
           >
@@ -275,11 +281,11 @@ export function DateRangeFilter({ from, to, onChange, label, showQuickRanges = t
   const today = vn_today_iso();
   const active = Boolean(from || to);
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       <div
         className={cn(
           CONTROL_HEIGHT,
-          'flex items-center gap-1.5 rounded-xl border px-2.5 shadow-sm',
+          'flex max-w-full items-center gap-1.5 rounded-xl border px-2.5 shadow-sm',
           active ? 'border-blue-300 bg-blue-50' : 'border-slate-200 bg-white'
         )}
       >
@@ -289,7 +295,7 @@ export function DateRangeFilter({ from, to, onChange, label, showQuickRanges = t
           aria-label="Từ ngày"
           max={to || undefined}
           onChange={(value) => onChange(value, to)}
-          className="w-32"
+          className="w-[7.5rem] sm:w-32"
           inputClassName="h-7 rounded-lg border-0 bg-white pl-2 text-xs shadow-sm"
         />
         <span className="text-slate-300">–</span>
@@ -298,7 +304,7 @@ export function DateRangeFilter({ from, to, onChange, label, showQuickRanges = t
           aria-label="Đến ngày"
           min={from || undefined}
           onChange={(value) => onChange(from, value)}
-          className="w-32"
+          className="w-[7.5rem] sm:w-32"
           inputClassName="h-7 rounded-lg border-0 bg-white pl-2 text-xs shadow-sm"
         />
       </div>

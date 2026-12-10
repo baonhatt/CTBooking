@@ -24,6 +24,10 @@ import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton
 import { notify } from '@/components/admin/common/notify';
 import { VnTimeInput } from '@/components/admin/common/VnDateTimeInput';
 import { ADMIN_BTN_OUTLINE, ADMIN_BTN_PRIMARY, ADMIN_CARD, ADMIN_INPUT, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
+import { AdminFilterBar, FilterGroup, FilterSearch, FilterSegment } from '@/components/admin/common/AdminFilterBar';
+import { RefreshButton } from '@/components/admin/common/RefreshButton';
+import type { ListFilters } from '@/components/admin/common/useListFilters';
+import type { ShowtimeFilters } from '@/pages/admin/Showtimes';
 import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import { getAllMoviesForPicker } from '@/lib/api/movies';
 import {
@@ -77,6 +81,31 @@ function toMinutes(value: string): number {
   return hours * 60 + mins;
 }
 
+// Lower case without Vietnamese accents, so "lat mat" finds "Lật Mặt" and "ha noi" finds "Hà Nội"
+function fold_text(value: string | null | undefined): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+}
+
+// What the branch list filter needs to know about one branch's schedule
+type BranchScheduleState = {
+  empty: boolean;
+  deletedMovieSlots: number;
+  inactiveMovieSlots: number;
+};
+
+// The "Trạng thái lịch" choice a branch matches ('' matches every branch)
+function branch_matches_state(state: BranchScheduleState, choice: string): boolean {
+  if (choice === 'empty') return state.empty;
+  if (choice === 'deleted_movie') return state.deletedMovieSlots > 0;
+  if (choice === 'inactive_movie') return state.inactiveMovieSlots > 0;
+  return true;
+}
+
 // FieldError: red text under a form field
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
@@ -93,6 +122,8 @@ interface Props {
   schedules: Record<number, ShowtimeItem[]>;
   failedBranchIds: number[];
   isLoading: boolean;
+  // Search and schedule-state filter of the branch list, kept in the address bar
+  list: ListFilters<ShowtimeFilters>;
   onRefresh: () => Promise<void>;
   onRetryBranches: () => Promise<void>;
   onRefreshBranch: (branchId: number) => Promise<void>;
@@ -104,6 +135,7 @@ export default function ShowtimesContent({
   schedules,
   failedBranchIds,
   isLoading,
+  list,
   onRefresh,
   onRetryBranches,
   onRefreshBranch
@@ -453,6 +485,11 @@ export default function ShowtimesContent({
           </div>
         </div>
         {slot.movie_deleted && <div className="text-[11px] font-medium text-red-600">Phim đã xóa</div>}
+        {slot.movie_inactive && (
+          <div className="text-[11px] font-medium text-amber-600" title="Phim đang ngừng hoạt động: khách không thấy suất này trên website">
+            Phim đang ngừng
+          </div>
+        )}
         {gapBefore > 0 && <div className="text-[11px] font-medium text-amber-600">Trống {gapBefore} phút trước suất</div>}
       </li>
     );
@@ -462,9 +499,73 @@ export default function ShowtimesContent({
   const canCopy = hasPermission('showtimes', 'create') && hasPermission('showtimes', 'delete') && branches.length > 1;
   const hasRightPanel = canShowForm || canCopy;
 
+  // BRANCH LIST FILTER: search (branch or movie) and the schedule state, worked out here from the loaded schedules
+  const { filters, setFilter, setFilters } = list;
+  const searchText = fold_text(filters.q.trim());
+
+  const scheduleStateOf = (branch: any): BranchScheduleState => {
+    const slots = schedules[branch.id] || [];
+    return {
+      // A schedule that failed to load is not "no schedule yet"
+      empty: slots.length === 0 && !failedBranchIds.includes(branch.id),
+      deletedMovieSlots: slots.filter((slot) => slot.movie_deleted).length,
+      inactiveMovieSlots: slots.filter((slot) => slot.movie_inactive).length
+    };
+  };
+
+  // The movies of the branch whose title matches the search ("Chi nhánh nào đang chiếu phim X")
+  const matchedMoviesOf = (branch: any): string[] => {
+    if (!searchText) return [];
+    const titles = (schedules[branch.id] || [])
+      .map((slot) => slot.movie_title || '')
+      .filter((title) => title && fold_text(title).includes(searchText));
+    return [...new Set(titles)];
+  };
+
+  const branchMatchesSearch = (branch: any) => {
+    if (!searchText) return true;
+    const branchText = fold_text([branch.name, branch.address, branch.code].filter(Boolean).join(' '));
+    return branchText.includes(searchText) || matchedMoviesOf(branch).length > 0;
+  };
+
+  const searchedBranches = branches.filter(branchMatchesSearch);
+  const stateCounts = {
+    empty: searchedBranches.filter((branch) => scheduleStateOf(branch).empty).length,
+    deleted_movie: searchedBranches.filter((branch) => scheduleStateOf(branch).deletedMovieSlots > 0).length,
+    inactive_movie: searchedBranches.filter((branch) => scheduleStateOf(branch).inactiveMovieSlots > 0).length
+  };
+  const visibleBranches = searchedBranches.filter((branch) => branch_matches_state(scheduleStateOf(branch), filters.state));
+  const filterCount = [filters.q, filters.state].filter(Boolean).length;
+  const clear_filters = () => setFilters({ q: '', state: '' });
+
+  const stateOptions = [
+    { value: '', label: 'Tất cả' },
+    { value: 'empty', label: 'Chưa có lịch', count: stateCounts.empty },
+    { value: 'deleted_movie', label: 'Có phim đã xóa', count: stateCounts.deleted_movie },
+    { value: 'inactive_movie', label: 'Có phim đang ngừng', count: stateCounts.inactive_movie }
+  ];
+
+  const renderToolbar = () => (
+    <AdminFilterBar
+      summary={filterCount > 0 ? `${visibleBranches.length} / ${branches.length} chi nhánh` : undefined}
+      activeCount={filterCount}
+      onClear={clear_filters}
+    >
+      <FilterGroup>
+        <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Chi nhánh hoặc phim" />
+        {/* Four pills are wider than a phone: they scroll sideways there instead of pushing the page wider */}
+        <div className="max-w-full overflow-x-auto">
+          <FilterSegment label="Trạng thái lịch" value={filters.state} onChange={(value) => setFilter('state', value)} options={stateOptions} />
+        </div>
+      </FilterGroup>
+    </AdminFilterBar>
+  );
+
   // BRANCH LIST
   const renderBranchRow = (branch: any) => {
     const slots = schedules[branch.id] || [];
+    const scheduleState = scheduleStateOf(branch);
+    const matchedMovies = matchedMoviesOf(branch);
     const hasLoadFailed = failedBranchIds.includes(branch.id);
     const opensAt = slots[0]?.start_time;
     const closesAt = slots[slots.length - 1]?.end_time;
@@ -496,6 +597,22 @@ export default function ShowtimesContent({
             <div className="text-xs text-slate-400 mt-0.5 truncate" title={branch.address || undefined}>
               {branch.address || branch.code || 'Chi nhánh'}
             </div>
+            {/* The search found this branch by a movie: say which */}
+            {matchedMovies.length > 0 && (
+              <div className="mt-0.5 truncate text-xs text-blue-700" title={matchedMovies.join(', ')}>
+                Có suất: {matchedMovies.join(', ')}
+              </div>
+            )}
+            {(scheduleState.deletedMovieSlots > 0 || scheduleState.inactiveMovieSlots > 0) && (
+              <div className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] font-medium">
+                {scheduleState.deletedMovieSlots > 0 && (
+                  <span className="text-red-600">{scheduleState.deletedMovieSlots} suất của phim đã xóa</span>
+                )}
+                {scheduleState.inactiveMovieSlots > 0 && (
+                  <span className="text-amber-600">{scheduleState.inactiveMovieSlots} suất của phim đang ngừng</span>
+                )}
+              </div>
+            )}
             {/* On a phone the hours and slot count go under the name, so the name keeps the row's width */}
             <div className="mt-1 sm:hidden">
               {stateBadge ?? (
@@ -560,7 +677,16 @@ export default function ShowtimesContent({
         />
       );
     }
-    return <div className="divide-y divide-slate-100">{branches.map(renderBranchRow)}</div>;
+    if (visibleBranches.length === 0) {
+      return (
+        <EmptyState
+          icon={<Search className="h-6 w-6" />}
+          title="Không có chi nhánh khớp bộ lọc"
+          action={<ClearFiltersButton onClick={clear_filters} />}
+        />
+      );
+    }
+    return <div className="divide-y divide-slate-100">{visibleBranches.map(renderBranchRow)}</div>;
   };
 
   // The note under the movie select: loading, load failure or no movie
@@ -583,17 +709,14 @@ export default function ShowtimesContent({
   const copySourceSlots = copyFromBranchId ? schedules[Number(copyFromBranchId)] || [] : [];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <PageHeader
         title="Lịch chiếu phim"
         description="Chọn chi nhánh để xếp lịch chiếu. Lịch này giống nhau mọi ngày, mỗi suất chiếu một phim. Lịch chỉ để khách xem giờ chiếu; khách không đặt vé theo suất."
-        actions={
-          <Button variant="outline" onClick={onRefresh} aria-label="Làm mới lịch chiếu" title={ADMIN_TEXT.refresh} className={ADMIN_BTN_OUTLINE}>
-            <RefreshCw className={`mr-1.5 h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-            {ADMIN_TEXT.refresh}
-          </Button>
-        }
+        actions={<RefreshButton onClick={onRefresh} loading={isLoading} />}
       />
+
+      {branchesStatus === 'ready' && branches.length > 0 && renderToolbar()}
 
       <div className={`${ADMIN_CARD} overflow-hidden`}>{renderBranchList()}</div>
 

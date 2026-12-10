@@ -27,7 +27,15 @@ logsRouter.get('/api/admin/email-logs', requireStaffAuth, requirePermission('ema
 
     const email_type = c.req.query('email_type') || 'all';
 
-    const search = c.req.query('search') || '';
+    const search = String(c.req.query('search') || '').trim();
+
+    // 'user' / 'staff'; anything else = both
+    const recipient_type = c.req.query('recipient_type') || '';
+
+    // ISO bounds of whole Vietnam days, sent by the client
+    const from = c.req.query('from') || '';
+
+    const to = c.req.query('to') || '';
 
     const page = Number(c.req.query('page') || 1);
 
@@ -43,10 +51,14 @@ logsRouter.get('/api/admin/email-logs', requireStaffAuth, requirePermission('ema
 
         users: schema.users,
 
-        bookings: schema.bookings
+        bookings: schema.bookings,
+
+        // A staff member's mails are seen by the managers of that staff member's branches
+        staff_branches: schema.staffBranches
       },
 
-      { status, email_type, search, page, limit }
+      // Staff who are not Super Admin see the mails of their branches and the customer account mails
+      { status, email_type, search, recipient_type, from, to, page, limit, restrictToBranchIds: getRestrictBranchIds(c) }
     );
 
     return c.json(r, 200);
@@ -175,7 +187,7 @@ logsRouter.get('/api/admin/audit-logs', requireStaffAuth, requirePermission('aud
 
     const to = c.req.query('to') || '';
 
-    const search = c.req.query('search') || '';
+    const search = String(c.req.query('search') || '').trim();
 
     const db = drizzle(c.env.cinema_db, { schema });
 

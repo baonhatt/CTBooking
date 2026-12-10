@@ -2,7 +2,7 @@ import { and, count, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from 'dri
 import { logAuditAction } from '../../lib/audit-logger';
 import { confirmBookingImpl, type ConfirmStaff } from './confirm-booking';
 import { resendBookingEmailImpl } from './resend-booking-email';
-import { countOpenUnmatchedTransfersImpl } from './unmatched-transfers';
+import { countOpenUnmatchedTransfersImpl, parseMoneySearch } from './unmatched-transfers';
 import { ORDER_MONEY_ISSUES, readRefund, refundText, staffFields } from '../../lib/payment-ledger';
 import { formatDateForDb } from '../../lib/date-utils';
 import { vnTodayDate } from '../../lib/vn-time';
@@ -152,6 +152,8 @@ export interface OrderIssue {
   created_at: string;
   booking_id: number;
   pay_txt_code: string;
+  /** Searched, not sent: staff may type the code the customer holds */
+  booking_code: string;
   customer_name: string;
   customer_email: string;
   customer_phone: string;
@@ -238,6 +240,7 @@ async function readOrderIssues(db: any, tables: Tables, restrictToBranchIds: num
       booking_id: tables.bookings.id,
       payment_status: tables.bookings.payment_status,
       pay_txt_code: tables.bookings.pay_txt_code,
+      booking_code: tables.bookings.booking_code,
       name: tables.bookings.name,
       email: tables.bookings.email,
       phone: tables.bookings.phone,
@@ -260,6 +263,7 @@ async function readOrderIssues(db: any, tables: Tables, restrictToBranchIds: num
       created_at: row.created_at,
       booking_id: Number(row.booking_id),
       pay_txt_code: row.pay_txt_code || '',
+      booking_code: row.booking_code || '',
       customer_name: row.name || '',
       customer_email: row.email || '',
       customer_phone: row.phone || '',
@@ -477,6 +481,37 @@ const toEmailRow = (issue: EmailIssue) => ({
 // LISTS AND COUNT
 // ============================================================
 
+/** The search text in lower case, trimmed ('' = no search) */
+const searchTextOf = (q: unknown) => String(q ?? '').trim().toLowerCase();
+
+/** Whether one of the texts holds the search */
+const anyTextHas = (search: string, texts: unknown[]) => texts.some((text) => String(text ?? '').toLowerCase().includes(search));
+
+/**
+ * An order item matches by its transfer code (CS…), booking code, customer name, email or phone, bank reference, or an
+ * amount typed like "120.000" / "120k" (the money received or the order's price). The rows are already in memory.
+ */
+export function orderIssueMatches(issue: OrderIssue, q: unknown): boolean {
+  const search = searchTextOf(q);
+  if (!search) return true;
+  const amount = parseMoneySearch(search);
+  if (amount !== null && (issue.amount_received === amount || issue.amount_needed === amount)) return true;
+  return anyTextHas(search, [
+    issue.pay_txt_code,
+    issue.booking_code,
+    issue.customer_name,
+    issue.customer_email,
+    issue.customer_phone,
+    issue.bank_ref
+  ]);
+}
+
+/** A failed email matches by its recipient */
+export function emailIssueMatches(issue: EmailIssue, q: unknown): boolean {
+  const search = searchTextOf(q);
+  return !search || anyTextHas(search, [issue.recipient]);
+}
+
 function page<T>(items: T[], args: { page?: number; pageSize?: number }) {
   const { page: pageNo, pageSize } = clampPage(args.page, args.pageSize, { maxPageSize: MAX_PAGE_SIZE });
   return { items: items.slice((pageNo - 1) * pageSize, pageNo * pageSize), total: items.length, page: pageNo, pageSize };
@@ -485,11 +520,13 @@ function page<T>(items: T[], args: { page?: number; pageSize?: number }) {
 export async function listOrderIssuesImpl(
   db: any,
   tables: Tables,
-  args: { status?: string; page?: number; pageSize?: number },
+  args: { status?: string; q?: string; page?: number; pageSize?: number },
   restrictToBranchIds: number[] | null
 ) {
   const wantDone = args.status === 'done';
-  const issues = (await readOrderIssues(db, tables, restrictToBranchIds)).filter((issue) => !!issue.resolved === wantDone);
+  const issues = (await readOrderIssues(db, tables, restrictToBranchIds)).filter(
+    (issue) => !!issue.resolved === wantDone && orderIssueMatches(issue, args.q)
+  );
   const result = page(issues, args);
   return { status: 200, ...result, items: result.items.map(toOrderRow) };
 }
@@ -497,11 +534,13 @@ export async function listOrderIssuesImpl(
 export async function listEmailIssuesImpl(
   db: any,
   tables: Tables,
-  args: { status?: string; page?: number; pageSize?: number },
+  args: { status?: string; q?: string; page?: number; pageSize?: number },
   restrictToBranchIds: number[] | null
 ) {
   const wantDone = args.status === 'done';
-  const issues = (await readEmailIssues(db, tables, restrictToBranchIds)).filter((issue) => !!issue.resolved === wantDone);
+  const issues = (await readEmailIssues(db, tables, restrictToBranchIds)).filter(
+    (issue) => !!issue.resolved === wantDone && emailIssueMatches(issue, args.q)
+  );
   const result = page(issues, args);
   return { status: 200, ...result, items: result.items.map(toEmailRow) };
 }
