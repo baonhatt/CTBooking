@@ -390,3 +390,20 @@ Mỗi đợt: chạy `tsc`, xem màn thật ở 1440 / 1366 / 1024 và trên đi
    - Siêu quản trị thấy tất cả.
    - Làm được: bảng `email_logs` đã có `booking_id` và `staff_id`. Cần sửa server **(S)**.
 6. **Xuất CSV khách hàng:** tạm bỏ qua.
+
+## 8. Tiến độ (10/12)
+
+Đã làm xong trên máy local, đã commit vào main (fccc64ae, 0a402b90, 4b93a796, b3471815). **Chưa push, chưa lên preview/live.**
+
+- Mọi màn danh sách dùng thanh lọc chung: lọc nằm trên địa chỉ trang, tự tìm khi ngừng gõ, đổi lọc là về trang 1, nút "Bỏ lọc (n)", chọn số dòng mỗi trang, tổng số thật từ server.
+- Nút của trang (Làm mới, Thùng rác, Thêm, Xuất Excel) đưa lên đầu trang. Sắp xếp bằng tiêu đề cột.
+- Liên kết giữa các màn: đơn ↔ khách, voucher → đơn dùng nó, phim → gói của phim, nhân viên → nhật ký của họ, việc cần xử lý → đơn.
+- Nhật ký email giới hạn theo chi nhánh như mục 7.5.
+- Dashboard: một thanh chọn kỳ (ngày / tháng / năm) cho mọi thẻ dưới hàng "Hôm nay"; bỏ 2 chỉ số ít dùng; tình trạng đơn thành 3 con số.
+- Đã đo: không màn nào tràn ngang ở 1440 / 1366 / 1024 và điện thoại 375; ở 1366 mọi bảng vừa khung.
+- Kiểm tra: `tsc` sạch, vitest 1741 test đạt.
+
+Còn để sau:
+- Tab "Email gửi lỗi" ở Việc cần xử lý vẫn chỉ cho siêu quản trị thấy email không gắn đơn, chưa theo quy tắc 7.5.
+- Code cũ của dashboard chưa dọn: các hàm không dùng trong `client/lib/api/admin.ts` và các route cũ `revenue-date` / `7days` / `month`.
+- Lọc nhật ký hoạt động theo chi nhánh (cần thêm cột DB) và xuất CSV: chưa làm.
