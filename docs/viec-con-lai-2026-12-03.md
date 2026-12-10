@@ -132,6 +132,12 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Sau đó bỏ dòng "Còn N gói trong giỏ ở … · Chuyển sang" theo ý user (commit `ec42b47c`): preview `ca195a7d`, live `40de7187`. Đã kiểm cả hai: ô giỏ chỉ còn giỏ của chi nhánh đang chọn, không còn dòng đó, không lỗi console.
 - Quay lại: rollback bản Pages trước của cinema-next. Giỏ đã chia không tự gộp lại: bản cũ đọc khoá `cinesphere_cart_items` nên khách sẽ thấy giỏ trống.
 
+**Rà soát bộ lọc admin + dashboard mới, lên preview + live 10/12 (user đồng ý):** `aa56a28b..d1e00c9f` (kế hoạch và tiến độ: `docs/ra-soat-admin-bo-loc-dashboard-2026-12-10.md`). Không migration, không ghi DB. Deploy từ cây sạch `d1e00c9f`.
+- Gồm: thanh lọc chung cho mọi danh sách (lọc trên URL, tự tìm, chọn số dòng, sắp theo cột); dashboard một thanh chọn kỳ, thẻ "Lịch chiếu hôm nay", hàng "Hôm nay" tự làm mới 3 phút; Nhật ký email và tab "Email gửi lỗi" giới hạn theo chi nhánh; Nhật ký hoạt động lọc theo chi nhánh của nhân viên và giới hạn theo chi nhánh cho người không phải siêu quản trị; xuất CSV bảng giá và nhật ký hoạt động; sửa lỗi tìm nhân viên bỏ qua giới hạn chi nhánh (`fccc64ae`). Đã bỏ 3 route `/api/admin/dashboard/revenue-date|revenue-7days|revenue-month`.
+- Preview: backend `707ab8a0`, admin `7d91eb0c`, web `04b5574e`. Live: backend `7a11e3d8`, admin `5c95be49`, web `b227c0bd`; `main` / `preview` = `d1e00c9f`.
+- Kiểm: trang admin / web khách 200; API mới (`dashboard/showtimes-today`, `tickets/export`, `audit-logs/export`) trả 401 khi chưa đăng nhập; admin live tải trang không lỗi console; bản build admin có đủ biến Cloudinary. Chưa đăng nhập vào admin preview / live để xem giao diện (user tự xem).
+- Quay lại: backend live `f73586aa`, admin live `26be5247`, web live `9037658d` (bản Production trước của cinema-next, `aa56a28`); backend preview `d7389735`.
+
 **Dọn dẹp, 08/12:**
 - Đã push docs `3f11dda0` lên `main` / `preview` (chỉ tài liệu).
 - Đã xoá mọi dữ liệu thử ZZ / `zz-*@example.com` trong DB local (bản sao trước khi xoá nằm trong scratchpad của phiên):
