@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
 import { listAdminMoviesImpl, listDeletedMoviesImpl } from './movies';
-import { listTicketPackagesImpl, listDeletedTicketPackagesImpl } from './tickets';
+import { listTicketPackagesImpl, listDeletedTicketPackagesImpl, exportTicketPackagesImpl } from './tickets';
 import { listPostsImpl } from './posts';
 import { listShowtimesForAllBranchesImpl } from './showtimes';
 
@@ -199,6 +199,54 @@ describe('ticket package list: search, status, movie and order', () => {
     const result = await list({ pageSize: 2 });
     expect(result.items).toHaveLength(2);
     expect(result.total).toBe(5);
+  });
+
+  it('member_only: only the packages sold to members, with the other filters kept', async () => {
+    raw.prepare('UPDATE ticket_packages SET is_member_only = 1 WHERE id IN (3, 5)').run();
+    const result = await list({ member_only: true });
+    expect(ids(result)).toEqual([3, 5]);
+    expect(result.total).toBe(2);
+    expect(ids(await list({ member_only: true, type: 'movie' }))).toEqual([5]);
+    expect((await list({ member_only: false })).total).toBe(5);
+  });
+
+  // Package 1 (every branch) selects movie 1, shown at branch 1 only: hidden at branch 2.
+  // Package 4 (every branch, turned off) selects movie 3, shown at branch 2 only: hidden at branch 1.
+  // Package 2 sells every movie at branch 1, package 5 selects movie 2 (every branch), package 3 is VR: never hidden.
+  it('hidden_only: the movie packages customers cannot see at some branch, counted over every page', async () => {
+    const result = await list({ hidden_only: true });
+    expect(ids(result)).toEqual([4, 1]);
+    expect(result.total).toBe(2);
+    expect(result.items[1].hidden_at_branches).toEqual([{ id: 2, name: 'CN Sài Gòn' }]);
+
+    const second = await list({ hidden_only: true, pageSize: 1, page: 2 });
+    expect(ids(second)).toEqual([1]);
+    expect(second.total).toBe(2);
+    expect(second.totalPages).toBe(2);
+  });
+
+  it('hidden_only with a branch: hidden at that branch; other filters and sorting still apply', async () => {
+    expect(ids(await list({ hidden_only: true, branch_id: 2 }))).toEqual([1]);
+    expect(ids(await list({ hidden_only: true, branch_id: 1 }))).toEqual([4]);
+    expect(ids(await list({ hidden_only: true, status: 'active' }))).toEqual([1]);
+    expect(ids(await list({ hidden_only: true, type: 'vr' }))).toEqual([]);
+    // Package 1 costs 50 000, package 4 costs 70 000
+    expect(ids(await list({ hidden_only: true, sort: 'price', dir: 'asc' }))).toEqual([1, 4]);
+  });
+
+  it('export: every page with the filters, plus the branch and movie names the file shows', async () => {
+    const all = await exportTicketPackagesImpl(db, { ...tables, branches: S.branches }, { q: '', status: 'all' });
+    expect(all.total).toBe(5);
+    expect(all.truncated).toBe(false);
+    expect(ids(all)).toEqual([4, 3, 2, 1, 5]);
+    const byId = new Map(all.items.map((item: any) => [item.id, item]));
+    expect(byId.get(1)).toMatchObject({ movie_titles: ['Movie 1'], branch_names: [] });
+    expect(byId.get(2)).toMatchObject({ movie_titles: [], branch_names: ['CN Hà Nội'] });
+    expect(byId.get(3)).toMatchObject({ movie_titles: [], branch_names: [] });
+
+    const hidden = await exportTicketPackagesImpl(db, tables, { q: '', status: 'all', hidden_only: true });
+    expect(ids(hidden)).toEqual([4, 1]);
+    expect(hidden.total).toBe(2);
   });
 
   it('deleted packages: found by name or code, spaces ignored', async () => {

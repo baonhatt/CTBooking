@@ -13,7 +13,9 @@ import {
   toggleTicketStatusImpl,
   listTicketPackagesImpl,
   getTicketPackageImpl,
-  previewHiddenAtBranchesImpl
+  previewHiddenAtBranchesImpl,
+  exportTicketPackagesImpl,
+  type TicketPackageFilters
 } from '../../../../server/routes/admin/tickets';
 import { clampPage } from '../../../../server/lib/paging';
 
@@ -245,35 +247,61 @@ ticketsRouter.post(
   }
 );
 
+// The filters of the package list, read from the query string. Used by the list and by the export, so the price
+// list file holds exactly the packages the screen lists. The staff member's branch limit is added here too.
+function readTicketFilters(c: any): TicketPackageFilters {
+  const q = String(c.req.query('q') || '').trim();
+  const includeInactive = c.req.query('includeInactive') === 'true';
+  // status=active|inactive|all wins over the older includeInactive=true
+  const statusRaw = c.req.query('status');
+  const status = statusRaw === 'active' || statusRaw === 'inactive' || statusRaw === 'all' ? statusRaw : undefined;
+  const typeRaw = c.req.query('type') || 'all';
+  const type = typeRaw === 'movie' || typeRaw === 'vr' ? typeRaw : 'all';
+  const branchIdRaw = c.req.query('branch_id');
+  const branchNumber = Number(branchIdRaw);
+  const branchId = branchIdRaw && branchIdRaw !== 'all' && Number.isInteger(branchNumber) && branchNumber > 0 ? branchNumber : undefined;
+  const movieNumber = Number(c.req.query('movie_id'));
+  const movieId = Number.isInteger(movieNumber) && movieNumber > 0 ? movieNumber : null;
+  // "Hiển thị": member_only=true (Chỉ thành viên), hidden=true (Bị ẩn ở chi nhánh)
+  const member_only = c.req.query('member_only') === 'true';
+  const hidden_only = c.req.query('hidden') === 'true';
+  return {
+    q,
+    includeInactive,
+    status,
+    type,
+    branch_id: branchId,
+    movie_id: movieId,
+    member_only,
+    hidden_only,
+    restrictToBranchIds: getRestrictBranchIds(c),
+    sort: c.req.query('sort'),
+    dir: c.req.query('dir')
+  };
+}
+
+const LIST_TABLES = { ticket_packages: schema.ticket_packages, movies: schema.movies };
+
 ticketsRouter.get('/api/admin/tickets', requireStaffAuth, requirePermission('tickets', 'view'), async (c) => {
   try {
     const { page, pageSize } = clampPage(c.req.query('page'), c.req.query('pageSize'));
-    const q = String(c.req.query('q') || '').trim();
-    const includeInactive = c.req.query('includeInactive') === 'true';
-    // status=active|inactive|all wins over the older includeInactive=true
-    const statusRaw = c.req.query('status');
-    const status = statusRaw === 'active' || statusRaw === 'inactive' || statusRaw === 'all' ? statusRaw : undefined;
-    const typeRaw = c.req.query('type') || 'all';
-    const type = typeRaw === 'movie' || typeRaw === 'vr' ? typeRaw : 'all';
-    const sort = c.req.query('sort');
-    const dir = c.req.query('dir');
-
     const db = drizzle(c.env.cinema_db, { schema });
-    const restrictBranchIds = getRestrictBranchIds(c);
-    const branchIdRaw = c.req.query('branch_id');
-    const branchNumber = Number(branchIdRaw);
-    const branchId = branchIdRaw && branchIdRaw !== 'all' && Number.isInteger(branchNumber) && branchNumber > 0 ? branchNumber : undefined;
-    const movieNumber = Number(c.req.query('movie_id'));
-    const movieId = Number.isInteger(movieNumber) && movieNumber > 0 ? movieNumber : null;
-
-    const r = await listTicketPackagesImpl(
-      db,
-      { ticket_packages: schema.ticket_packages, movies: schema.movies },
-      { page, pageSize, q, includeInactive, status, branch_id: branchId, movie_id: movieId, restrictToBranchIds: restrictBranchIds, type, sort, dir }
-    );
+    const r = await listTicketPackagesImpl(db, LIST_TABLES, { page, pageSize, ...readTicketFilters(c) });
     return c.json(r, 200);
   } catch (err: any) {
     return c.json({ status: 'error', message: String(err?.message || 'Internal error') }, 500);
+  }
+});
+
+// Registered BEFORE /api/admin/tickets/:id, otherwise ":id" would match the word "export".
+// "Xuất bảng giá": every package matching the filters (at most 5000), with branch and movie names. The price list is
+// what the screen already shows, so the right to view packages is enough (there is no separate export right for it).
+ticketsRouter.get('/api/admin/tickets/export', requireStaffAuth, requirePermission('tickets', 'view'), async (c) => {
+  try {
+    const db = drizzle(c.env.cinema_db, { schema });
+    return c.json(await exportTicketPackagesImpl(db, LIST_TABLES, readTicketFilters(c)), 200);
+  } catch (err: any) {
+    return c.json({ status: 'error', message: 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, 500);
   }
 });
 

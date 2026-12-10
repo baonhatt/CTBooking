@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import AdminLayout from '@/admin/layouts/AdminLayout';
 import TicketsContent from '@/components/admin/content/TicketsContent';
-import { getTickets, deleteTicketApi, getTicketById } from '@/lib/api';
+import { getTickets, deleteTicketApi, getTicketById, exportTicketPackages } from '@/lib/api';
 import { useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import { useListFilters } from '@/components/admin/common/useListFilters';
 import { useBranchOptions } from '@/components/admin/common/BranchFilterSelect';
-import type { HiddenAtBranch } from '@/lib/api/tickets';
+import { vn_today_iso } from '@/components/admin/common/AdminFilterBar';
+import type { HiddenAtBranch, TicketListFilters } from '@/lib/api/tickets';
+import { exportToCSV, formatExportDateTime, type ExportColumn } from '@/lib/exportUtils';
 import { useStaffStore } from '@/store/staffStore';
 import { useNavigate } from 'react-router-dom';
 import { notify } from '@/components/admin/common/notify';
@@ -51,11 +53,57 @@ export const TICKET_FILTER_DEFAULTS = {
   movie: '',
   // '' / 'active' (Đang bán) / 'inactive' (Ngừng bán)
   status: '',
+  // "Hiển thị": '' (Mọi gói) / 'member' (Chỉ thành viên) / 'hidden' (Bị ẩn ở chi nhánh: no movie of it shown there)
+  show: '',
   // Column title clicked last; '' = the order customers see (display order, then price)
   sort: '',
   dir: 'asc'
 };
 export type TicketFilters = typeof TICKET_FILTER_DEFAULTS;
+
+// The filters as the API reads them; the list and the price list export send the same ones
+function ticket_api_filters(filters: TicketFilters): TicketListFilters {
+  return {
+    q: filters.q,
+    type: filters.type === 'movie' || filters.type === 'vr' ? filters.type : 'all',
+    status: filters.status === 'active' || filters.status === 'inactive' ? filters.status : 'all',
+    branch_id: filters.branch ? Number(filters.branch) : null,
+    // A VR package sells no movie: the movie filter only applies to movie packages
+    movie_id: filters.movie && filters.type !== 'vr' ? Number(filters.movie) : null,
+    member_only: filters.show === 'member',
+    hidden: filters.show === 'hidden',
+    sort: filters.sort || undefined,
+    dir: filters.sort ? filters.dir : undefined
+  };
+}
+
+// ==== PRICE LIST EXPORT ("Xuất bảng giá") ====
+// The CSV columns, in Vietnamese, read from the export rows (branch_names and movie_titles come from the server)
+const PRICE_LIST_COLUMNS: ExportColumn[] = [
+  { header: 'Mã gói', formatter: (row) => row.code || '' },
+  { header: 'Tên gói', formatter: (row) => row.name || '' },
+  { header: 'Loại', formatter: (row) => (row.type === 'vr' ? 'Gói VR' : 'Vé phim') },
+  { header: 'Phim', formatter: price_list_movies },
+  // A plain number, so Excel can sort and add it up
+  { header: 'Giá niêm yết', formatter: (row) => Number(row.price) || 0 },
+  { header: 'Chi nhánh', formatter: price_list_branches },
+  { header: 'Trạng thái', formatter: (row) => (row.is_active ? 'Đang bán' : 'Ngừng bán') },
+  { header: 'Chỉ thành viên', formatter: (row) => (row.is_member_only ? 'Có' : 'Không') },
+  { header: 'Cập nhật', formatter: (row) => formatExportDateTime(row.updated_at) }
+];
+
+function price_list_movies(row: any): string {
+  if (row.type === 'vr') return '';
+  if (row.movie_scope === 'all_at_branch') return 'Mọi phim ở chi nhánh';
+  const titles: string[] = Array.isArray(row.movie_titles) ? row.movie_titles : [];
+  return titles.length > 0 ? titles.join('; ') : 'Chưa chọn phim';
+}
+
+function price_list_branches(row: any): string {
+  if (row.all_branches) return 'Tất cả chi nhánh';
+  const names: string[] = Array.isArray(row.branch_names) ? row.branch_names : [];
+  return names.length > 0 ? names.join('; ') : 'Chưa gắn chi nhánh';
+}
 
 // One row of the API list, in the shape the table and the form use
 const map_ticket_row = (t: any): TicketPackage => ({
@@ -93,7 +141,7 @@ export default function TicketsPage() {
   const [activeTab, setActiveTab] = useState('tickets');
   const [tickets, setTickets] = useState<TicketPackage[]>([]);
   const [total, setTotal] = useState(0);
-  const list = useListFilters({ key: 'tickets', defaults: TICKET_FILTER_DEFAULTS, remember: ['type', 'branch', 'status', 'sort', 'dir'] });
+  const list = useListFilters({ key: 'tickets', defaults: TICKET_FILTER_DEFAULTS, remember: ['type', 'branch', 'status', 'show', 'sort', 'dir'] });
   const { filters, page, pageSize, setFilter } = list;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const branchOptions = useBranchOptions();
@@ -123,18 +171,7 @@ export default function TicketsPage() {
   const handleRefresh = useCallback(async () => {
     setIsLoading(true);
     try {
-      const { items, total } = await getTickets({
-        page,
-        pageSize,
-        q: filters.q,
-        type: filters.type === 'movie' || filters.type === 'vr' ? filters.type : 'all',
-        status: filters.status === 'active' || filters.status === 'inactive' ? filters.status : 'all',
-        branch_id: filters.branch ? Number(filters.branch) : null,
-        // A VR package sells no movie: the movie filter only applies to movie packages
-        movie_id: filters.movie && filters.type !== 'vr' ? Number(filters.movie) : null,
-        sort: filters.sort || undefined,
-        dir: filters.sort ? filters.dir : undefined
-      });
+      const { items, total } = await getTickets({ page, pageSize, ...ticket_api_filters(filters) });
       setTickets(items.map(map_ticket_row));
       setTotal(Number(total || 0));
     } catch (error: any) {
@@ -148,6 +185,31 @@ export default function TicketsPage() {
   useEffect(() => {
     handleRefresh();
   }, [handleRefresh]);
+
+  // Every package matching the filters (all pages) as a CSV; the server cuts the list at its limit and says so
+  const [isExporting, setIsExporting] = useState(false);
+  const handleExport = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      const res = await exportTicketPackages(ticket_api_filters(filters));
+      const items = res?.items || [];
+      if (items.length === 0) {
+        notify.error('Không có gói nào khớp bộ lọc');
+        return;
+      }
+      exportToCSV(`bang_gia_goi_ve_${vn_today_iso()}`, PRICE_LIST_COLUMNS, items);
+      if (res.truncated) {
+        notify.warning(`Chỉ xuất ${items.length} trong ${res.total} gói`, 'Hãy thu hẹp bộ lọc rồi xuất lại phần còn lại.');
+      } else {
+        notify.success(`Đã xuất bảng giá ${items.length} gói ra file CSV`);
+      }
+    } catch (err: any) {
+      notify.error(err, 'Không xuất được bảng giá');
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const openCreate = () => {
     const defaultType = filters.type === 'vr' ? 'vr' : 'movie';
@@ -247,6 +309,8 @@ export default function TicketsPage() {
         setEditData={setEditData}
         onRefresh={handleRefresh}
         isLoading={isLoading}
+        onExport={handleExport}
+        isExporting={isExporting}
         onDelete={handleDelete}
         isCodeEditable={isCodeEditable}
         setIsCodeEditable={setIsCodeEditable}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, History, Pencil, Trash2, Ticket as TicketIcon, Plus, Gamepad2, Film, ListOrdered } from 'lucide-react';
+import { Check, Download, History, Loader2, Pencil, Trash2, Ticket as TicketIcon, Plus, Gamepad2, Film, ListOrdered } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import { Switch } from '@/components/ui/switch';
@@ -137,6 +137,13 @@ const STATUS_OPTIONS = [
   { value: 'inactive', label: 'Ngừng bán' }
 ];
 
+// "Hiển thị": who may buy the package, or where customers can't see it (a movie package with no movie shown at a branch)
+const SHOW_OPTIONS = [
+  { value: '', label: 'Mọi gói' },
+  { value: 'member', label: 'Chỉ thành viên' },
+  { value: 'hidden', label: 'Bị ẩn ở chi nhánh' }
+];
+
 // The first click on the price or the update time shows the largest / newest first
 const SORT_FIRST_DIR: Record<string, SortDir> = {
   name: 'asc',
@@ -220,6 +227,9 @@ interface Props {
   setEditData: (data: any) => void;
   onRefresh: () => Promise<void>;
   isLoading?: boolean;
+  // "Xuất bảng giá": every package matching the filters as a CSV
+  onExport?: () => void;
+  isExporting?: boolean;
   onDelete?: (ticket: TicketPackage) => void;
   isCodeEditable?: boolean;
   setIsCodeEditable?: (editable: boolean) => void;
@@ -253,6 +263,8 @@ export default function TicketsContent(props: Props) {
     setEditData,
     onRefresh,
     isLoading = false,
+    onExport,
+    isExporting = false,
     onDelete,
     isCodeEditable = false,
     setIsCodeEditable = () => {}
@@ -262,12 +274,20 @@ export default function TicketsContent(props: Props) {
   const movieFilter = use_movie_filter_options();
 
   // FILTERS. Sorting is not a filter: "Bỏ lọc" keeps it
-  const filterCount = [filters.q, filters.type, filters.branch, filters.movie, filters.status].filter(Boolean).length;
+  const filterCount = [filters.q, filters.type, filters.branch, filters.movie, filters.status, filters.show].filter(Boolean).length;
   const isFiltered = filterCount > 0;
-  const clear_filters = () => setFilters({ q: '', type: '', branch: '', movie: '', status: '' });
+  const clear_filters = () => setFilters({ q: '', type: '', branch: '', movie: '', status: '', show: '' });
 
-  // A VR package sells no movie: choosing "Gói VR" drops the movie filter
-  const set_type = (value: string) => setFilters({ type: value, movie: value === 'vr' ? '' : filters.movie });
+  // A VR package sells no movie and is never hidden for lack of one: choosing "Gói VR" drops those two filters,
+  // and choosing "Bị ẩn ở chi nhánh" leaves "Gói VR"
+  const set_type = (value: string) =>
+    setFilters({
+      type: value,
+      movie: value === 'vr' ? '' : filters.movie,
+      show: value === 'vr' && filters.show === 'hidden' ? '' : filters.show
+    });
+  const set_show = (value: string) =>
+    setFilters({ show: value, type: value === 'hidden' && filters.type === 'vr' ? '' : filters.type });
 
   // No column clicked: the order customers see. The first click on a column sorts by it; "Như khách thấy" goes back.
   const sort_by = (column: string) => {
@@ -499,7 +519,8 @@ export default function TicketsContent(props: Props) {
       .catch(() => setDetailLoadError(true));
   };
 
-  // TOOLBAR: search + type | branch, movie, status (each group stays on one line when the bar wraps)
+  // TOOLBAR: search, type, "Hiển thị" | branch, movie, status (each group stays on one line when the bar wraps).
+  // "Hiển thị" sits in the first group so the second one keeps room for "N kết quả · Như khách thấy · Bỏ lọc" at 1366.
   const renderMovieFilter = () => {
     if (filters.type === 'vr') return null;
     const options = [
@@ -528,6 +549,31 @@ export default function TicketsContent(props: Props) {
       </button>
     ) : undefined;
 
+  // "Xuất bảng giá": locked while the list loads or exports, or when no package matches. The reason is on the wrapper,
+  // because a disabled button gets no hover and would show no tooltip.
+  const renderExportButton = () => {
+    const lockReason = isExporting
+      ? 'Đang xuất bảng giá…'
+      : isLoading
+        ? 'Đang tải danh sách gói, chờ một chút rồi xuất'
+        : total === 0
+          ? 'Không có gói nào khớp bộ lọc để xuất'
+          : '';
+    return (
+      <span className="inline-flex" title={lockReason || `Xuất ${total} gói khớp bộ lọc ra file CSV (mở bằng Excel)`}>
+        <button
+          type="button"
+          onClick={onExport}
+          disabled={Boolean(lockReason)}
+          className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2 disabled:pointer-events-none disabled:opacity-50`}
+        >
+          {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+          <span>Xuất bảng giá</span>
+        </button>
+      </span>
+    );
+  };
+
   const renderToolbar = () => (
     <AdminFilterBar
       summary={
@@ -544,6 +590,7 @@ export default function TicketsContent(props: Props) {
       <FilterGroup>
         <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên hoặc mã gói" />
         <FilterSegment label="Loại gói" value={filters.type} onChange={set_type} options={TYPE_OPTIONS} />
+        <FilterSelect label="Hiển thị" value={filters.show} onChange={set_show} options={SHOW_OPTIONS} widthClass="w-52" />
       </FilterGroup>
       <FilterGroup>
         <BranchFilterSelect
@@ -567,13 +614,14 @@ export default function TicketsContent(props: Props) {
 
   return (
     <div className="space-y-4">
-      {/* PAGE HEADER: Làm mới, Gói đã xóa, Thêm gói */}
+      {/* PAGE HEADER: Làm mới, Xuất bảng giá, Gói đã xóa, Thêm gói */}
       <PageHeader
         title="Gói vé & bảng giá"
         description={isFiltered ? `${total} gói khớp bộ lọc` : `Tổng cộng ${total} gói`}
         actions={
           <>
             <RefreshButton onClick={onRefresh} loading={isLoading} />
+            {onExport && renderExportButton()}
             {hasPermission('tickets', 'view_deleted') && (
               <Link to="/deleted/tickets" className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}>
                 <Trash2 className="h-4 w-4" />

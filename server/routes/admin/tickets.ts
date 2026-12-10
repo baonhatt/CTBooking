@@ -30,6 +30,7 @@ import {
 } from '../../lib/catalog-scope';
 import { packageFeaturesStatements, textList, withPackageFeatures } from '../../lib/catalog-lists';
 import { badRequest, isUniqueViolation } from '../../lib/db-errors';
+import { chunk, EXPORT_MAX_ROWS, MAX_PAGE_SIZE } from '../../lib/paging';
 
 /** The answer to a package code another package already has (deleted packages keep their code too). */
 function duplicatePackageCodeError(code: unknown) {
@@ -134,6 +135,50 @@ function sqlPackageSellsMovie(movieId: number) {
 }
 
 /**
+ * One page of the "Bị ẩn ở chi nhánh" filter. Whether a package is hidden depends on which movies each branch shows,
+ * which SQL here cannot tell (withHiddenAtBranches works it out in code), so every package matching the other filters
+ * is read, the hidden ones are kept, and the page is cut from them: total and paging stay right. Rows are read in
+ * pieces of IN_QUERY_CHUNK because the helpers look their links up with one "IN (...)" per call.
+ * With a branch chosen, a package counts when it is hidden at that branch; otherwise when it is hidden anywhere
+ * (the same branches its "Ẩn ở: ..." label lists).
+ */
+async function pageOfHiddenPackages(
+  anyDb: any,
+  packagesTable: any,
+  whereCondition: any,
+  orderByClause: any[],
+  options: { page: number; pageSize: number; branch_id?: number }
+) {
+  const { page, pageSize, branch_id } = options;
+  // VR packages are never hidden this way
+  const movieOnly = sql`(${packagesTable.type} IS NULL OR ${packagesTable.type} != 'vr')`;
+  const candidates = await anyDb
+    .select()
+    .from(packagesTable)
+    .where(and(whereCondition, movieOnly))
+    .orderBy(...orderByClause);
+
+  const hidden: any[] = [];
+  for (const piece of chunk(candidates)) {
+    for (const row of await packagesForAdmin(anyDb, piece)) {
+      const isHidden = branch_id
+        ? row.hidden_at_branches.some((branch: { id: number }) => branch.id === branch_id)
+        : row.hidden_at_branches.length > 0;
+      if (isHidden) hidden.push(row);
+    }
+  }
+
+  const total = hidden.length;
+  return {
+    items: hidden.slice((page - 1) * pageSize, page * pageSize),
+    page,
+    pageSize,
+    total,
+    totalPages: Math.ceil(total / pageSize)
+  };
+}
+
+/**
  * Lấy danh sách các gói vé có phân trang và tìm kiếm
  * @param anyDb Kết nối database
  * @param tables Danh sách các bảng cần sử dụng
@@ -155,11 +200,16 @@ export async function listTicketPackagesImpl(
     movie_id?: number | null;
     restrictToBranchIds?: number[] | null;
     type?: 'all' | 'movie' | 'vr';
+    // Only the packages sold to members ("Chỉ thành viên")
+    member_only?: boolean;
+    // Only the movie packages customers can't see at some branch (at branch_id when one is given), see withHiddenAtBranches
+    hidden_only?: boolean;
     sort?: string;
     dir?: string;
   }
 ) {
   const { page, pageSize, includeInactive = false, branch_id, movie_id = null, restrictToBranchIds = null, type = 'all', sort, dir } = args;
+  const { member_only = false, hidden_only = false } = args;
   const q = String(args.q || '').trim();
   const status = args.status ?? (includeInactive ? 'all' : 'active');
 
@@ -200,6 +250,9 @@ export async function listTicketPackagesImpl(
     const staffFilter = sqlInStaffBranches('package', restrictToBranchIds);
     whereCondition = whereCondition ? and(whereCondition, staffFilter) : staffFilter;
   }
+  if (member_only) {
+    whereCondition = and(whereCondition, eq(tables.ticket_packages.is_member_only, true));
+  }
   // No sort chosen: the order customers see the packages in (catalog-scope packagesAtBranch)
   let orderByClause = [
     asc(tables.ticket_packages.display_order),
@@ -230,6 +283,10 @@ export async function listTicketPackagesImpl(
     }
   }
 
+  if (hidden_only) {
+    return pageOfHiddenPackages(anyDb, tables.ticket_packages, whereCondition, orderByClause, { page, pageSize, branch_id });
+  }
+
   // 2. Lấy dữ liệu phân trang - tạm thời bỏ join branches
   const [totalResArray, pkgList] = await Promise.all([
     anyDb.select({ count: count() }).from(tables.ticket_packages).where(whereCondition),
@@ -257,6 +314,55 @@ export async function listTicketPackagesImpl(
     total,
     totalPages: Math.ceil(total / pageSize)
   };
+}
+
+/** The filters of the package list, without the page: the export reads every page with them. */
+export type TicketPackageFilters = Omit<Parameters<typeof listTicketPackagesImpl>[2], 'page' | 'pageSize'>;
+
+/**
+ * "Xuất bảng giá": the packages matching the list's filters, every page (at most EXPORT_MAX_ROWS), read in pages of
+ * MAX_PAGE_SIZE like the order export. Each row also carries the names the file shows instead of ids: branch_names
+ * (empty when the package is for every branch) and movie_titles (the selected movies; empty for "every movie at the
+ * branch" and for VR). The screen builds the CSV from these rows.
+ */
+export async function exportTicketPackagesImpl(
+  anyDb: any,
+  tables: { ticket_packages: any; movies: any; branches?: any },
+  filters: TicketPackageFilters
+) {
+  const items: any[] = [];
+  let total = 0;
+  for (let page = 1; items.length < EXPORT_MAX_ROWS; page++) {
+    const result = await listTicketPackagesImpl(anyDb, tables, { ...filters, page, pageSize: MAX_PAGE_SIZE });
+    total = result.total;
+    items.push(...result.items);
+    if (result.items.length < MAX_PAGE_SIZE) break;
+  }
+  const rows = items.slice(0, EXPORT_MAX_ROWS);
+  return { items: await withExportNames(anyDb, rows), total, truncated: total > rows.length, limit: EXPORT_MAX_ROWS };
+}
+
+/** Adds branch_names and movie_titles to admin package rows (deleted branches and movies are still named). */
+async function withExportNames(anyDb: any, rows: any[]) {
+  const branchRows = await anyDb.select({ id: schema.branches.id, name: schema.branches.name }).from(schema.branches);
+  const branchName = new Map<number, string>(branchRows.map((branch: any) => [Number(branch.id), String(branch.name)]));
+
+  const movieIds = [...new Set(rows.flatMap((row) => (row.movie_scope === 'selected' ? row.movie_ids : [])))] as number[];
+  const movieTitle = new Map<number, string>();
+  for (const piece of chunk(movieIds)) {
+    const movieRows = await anyDb
+      .select({ id: schema.movies.id, title: schema.movies.title })
+      .from(schema.movies)
+      .where(inArray(schema.movies.id, piece));
+    for (const movie of movieRows) movieTitle.set(Number(movie.id), String(movie.title));
+  }
+
+  return rows.map((row) => ({
+    ...row,
+    branch_names: row.all_branches ? [] : row.branch_ids.map((id: number) => branchName.get(id)).filter(Boolean),
+    movie_titles:
+      row.type === 'vr' || row.movie_scope !== 'selected' ? [] : row.movie_ids.map((id: number) => movieTitle.get(id)).filter(Boolean)
+  }));
 }
 
 /**
