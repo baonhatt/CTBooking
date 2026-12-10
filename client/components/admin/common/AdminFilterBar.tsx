@@ -189,7 +189,7 @@ interface FilterSelectProps {
   label: string;
   // The "no filter" value; the select is highlighted when another value is chosen (default: the first option)
   neutralValue?: string;
-  // Fixed width so long names never stretch the bar (default w-44)
+  // Smallest width (default w-44); the select grows to show its longest option in full
   widthClass?: string;
   disabled?: boolean;
 }
@@ -197,30 +197,44 @@ interface FilterSelectProps {
 export function FilterSelect({ value, onChange, options, label, neutralValue, widthClass = 'w-44', disabled }: FilterSelectProps) {
   const neutral = neutralValue ?? options[0]?.value ?? '';
   const chosen = options.find((option) => option.value === value);
+  // One grid cell holds the select and two invisible sizers: the widthClass floor and every option label (with the
+  // select's padding, border and the bold "active" font). pr-[3.25rem] = the select's pr-8 plus ~20px that Chrome's
+  // own arrow takes on top of the padding (measured 10/12). The cell takes the widest of them, so whichever option is
+  // chosen shows in full. max-w-full + the sizer's overflow-hidden let it shrink (and truncate) on a phone.
   return (
-    <select
-      value={value}
-      aria-label={label}
-      title={chosen ? `${label}: ${chosen.label}` : label}
-      disabled={disabled}
-      onChange={(event) => onChange(event.target.value)}
-      className={cn(SELECT_BASE, widthClass, value !== neutral ? SELECT_ACTIVE : SELECT_IDLE)}
-    >
-      {group_options(options).map((run, run_index) => {
-        const items = run.options.map((option) => (
-          <option key={option.value} value={option.value}>
+    <span className="inline-grid max-w-full align-middle">
+      <span aria-hidden className={cn('invisible col-start-1 row-start-1 h-0', widthClass)} />
+      <span aria-hidden className="invisible col-start-1 row-start-1 h-0 overflow-hidden border pl-3 pr-[3.25rem] text-sm font-medium">
+        {options.map((option) => (
+          <span key={option.value} className="block whitespace-nowrap">
             {option.label}
-          </option>
-        ));
-        return run.group ? (
-          <optgroup key={`${run_index}-${run.group}`} label={run.group}>
-            {items}
-          </optgroup>
-        ) : (
-          <React.Fragment key={`${run_index}-plain`}>{items}</React.Fragment>
-        );
-      })}
-    </select>
+          </span>
+        ))}
+      </span>
+      <select
+        value={value}
+        aria-label={label}
+        title={chosen ? `${label}: ${chosen.label}` : label}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        className={cn(SELECT_BASE, 'col-start-1 row-start-1 w-full min-w-0', value !== neutral ? SELECT_ACTIVE : SELECT_IDLE)}
+      >
+        {group_options(options).map((run, run_index) => {
+          const items = run.options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ));
+          return run.group ? (
+            <optgroup key={`${run_index}-${run.group}`} label={run.group}>
+              {items}
+            </optgroup>
+          ) : (
+            <React.Fragment key={`${run_index}-plain`}>{items}</React.Fragment>
+          );
+        })}
+      </select>
+    </span>
   );
 }
 

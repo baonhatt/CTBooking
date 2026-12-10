@@ -314,7 +314,17 @@ function StaffPicker({ value, onChange, staff, loading, failed, fallbackName }: 
   );
 
   return (
-    <div ref={box} className="relative" onKeyDown={(event) => event.key === 'Escape' && set_open(false)}>
+    <div ref={box} className="relative inline-grid max-w-full" onKeyDown={(event) => event.key === 'Escape' && set_open(false)}>
+      {/* Invisible sizers in the button's grid cell: the w-52 floor and every name the button can show, with its
+          padding, gap and chevron (pr-9), so the longest name shows in full; overflow-hidden lets a phone shrink it */}
+      <span aria-hidden className="invisible col-start-1 row-start-1 h-0 w-52" />
+      <span aria-hidden className="invisible col-start-1 row-start-1 h-0 overflow-hidden border pl-3 pr-9 text-sm font-medium">
+        {['Mọi nhân viên', fallbackName || '', ...staff.map((person) => person.fullname)].map((name, index) => (
+          <span key={index} className="block whitespace-nowrap">
+            {name}
+          </span>
+        ))}
+      </span>
       <button
         type="button"
         aria-label="Nhân viên"
@@ -322,7 +332,7 @@ function StaffPicker({ value, onChange, staff, loading, failed, fallbackName }: 
         title={value ? `Nhân viên: ${button_label}` : 'Nhân viên'}
         disabled={loading || failed}
         onClick={() => set_open((shown) => !shown)}
-        className={cn(PICKER_BASE, 'inline-flex w-52 items-center justify-between gap-2 text-left', value ? PICKER_ACTIVE : PICKER_IDLE)}
+        className={cn(PICKER_BASE, 'col-start-1 row-start-1 inline-flex w-full min-w-0 items-center justify-between gap-2 text-left', value ? PICKER_ACTIVE : PICKER_IDLE)}
       >
         <span className="truncate">{button_label}</span>
         <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
