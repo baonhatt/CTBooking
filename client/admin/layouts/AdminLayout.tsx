@@ -257,6 +257,9 @@ export default function AdminLayout({
     };
   }, [canSeeUnmatched]);
 
+  // A "deleted" page (deleted-vouchers ...) lights up the menu item of its list (vouchers ...)
+  const menuActive = String(active).replace(/^deleted-/, '');
+
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
     for (const group of menuGroups) {
@@ -466,7 +469,7 @@ export default function AdminLayout({
                       {(!isRail ? isOpen : true) && (
                         <div className="space-y-1">
                           {group.items.map((item) => {
-                            const isActive = active === item.key;
+                            const isActive = menuActive === item.key;
                             const buttonContent = (
                               <button
                                 key={item.key}
