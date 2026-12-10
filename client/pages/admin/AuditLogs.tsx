@@ -381,7 +381,7 @@ interface StaffBranchSelectProps {
 }
 
 const STAFF_BRANCH_LABEL = 'Chi nhánh của nhân viên';
-const STAFF_BRANCH_WIDTH = 'w-[13.5rem]';
+const STAFF_BRANCH_WIDTH = 'w-64';
 
 function StaffBranchSelect({ value, onChange, branches, loading, failed }: StaffBranchSelectProps) {
   const is_super_admin = useStaffStore((state) => Boolean(state.staff?.isSuperAdmin));
