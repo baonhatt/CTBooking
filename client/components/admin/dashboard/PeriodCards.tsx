@@ -179,8 +179,9 @@ export function TopCustomersCard({ metrics, isLoading, canOpenCustomers, classNa
 
 function OutcomeNumber({ label, value, hint }: { label: string; value: number; hint: string }) {
   return (
-    <div className="min-w-0 rounded-lg bg-slate-50 px-3 py-2.5">
-      <p className="truncate text-xs font-medium text-slate-500" title={hint}>
+    <div className="flex min-w-0 flex-col justify-between rounded-lg bg-slate-50 px-2 py-2.5">
+      {/* Wraps instead of cutting the label: the three boxes are narrow at 1366 */}
+      <p className="text-xs font-medium leading-tight text-slate-500" title={hint}>
         {label}
       </p>
       <p className="mt-0.5 text-xl font-bold tabular-nums text-slate-900">{value}</p>
