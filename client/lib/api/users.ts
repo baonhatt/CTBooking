@@ -1,12 +1,25 @@
 import { request } from './http';
 import type { OrderItem } from '../order-items';
 
-export async function getUsers(options?: { page?: number; pageSize?: number; q?: string; status?: string; signal?: AbortSignal }) {
+export async function getUsers(options?: {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  status?: string;
+  // 'yes' / 'no' = has ordered / never ordered
+  has_bookings?: string;
+  sort?: string;
+  dir?: 'asc' | 'desc';
+  signal?: AbortSignal;
+}) {
   const params = new URLSearchParams();
   if (options?.page) params.set('page', String(options.page));
   if (options?.pageSize) params.set('pageSize', String(options.pageSize));
   if (options?.q) params.set('q', options.q);
   if (options?.status && options.status !== 'all') params.set('status', options.status);
+  if (options?.has_bookings) params.set('has_bookings', options.has_bookings);
+  if (options?.sort) params.set('sort', options.sort);
+  if (options?.dir) params.set('dir', options.dir);
   const path = `/api/admin/users${params.toString() ? `?${params.toString()}` : ''}`;
   return request<{
     items: any[];

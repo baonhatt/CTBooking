@@ -66,6 +66,9 @@ logsRouter.get('/api/admin/users', requireStaffAuth, requirePermission('users', 
 
     const q = String(c.req.query('q') || '');
     const status = String(c.req.query('status') || '');
+    const has_bookings = String(c.req.query('has_bookings') || '');
+    const sort = String(c.req.query('sort') || '');
+    const dir = c.req.query('dir') === 'asc' ? 'asc' : 'desc';
 
     const db = drizzle(c.env.cinema_db, { schema });
 
@@ -80,7 +83,7 @@ logsRouter.get('/api/admin/users', requireStaffAuth, requirePermission('users', 
         bookings: schema.bookings
       },
 
-      { page, pageSize, q, status }
+      { page, pageSize, q, status, has_bookings, sort, dir }
     );
 
     return c.json(r);

@@ -4,8 +4,20 @@ import { useMemo, useState, useEffect, useCallback } from 'react';
 import { getUsers } from '@/lib/api';
 import { useStaffStore } from '@/store/staffStore';
 import { useNavigate } from 'react-router-dom';
+import { useListFilters } from '@/components/admin/common/useListFilters';
 
-const PAGE_SIZE = 10;
+// The filters of the customer list, with their "show everything" value. They live in the address bar.
+export const USER_FILTER_DEFAULTS = {
+  q: '',
+  // '' / 'active' / 'inactive'
+  status: '',
+  // '' / 'yes' / 'no' (has ordered at least once)
+  has_bookings: '',
+  // Column title clicked last; '' = newest account first
+  sort: '',
+  dir: 'desc'
+};
+export type UserFilters = typeof USER_FILTER_DEFAULTS;
 
 // One row of the API list, in the shape the table uses
 const mapUserRow = (u: any) => ({
@@ -28,20 +40,21 @@ export default function UsersPage() {
   const [activeTab, setActiveTab] = useState('users');
   const [users, setUsers] = useState<any[]>([]);
   const [totalUsers, setTotalUsers] = useState(0);
-  const [usersPage, setUsersPage] = useState(1);
-  const [userQuery, setUserQuery] = useState('');
-  // 'all', 'active' or 'inactive'
-  const [statusFilter, setStatusFilter] = useState('all');
   const [isLoading, setIsLoading] = useState(false);
+  const list = useListFilters({ key: 'users', defaults: USER_FILTER_DEFAULTS, remember: ['status', 'has_bookings', 'sort', 'dir'] });
+  const { filters, page, pageSize } = list;
 
   const loadUsers = useCallback(async () => {
     try {
       setIsLoading(true);
       const { items, total } = await getUsers({
-        page: usersPage,
-        pageSize: PAGE_SIZE,
-        q: userQuery,
-        status: statusFilter
+        page,
+        pageSize,
+        q: filters.q,
+        status: filters.status,
+        has_bookings: filters.has_bookings,
+        sort: filters.sort || undefined,
+        dir: filters.sort ? (filters.dir as 'asc' | 'desc') : undefined
       });
       setUsers(items.map(mapUserRow));
       setTotalUsers(total);
@@ -50,13 +63,13 @@ export default function UsersPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [usersPage, userQuery, statusFilter]);
+  }, [page, pageSize, filters]);
 
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
 
-  const usersTotalPages = useMemo(() => Math.max(1, Math.ceil(totalUsers / PAGE_SIZE)), [totalUsers]);
+  const usersTotalPages = useMemo(() => Math.max(1, Math.ceil(totalUsers / pageSize)), [totalUsers, pageSize]);
 
   const handleLogout = () => {
     clearStaff();
@@ -73,15 +86,7 @@ export default function UsersPage() {
       <UsersContent
         data={users}
         totalPages={usersTotalPages}
-        currentPage={usersPage}
-        setPage={setUsersPage}
-        userQuery={userQuery}
-        setUserQuery={setUserQuery}
-        statusFilter={statusFilter}
-        setStatusFilter={(value) => {
-          setStatusFilter(value);
-          setUsersPage(1);
-        }}
+        list={list}
         usersLength={totalUsers}
         onRefresh={loadUsers}
         isLoading={isLoading}

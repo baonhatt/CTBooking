@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { getUserById, setUserActive } from '@/lib/api';
 import type { AdminUserDetail, AdminUserRecentBooking } from '@/lib/api/users';
 import { orderItemName, orderItemsOf } from '@/lib/order-items';
-import { Search, RefreshCw, User, Copy, Lock, LockOpen } from 'lucide-react';
+import { User, Copy, Lock, LockOpen } from 'lucide-react';
 import { formatVnDateTime, formatVnDate, formatVnd } from '@/lib/format';
 import { useHasStaffPermission } from '@/hooks/useStaffPermission';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
@@ -17,17 +18,18 @@ import { EmptyState, TableSkeleton, InlineLoading } from '@/components/admin/com
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_BTN_PRIMARY, ADMIN_BTN_OUTLINE, ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_TEXT, ADMIN_COL_TEXT, ADMIN_COL_NUM, ADMIN_COL_CHIP, ADMIN_COL_ACTIONS } from '@/components/admin/common/adminTokens';
+import { ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_TEXT, ADMIN_COL_TEXT, ADMIN_COL_NUM, ADMIN_COL_CHIP, ADMIN_COL_ACTIONS } from '@/components/admin/common/adminTokens';
+import { AdminFilterBar, FilterSearch, FilterSelect } from '@/components/admin/common/AdminFilterBar';
+import { SortableHead, next_sort, type SortDir } from '@/components/admin/common/SortableHead';
+import { RefreshButton } from '@/components/admin/common/RefreshButton';
+import type { ListFilters } from '@/components/admin/common/useListFilters';
+import type { UserFilters } from '@/pages/admin/Users';
 
 interface Props {
   data: any[];
   totalPages: number;
-  currentPage: number;
-  setPage: (p: number) => void;
-  userQuery: string;
-  setUserQuery: (q: string) => void;
-  statusFilter?: string;
-  setStatusFilter?: (value: string) => void;
+  // Filters, page and page size, kept in the address bar
+  list: ListFilters<UserFilters>;
   usersLength: number;
   onRefresh: () => void;
   isLoading?: boolean;
@@ -45,8 +47,26 @@ const GENDER_LABELS: Record<string, string> = { male: 'Nam', female: 'Nữ', oth
 
 const LOCK_REASON_MAX_LENGTH = 500;
 
-const FILTER_SELECT_CLASS =
-  'h-10 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-700 shadow-sm outline-none focus:ring-2 focus:ring-blue-600/20';
+const STATUS_OPTIONS = [
+  { value: '', label: 'Mọi trạng thái' },
+  { value: 'active', label: ADMIN_TEXT.active },
+  { value: 'inactive', label: 'Đã khóa' }
+];
+
+const HAS_BOOKINGS_OPTIONS = [
+  { value: '', label: 'Đã đặt hoặc chưa' },
+  { value: 'yes', label: 'Đã từng đặt vé' },
+  { value: 'no', label: 'Chưa đặt vé lần nào' }
+];
+
+// The first click on a number or date column shows the largest / newest first
+const SORT_FIRST_DIR: Record<string, SortDir> = {
+  fullname: 'asc',
+  total_bookings: 'desc',
+  total_spent: 'desc',
+  last_booking_at: 'desc',
+  created_at: 'desc'
+};
 
 const LOCK_BUTTON_CLASS =
   'inline-flex h-10 items-center gap-2 rounded-xl border border-red-200 bg-white px-4 text-sm font-semibold text-red-600 transition-all hover:bg-red-50';
@@ -118,12 +138,7 @@ function StatTile({ label, value }: { label: string; value: React.ReactNode }) {
 export default function UsersContent({
   data,
   totalPages,
-  currentPage,
-  setPage,
-  userQuery,
-  setUserQuery,
-  statusFilter = 'all',
-  setStatusFilter,
+  list,
   usersLength,
   onRefresh,
   isLoading = false
@@ -138,7 +153,7 @@ export default function UsersContent({
   const [lockTarget, setLockTarget] = useState<LockTarget | null>(null);
   const [lockReason, setLockReason] = useState('');
   const [isLockBusy, setIsLockBusy] = useState(false);
-  const [localUserQuery, setLocalUserQuery] = useState(userQuery);
+  const { filters, setFilter, setFilters } = list;
 
   useEffect(() => {
     if (isDetailsOpen && selectedUserId) {
@@ -157,10 +172,6 @@ export default function UsersContent({
       })();
     }
   }, [isDetailsOpen, selectedUserId]);
-
-  useEffect(() => {
-    setLocalUserQuery(userQuery);
-  }, [userQuery]);
 
   const copyText = async (text: string, what: string) => {
     if (!text) return;
@@ -183,12 +194,6 @@ export default function UsersContent({
   // khách hàng" during the fade). Opening a customer clears the previous one first.
   const handleCloseDetails = () => {
     setIsDetailsOpen(false);
-  };
-
-  const handleSearchUser = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    setUserQuery(localUserQuery);
-    setPage(1);
   };
 
   const openLockConfirm = (target: LockTarget) => {
@@ -214,60 +219,31 @@ export default function UsersContent({
     }
   };
 
-  const hasFilter = Boolean(userQuery) || statusFilter !== 'all';
+  // Sorting is not a filter: "Bỏ lọc" keeps it
+  const hasFilter = Boolean(filters.q || filters.status || filters.has_bookings);
+  const filterCount = [filters.q, filters.status, filters.has_bookings].filter(Boolean).length;
+  const clear_filters = () => setFilters({ q: '', status: '', has_bookings: '' });
 
-  // "Bỏ lọc": the search and the status back to "show everything"
-  const clear_filters = () => {
-    setLocalUserQuery('');
-    setUserQuery('');
-    setStatusFilter?.('all');
-    setPage(1);
+  const sort_by = (column: string) => {
+    const current = { sort: filters.sort || 'created_at', dir: (filters.dir as SortDir) || 'desc' };
+    const next = next_sort(current, column, SORT_FIRST_DIR[column] || 'asc');
+    setFilters({ sort: next.sort === 'created_at' && next.dir === 'desc' ? '' : next.sort, dir: next.dir });
   };
+  const sortState = { sort: filters.sort || 'created_at', dir: (filters.dir as SortDir) || 'desc', onSort: sort_by };
 
   // TOOLBAR
   const renderToolbar = () => (
-    <div className={`${ADMIN_CARD} flex flex-col items-start justify-between gap-4 p-4 xl:flex-row xl:items-center`}>
-      <div className="flex w-full flex-wrap items-center gap-3 xl:w-auto">
-        <form onSubmit={handleSearchUser} className="flex gap-2">
-          <div className="relative w-[320px]">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm outline-none transition-all focus:bg-white focus:ring-2 focus:ring-blue-600/20"
-              value={localUserQuery}
-              onChange={(e) => setLocalUserQuery(e.target.value)}
-              placeholder="Tìm theo tên, email hoặc SĐT..."
-              aria-label="Tìm khách hàng"
-            />
-          </div>
-          <button type="submit" className={`${ADMIN_BTN_PRIMARY} inline-flex shrink-0 items-center gap-2`}>
-            <Search className="h-4 w-4" />
-            {ADMIN_TEXT.search}
-          </button>
-        </form>
-
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter?.(e.target.value)}
-          aria-label="Lọc theo trạng thái tài khoản"
-          className={FILTER_SELECT_CLASS}
-        >
-          <option value="all">Tất cả trạng thái</option>
-          <option value="active">{ADMIN_TEXT.active}</option>
-          <option value="inactive">Đã khóa</option>
-        </select>
-      </div>
-
-      <div className="flex w-full flex-wrap items-center justify-start gap-2 xl:w-auto xl:justify-end">
-        <button
-          type="button"
-          onClick={onRefresh}
-          className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2`}
-        >
-          <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-          {ADMIN_TEXT.refresh}
-        </button>
-      </div>
-    </div>
+    <AdminFilterBar summary={`${usersLength} khách hàng`} activeCount={filterCount} onClear={clear_filters}>
+      <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên, email hoặc số điện thoại" />
+      <FilterSelect label="Trạng thái tài khoản" value={filters.status} onChange={(value) => setFilter('status', value)} options={STATUS_OPTIONS} />
+      <FilterSelect
+        label="Đã đặt vé"
+        value={filters.has_bookings}
+        onChange={(value) => setFilter('has_bookings', value)}
+        options={HAS_BOOKINGS_OPTIONS}
+        widthClass="w-48"
+      />
+    </AdminFilterBar>
   );
 
   // TABLE
@@ -341,15 +317,13 @@ export default function UsersContent({
       <Table className="[&_td]:px-3 [&_th]:px-3">
         <TableHeader className={ADMIN_TABLE_HEAD}>
           <TableRow className="border-none hover:bg-transparent">
-            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Khách hàng</TableHead>
+            <SortableHead label="Khách hàng" column="fullname" {...sortState} />
             <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Email &amp; SĐT</TableHead>
             <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_CHIP}`}>Trạng thái</TableHead>
-            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_NUM}`}>Lượt đặt</TableHead>
-            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_NUM}`} title="Tổng tiền các đơn đã thanh toán">
-              Tổng chi
-            </TableHead>
-            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Đặt gần nhất</TableHead>
-            <TableHead className={`${ADMIN_TH} py-3 ${ADMIN_COL_TEXT}`}>Ngày tạo</TableHead>
+            <SortableHead label="Lượt đặt" column="total_bookings" align={ADMIN_COL_NUM} {...sortState} />
+            <SortableHead label="Tổng chi" column="total_spent" align={ADMIN_COL_NUM} {...sortState} />
+            <SortableHead label="Đặt gần nhất" column="last_booking_at" {...sortState} />
+            <SortableHead label="Ngày tạo" column="created_at" {...sortState} />
             <TableHead className={`${ADMIN_TH} py-3 pr-4 ${ADMIN_COL_ACTIONS}`}>{ADMIN_TEXT.actionColumn}</TableHead>
           </TableRow>
         </TableHeader>
@@ -426,15 +400,24 @@ export default function UsersContent({
   // RECENT ORDERS: one line per order (code, packages, date, amount, status); on a phone the line wraps into 3 rows.
   // An order that never got a booking code (unpaid, failed) shows its transfer content instead.
   const renderRecentBookingCode = (booking: AdminUserRecentBooking) => {
-    if (booking.booking_code) return <CodeText>{booking.booking_code}</CodeText>;
-    if (booking.pay_txt_code) {
-      return (
-        <CodeText className="text-slate-500" title="Nội dung chuyển khoản (đơn chưa có mã đặt vé)">
-          {booking.pay_txt_code}
-        </CodeText>
-      );
-    }
-    return '-';
+    // Opens the order in "Đơn hàng", searched by its code
+    const code = booking.booking_code || booking.pay_txt_code;
+    if (!code) return '-';
+    return (
+      <Link
+        to={`/transactions?q=${encodeURIComponent(code)}`}
+        title="Mở đơn này ở Đơn hàng"
+        className="rounded hover:bg-blue-50 hover:underline"
+      >
+        {booking.booking_code ? (
+          <CodeText className="text-blue-700">{booking.booking_code}</CodeText>
+        ) : (
+          <CodeText className="text-slate-500" title="Nội dung chuyển khoản (đơn chưa có mã đặt vé)">
+            {booking.pay_txt_code}
+          </CodeText>
+        )}
+      </Link>
+    );
   };
 
   const renderRecentBookingRow = (booking: AdminUserRecentBooking, row_no: number) => {
@@ -557,13 +540,24 @@ export default function UsersContent({
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Tài khoản khách hàng" description={`Tổng cộng ${usersLength} khách hàng`} />
+      <PageHeader
+        title="Tài khoản khách hàng"
+        description={`Tổng cộng ${usersLength} khách hàng`}
+        actions={<RefreshButton onClick={onRefresh} loading={isLoading} />}
+      />
 
       {renderToolbar()}
 
       <div className={`${ADMIN_CARD} overflow-hidden`}>{renderTable()}</div>
 
-      <AdminPagination page={currentPage} totalPages={totalPages} onPageChange={setPage} totalLabel={`${usersLength} khách hàng`} />
+      <AdminPagination
+        page={list.page}
+        totalPages={totalPages}
+        onPageChange={list.setPage}
+        totalLabel={`${usersLength} khách hàng`}
+        pageSize={list.pageSize}
+        onPageSizeChange={list.setPageSize}
+      />
 
       <AdminDialog
         open={isDetailsOpen}

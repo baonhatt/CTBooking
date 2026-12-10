@@ -120,4 +120,34 @@ describe('customer list', () => {
     // a customer with no order reads 0, not null
     expect(byId[4]).toMatchObject({ total_bookings: 0, total_spent: 0 });
   });
+
+  it('sorts by money spent and keeps only customers who ordered (or never did)', async () => {
+    const { db, raw } = makeSqliteDb(['users', 'accounts', 'bookings']);
+    insertRows(raw, 'users', [
+      { id: 3, fullname: 'An', phone: '0901', created_at: '2026-01-02', updated_at: '2026-01-02' },
+      { id: 4, fullname: 'Binh', phone: '0902', created_at: '2026-01-01', updated_at: '2026-01-01' },
+      { id: 5, fullname: 'Chi', phone: '0903', created_at: '2026-01-03', updated_at: '2026-01-03' }
+    ]);
+    insertRows(raw, 'accounts', [
+      { id: 1, user_id: 3, email: 'an@example.com', login_type: 'email', is_active: 1, created_at: '2026-01-02' },
+      { id: 2, user_id: 4, email: 'binh@example.com', login_type: 'email', is_active: 1, created_at: '2026-01-01' },
+      { id: 3, user_id: 5, email: 'chi@example.com', login_type: 'email', is_active: 1, created_at: '2026-01-03' }
+    ]);
+    insertRows(raw, 'bookings', [
+      { id: 60, user_id: 3, total_price: 100000, payment_status: 'paid', created_at: '2026-02-01' },
+      { id: 61, user_id: 4, total_price: 300000, payment_status: 'paid', created_at: '2026-02-02' }
+    ]);
+    const tablesArg = { users: schema.users, accounts: schema.accounts, bookings: schema.bookings };
+
+    const bySpent: any = await getUsersImpl(db, tablesArg, { page: 1, pageSize: 20, q: '', sort: 'total_spent', dir: 'desc' });
+    expect(bySpent.items.map((row: any) => row.id)).toEqual([4, 3, 5]);
+
+    const ordered: any = await getUsersImpl(db, tablesArg, { page: 1, pageSize: 20, q: '', has_bookings: 'yes' });
+    expect(ordered.items.map((row: any) => row.id).sort()).toEqual([3, 4]);
+    expect(ordered.total).toBe(2);
+
+    const never: any = await getUsersImpl(db, tablesArg, { page: 1, pageSize: 20, q: '', has_bookings: 'no' });
+    expect(never.items.map((row: any) => row.id)).toEqual([5]);
+    expect(never.total).toBe(1);
+  });
 });

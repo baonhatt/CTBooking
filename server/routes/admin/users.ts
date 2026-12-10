@@ -1,4 +1,4 @@
-import { eq, or, desc, count, sql, and, inArray } from 'drizzle-orm';
+import { eq, or, asc, desc, count, sql, and, inArray } from 'drizzle-orm';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { withOrderLines } from '../../lib/order-lines';
@@ -6,9 +6,19 @@ import { withOrderLines } from '../../lib/order-lines';
 export async function getUsersImpl(
   anyDb: any,
   tables: { users: any; accounts: any; bookings: any },
-  args: { page: number; pageSize: number; q: string; status?: string }
+  args: {
+    page: number;
+    pageSize: number;
+    q: string;
+    status?: string;
+    // 'yes' = has at least one order, 'no' = never ordered, anything else = all
+    has_bookings?: string;
+    // Column to sort by (USER_SORTS); unknown = newest account first
+    sort?: string;
+    dir?: string;
+  }
 ) {
-  const { page, pageSize, q, status } = args;
+  const { page, pageSize, q, status, has_bookings, sort, dir } = args;
   const skip = (page - 1) * pageSize;
   const bookingCountSq = anyDb
     .select({
@@ -37,7 +47,19 @@ export async function getUsersImpl(
   // Account status filter: 'active' or 'inactive' (anything else means all)
   if (status === 'active') conditions.push(eq(tables.accounts.is_active, true));
   if (status === 'inactive') conditions.push(eq(tables.accounts.is_active, false));
+  if (has_bookings === 'yes') conditions.push(sql`${bookingCountSq.userId} IS NOT NULL`);
+  if (has_bookings === 'no') conditions.push(sql`${bookingCountSq.userId} IS NULL`);
   const whereCondition = conditions.length > 0 ? and(...conditions) : undefined;
+  // The list columns a click on their title sorts by; ties keep the newest account first
+  const USER_SORTS: Record<string, any> = {
+    created_at: tables.users.created_at,
+    fullname: tables.users.fullname,
+    total_bookings: sql`coalesce(max(${bookingCountSq.count}), 0)`,
+    total_spent: sql`coalesce(max(${bookingCountSq.paidTotal}), 0)`,
+    last_booking_at: sql`max(${bookingCountSq.lastBookingAt})`
+  };
+  const sortColumn = USER_SORTS[String(sort || '')] || tables.users.created_at;
+  const sortOrder = dir === 'asc' ? asc(sortColumn) : desc(sortColumn);
   const itemsQuery = anyDb
     .select({
       user: tables.users,
@@ -54,7 +76,7 @@ export async function getUsersImpl(
     .leftJoin(bookingCountSq, eq(tables.users.id, bookingCountSq.userId))
     .where(whereCondition)
     .groupBy(tables.users.id)
-    .orderBy(desc(tables.users.created_at))
+    .orderBy(sortOrder, desc(tables.users.created_at), desc(tables.users.id))
     .limit(pageSize)
     .offset(skip);
   const items = await itemsQuery;
@@ -64,6 +86,7 @@ export async function getUsersImpl(
     })
     .from(tables.users)
     .innerJoin(tables.accounts, eq(tables.users.id, tables.accounts.user_id))
+    .leftJoin(bookingCountSq, eq(tables.users.id, bookingCountSq.userId))
     .where(whereCondition);
   const total = totalRes?.count || 0;
   const mapped = items.map((item: any) => ({
