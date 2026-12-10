@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as schema from '../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../test-utils/sqlite-db';
-import { digitEdits, rankSuggestion, suggestOrdersForTransferImpl, transferNumbers } from './unmatched-transfers';
+import { digitEdits, listUnmatchedTransfersImpl, rankSuggestion, suggestOrdersForTransferImpl, transferNumbers } from './unmatched-transfers';
 
 // The orders suggested in the "Gán chuyển khoản vào đơn" dialog, on an in-memory SQLite database so the branch rules,
 // the order states and the time window are really run.
@@ -170,5 +170,44 @@ describe('suggested orders of a transfer', () => {
   it('a transfer already handled has no suggestions', async () => {
     const result: any = await suggestOrdersForTransferImpl(db, tables, { id: 68 }, null);
     expect(result.status).toBe(409);
+  });
+});
+
+describe('list: "Từ – Đến" on the time the money arrived', () => {
+  beforeEach(() => {
+    insertRows(raw, 'payments', [
+      // 23:59:59 on 6/12 in Vietnam
+      transfer(81, { transfer_at: '2026-12-06T16:59:59.000Z', created_at: '2026-12-06T16:59:59.000Z' }),
+      // 00:00 on 7/12 in Vietnam
+      transfer(82, { transfer_at: '2026-12-06T17:00:00.000Z', created_at: '2026-12-06T17:00:00.000Z' }),
+      // no bank time: the time the row was written counts (23:30 on 7/12 in Vietnam)
+      transfer(83, { transfer_at: null, created_at: '2026-12-07T16:30:00.000Z' }),
+      // the bank time wins over the time written: 00:00 on 8/12 in Vietnam, written on 6/12
+      transfer(84, { transfer_at: '2026-12-07T17:00:00.000Z', created_at: '2026-12-06T10:00:00.000Z' })
+    ]);
+  });
+
+  const listIds = async (args: { from?: string; to?: string }, restrictToBranchIds: number[] | null = null) => {
+    const result: any = await listUnmatchedTransfersImpl(db, tables, { status: 'open', ...args }, restrictToBranchIds);
+    return { ids: result.items.map((item: any) => item.id).sort(), total: result.total };
+  };
+
+  it('one Vietnam day, both ends included; the total counts only those', async () => {
+    expect(await listIds({ from: '2026-12-07', to: '2026-12-07' })).toEqual({ ids: [82, 83], total: 2 });
+  });
+
+  it('only "from" or only "to"', async () => {
+    expect((await listIds({ from: '2026-12-07' })).ids).toEqual([82, 83, 84]);
+    expect((await listIds({ to: '2026-12-06' })).ids).toEqual([81]);
+  });
+
+  it('no day or a text that is not a day lists every transfer', async () => {
+    expect((await listIds({})).ids).toEqual([81, 82, 83, 84]);
+    expect((await listIds({ from: 'abc', to: '' })).ids).toEqual([81, 82, 83, 84]);
+  });
+
+  it('keeps the branch limit of the staff member', async () => {
+    expect((await listIds({ from: '2026-12-07', to: '2026-12-07' }, [3])).ids).toEqual([82, 83]);
+    expect((await listIds({ from: '2026-12-07', to: '2026-12-07' }, [1])).ids).toEqual([]);
   });
 });

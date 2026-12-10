@@ -7,6 +7,7 @@ import { ORDER_MONEY_ISSUES, readRefund, refundText, staffFields } from '../../l
 import { formatDateForDb } from '../../lib/date-utils';
 import { vnTodayDate } from '../../lib/vn-time';
 import { chunk, clampPage, IN_QUERY_CHUNK } from '../../lib/paging';
+import { emailBranchScopeCondition } from './email-logs';
 
 /**
  * "Đơn cần xử lý": what staff must handle by hand, on one admin page with one red alert.
@@ -45,6 +46,8 @@ type Tables = {
   email_logs: any;
   payments: any;
   branches?: any;
+  /** Staff -> branch links: a failed mail to a staff member is seen by the staff of that staff member's branches */
+  staff_branches?: any;
 } & Record<string, any>;
 
 const sinceIso = () => new Date(Date.now() - LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
@@ -120,20 +123,6 @@ async function readResolvedIds(db: any, tables: Tables, entityType: string, ids:
   const rows = await readResolutionLines(db, tables, entityType, ids, { entityId: tables.auditLogs.entityId });
   return new Set<number>(rows.map((row: any) => Number(row.entityId)));
 }
-
-const bookingIdsOf = (rows: any[], key: string) =>
-  [...new Set(rows.map((row: any) => Number(row[key])).filter((id: number) => id > 0))] as number[];
-
-/** The orders with the given ids, keyed by id, with the given columns */
-async function readBookingsById(db: any, tables: Tables, ids: number[], columns: Record<string, any>) {
-  const rows = await selectInChunks(ids, IN_QUERY_CHUNK, (piece) =>
-    db.select(columns).from(tables.bookings).where(inArray(tables.bookings.id, piece))
-  );
-  return new Map<number, any>(rows.map((booking: any) => [Number(booking.id), booking]));
-}
-
-const isOutsideBranches = (branchId: unknown, restrictToBranchIds: number[] | null) =>
-  restrictToBranchIds !== null && !restrictToBranchIds.includes(Number(branchId));
 
 // ============================================================
 // MONEY OF ORDERS NOT CONFIRMED AUTOMATICALLY
@@ -333,11 +322,19 @@ export interface EmailIssue {
 }
 
 /**
- * The failed emails, newest first: those of the lookback window, then the older ones (an open failure always shows;
- * the older ones that turn out handled are dropped by the caller). Each part reads at most MAX_SCAN_ROWS rows.
- * The error text is read only when asked.
+ * The failed emails the staff member may see, newest first: those of the lookback window, then the older ones (an open
+ * failure always shows; the older ones that turn out handled are dropped by the caller). Each part reads at most
+ * MAX_SCAN_ROWS rows. The error text is read only when asked.
+ * Branch limits: the same rule as the email log (emailBranchScopeCondition), applied in SQL so the rows of other
+ * branches never take up the MAX_SCAN_ROWS.
  */
-async function readFailedEmails(db: any, tables: Tables, since: string, withDetails: boolean): Promise<any[]> {
+async function readFailedEmails(
+  db: any,
+  tables: Tables,
+  restrictToBranchIds: number[] | null,
+  since: string,
+  withDetails: boolean
+): Promise<any[]> {
   const columns: Record<string, any> = {
     id: tables.email_logs.id,
     recipient: tables.email_logs.recipient,
@@ -346,11 +343,12 @@ async function readFailedEmails(db: any, tables: Tables, since: string, withDeta
     created_at: tables.email_logs.created_at
   };
   if (withDetails) columns.error_message = tables.email_logs.error_message;
+  const scope = emailBranchScopeCondition(tables, restrictToBranchIds);
   const readPart = (when: any) =>
     db
       .select(columns)
       .from(tables.email_logs)
-      .where(and(eq(tables.email_logs.status, 'failed'), when))
+      .where(and(eq(tables.email_logs.status, 'failed'), when, scope))
       .orderBy(desc(tables.email_logs.created_at))
       .limit(MAX_SCAN_ROWS);
   const recentRows = await readPart(gte(tables.email_logs.created_at, since));
@@ -407,24 +405,13 @@ async function readLatestSends(db: any, tables: Tables, failed: any[]) {
 
 /**
  * The failed emails a staff member may see, each with the later successful send that settles it (if any).
- * Branch limits: a mail tied to an order follows that order's branch. A mail tied to no order (staff credentials, OTP,
- * password reset) is seen only by the Super Admin.
+ * Branch limits, as in the email log (plan 7.5): the Super Admin sees all; a mail tied to an order follows that order's
+ * branch; a mail to a staff member is seen by the staff sharing a branch with them (a staff member no longer known:
+ * Super Admin only); a customer account mail tied to no order (OTP, password reset, welcome) by everyone with the right.
+ * The list, the actions and the sidebar count all read through here, so they always agree.
  */
 async function readVisibleFailedEmails(db: any, tables: Tables, restrictToBranchIds: number[] | null, since: string, withDetails: boolean) {
-  const failed = await readFailedEmails(db, tables, since, withDetails);
-  if (failed.length === 0) return [];
-
-  let visible = failed;
-  if (restrictToBranchIds !== null) {
-    const bookingById = await readBookingsById(db, tables, bookingIdsOf(failed, 'booking_id'), {
-      id: tables.bookings.id,
-      branch_id: tables.bookings.branch_id
-    });
-    visible = failed.filter((row: any) => {
-      const booking = bookingById.get(Number(row.booking_id));
-      return !!booking && !isOutsideBranches(booking.branch_id, restrictToBranchIds);
-    });
-  }
+  const visible = await readFailedEmails(db, tables, restrictToBranchIds, since, withDetails);
   if (visible.length === 0) return [];
 
   // A later email of the same kind that went out (same order, or same person when tied to no order) settles the failure

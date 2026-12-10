@@ -17,7 +17,9 @@ const getD1Tables = (schema: any) => ({
   showtimes: schema.showtimes,
   vouchers: (schema as any).vouchers,
   auditLogs: (schema as any).auditLogs,
-  payments: schema.payments
+  payments: schema.payments,
+  // "Email gửi lỗi": a failed mail to a staff member is seen by the staff of that staff member's branches
+  staff_branches: schema.staffBranches
 });
 
 import { getBookingEmailTemplate } from '../../../../server/lib/email-templates';
@@ -268,6 +270,9 @@ paymentsRouter.get('/api/admin/unmatched-transfers', requireStaffAuth, requirePe
       {
         status: c.req.query('status'),
         q: c.req.query('q'),
+        // yyyy-mm-dd, whole Vietnam days, on the time the money arrived
+        from: c.req.query('from'),
+        to: c.req.query('to'),
         page: Number(c.req.query('page')),
         pageSize: Number(c.req.query('pageSize'))
       },

@@ -9,7 +9,7 @@ import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState'
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
-import { AdminFilterBar, FilterSearch, FilterSegment } from '@/components/admin/common/AdminFilterBar';
+import { AdminFilterBar, DateRangeFilter, FilterSearch, FilterSegment } from '@/components/admin/common/AdminFilterBar';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { useListFilters, type ListFilters } from '@/components/admin/common/useListFilters';
 import {
@@ -49,6 +49,7 @@ import {
   a note. Assigning suggests the unpaid orders the money may belong to (same amount, a code close to the one written,
   the customer's phone, the branch of the receiving account, ordered shortly before), with a search for any other; it
   shows the order's price against the money (short / too much) and records the refund of the extra.
+  The list filters: status, search, and "Từ – Đến" on the day the money arrived (?from=&to=, yyyy-mm-dd, Vietnam days).
   In this file, in order: constants, the list parts shared with the other tabs of "Việc cần xử lý" (filters in the
   address, filter bar, "Không tìm thấy", order code link), helpers, the page, the assign dialog, the set-aside dialog.
 */
@@ -82,34 +83,46 @@ export function useActionItemFilters(): ListFilters<ActionItemFilters> {
   return useListFilters({ key: 'action_items', defaults: ACTION_ITEM_FILTER_DEFAULTS, pageSize: ACTION_ITEMS_PAGE_SIZE });
 }
 
-/** The search text back to empty; the status pill stays (it chooses the list, it does not hide rows) */
-export const clear_search = (list: ListFilters<any>) => () => list.setFilter('q', '');
+/** The transfers tab also filters on the day the money arrived (the other tabs read only status and search) */
+const TRANSFER_FILTER_DEFAULTS = { ...ACTION_ITEM_FILTER_DEFAULTS, from: '', to: '' };
 
-/** The filter bar of a tab: status pills and the search, "N kết quả · Bỏ lọc" at the end */
+/** The filters that hide rows: every one but the status pill (it chooses the list, it does not hide rows) */
+const hiding_filters = (list: ListFilters<any>) => Object.keys(list.filters).filter((name) => name !== 'status');
+
+/** How many filters hide rows (the "Bỏ lọc (n)" number) */
+export const hiding_filter_count = (list: ListFilters<any>) => hiding_filters(list).filter((name) => list.filters[name]).length;
+
+/** The search text (and the dates) back to empty; the status pill stays */
+export const clear_filters = (list: ListFilters<any>) => () =>
+  list.setFilters(Object.fromEntries(hiding_filters(list).map((name) => [name, ''])));
+
+/** The filter bar of a tab: status pills, the search, then any other filter of the tab; "N kết quả · Bỏ lọc" at the end */
 export function IssueFilterBar(props: {
   list: ListFilters<any>;
   statusOptions: Array<{ value: string; label: string }>;
   status: string;
   placeholder: string;
   summary: string;
+  children?: React.ReactNode;
 }) {
-  const { list, statusOptions, status, placeholder, summary } = props;
+  const { list, statusOptions, status, placeholder, summary, children } = props;
   return (
     <AdminFilterBar
       className="mb-4"
       summary={summary}
-      activeCount={list.filters.q ? 1 : 0}
-      onClear={clear_search(list)}
+      activeCount={hiding_filter_count(list)}
+      onClear={clear_filters(list)}
     >
       <FilterSegment label="Trạng thái" value={status} onChange={(value) => list.setFilter('status', value)} options={statusOptions} />
       <FilterSearch value={list.filters.q} onSearch={(text) => list.setFilter('q', text)} placeholder={placeholder} className="sm:w-80" />
+      {children}
     </AdminFilterBar>
   );
 }
 
-/** Nothing found by the search: never "all handled", so staff do not think the work is done (P1) */
-export function SearchEmptyState({ onClear }: { onClear: () => void }) {
-  return <EmptyState title="Không tìm thấy" description="Không có mục nào khớp từ khóa." action={<ClearFiltersButton onClick={onClear} />} />;
+/** Nothing found by the filters: never "all handled", so staff do not think the work is done (P1) */
+export function SearchEmptyState({ onClear, description = 'Không có mục nào khớp từ khóa.' }: { onClear: () => void; description?: string }) {
+  return <EmptyState title="Không tìm thấy" description={description} action={<ClearFiltersButton onClick={onClear} />} />;
 }
 
 /** A transfer code (CS…) that opens the order in "Đơn hàng", searched by that code */
@@ -143,12 +156,12 @@ function receiving_account(transfer: UnmatchedTransfer) {
 // reload_key: raised by that "Làm mới" button; the list reloads with the status, search and page it has.
 export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_key?: number }) {
   const can_resolve = useStaffPermission('ticket_check', 'validate');
-  const list = useActionItemFilters();
+  const list = useListFilters({ key: 'action_items', defaults: TRANSFER_FILTER_DEFAULTS, pageSize: ACTION_ITEMS_PAGE_SIZE });
   // A status of the other tabs ("done") typed in the address reads as "waiting"
   const status: UnmatchedTransfer['status'] = STATUS_OPTIONS.some((option) => option.value === list.filters.status)
     ? (list.filters.status as UnmatchedTransfer['status'])
     : 'open';
-  const query = list.filters.q;
+  const { q: query, from, to } = list.filters;
   const { page, pageSize } = list;
   const [items, set_items] = useState<UnmatchedTransfer[]>([]);
   const [total, set_total] = useState(0);
@@ -162,7 +175,7 @@ export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_k
     const request_no = ++last_request.current;
     set_loading(true);
     try {
-      const oData = await getUnmatchedTransfersApi({ status, q: query, page, pageSize });
+      const oData = await getUnmatchedTransfersApi({ status, q: query, from, to, page, pageSize });
       if (request_no !== last_request.current) return;
       set_items(oData.items || []);
       set_total(oData.total || 0);
@@ -171,7 +184,7 @@ export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_k
     } finally {
       if (request_no === last_request.current) set_loading(false);
     }
-  }, [status, query, page, pageSize]);
+  }, [status, query, from, to, page, pageSize]);
 
   useEffect(() => {
     void load();
@@ -197,14 +210,19 @@ export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_k
         status={status}
         placeholder="Nội dung CK, SĐT, mã GD, số tiền (120.000 / 120k)"
         summary={`${total} khoản chuyển`}
-      />
+      >
+        <DateRangeFilter label="Tiền về" from={from} to={to} onChange={(next_from, next_to) => list.setFilters({ from: next_from, to: next_to })} />
+      </IssueFilterBar>
 
       <div className={`${ADMIN_CARD} overflow-x-auto`}>
         {loading ? (
           <TableSkeleton rows={5} />
         ) : items.length === 0 ? (
-          query ? (
-            <SearchEmptyState onClear={clear_search(list)} />
+          hiding_filter_count(list) > 0 ? (
+            <SearchEmptyState
+              onClear={clear_filters(list)}
+              description={from || to ? 'Không có khoản chuyển nào khớp từ khóa và khoảng ngày đã chọn.' : undefined}
+            />
           ) : (
             <EmptyState
               title={status === 'open' ? 'Không có chuyển khoản nào cần xử lý' : 'Chưa có dữ liệu'}

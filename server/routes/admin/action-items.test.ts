@@ -15,7 +15,8 @@ const tables: any = {
   auditLogs: (schema as any).auditLogs,
   bookings: (schema as any).bookings,
   email_logs: (schema as any).email_logs,
-  payments: (schema as any).payments
+  payments: (schema as any).payments,
+  staff_branches: (schema as any).staffBranches
 };
 
 const STAFF = { id: 7, email: 'staff@example.com', fullname: 'Nhân viên A' };
@@ -41,12 +42,14 @@ function moneyRow(id: number, bookingId: number, issue = 'late') {
   };
 }
 
+/** A failed email; the staff_* kinds go to a staff member (recipient_type 'staff'), as the mailer writes them */
 function failedEmail(id: number, bookingId: number | null, emailType = 'booking_confirmation') {
   return {
     id,
     recipient: 'khach' + id + '@example.com',
     subject: 'Vé',
     email_type: emailType,
+    recipient_type: emailType.startsWith('staff_') ? 'staff' : 'user',
     status: 'failed',
     error_message: 'timeout',
     booking_id: bookingId,
@@ -60,7 +63,7 @@ const D1_MAX_BOUND_VALUES = 100;
 let largestBinding = 0;
 
 beforeEach(() => {
-  ({ db, raw } = makeSqliteDb(['auditLogs', 'bookings', 'email_logs', 'payments', 'branch_payment_accounts']));
+  ({ db, raw } = makeSqliteDb(['auditLogs', 'bookings', 'email_logs', 'payments', 'branch_payment_accounts', 'staffBranches']));
   largestBinding = 0;
   const prepare = raw.prepare.bind(raw);
   raw.prepare = (sqlText: string) => {
@@ -116,20 +119,69 @@ describe('action items count', () => {
   });
 });
 
-describe('failed emails and branches', () => {
+describe('failed emails and branches (the email log rule, plan 7.5)', () => {
   beforeEach(() => {
-    insertRows(raw, 'bookings', [{ id: 1, branch_id: 1, payment_status: 'paid', total_price: 100000 }]);
-    insertRows(raw, 'email_logs', [failedEmail(21, 1), failedEmail(22, null, 'staff_credentials'), failedEmail(23, null, 'otp')]);
+    insertRows(raw, 'bookings', [
+      { id: 1, branch_id: 1, payment_status: 'paid', total_price: 100000 },
+      { id: 2, branch_id: 2, payment_status: 'paid', total_price: 100000 }
+    ]);
+    insertRows(raw, 'staffBranches', [
+      { staff_id: 7, branch_id: 1 },
+      { staff_id: 8, branch_id: 2 }
+    ]);
+    insertRows(raw, 'email_logs', [
+      // tied to an order of branch 1 / of branch 2
+      failedEmail(21, 1),
+      failedEmail(24, 2),
+      // to a staff member of branch 1 / of branch 2 / no longer known (staff_id cleared)
+      { ...failedEmail(22, null, 'staff_credentials'), staff_id: 7 },
+      { ...failedEmail(25, null, 'staff_otp'), staff_id: 8 },
+      { ...failedEmail(26, null, 'staff_otp'), staff_id: null },
+      // customer account mails tied to no order, one stored without a recipient type
+      failedEmail(23, null, 'otp'),
+      { ...failedEmail(27, null, 'reset_password'), recipient_type: null }
+    ]);
   });
 
-  it('hides emails tied to no order from branch-limited staff', async () => {
-    const emails = await listEmailIssuesImpl(db, tables, { status: 'open' }, [1]);
-    expect(emails.items.map((item: any) => item.id)).toEqual([21]);
+  /** The open list and the sidebar count of one caller: they must always agree */
+  async function seenBy(restrictToBranchIds: number[] | null) {
+    const list = await listEmailIssuesImpl(db, tables, { status: 'open' }, restrictToBranchIds);
+    const count = await countActionItemsImpl(db, tables, restrictToBranchIds);
+    return { ids: list.items.map((item: any) => item.id).sort(), total: list.total, count: count.emails };
+  }
+
+  it('branch staff: the orders of their branches, the staff of their branches, every customer account mail', async () => {
+    expect(await seenBy([1])).toEqual({ ids: [21, 22, 23, 27], total: 4, count: 4 });
+    expect(await seenBy([2])).toEqual({ ids: [23, 24, 25, 27], total: 4, count: 4 });
+    expect(await seenBy([1, 2])).toEqual({ ids: [21, 22, 23, 24, 25, 27], total: 6, count: 6 });
   });
 
-  it('shows them to the Super Admin', async () => {
-    const emails = await listEmailIssuesImpl(db, tables, { status: 'open' }, null);
-    expect(emails.items.map((item: any) => item.id).sort()).toEqual([21, 22, 23]);
+  it('a mail to a staff member no longer known is for the Super Admin only', async () => {
+    expect((await seenBy([1, 2])).ids).not.toContain(26);
+    expect((await seenBy(null)).ids).toContain(26);
+  });
+
+  it('staff without a branch see only the customer account mails', async () => {
+    expect(await seenBy([])).toEqual({ ids: [23, 27], total: 2, count: 2 });
+  });
+
+  it('the Super Admin sees every one', async () => {
+    expect(await seenBy(null)).toEqual({ ids: [21, 22, 23, 24, 25, 26, 27], total: 7, count: 7 });
+  });
+
+  it('the same rule for "Đã xử lý": a mail of another branch is not found, a customer account mail can be closed', async () => {
+    const otherBranch = await resolveActionItemImpl(db, tables, { kind: 'email', id: 25, note: 'Đã gửi lại' }, STAFF, [1]);
+    const customerMail = await resolveActionItemImpl(db, tables, { kind: 'email', id: 23, note: 'Khách đã đăng nhập' }, STAFF, [1]);
+
+    expect(otherBranch.status).toBe(404);
+    expect(customerMail.status).toBe(200);
+    expect(await seenBy([2])).toEqual({ ids: [24, 25, 27], total: 3, count: 3 });
+  });
+
+  it('without the staff_branches table no staff mail is shown to branch staff, never every one', async () => {
+    const { staff_branches: _left_out, ...withoutStaffBranches } = tables;
+    const list = await listEmailIssuesImpl(db, withoutStaffBranches, { status: 'open' }, [1]);
+    expect(list.items.map((item: any) => item.id).sort()).toEqual([21, 23, 27]);
   });
 
   it('sends only the fields the screen reads', async () => {

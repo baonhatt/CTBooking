@@ -1,9 +1,9 @@
-import { and, count, desc, eq, gte, inArray, like, lte, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, like, lt, lte, or, sql } from 'drizzle-orm';
 import * as schema from '../../../shared/schema';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { readRefund, readStaffNote, refundText, staffFields } from '../../lib/payment-ledger';
-import { vnTodayDate } from '../../lib/vn-time';
+import { vnRangeFromInputs, vnTodayDate } from '../../lib/vn-time';
 import { confirmBookingImpl, type ConfirmStaff } from './confirm-booking';
 import { ACCOUNT_CHECK_FAILED, accountKey, branchAccountNumber, receivingAccountMismatch } from '../webhook/sepay';
 import { loadBranchPaymentAccounts } from '../../lib/catalog-lists';
@@ -116,10 +116,25 @@ export function parseMoneySearch(text: unknown): number | null {
   return null;
 }
 
+/** When the money arrived: the bank's time, else when the row was written (SePay sent no time) */
+const sqlMoneyTime = (payments: any) => sql`coalesce(${payments.transfer_at}, ${payments.created_at})`;
+
+/**
+ * The days typed in "Từ – Đến" (yyyy-mm-dd, whole Vietnam days, both included) on the time the money arrived, or
+ * undefined when no day is given (a day that is not a date is left out).
+ */
+function moneyTimeCondition(payments: any, from?: string, to?: string) {
+  const range = vnRangeFromInputs(String(from || '').trim() || undefined, String(to || '').trim() || undefined);
+  const parts: any[] = [];
+  if (range.start) parts.push(gte(sqlMoneyTime(payments), range.start));
+  if (range.end) parts.push(lt(sqlMoneyTime(payments), range.end));
+  return parts.length ? and(...parts) : undefined;
+}
+
 export async function listUnmatchedTransfersImpl(
   db: any,
   tables: Tables,
-  args: { status?: string; q?: string; page?: number; pageSize?: number },
+  args: { status?: string; q?: string; from?: string; to?: string; page?: number; pageSize?: number },
   restrictToBranchIds: number[] | null = null
 ) {
   const payments = tables.payments;
@@ -136,6 +151,8 @@ export async function listUnmatchedTransfersImpl(
     if (amount !== null) matches.push(eq(payments.amount, amount));
     conditions.push(or(...matches));
   }
+  const moneyTime = moneyTimeCondition(payments, args.from, args.to);
+  if (moneyTime) conditions.push(moneyTime);
   const scope = scopeCondition(payments, await staffAccountKeys(db, restrictToBranchIds));
   if (scope) conditions.push(scope);
   const where = and(...conditions);

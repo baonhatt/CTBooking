@@ -8,8 +8,9 @@ import { clampPage } from '../../lib/paging';
  * - a customer account mail tied to no order (OTP, password reset, welcome): everyone with the email-log right,
  *   as the customer list is shared by the whole chain.
  * null = Super Admin, no limit.
+ * Also used by the "Email gửi lỗi" tab of "Việc cần xử lý" (action-items.ts), so the log and the tab show the same mails.
  */
-function branchScopeCondition(tables: { email_logs: any; bookings: any; staff_branches?: any }, restrictToBranchIds: number[] | null) {
+export function emailBranchScopeCondition(tables: { email_logs: any; bookings: any; staff_branches?: any }, restrictToBranchIds: number[] | null) {
   if (restrictToBranchIds === null) return undefined;
   const { email_logs, bookings, staff_branches } = tables;
   // An empty list matches nothing, so a staff member without a branch still sees the customer account mails
@@ -88,7 +89,7 @@ export async function getEmailLogsImpl(
       );
     }
 
-    const scope = branchScopeCondition(tables, query.restrictToBranchIds ?? null);
+    const scope = emailBranchScopeCondition(tables, query.restrictToBranchIds ?? null);
     if (scope) whereConditions.push(scope);
 
     const whereClause = whereConditions.length > 0 ? and(...whereConditions) : undefined;

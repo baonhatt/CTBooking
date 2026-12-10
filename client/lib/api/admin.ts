@@ -62,133 +62,6 @@ export async function exportTransactions(options: TransactionFilters = {}) {
   return request<{ items: any[]; total: number; truncated: boolean; limit: number }>(path);
 }
 
-export async function getDashboardMetrics(period: string = 'week', year?: number, branch_id?: number | 'all') {
-  const params = new URLSearchParams();
-  params.append('period', period);
-  if (year) params.append('year', String(year));
-  if (branch_id) params.append('branch_id', String(branch_id));
-  return request<{
-    branch_id?: number | null;
-    branch_name?: string | null;
-    branch_ids?: number[] | null;
-    branch?: { id: number; name: string; code?: string } | null;
-    totalMovies: number;
-    totalToys: number;
-    totalUsers: number;
-    totalTransactions: number;
-    revenue_hidden?: boolean;
-    revenueTotal?: number;
-    revenueByMethod?: { cash: number; vietqr: number };
-    topTicketsWeek: Array<{ id: number; title: string; revenue?: number; count: number }>;
-    paymentStats: Array<{ method: string; revenue?: number; count: number }>;
-    topVipUsers?: Array<{ userId: number; email: string; totalSpent: number; bookingCount: number }>;
-    ticketUsage: { used: number; total: number };
-    paymentHealth: { paid: number; pending: number; failed: number };
-    bookingHours: number[];
-  }>(`/api/admin/dashboard/metrics?${params.toString()}`);
-}
-
-export async function getRevenueByDate(
-  date?: string,
-  status?: 'all' | 'paid',
-  year?: number,
-  branch_id?: number | 'all'
-) {
-  const params = new URLSearchParams();
-  if (date) params.append('date', date);
-  if (status) params.append('status', status);
-  if (year) params.append('year', String(year));
-  if (branch_id) params.append('branch_id', String(branch_id));
-  return request<{
-    date: string;
-    total: number;
-    count: number;
-    revenueByMethod: { cash: number; vietqr: number };
-  }>(`/api/admin/dashboard/revenue-date?${params.toString()}`);
-}
-
-export async function getRevenue7Days(year?: number, branch_id?: number | 'all') {
-  const params = new URLSearchParams();
-  if (year) params.append('year', String(year));
-  if (branch_id) params.append('branch_id', String(branch_id));
-  return request<{
-    data: Array<{ day: string; revenue: number }>;
-  }>(`/api/admin/dashboard/revenue-7days?${params.toString()}`);
-}
-
-export async function getRevenueByMonth(
-  year?: number,
-  month?: number,
-  status?: 'all' | 'paid',
-  branch_id?: number | 'all'
-) {
-  const params = new URLSearchParams();
-  if (year) params.append('year', String(year));
-  if (month) params.append('month', String(month));
-  if (status) params.append('status', status);
-  if (branch_id) params.append('branch_id', String(branch_id));
-
-  if (month) {
-    return request<{
-      total: number;
-      count: number;
-      revenueByMethod: { cash: number; vietqr: number };
-    }>(`/api/admin/dashboard/revenue-month?${params.toString()}`);
-  }
-
-  return request<{
-    year: number;
-    data: Array<{ month: number; revenue: number }>;
-  }>(`/api/admin/dashboard/revenue-month?${params.toString()}`);
-}
-
-/** The cards at the top of the dashboard (revenue only with the view_revenue right) */
-export type DashboardToday = {
-  date: string;
-  orders_today: { paid: number; pending: number; tickets: number };
-  expiring_soon: { days: number; orders: number; tickets: number; first_expiry: string | null };
-  revenue_hidden?: boolean;
-  revenue?: {
-    today: number;
-    yesterday: number;
-    month: number;
-    previous_month: number;
-    previous_month_from: string;
-    previous_month_to: string;
-  };
-};
-
-export async function getDashboardToday(branch_id?: number | 'all' | null) {
-  const params = new URLSearchParams();
-  if (branch_id) params.append('branch_id', String(branch_id));
-  return request<DashboardToday>(`/api/admin/dashboard/today?${params.toString()}`);
-}
-
-export type RevenueSeriesMode = 'day' | 'month' | 'year';
-
-/** "Phân tích doanh thu": the bars (revenue null = still to come) and the totals of the chosen period */
-export type RevenueSeries = {
-  mode: RevenueSeriesMode;
-  from: string;
-  to: string;
-  total: number;
-  orders: number;
-  discount: number;
-  split: { movie: number; vr: number };
-  previous: { from: string; to: string; total: number; orders: number };
-  points: Array<{ key: string; revenue: number | null; orders: number; previous_revenue: number | null }>;
-  by_branch: Array<{ branch_id: number | null; branch_name: string; revenue: number; orders: number }>;
-};
-
-/** period: "YYYY-MM-DD" for day, "YYYY-MM" for month, "YYYY" for year */
-export async function getRevenueSeries(mode: RevenueSeriesMode, period: string, branch_id?: number | 'all' | null) {
-  const params = new URLSearchParams();
-  params.append('mode', mode);
-  params.append(mode === 'day' ? 'date' : mode, period);
-  if (branch_id) params.append('branch_id', String(branch_id));
-  return request<RevenueSeries>(`/api/admin/dashboard/revenue-series?${params.toString()}`);
-}
-
 export async function getTransactionById(id: number) {
   return request<{
     id: number;
@@ -414,11 +287,16 @@ export interface UnmatchedTransfer {
 export async function getUnmatchedTransfersApi(options: {
   status: 'open' | 'matched' | 'ignored';
   q?: string;
+  // yyyy-mm-dd, whole Vietnam days, on the time the money arrived
+  from?: string;
+  to?: string;
   page?: number;
   pageSize?: number;
 }) {
   const params = new URLSearchParams({ status: options.status });
   if (options.q) params.set('q', options.q);
+  if (options.from) params.set('from', options.from);
+  if (options.to) params.set('to', options.to);
   if (options.page) params.set('page', String(options.page));
   if (options.pageSize) params.set('pageSize', String(options.pageSize));
   return request<{ items: UnmatchedTransfer[]; total: number; page: number; pageSize: number }>(

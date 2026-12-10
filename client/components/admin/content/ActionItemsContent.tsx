@@ -38,7 +38,7 @@ import UnmatchedTransfersContent, {
   OrderCodeLink,
   SearchEmptyState,
   UNMATCHED_TRANSFERS_CHANGED_EVENT,
-  clear_search,
+  clear_filters,
   useActionItemFilters
 } from './UnmatchedTransfersContent';
 
@@ -295,7 +295,7 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
           <TableSkeleton rows={4} />
         ) : list.items.length === 0 ? (
           list.query ? (
-            <SearchEmptyState onClear={clear_search(list.list)} />
+            <SearchEmptyState onClear={clear_filters(list.list)} />
           ) : (
             <EmptyState
               title={list.status === 'open' ? 'Không có đơn nào cần xử lý' : 'Chưa có đơn đã xử lý'}
@@ -506,7 +506,7 @@ function EmailsPanel({ reload_key }: { reload_key: number }) {
           <TableSkeleton rows={4} />
         ) : list.items.length === 0 ? (
           list.query ? (
-            <SearchEmptyState onClear={clear_search(list.list)} />
+            <SearchEmptyState onClear={clear_filters(list.list)} />
           ) : (
             <EmptyState
               icon={<MailWarning className="h-6 w-6" />}
