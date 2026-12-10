@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { eq, and, gte, lte, desc, count, or, like, inArray } from 'drizzle-orm';
+import { eq, and, gte, lte, desc, count, or, like, inArray, notInArray, sql } from 'drizzle-orm';
 import { clampPage } from './paging';
 
 // ==================== WHERE THE REQUEST CAME FROM ====================
@@ -149,8 +149,9 @@ async function orderCodesOfLines(db: any, tables: any, rows: any[]): Promise<str
   });
 }
 
-/** The full values of one audit line (before / after / browser), read when the detail dialog opens */
-export async function getAuditLogByIdImpl(db: any, tables: any, id: number) {
+/** The full values of one audit line (before / after / browser), read when the detail dialog opens.
+ * scope: the same caller limit as the list (auditScopeCondition), so a line the list hides cannot be read by its id. */
+export async function getAuditLogByIdImpl(db: any, tables: any, id: number, scope: AuditLogScope = {}) {
   const { auditLogs } = tables;
   if (!Number.isInteger(id) || id <= 0) return null;
   const [log] = await db
@@ -162,40 +163,62 @@ export async function getAuditLogByIdImpl(db: any, tables: any, id: number) {
       userAgent: auditLogs.userAgent
     })
     .from(auditLogs)
-    .where(eq(auditLogs.id, id))
+    .where(and(eq(auditLogs.id, id), auditScopeCondition(tables, scope)))
     .limit(1);
   return log ? { status: 'success', log } : null;
 }
 
+// ==================== FILTERS AND CALLER LIMIT ====================
+
+/** Who is reading the log. Both empty = no limit (Super Admin, scheduled jobs, tests). */
+export interface AuditLogScope {
+  /** The caller's branches; null / undefined = Super Admin, sees every line */
+  restrictToBranchIds?: number[] | null;
+  /** The caller's own staff id: their own lines are always theirs to see */
+  callerStaffId?: number;
+}
+
+/** The filters of the list, also used by the export */
+export interface AuditLogFilters extends AuditLogScope {
+  module?: string;
+  action?: string;
+  staffId?: number;
+  /** Lines by the staff of this branch (staff_branches): audit lines have no branch of their own */
+  branchId?: number;
+  from?: string;
+  to?: string;
+  search?: string;
+}
+
+/** The ids of the staff who work in the given branches, as a subquery for "staff_id IN (...)" */
+function staffOfBranches(staff_branches: any, branchIds: number[]) {
+  return sql`(SELECT ${staff_branches.staffId} FROM ${staff_branches} WHERE ${inArray(staff_branches.branchId, branchIds)})`;
+}
+
 /**
- * Get audit logs with filtering
- *
- * @param db - Drizzle database instance
- * @param tables - Database tables object
- * @param params - Query parameters
- * @returns Paginated audit logs
+ * The lines a staff member who is not a Super Admin may see, the same rule as the staff list (staff-management.ts):
+ * lines by the staff of their branches, Super Admins left out, plus their own lines. Without the staff tables only
+ * their own lines are shown, never every line. undefined = no limit.
  */
-export async function getAuditLogsImpl(
-  db: any,
-  tables: any,
-  params: {
-    page: number;
-    pageSize: number;
-    module?: string;
-    action?: string;
-    staffId?: number;
-    from?: string;
-    to?: string;
-    search?: string;
-  }
-) {
-  const { auditLogs } = tables;
-  const { module, action, staffId, from, to } = params;
+function auditScopeCondition(tables: any, scope: AuditLogScope) {
+  const { restrictToBranchIds, callerStaffId } = scope;
+  if (restrictToBranchIds === null || restrictToBranchIds === undefined) return undefined;
+  const { auditLogs, staff_branches, staffs } = tables;
+  const ownLines = callerStaffId ? eq(auditLogs.staffId, callerStaffId) : sql`1 = 0`;
+  if (!staff_branches || !staffs || restrictToBranchIds.length === 0) return ownLines;
+  const colleagueLines = and(
+    inArray(auditLogs.staffId, staffOfBranches(staff_branches, restrictToBranchIds)),
+    notInArray(auditLogs.staffId, sql`(SELECT ${staffs.id} FROM ${staffs} WHERE ${eq(staffs.isSuperAdmin, true)})`)
+  );
+  return or(colleagueLines, ownLines);
+}
+
+/** Every filter and the caller limit in one condition (undefined = none). Shared by the list and the export. */
+function auditLogsWhere(tables: any, params: AuditLogFilters) {
+  const { auditLogs, staff_branches } = tables;
+  const { module, action, staffId, branchId, from, to, restrictToBranchIds } = params;
   // Spaces typed around the words never stop a match
   const search = String(params.search || '').trim();
-  // The page size is capped at 100 and a bad page number becomes 1
-  const { page, pageSize } = clampPage(params.page, params.pageSize);
-  const offset = (page - 1) * pageSize;
 
   // All filters go into one list and are joined with AND. (Calling .where() several times does not add up: each
   // call replaces the one before, so only the last filter used to apply.)
@@ -203,6 +226,13 @@ export async function getAuditLogsImpl(
   if (module) conditions.push(eq(auditLogs.entityType, module));
   if (action) conditions.push(eq(auditLogs.action, action));
   if (staffId) conditions.push(eq(auditLogs.staffId, staffId));
+  if (branchId) {
+    // A branch outside the caller's own gives nothing, never a way around their limit
+    const outsideMine = Array.isArray(restrictToBranchIds) && !restrictToBranchIds.includes(branchId);
+    conditions.push(
+      outsideMine || !staff_branches ? sql`1 = 0` : inArray(auditLogs.staffId, staffOfBranches(staff_branches, [branchId]))
+    );
+  }
   // Date range filtering
   if (from) conditions.push(gte(auditLogs.createdAt, from));
   if (to) conditions.push(lte(auditLogs.createdAt, to));
@@ -218,7 +248,28 @@ export async function getAuditLogsImpl(
       )
     );
   }
-  const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+  const scope = auditScopeCondition(tables, params);
+  if (scope) conditions.push(scope);
+  return conditions.length > 0 ? and(...conditions) : undefined;
+}
+
+// ==================== LIST ====================
+
+/**
+ * Get audit logs with filtering
+ *
+ * @param db - Drizzle database instance
+ * @param tables - auditLogs; bookings and payments for the order codes; staff_branches and staffs for the branch
+ *                 filter and the caller limit
+ * @param params - Query parameters
+ * @returns Paginated audit logs
+ */
+export async function getAuditLogsImpl(db: any, tables: any, params: AuditLogFilters & { page: number; pageSize: number }) {
+  const { auditLogs } = tables;
+  // The page size is capped at 100 and a bad page number becomes 1
+  const { page, pageSize } = clampPage(params.page, params.pageSize);
+  const offset = (page - 1) * pageSize;
+  const whereClause = auditLogsWhere(tables, params);
 
   // The saved values are read to name the record, but not sent: the detail route gives them for one line
   const rows = await db
@@ -260,4 +311,95 @@ export async function getAuditLogsImpl(
     page,
     pageSize
   };
+}
+
+// ==================== EXPORT ====================
+
+/** The most lines one export returns; the screen says so when the filters match more */
+export const AUDIT_EXPORT_MAX_ROWS = 10000;
+/** Lines read per query. The order code comes from joins, so no "IN (...)" list grows with the chunk (D1 limit). */
+const AUDIT_EXPORT_CHUNK = 500;
+
+/** A saved value that is a sentence, not a record: older lines keep their sentence there (see logAuditAction) */
+function sentenceOf(text: string | null | undefined): string {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (parsed && typeof parsed === 'object') return '';
+  } catch {
+    // not JSON: a sentence
+  }
+  return trimmed;
+}
+
+/** The sentence(s) of a line as the detail dialog shows them: description, then a sentence kept in the values, once */
+function auditNoteText(row: { description?: string | null; oldValues?: string | null; newValues?: string | null }): string {
+  const sentences = [row.description, row.oldValues, row.newValues].map(sentenceOf).filter(Boolean);
+  return [...new Set(sentences)].join(' | ');
+}
+
+/**
+ * The lines matching the list's filters, every page, newest first, at most maxRows, for the CSV of the screen.
+ * Each line carries what the CSV shows and no internal id (no line id, staff id or record id).
+ * truncated = the filters match more lines than were returned.
+ */
+export async function exportAuditLogsImpl(db: any, tables: any, params: AuditLogFilters, maxRows: number = AUDIT_EXPORT_MAX_ROWS) {
+  const { auditLogs, bookings, payments } = tables;
+  const whereClause = auditLogsWhere(tables, params);
+  const [totalResult] = await db.select({ count: count() }).from(auditLogs).where(whereClause);
+  const total = Number(totalResult?.count || 0);
+  const wanted = Math.min(total, maxRows);
+
+  // The order of a line: the booking itself, or the booking of a money row (same rule as orderCodesOfLines)
+  const isBookingLine = eq(auditLogs.entityType, 'booking');
+  const isPaymentLine = eq(auditLogs.entityType, 'payment');
+  const fields: Record<string, any> = {
+    staffEmail: auditLogs.staffEmail,
+    staffFullname: auditLogs.staffFullname,
+    action: auditLogs.action,
+    entityType: auditLogs.entityType,
+    ipAddress: auditLogs.ipAddress,
+    userAgent: auditLogs.userAgent,
+    createdAt: auditLogs.createdAt,
+    description: auditLogs.description,
+    oldValues: auditLogs.oldValues,
+    newValues: auditLogs.newValues
+  };
+  if (bookings) {
+    fields.order_booking_code = bookings.booking_code;
+    fields.order_pay_txt_code = bookings.pay_txt_code;
+  }
+
+  const items: any[] = [];
+  for (let offset = 0; offset < wanted; offset += AUDIT_EXPORT_CHUNK) {
+    let query = db.select(fields).from(auditLogs).$dynamic();
+    if (bookings && payments) {
+      query = query
+        .leftJoin(payments, and(isPaymentLine, eq(payments.id, auditLogs.entityId)))
+        .leftJoin(
+          bookings,
+          or(and(isBookingLine, eq(bookings.id, auditLogs.entityId)), and(isPaymentLine, eq(bookings.id, payments.booking_id)))
+        );
+    } else if (bookings) {
+      query = query.leftJoin(bookings, and(isBookingLine, eq(bookings.id, auditLogs.entityId)));
+    }
+    const rows = await query
+      .where(whereClause)
+      // the id breaks ties, so a line never shows on two chunks
+      .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
+      .limit(Math.min(AUDIT_EXPORT_CHUNK, wanted - offset))
+      .offset(offset);
+    for (const { description, oldValues, newValues, order_booking_code, order_pay_txt_code, ...row } of rows) {
+      items.push({
+        ...row,
+        entity_name: auditEntityName(newValues, oldValues),
+        booking_code: order_booking_code || order_pay_txt_code || '',
+        note: auditNoteText({ description, oldValues, newValues })
+      });
+    }
+    if (rows.length === 0) break;
+  }
+
+  return { items, total, truncated: total > items.length, limit: maxRows };
 }

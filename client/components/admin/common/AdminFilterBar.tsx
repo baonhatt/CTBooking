@@ -10,7 +10,7 @@ import { VnDateInput } from './VnDateInput';
 //   AdminFilterBar   the card: filters on the left, "N kết quả · Bỏ lọc (n)" at the end
 //   FilterGroup      keeps controls that belong together on one line when the bar wraps (1024px)
 //   FilterSearch     search box: searches 400 ms after typing stops, Enter at once, ✕ clears, spaces trimmed
-//   FilterSelect     select with a fixed width, highlighted when it filters
+//   FilterSelect     select with a fixed width, highlighted when it filters; options may come in groups (option.group)
 //   FilterSegment    pill buttons for 2-4 choices (Tất cả / Vé phim / VR)
 //   DateRangeFilter  Từ - Đến with Hôm nay / 7 ngày / 30 ngày
 //
@@ -166,6 +166,19 @@ export function FilterSearch({ value, onSearch, placeholder, className, autoFocu
 export interface FilterOption {
   value: string;
   label: string;
+  // Options next to each other with the same group are listed under that heading (<optgroup>); none = no heading
+  group?: string;
+}
+
+// Consecutive options of the same group together, in the given order
+function group_options(options: FilterOption[]): Array<{ group?: string; options: FilterOption[] }> {
+  const runs: Array<{ group?: string; options: FilterOption[] }> = [];
+  for (const option of options) {
+    const last = runs[runs.length - 1];
+    if (last && last.group === option.group) last.options.push(option);
+    else runs.push({ group: option.group, options: [option] });
+  }
+  return runs;
 }
 
 interface FilterSelectProps {
@@ -193,11 +206,20 @@ export function FilterSelect({ value, onChange, options, label, neutralValue, wi
       onChange={(event) => onChange(event.target.value)}
       className={cn(SELECT_BASE, widthClass, value !== neutral ? SELECT_ACTIVE : SELECT_IDLE)}
     >
-      {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
+      {group_options(options).map((run, run_index) => {
+        const items = run.options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ));
+        return run.group ? (
+          <optgroup key={`${run_index}-${run.group}`} label={run.group}>
+            {items}
+          </optgroup>
+        ) : (
+          <React.Fragment key={`${run_index}-plain`}>{items}</React.Fragment>
+        );
+      })}
     </select>
   );
 }

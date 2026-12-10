@@ -1584,9 +1584,9 @@ export default function UploadsContent() {
                                   copyToClipboard(m.url, m.id);
                                 }}
                               />
+                              {/* The one "open" button: the file itself in a new tab (the row click opens its detail) */}
                               <RowActionButton
-                                action="view"
-                                label="Mở tab mới"
+                                action="open"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   window.open(m.url, '_blank');

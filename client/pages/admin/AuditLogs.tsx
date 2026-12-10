@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { request } from '@/lib/api/http';
 import { getAuditLogDetailApi } from '@/lib/api/admin-ops';
+import { exportAuditLogsApi, getAuditLogsApi, type AuditLogExportRow } from '@/lib/api/audit-logs';
 import { formatVnDateTime, EMPTY_VALUE } from '@/lib/format';
-import { getAdminBranchOptions } from '@/lib/api/branches';
+import { exportToCSV, formatExportDateTime, type ExportColumn } from '@/lib/exportUtils';
 import { describeUserAgent } from '@/lib/user-agent';
 import { cn } from '@/lib/utils';
 import {
@@ -15,13 +16,12 @@ import {
   formatAuditValue,
   isAuditRecord,
   readableAuditJson,
-  vnDayBoundIso,
   EMPTY_AUDIT_VALUE
 } from '@/lib/audit-diff';
 import AdminLayout from '@/admin/layouts/AdminLayout';
 import { useStaffStore } from '@/store/staffStore';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, History, Search, X } from 'lucide-react';
+import { ChevronDown, Download, History, Loader2, Search, X } from 'lucide-react';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
 import { RowActionButton, RowActions } from '@/components/admin/common/RowActionButton';
 import { StatusBadge, type StatusTone } from '@/components/admin/common/StatusBadge';
@@ -31,8 +31,19 @@ import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState'
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { RefreshButton } from '@/components/admin/common/RefreshButton';
 import { useListFilters } from '@/components/admin/common/useListFilters';
-import { AdminFilterBar, DateRangeFilter, FilterGroup, FilterSearch, FilterSelect } from '@/components/admin/common/AdminFilterBar';
 import {
+  AdminFilterBar,
+  DateRangeFilter,
+  FilterGroup,
+  FilterSearch,
+  FilterSelect,
+  vn_today_iso,
+  type FilterOption
+} from '@/components/admin/common/AdminFilterBar';
+import { branch_option_label, useBranchOptions, type BranchOption } from '@/components/admin/common/BranchFilterSelect';
+import { notify } from '@/components/admin/common/notify';
+import {
+  ADMIN_BTN_OUTLINE,
   ADMIN_CARD,
   ADMIN_TABLE_HEAD,
   ADMIN_TH,
@@ -40,9 +51,13 @@ import {
 } from '@/components/admin/common/adminTokens';
 
 // "Nhật ký hoạt động". In this file, in order:
-//   constants (filters, action and record names), StaffPicker and ActionSelect (the two filters the shared bar has no
-//   control for), then the page: filters in the address bar, the list, the detail of one line.
-// Other screens link here with ?staff=<id>&module=&action=&from=&to=&q= (the staff detail opens ?staff=<id>).
+//   constants (filters, action and record names), StaffPicker (a select you can type in, the shared bar has none) and
+//   StaffBranchSelect (the branch filter, worded for the staff's branches), the CSV columns, then the page: filters
+//   in the address bar, the list, the export, the detail of one line.
+// Other screens link here with ?staff=<id>&module=&action=&branch=&from=&to=&q= (the staff detail opens ?staff=<id>).
+//
+// Audit lines have no branch of their own: "Chi nhánh" means the branches of the staff member who acted, and a staff
+// member who is not a Super Admin sees the lines of the staff of their branches plus their own (server side).
 
 /** One line of the list. The saved values are loaded when the detail opens (AuditLogDetail). */
 interface AuditLog {
@@ -86,6 +101,8 @@ export const AUDIT_LOG_FILTER_DEFAULTS = {
   module: '',
   // ACTION_LABELS key
   action: '',
+  // branch id: lines by the staff of that branch ('' = every branch, of mine for branch staff)
+  branch: '',
   // yyyy-mm-dd, Vietnam days, both included
   from: '',
   to: ''
@@ -149,6 +166,11 @@ const ACTION_GROUPS: Array<{ label: string; actions: string[] }> = [
   }
 ];
 
+const ACTION_OPTIONS: FilterOption[] = [
+  { value: '', label: 'Mọi hành động' },
+  ...ACTION_GROUPS.flatMap((group) => group.actions.map((action) => ({ value: action, label: ACTION_LABELS[action], group: group.label })))
+];
+
 // Badge colour of each action (same five tones as every other status in the admin)
 const ACTION_TONES: Record<string, StatusTone> = {
   login: 'neutral',
@@ -204,7 +226,7 @@ const ENTITY_OPTIONS = [
   ...Object.entries(ENTITY_LABELS).map(([value, label]) => ({ value, label }))
 ];
 
-// The look of FilterSelect (AdminFilterBar.tsx), for the two filters built here
+// The look of FilterSelect (AdminFilterBar.tsx), for the staff picker built here
 const PICKER_BASE =
   'h-10 truncate rounded-xl border px-3 text-sm shadow-sm outline-none transition-colors focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 disabled:cursor-not-allowed disabled:opacity-60';
 const PICKER_IDLE = 'border-slate-200 bg-white text-slate-700';
@@ -346,29 +368,64 @@ function StaffPicker({ value, onChange, staff, loading, failed, fallbackName }: 
   );
 }
 
-// ==== ACTION SELECT ====
-// FilterSelect with the actions in groups (FilterSelect has no option groups)
-function ActionSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return (
-    <select
-      value={value}
-      aria-label="Hành động"
-      title={value ? `Hành động: ${ACTION_LABELS[value] || value}` : 'Hành động'}
-      onChange={(event) => onChange(event.target.value)}
-      className={cn(PICKER_BASE, 'w-44 pr-8', value ? PICKER_ACTIVE : PICKER_IDLE)}
-    >
-      <option value="">Mọi hành động</option>
-      {ACTION_GROUPS.map((group) => (
-        <optgroup key={group.label} label={group.label}>
-          {group.actions.map((action) => (
-            <option key={action} value={action}>
-              {ACTION_LABELS[action]}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </select>
-  );
+// ==== STAFF BRANCH SELECT ====
+// The branch filter: lines by the staff of a branch (audit lines have no branch of their own). The same rules as
+// BranchFilterSelect (hidden for staff with one branch), with the choices worded for the staff, which
+// BranchFilterSelect cannot do.
+interface StaffBranchSelectProps {
+  value: string;
+  onChange: (value: string) => void;
+  branches: BranchOption[];
+  loading?: boolean;
+  failed?: boolean;
+}
+
+const STAFF_BRANCH_LABEL = 'Chi nhánh của nhân viên';
+const STAFF_BRANCH_WIDTH = 'w-[13.5rem]';
+
+function StaffBranchSelect({ value, onChange, branches, loading, failed }: StaffBranchSelectProps) {
+  const is_super_admin = useStaffStore((state) => Boolean(state.staff?.isSuperAdmin));
+  if (loading || failed) {
+    const text = loading ? 'Đang tải chi nhánh…' : 'Không tải được chi nhánh';
+    return <FilterSelect value="" onChange={() => {}} label={STAFF_BRANCH_LABEL} options={[{ value: '', label: text }]} widthClass={STAFF_BRANCH_WIDTH} disabled />;
+  }
+  // One branch and not a Super Admin: the list is already that branch's staff
+  if (!is_super_admin && branches.length <= 1) return null;
+  // Branch names stay short (fixed width); the group heading says whose branch it is
+  const options: FilterOption[] = [
+    { value: '', label: is_super_admin ? 'Nhân viên mọi chi nhánh' : 'Nhân viên chi nhánh của tôi' },
+    ...branches.map((branch) => ({
+      value: String(branch.id),
+      label: branch_option_label(branch.name) + (branch.is_active === false ? ' (ngừng)' : ''),
+      group: 'Nhân viên thuộc chi nhánh'
+    }))
+  ];
+  return <FilterSelect value={value} onChange={onChange} label={STAFF_BRANCH_LABEL} options={options} widthClass={STAFF_BRANCH_WIDTH} />;
+}
+
+// ==== NAMES OF A LINE ====
+// "Đơn hàng: YSV2WESC"; the internal id is never shown: without a name the label alone is shown.
+// A login line is about the person who logged in, so it reads "Nhân viên: <their name>".
+function formatEntityLabel(log: { action: string; entityType: string; entity_name?: string; booking_code?: string; staffFullname?: string | null }) {
+  const entityLabel = ENTITY_LABELS[log.entityType] || log.entityType;
+  const loginName = log.action === 'login' ? log.staffFullname || '' : '';
+  const entityName = auditRecordName(log) || loginName;
+  return entityName ? `${entityLabel}: ${entityName}` : entityLabel;
+}
+
+// ==== CSV ====
+// The columns of "Xuất CSV": what the list and the detail show, in words; never an internal id
+function auditCsvColumns(branchNames: Record<number, string>): ExportColumn<AuditLogExportRow>[] {
+  return [
+    { header: 'Thời gian', formatter: (row) => formatExportDateTime(row.createdAt) },
+    { header: 'Nhân viên', formatter: (row) => row.staffFullname || '' },
+    { header: 'Email', formatter: (row) => row.staffEmail || '' },
+    { header: 'Hành động', formatter: (row) => ACTION_LABELS[row.action] || row.action },
+    { header: 'Đối tượng', formatter: (row) => formatEntityLabel(row) },
+    { header: 'Nội dung', formatter: (row) => auditNote(row.note, branchNames) },
+    { header: 'Thiết bị', formatter: (row) => describeUserAgent(row.userAgent)?.full || '' },
+    { header: 'Địa chỉ IP', formatter: (row) => row.ipAddress || '' }
+  ];
 }
 
 export default function AuditLogsPage() {
@@ -379,7 +436,7 @@ export default function AuditLogsPage() {
   const list = useListFilters({
     key: 'audit_logs',
     defaults: AUDIT_LOG_FILTER_DEFAULTS,
-    remember: ['module', 'action'],
+    remember: ['module', 'action', 'branch'],
     pageSize: PAGE_SIZE
   });
   const { filters, setFilter, setFilters, page, pageSize } = list;
@@ -407,32 +464,18 @@ export default function AuditLogsPage() {
   } = useQuery({
     queryKey: ['audit-logs', page, pageSize, filters],
     placeholderData: (previous) => previous,
-    queryFn: async () => {
-      const params = new URLSearchParams({
-        page: String(page),
-        pageSize: String(pageSize)
-      });
-      if (filters.q) params.append('search', filters.q);
-      if (filters.staff) params.append('staffId', filters.staff);
-      if (filters.action) params.append('action', filters.action);
-      if (filters.module) params.append('module', filters.module);
-      // whole Vietnam days: "Đến 30/11" includes the lines of the 30th
-      if (filters.from) params.append('from', vnDayBoundIso(filters.from, 'start'));
-      if (filters.to) params.append('to', vnDayBoundIso(filters.to, 'end'));
-      return request(`/api/admin/audit-logs?${params}`);
-    }
+    queryFn: () => getAuditLogsApi(filters, page, pageSize)
   });
 
-  // Branch names, so branch ids in a change read as names (inactive branches included: old logs name them too)
-  const { data: branchOptions } = useQuery({
-    queryKey: ['audit-branch-names'],
-    queryFn: () => getAdminBranchOptions({ includeInactive: true }),
-    staleTime: 5 * 60 * 1000
-  });
-  const branchNames: Record<number, string> = Object.fromEntries(
-    (branchOptions?.items || []).map((branch) => [branch.id, branch.name])
+  // The branches of the "Chi nhánh" filter; their names also turn branch ids in a change into names
+  // (inactive branches included: old logs name them too)
+  const branchOptions = useBranchOptions();
+  const branchNames: Record<number, string> = useMemo(
+    () => Object.fromEntries(branchOptions.branches.map((branch) => [branch.id, branch.name])),
+    [branchOptions.branches]
   );
   const [showRawValues, setShowRawValues] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
   // Staff for the "Nhân viên" filter, locked ones included (their past actions are in the log)
   const {
@@ -447,15 +490,6 @@ export default function AuditLogsPage() {
 
   // Vietnam time, same format as the other admin screens
   const formatDate = (dateString: string) => formatVnDateTime(dateString);
-
-  const formatEntityLabel = (log: AuditLog) => {
-    const entityLabel = ENTITY_LABELS[log.entityType] || log.entityType;
-    // "Đơn hàng: YSV2WESC"; the internal id is never shown: without a name the label alone is shown.
-    // A login line is about the person who logged in, so it reads "Nhân viên: <their name>".
-    const loginName = log.action === 'login' ? log.staffFullname : '';
-    const entityName = auditRecordName(log) || loginName;
-    return entityName ? `${entityLabel}: ${entityName}` : entityLabel;
-  };
 
   const openDetailDialog = (log: AuditLog) => {
     setShowRawValues(false);
@@ -479,21 +513,69 @@ export default function AuditLogsPage() {
   };
 
   // A date range is one filter, whether one or both ends are set
-  const filterCount = [filters.q, filters.staff, filters.module, filters.action, filters.from || filters.to].filter(Boolean).length;
+  const activeFilters = [filters.q, filters.staff, filters.module, filters.action, filters.branch, filters.from || filters.to];
+  const filterCount = activeFilters.filter(Boolean).length;
   const hasFilter = filterCount > 0;
 
   const renderActionBadge = (action: string) => (
     <StatusBadge tone={ACTION_TONES[action] || 'neutral'}>{ACTION_LABELS[action] || action}</StatusBadge>
   );
 
-  // TOOLBAR: search | staff | record | action, then the dates on a second line
+  // ==== EXPORT ====
+  // Every line matching the filters (all pages, up to the server's cap) as a CSV, UTF-8 with BOM for Excel
+  const handleExport = async () => {
+    try {
+      setIsExporting(true);
+      notify.info('Đang chuẩn bị dữ liệu xuất...');
+      const res = await exportAuditLogsApi(filters);
+      const items = res?.items || [];
+      if (items.length === 0) {
+        notify.error('Không có bản ghi nào khớp bộ lọc');
+        return;
+      }
+      exportToCSV(`nhat_ky_hoat_dong_${vn_today_iso()}`, auditCsvColumns(branchNames), items);
+      if (res.truncated) {
+        notify.warning(`Chỉ xuất ${items.length} trong ${res.total} bản ghi`, 'Hãy thu hẹp bộ lọc (khoảng ngày, nhân viên) rồi xuất lại phần còn lại.');
+      } else {
+        notify.success(`Đã xuất ${items.length} bản ghi ra file CSV`);
+      }
+    } catch (err) {
+      notify.error(err, 'Không xuất được dữ liệu');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const renderExportButton = () => (
+    <button
+      type="button"
+      onClick={handleExport}
+      disabled={isExporting || total === 0}
+      title={total === 0 ? 'Không có bản ghi để xuất' : 'Xuất mọi bản ghi khớp bộ lọc'}
+      className={`${ADMIN_BTN_OUTLINE} inline-flex items-center gap-2 disabled:opacity-50`}
+    >
+      {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+      <span>Xuất CSV</span>
+    </button>
+  );
+
+  // TOOLBAR: search | staff | record | action, then the staff's branch and the dates on a second line
   const renderToolbar = () => (
     <AdminFilterBar
       summary={`${total} bản ghi`}
       activeCount={filterCount}
       onClear={list.clear}
       secondRow={
-        <DateRangeFilter label="Thời gian" from={filters.from} to={filters.to} onChange={(from, to) => setFilters({ from, to })} />
+        <>
+          <StaffBranchSelect
+            value={filters.branch}
+            onChange={(value) => setFilter('branch', value)}
+            branches={branchOptions.branches}
+            loading={branchOptions.loading}
+            failed={branchOptions.failed}
+          />
+          <DateRangeFilter label="Thời gian" from={filters.from} to={filters.to} onChange={(from, to) => setFilters({ from, to })} />
+        </>
       }
     >
       <FilterSearch
@@ -511,7 +593,7 @@ export default function AuditLogsPage() {
       />
       <FilterGroup>
         <FilterSelect label="Đối tượng" value={filters.module} onChange={(value) => setFilter('module', value)} options={ENTITY_OPTIONS} />
-        <ActionSelect value={filters.action} onChange={(value) => setFilter('action', value)} />
+        <FilterSelect label="Hành động" value={filters.action} onChange={(value) => setFilter('action', value)} options={ACTION_OPTIONS} />
       </FilterGroup>
     </AdminFilterBar>
   );
@@ -732,7 +814,12 @@ export default function AuditLogsPage() {
         <PageHeader
           title="Nhật ký hoạt động"
           description={`Tổng cộng ${total} bản ghi`}
-          actions={<RefreshButton onClick={() => refetchLogs()} loading={logsLoading} />}
+          actions={
+            <>
+              <RefreshButton onClick={() => refetchLogs()} loading={logsLoading} />
+              {renderExportButton()}
+            </>
+          }
         />
 
         {renderToolbar()}

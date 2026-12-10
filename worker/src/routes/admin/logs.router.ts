@@ -7,7 +7,7 @@ import { getRestrictBranchIds, getMailer } from './admin-helpers';
 
 
 import { getEmailLogsImpl } from '../../../../server/routes/admin/email-logs';
-import { getAuditLogsImpl, getAuditLogByIdImpl } from '../../../../server/lib/audit-logger';
+import { getAuditLogsImpl, getAuditLogByIdImpl, exportAuditLogsImpl } from '../../../../server/lib/audit-logger';
 import { getUsersImpl, getUserByIdImpl, setUserActiveImpl } from '../../../../server/routes/admin/users';
 import { configureEmailBrand } from '../../../../server/lib/email-layout';
 import { refreshEmailBrandFromBranches } from '../../../../server/lib/email-brand-source';
@@ -171,53 +171,70 @@ logsRouter.patch('/api/admin/users/:id/active', requireStaffAuth, requirePermiss
 // ===== AUDIT LOGS ===========================================
 // ============================================================
 
+// The tables the audit log reads: bookings and payments (read only) for the order code of lines about an order or
+// its money (booking_code); staff_branches and staffs for the branch filter and the caller's branch limit
+const AUDIT_TABLES = {
+  auditLogs: schema.auditLogs,
+  bookings: schema.bookings,
+  payments: schema.payments,
+  staff_branches: schema.staffBranches,
+  staffs: schema.staffs
+};
+
+// Who is asking: a staff member who is not a Super Admin sees the lines of the staff of their branches and their own
+function auditLogScope(c: Context) {
+  return { restrictToBranchIds: getRestrictBranchIds(c), callerStaffId: Number(c.get('staffId')) || undefined };
+}
+
+// The filters of the list, shared by the list and its export
+function readAuditLogFilters(c: Context) {
+  const wholeNumber = (name: string) => {
+    const value = Number(c.req.query(name));
+    return Number.isInteger(value) && value > 0 ? value : undefined;
+  };
+  return {
+    module: c.req.query('module') || '',
+    action: c.req.query('action') || '',
+    staffId: wholeNumber('staffId'),
+    // lines by the staff of this branch (audit lines have no branch of their own)
+    branchId: wholeNumber('branch_id'),
+    from: c.req.query('from') || '',
+    to: c.req.query('to') || '',
+    search: String(c.req.query('search') || '').trim(),
+    ...auditLogScope(c)
+  };
+}
+
 logsRouter.get('/api/admin/audit-logs', requireStaffAuth, requirePermission('audit_logs', 'view'), async (c) => {
   try {
     const page = Number(c.req.query('page') || '1');
-
     const pageSize = Number(c.req.query('pageSize') || '20');
-
-    const module = c.req.query('module') || '';
-
-    const action = c.req.query('action') || '';
-
-    const staffId = c.req.query('staffId') ? Number(c.req.query('staffId')) : undefined;
-
-    const from = c.req.query('from') || '';
-
-    const to = c.req.query('to') || '';
-
-    const search = String(c.req.query('search') || '').trim();
-
     const db = drizzle(c.env.cinema_db, { schema });
-
-    const r = await getAuditLogsImpl(
-      db,
-      // bookings and payments: read only, for the order code of lines about an order or its money (booking_code)
-      { auditLogs: schema.auditLogs, bookings: schema.bookings, payments: schema.payments },
-      {
-        page,
-        pageSize,
-        module,
-        action,
-        staffId,
-        from,
-        to,
-        search
-      }
-    );
-
+    const r = await getAuditLogsImpl(db, AUDIT_TABLES, { page, pageSize, ...readAuditLogFilters(c) });
     return c.json(r);
   } catch (err: any) {
     return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
   }
 });
 
-// One audit line with its saved values (the list leaves them out) and browser. Same right as the list.
+// Registered BEFORE /api/admin/audit-logs/:id, otherwise ":id" would match the word "export".
+// Every line matching the list's filters, at most AUDIT_EXPORT_MAX_ROWS; it tells the screen when it cut the list.
+// The same right as the list: the CSV holds nothing the list does not show.
+logsRouter.get('/api/admin/audit-logs/export', requireStaffAuth, requirePermission('audit_logs', 'view'), async (c) => {
+  try {
+    const db = drizzle(c.env.cinema_db, { schema });
+    const r = await exportAuditLogsImpl(db, AUDIT_TABLES, readAuditLogFilters(c));
+    return c.json(r);
+  } catch (err: any) {
+    return c.json({ status: 'error', message: String(err?.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.') }, 500);
+  }
+});
+
+// One audit line with its saved values (the list leaves them out) and browser. Same right and branch limit as the list.
 logsRouter.get('/api/admin/audit-logs/:id', requireStaffAuth, requirePermission('audit_logs', 'view'), async (c) => {
   try {
     const db = drizzle(c.env.cinema_db, { schema });
-    const r = await getAuditLogByIdImpl(db, { auditLogs: schema.auditLogs }, Number(c.req.param('id')));
+    const r = await getAuditLogByIdImpl(db, AUDIT_TABLES, Number(c.req.param('id')), auditLogScope(c));
     if (!r) return c.json({ status: 'error', message: 'Không tìm thấy dữ liệu' }, 404);
     return c.json(r);
   } catch (err: any) {
