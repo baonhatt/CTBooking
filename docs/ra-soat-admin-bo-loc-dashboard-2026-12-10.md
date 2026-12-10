@@ -403,7 +403,12 @@ Mỗi đợt: chạy `tsc`, xem màn thật ở 1440 / 1366 / 1024 và trên đi
 - Đã đo: không màn nào tràn ngang ở 1440 / 1366 / 1024 và điện thoại 375; ở 1366 mọi bảng vừa khung.
 - Kiểm tra: `tsc` sạch, vitest 1741 test đạt.
 
-Còn để sau:
-- Tab "Email gửi lỗi" ở Việc cần xử lý vẫn chỉ cho siêu quản trị thấy email không gắn đơn, chưa theo quy tắc 7.5.
-- Code cũ của dashboard chưa dọn: các hàm không dùng trong `client/lib/api/admin.ts` và các route cũ `revenue-date` / `7days` / `month`.
-- Lọc nhật ký hoạt động theo chi nhánh (cần thêm cột DB) và xuất CSV: chưa làm.
+Vòng 2 (10/12, làm nốt các mục còn lại, đã commit, chưa push):
+- Việc cần xử lý: tab "Email gửi lỗi" theo quy tắc 7.5, số trên menu khớp tab; tab chuyển khoản lọc theo ngày tiền về.
+- Gói vé: lọc "Chỉ thành viên" / "Bị ẩn ở chi nhánh"; nút "Xuất bảng giá" (CSV).
+- Dashboard: thẻ "Lịch chiếu hôm nay"; hàng "Hôm nay" tự làm mới 3 phút một lần; bỏ route doanh thu cũ và code không dùng.
+- Nhật ký hoạt động: lọc theo chi nhánh của nhân viên; người không phải siêu quản trị chỉ thấy nhật ký của nhân viên chi nhánh mình và của chính mình; nút "Xuất CSV" (tối đa 10 000 dòng).
+- Dùng chung: nút bị khóa hiện lý do khi di chuột; FilterSelect có nhóm; Tệp media một nút "Mở trong tab mới"; trang "… đã xóa" tô sáng mục menu cha.
+- Kiểm tra: tsc sạch, vitest 1773 test đạt; đo trên trình duyệt ở 1366 / 1024 / 375.
+
+Còn để sau: xuất CSV khách hàng (người dùng chọn tạm bỏ qua).
