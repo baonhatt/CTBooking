@@ -157,7 +157,15 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Kiểm: review độc lập 5 commit (3304 test server / worker / shared), sửa 6 điểm nhẹ; bản sạch `2947be1d` tsc qua, 1854 test qua; local bằng Super Admin (ma trận SA, ghi chú chi nhánh mặc định, Enter ở thời hạn vé, ô SĐT chi nhánh) và trang đặt vé; live: API ký tải ảnh không đăng nhập 401, admin / web / `/booking` 200, ô SĐT trang đặt vé live bỏ chữ và đổi +84 thành 0.
 - Preview: backend `74d31c5e`, admin `ae9c3911`. Live: backend `e9bdb1ac`, admin `8267ee75`, web `92109d56`; `main` / `preview` = `2947be1d`.
 - Quay lại: backend live `07dd0143`, admin live `d5d224d1`, web live `5f0f4f80`.
-- Chưa lên: phần trạng thái đang tải của admin (phiên loading, chờ user đồng ý commit) và form bài viết mới (phiên form bài viết, chưa commit).
+- Chưa lên lúc đó: phần trạng thái đang tải và form bài viết mới (lên ngay sau, xem đợt dưới).
+
+**Lên preview và live, 11/12 tối (user: "đưa hết commit lên"):** `9d7a790f`, `2027603d`, `0374bb6d`; chỉ admin, không migration, không ghi DB.
+- Trạng thái đang tải ở mọi màn admin: khung xám thay cho giá trị mặc định / "Chưa có …" / số đếm 0 giả khi đang tải; modal sửa khóa nút Lưu tới khi có dữ liệu. Danh sách đầy đủ: `docs/ra-soat-admin-trang-thai-dang-tai-2026-12-11.md`.
+- Form tạo / sửa bài viết mới (`PostForm.tsx` dùng chung): khung soạn 420 px, thanh công cụ 1 hàng, cột phải "Hiển thị" và "Google & chia sẻ", ô kéo-thả ảnh (JPG / PNG / WEBP, tối đa 10MB vì ảnh bài viết tải lên không nén), báo lỗi dưới ô, đường dẫn đi theo cả tiêu đề.
+- Review độc lập, sửa 5 điểm nhỏ (`0374bb6d`): chữ gõ trong lúc lưu bài không bị ghi đè; lỗi ảnh cũ tự tắt khi lưu được; trang Cấu hình tải lỗi thì không kẹt khung xám; số "việc cần xử lý" cũ không hiện cho người không có quyền.
+- Kiểm: bản sạch tsc qua, 1869 test qua; local bằng Super Admin (form bài viết mới: báo lỗi, đường dẫn tự sinh, mở bài có sẵn không báo "Chưa lưu" sai; trang Cấu hình); live: admin / web / `/booking` / `/bai-viet` 200, API ký tải ảnh không đăng nhập 401, admin live không lỗi console. Chưa lưu thử bài thật (cần đăng nhập live, user tự thử).
+- Preview: backend `ddb77f6c`, admin `49857660`. Live: backend `681d12cc`, admin `87db5a07`, web `f031a82a`; `main` / `preview` = `0374bb6d`.
+- Quay lại: backend live `e9bdb1ac`, admin live `8267ee75`, web live `92109d56`.
 
 **Dọn dẹp, 08/12:**
 - Đã push docs `3f11dda0` lên `main` / `preview` (chỉ tài liệu).
