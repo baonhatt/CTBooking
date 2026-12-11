@@ -514,7 +514,7 @@ function PackageBranchSection(props: SectionProps) {
   const scope = branch_scope_of(editData);
   const chosenIds = ticked_branch_ids_of(editData, branchOptions);
   const allTicked = branchOptions.length > 0 && branchOptions.every((branch) => chosenIds.includes(branch.id));
-  const set_branches = use_branch_change_with_movies(props);
+  const { on_branch_change: set_branches } = use_branch_change_with_movies(props);
   const tick_all = () => set_branches({ all_branches: false, branch_ids: allTicked ? [] : branchOptions.map((branch) => branch.id) });
   return (
     <FormSection
@@ -662,10 +662,8 @@ function use_branch_change_with_movies({ editData, setEditData, clearError, bran
     tell(next.message);
   };
 
-  return (scope: BranchScope) => {
-    const nextData = { ...editData, ...scope };
-    clearError('branch_ids');
-    const change = branch_change(ticked_branch_ids_of(editData, branchOptions), ticked_branch_ids_of(nextData, branchOptions));
+  // Sets nextData and applies the rule for `change` (movies of a branch not loaded yet follow after the fetch)
+  const apply_change = (nextData: any, change: BranchChange) => {
     const touched = [...change.added, ...change.removed];
     if (!auto_tick_applies(nextData) || touched.length === 0) return commit(nextData);
     const cached = branchMovies.movies_of(touched);
@@ -681,10 +679,26 @@ function use_branch_change_with_movies({ editData, setEditData, clearError, bran
       else notify.error('Không tải được phim của chi nhánh, hãy chọn phim bằng tay');
     });
   };
+
+  // A tick or untick in "Bán ở chi nhánh"
+  const on_branch_change = (scope: BranchScope) => {
+    const nextData = { ...editData, ...scope };
+    clearError('branch_ids');
+    apply_change(nextData, branch_change(ticked_branch_ids_of(editData, branchOptions), ticked_branch_ids_of(nextData, branchOptions)));
+  };
+  // Switching from "Mọi phim ở chi nhánh" to "Chọn phim": the movies of the branches already ticked are ticked, as if
+  // each branch had just been ticked (movies chosen before stay)
+  const on_choose_movies = () => {
+    clearError('movie_ids');
+    apply_change({ ...editData, movie_scope: 'selected' }, { added: ticked_branch_ids_of(editData, branchOptions), removed: [] });
+  };
+  return { on_branch_change, on_choose_movies };
 }
 
 /** "Phim áp dụng": every movie shown at the branch, or the chosen ones (chips on top, then search and list). */
-function PackageMovieSection({ editData, setEditData, errors, clearError, branchOptions, isOpen, branchMovies }: SectionProps) {
+function PackageMovieSection(props: SectionProps) {
+  const { editData, setEditData, errors, clearError, branchOptions, isOpen, branchMovies } = props;
+  const { on_choose_movies } = use_branch_change_with_movies(props);
   const scopeOfMovies = editData?.movie_scope === 'all_at_branch' ? 'all_at_branch' : 'selected';
   const selectedIds = id_list_of(editData?.movie_ids);
   const hiddenBranches = use_hidden_branches_preview(editData, isOpen);
@@ -692,6 +706,8 @@ function PackageMovieSection({ editData, setEditData, errors, clearError, branch
   const showHiddenLine = scopeOfMovies === 'all_at_branch' || selectedIds.length > 0;
 
   const set_scope = (next: 'all_at_branch' | 'selected') => {
+    if (next === scopeOfMovies) return;
+    if (next === 'selected') return on_choose_movies();
     setEditData({ ...editData, movie_scope: next });
     clearError('movie_ids');
   };
@@ -826,7 +842,7 @@ function MoviePicker({ editData, setEditData, clearError, branchOptions, isOpen,
     set_ids(wholeGroup ? selectedIds.filter((id) => !groupIds.includes(id)) : [...selectedIds, ...groupIds]);
   };
 
-  const groups = useMemo(() => movie_groups_for_package(movies, editData, branchOptions), [movies, editData, branchOptions]);
+  const groups = useMemo(() => movie_groups_for_package(movies, editData, branchOptions, selectedIds), [movies, editData, branchOptions, selectedIds]);
 
   return (
     <>
@@ -854,10 +870,8 @@ function MoviePicker({ editData, setEditData, clearError, branchOptions, isOpen,
         className="flex-1 basis-0 overflow-y-auto rounded-xl border border-slate-200 bg-white px-1.5 pb-1.5"
         style={{ minHeight: MOVIE_LIST_MIN_HEIGHT }}
       >
-        {movies.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-400">
-            {search.trim() ? 'Không tìm thấy phim nào' : 'Chưa có phim nào đang hoạt động'}
-          </p>
+        {groups.length === 0 ? (
+          <p className="py-6 text-center text-sm text-slate-400">{empty_picker_text(search, editData, branchOptions)}</p>
         ) : (
           groups.map((group) => (
             <div key={group.key}>
@@ -894,20 +908,28 @@ function MoviePicker({ editData, setEditData, clearError, branchOptions, isOpen,
 
 type MovieGroup = { key: string; label: string; items: any[] };
 
+/** Why the movie list is empty: no branch ticked yet, a search with no result, or no movie at the ticked branches. */
+function empty_picker_text(search: string, editData: any, branchOptions: BranchOption[]): string {
+  if (ticked_branch_ids_of(editData, branchOptions).length === 0) return 'Chọn chi nhánh ở trên để thấy phim của chi nhánh đó';
+  if (search.trim()) return 'Không tìm thấy phim nào ở chi nhánh đã chọn';
+  return 'Chi nhánh đã chọn chưa có phim nào đang hoạt động';
+}
+
 /**
- * The list split in two: movies shown at one of the package's branches, then the others (still selectable: the server
- * decides what a branch shows). Without any chosen branch the list is not split.
+ * The movies shown at the ticked branches only: a movie of another branch is not offered. A movie already chosen that
+ * none of the ticked branches shows (an older package, or a branch unticked since) is listed apart, dimmed, so it can
+ * still be unticked. No branch ticked: no movie listed (the picker asks for a branch first).
  */
-function movie_groups_for_package(movies: any[], editData: any, branchOptions: BranchOption[]): MovieGroup[] {
+function movie_groups_for_package(movies: any[], editData: any, branchOptions: BranchOption[], selectedIds: number[]): MovieGroup[] {
   const scope = branch_scope_of(editData);
   const packageIds = scope.all_branches ? branchOptions.map((branch) => branch.id) : scope.branch_ids;
-  if (packageIds.length === 0) return [{ key: 'all', label: '', items: movies }];
   const shownHere: any[] = [];
   const elsewhere: any[] = [];
   movies.forEach((movie) => {
     const movieScope = branch_scope_of(movie);
-    const shown = movieScope.all_branches || movieScope.branch_ids.some((id) => packageIds.includes(id));
-    (shown ? shownHere : elsewhere).push(movie);
+    const shown = packageIds.length > 0 && (movieScope.all_branches || movieScope.branch_ids.some((id) => packageIds.includes(id)));
+    if (shown) shownHere.push(movie);
+    else if (selectedIds.includes(Number(movie.id))) elsewhere.push(movie);
   });
   const placeName =
     packageIds.length === 1
@@ -915,7 +937,7 @@ function movie_groups_for_package(movies: any[], editData: any, branchOptions: B
       : `Chiếu ở ${packageIds.length} chi nhánh đã chọn`;
   const groups: MovieGroup[] = [];
   if (shownHere.length > 0) groups.push({ key: 'here', label: placeName, items: shownHere });
-  if (elsewhere.length > 0) groups.push({ key: 'elsewhere', label: 'Không chiếu ở chi nhánh đã chọn', items: elsewhere });
+  if (elsewhere.length > 0) groups.push({ key: 'elsewhere', label: 'Đã chọn, không chiếu ở chi nhánh đã chọn', items: elsewhere });
   return groups;
 }
 
