@@ -324,22 +324,24 @@ describe('post list: branch, featured, sort and search', () => {
     expect(ids(await list({ sort: 'content' }))).toEqual([1, 2, 3]);
   });
 
-  it('searches the title and the summary, not the article HTML, spaces ignored', async () => {
-    expect(ids(await list({ q: ' 20% ' }))).toEqual([2]);
+  it('searches the title only, not the summary or the article HTML, spaces ignored', async () => {
+    expect(ids(await list({ q: ' 20% ' }))).toEqual([]);
+    expect(ids(await list({ q: 'giảm' }))).toEqual([]);
     expect(ids(await list({ q: 'span' }))).toEqual([]);
-    expect(ids(await list({ q: 'lịch' }))).toEqual([3]);
+    expect(ids(await list({ q: ' lịch ' }))).toEqual([3]);
   });
 
   it('finds a Vietnamese title in any letter case', async () => {
     expect(ids(await list({ q: 'ưu đãi' }))).toEqual([2]);
     expect(ids(await list({ q: '  ƯU ĐÃI ' }))).toEqual([2]);
-    expect(ids(await list({ q: 'RẠP MỚI' }))).toEqual([1]);
+    expect(ids(await list({ q: 'KHAI TRƯƠNG' }))).toEqual([1]);
     expect(ids(await list({ q: '_' }))).toEqual([]);
   });
 
-  it('finds a Vietnamese title or summary typed without accents', async () => {
+  it('finds a Vietnamese title typed without accents', async () => {
     expect(ids(await list({ q: 'uu dai' }))).toEqual([2]);
-    expect(ids(await list({ q: 'RAP MOI' }))).toEqual([1]);
+    expect(ids(await list({ q: 'KHAI TRUONG' }))).toEqual([1]);
+    expect(ids(await list({ q: 'RAP MOI' }))).toEqual([]);
     expect(ids(await list({ q: ' lich  nghi ' }))).toEqual([3]);
   });
 });

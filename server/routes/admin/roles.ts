@@ -159,12 +159,8 @@ export async function listDeletedRolesImpl(
 
   const conditions = [];
   conditions.push(isNotNull(roles.deleted_at));
-  // The name or the description, as the search box says
-  const match = await matchingIds(
-    db,
-    { from: roles, id: roles.id, text: [roles.name, roles.description], where: and(...conditions) },
-    search
-  );
+  // The name only, like the list of roles: a description is long text whose common words match unrelated roles
+  const match = await matchingIds(db, { from: roles, id: roles.id, text: [roles.name], where: and(...conditions) }, search);
   const searchCondition = matchCondition(roles.id, match);
   if (searchCondition) conditions.push(searchCondition);
 

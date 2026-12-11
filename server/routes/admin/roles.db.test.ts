@@ -60,17 +60,19 @@ describe('roles list', () => {
 });
 
 describe('deleted roles list', () => {
-  it('finds a role by its description and ignores spaces around the search', async () => {
+  it('finds a role by its name only (not its description) and ignores spaces around the search', async () => {
     insertRows(raw, 'roles', [
       { id: 4, name: 'Kế toán', description: 'Đối soát chuyển khoản', is_system: 0, level: 0, created_at: 'x', updated_at: 'x', deleted_at: '2026-03-01' }
     ]);
 
     const byDescription: any = await listDeletedRolesImpl(db, tables, { search: '  chuyển khoản ' });
     const byName: any = await listDeletedRolesImpl(db, tables, { search: ' Cũ ' });
+    const byNewName: any = await listDeletedRolesImpl(db, tables, { search: ' kế toán ' });
 
-    expect(byDescription.items.map((role: any) => role.id)).toEqual([4]);
-    expect(byDescription.total).toBe(1);
+    expect(byDescription.items).toEqual([]);
+    expect(byDescription.total).toBe(0);
     expect(byName.items.map((role: any) => role.id)).toEqual([2]);
+    expect(byNewName.items.map((role: any) => role.id)).toEqual([4]);
   });
 
   it('finds a Vietnamese name or description in any letter case', async () => {

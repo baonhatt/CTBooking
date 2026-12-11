@@ -146,6 +146,13 @@ describe('GET /api/admin/movies (listAdminMoviesImpl)', () => {
     expect((await list({ branch_id: 2 })).items.map((m: any) => m.id)).toEqual([1, 3, 4]);
   });
 
+  it('searches the title only, never the description', async () => {
+    raw.prepare("UPDATE movies SET description = 'Khách được tham gia trận chiến' WHERE id = 3").run();
+    expect((await list({ q: 'tham' })).items).toEqual([]);
+    expect((await list({ q: 'trận chiến' })).items).toEqual([]);
+    expect((await list({ q: ' MOVIE 3 ' })).items.map((m: any) => m.id)).toEqual([3]);
+  });
+
   it('searches the title and pages', async () => {
     const r = await list({ q: 'movie 3' });
     expect(r.items.map((m: any) => m.id)).toEqual([3]);
@@ -204,6 +211,17 @@ describe('movie detail and deleted movies', () => {
       { id: 1, booking_id: 1, position: 0, package_id: 10, package_type: 'movie', unit_price: 100, quantity: 1, line_total: 100, created_at: NOW, updated_at: NOW }
     ]);
     insertRows(raw, 'booking_item_movies', [{ item_id: 1, position: 0, movie_id: 1, title: 'Movie 1', created_at: NOW, updated_at: NOW }]);
+  });
+
+  it('the package list searches the name and the code, never the description or the type', async () => {
+    const tables = { ticket_packages: S.ticket_packages, movies: S.movies, staffs: S.staffs, branches: S.branches, auditLogs: S.auditLogs };
+    raw.prepare("UPDATE ticket_packages SET description = 'Gói dành cho khách tham quan' WHERE id = 11").run();
+    const found = async (q: string) =>
+      (await listTicketPackagesImpl(db, tables, { page: 1, pageSize: 10, q, includeInactive: true })).items.map((item: any) => item.id);
+    expect(await found('tham quan')).toEqual([]);
+    expect(await found('movie')).toEqual([]);
+    expect(await found(' thuong ')).toEqual([11]);
+    expect(await found('vip1')).toEqual([10]);
   });
 
   it('detail has no stats and its packages carry id, name, code, price and branches only', async () => {
@@ -305,6 +323,13 @@ describe('vouchers', () => {
 
   const tables = { vouchers: S.vouchers, bookings: S.bookings };
   const list = (args: Record<string, unknown> = {}) => listVouchersImpl(db, tables, { page: 1, pageSize: 20, q: '', ...args });
+
+  it('searches the code and the name, never the description (notes, sale staff)', async () => {
+    expect((await list({ q: 'plain note' })).items).toEqual([]);
+    expect((await list({ q: 'lan' })).items).toEqual([]);
+    expect((await list({ q: ' hn ' })).items.map((v: any) => v.id)).toEqual([2]);
+    expect((await list({ q: 'all' })).items.map((v: any) => v.id)).toEqual([1]);
+  });
 
   it('without a branch filter lists every voucher that is not deleted', async () => {
     expect((await list()).items.map((v: any) => v.id)).toEqual([1, 2, 3]);

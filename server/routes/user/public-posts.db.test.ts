@@ -66,6 +66,17 @@ describe('public posts', () => {
     expect(await found('%')).toEqual([]);
   });
 
+  it('the search reads the title only, never the article (its words or its HTML)', async () => {
+    insertRows(made.raw, 'posts', [
+      post(7, { all_branches: 1, title: 'Lịch chiếu Tết', content: '<p style="color:red"><span>Khách tham gia bốc thăm</span></p>' })
+    ]);
+    const found = async (q: string) => (await listPublicPosts(db, tables, { page: 1, pageSize: 10, q })).items.map((item: any) => item.id);
+    expect(await found('tham gia')).toEqual([]);
+    expect(await found('span')).toEqual([]);
+    expect(await found('color')).toEqual([]);
+    expect(await found('lich chieu')).toEqual([7]);
+  });
+
   it('the article of a post of no branch is not found; the others are', async () => {
     expect(await getPublicPost(db, tables, 3)).toBeNull();
     expect(await getPublicPost(db, tables, 2)).toMatchObject({ id: 2, all_branches: false, branch_ids: [2] });

@@ -161,12 +161,8 @@ export async function listPostsImpl(
     conditions.push(sqlInStaffBranches('post', restrictToBranchIds));
   }
 
-  // Title and summary: the article HTML matched tag and style text ("span", "color") and made the results unclear
-  const match = await matchingIds(
-    anyDb,
-    { from: tables.posts, id: tables.posts.id, text: [tables.posts.title, tables.posts.excerpt], where: and(...conditions) },
-    q
-  );
+  // The title only: the summary and the article are long text whose common words match unrelated posts
+  const match = await matchingIds(anyDb, { from: tables.posts, id: tables.posts.id, text: [tables.posts.title], where: and(...conditions) }, q);
   const searchCondition = matchCondition(tables.posts.id, match);
   if (searchCondition) conditions.push(searchCondition);
 

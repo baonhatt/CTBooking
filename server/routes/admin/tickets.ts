@@ -241,15 +241,16 @@ export async function listTicketPackagesImpl(
   if (member_only) {
     whereCondition = and(whereCondition, eq(tables.ticket_packages.is_member_only, true));
   }
-  // "Tên hoặc mã gói": the code too, so staff find a package by the code printed on an order. Codes and the type are
-  // plain ASCII; the name and description may carry accents. Read among the packages the other filters keep.
+  // "Tên hoặc mã gói": the name, and the code so staff find a package by the code printed on an order. Not the
+  // description (long text whose common words match unrelated packages) nor the type (the list has its own tabs).
+  // The code is plain ASCII; the name may carry accents. Read among the packages the other filters keep.
   const match = await matchingIds(
     anyDb,
     {
       from: tables.ticket_packages,
       id: tables.ticket_packages.id,
-      text: [tables.ticket_packages.name, tables.ticket_packages.description],
-      plain: [tables.ticket_packages.code, tables.ticket_packages.type],
+      text: [tables.ticket_packages.name],
+      plain: [tables.ticket_packages.code],
       where: whereCondition
     },
     q

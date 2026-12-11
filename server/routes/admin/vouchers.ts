@@ -244,13 +244,14 @@ export async function listVouchersImpl(
     }
   }
 
-  // The code is plain ASCII; the name and description may carry accents. Read among the vouchers the filters keep.
+  // The code and the name (not the description: long text whose common words match unrelated vouchers). The code is
+  // plain ASCII; the name may carry accents. Read among the vouchers the filters keep.
   const match = await matchingIds(
     anyDb,
     {
       from: tables.vouchers,
       id: tables.vouchers.id,
-      text: [tables.vouchers.name, tables.vouchers.description],
+      text: [tables.vouchers.name],
       plain: [tables.vouchers.code],
       where: and(...conditions)
     },

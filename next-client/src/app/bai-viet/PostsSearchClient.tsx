@@ -12,7 +12,7 @@ const SEARCH_DELAY_MS = 300;
 const SEARCH_RESULT_COUNT = 8;
 
 /**
- * The posts matching the search text, searched on the server (title and text) among the posts of the visitor's
+ * The posts whose title matches the search text, searched on the server among the posts of the visitor's
  * branch, the same rule as the list. An empty text gives no results and no request.
  */
 function usePostSearch(searchText: string) {

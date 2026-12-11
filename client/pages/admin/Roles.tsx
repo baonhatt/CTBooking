@@ -321,7 +321,7 @@ export default function RolesPage() {
   // TOOLBAR
   const renderToolbar = () => (
     <AdminFilterBar summary={loading_count_text(rolesFirstLoad, roles.length, `${roles.length} vai trò`)} activeCount={filterCount} onClear={clearFilters}>
-      <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên vai trò hoặc mô tả" />
+      <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên vai trò" />
       <FilterSegment label="Loại vai trò" value={filters.type} onChange={(value) => setFilter('type', value)} options={TYPE_OPTIONS} />
     </AdminFilterBar>
   );

@@ -268,7 +268,7 @@ export default function MoviesContent({
       onClear={clear_filters}
     >
       <FilterGroup>
-        <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên hoặc mô tả phim" />
+        <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên phim" />
       </FilterGroup>
       <FilterGroup>
         <BranchFilterSelect

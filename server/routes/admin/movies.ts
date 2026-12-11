@@ -532,11 +532,8 @@ export async function listAdminMoviesImpl(
   if (status === 'inactive') conditions.push(eq(movies.is_active, false));
   if (branch_id) conditions.push(sqlServesBranch('movie', branch_id));
   if (restrictToBranchIds) conditions.push(sqlInStaffBranches('movie', restrictToBranchIds));
-  const match = await matchingIds(
-    anyDb,
-    { from: movies, id: movies.id, text: [movies.title, movies.description], where: and(...conditions) },
-    q
-  );
+  // The title only: a description is long text whose common words ("tham gia", "thăm quan") matched unrelated movies
+  const match = await matchingIds(anyDb, { from: movies, id: movies.id, text: [movies.title], where: and(...conditions) }, q);
   const searchCondition = matchCondition(movies.id, match);
   if (searchCondition) conditions.push(searchCondition);
   const whereClause = and(...conditions);

@@ -58,8 +58,10 @@ export async function listPublicPosts(
     if (!branchId || branchId !== Number(options.branch_id)) return { items: [], page, pageSize, total: 0 };
     conditions.push(sqlServesBranch('post', branchId));
   }
-  // Any letter case, with or without accents ("tin moi" finds "Tin mới"); posts matching the text as typed first
-  const match = await matchingIds(anyDb, { from: posts, id: posts.id, text: [posts.title, posts.content], where: and(...conditions) }, q);
+  // The title only, as the search box says ("Tìm tiêu đề bài viết"): the article HTML matched tag and style words
+  // ("span", "color") and common words of unrelated posts. Any letter case, with or without accents ("tin moi" finds
+  // "Tin mới"); posts matching the text as typed first
+  const match = await matchingIds(anyDb, { from: posts, id: posts.id, text: [posts.title], where: and(...conditions) }, q);
   const searchCondition = matchCondition(posts.id, match);
   if (searchCondition) conditions.push(searchCondition);
   const whereCondition = and(...conditions);

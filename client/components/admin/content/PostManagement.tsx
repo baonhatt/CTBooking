@@ -414,7 +414,7 @@ export const PostManagement = () => {
       {/* TOOLBAR: search | status, branch, featured */}
       <AdminFilterBar summary={renderSummary()} activeCount={filterCount} onClear={clear_filters}>
         <FilterGroup>
-          <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tiêu đề hoặc tóm tắt" />
+          <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tiêu đề bài viết" />
         </FilterGroup>
         <FilterGroup>
           <FilterSelect label="Trạng thái" value={filters.status} onChange={(value) => setFilter('status', value)} options={STATUS_OPTIONS} widthClass="w-40" />

@@ -188,7 +188,7 @@ export default function DeletedRolesPage() {
         />
 
         <AdminFilterBar summary={loading_count_text(isLoading, total, `${total} vai trò`)} activeCount={filterCount} onClear={clearFilters}>
-          <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên hoặc mô tả vai trò" />
+          <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên vai trò" />
         </AdminFilterBar>
 
         <div className={`${ADMIN_CARD} overflow-x-auto`}>{renderTable()}</div>
