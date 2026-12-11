@@ -41,6 +41,8 @@ import {
   Undo
 } from 'ckeditor5';
 import 'ckeditor5/ckeditor5.css';
+// Vietnamese tooltips and labels of the editor (its own buttons, dialogs and the typing area's screen-reader name)
+import viTranslations from 'ckeditor5/translations/vi.js';
 import { uploadAdminImage, uploadDirectToCloudinary } from '@/lib/api/uploads';
 import { notify } from '@/components/admin/common/notify';
 
@@ -50,19 +52,20 @@ type PostRichTextEditorProps = {
   disabled?: boolean;
   // The page's own sticky header: the toolbar sticks right under it (at the top of the scroll area when not given)
   stickyHeaderRef?: RefObject<HTMLElement | null>;
+  // id of the typing area, so a "missing content" error can bring it into view and put the cursor in it
+  id?: string;
+  // Red frame when the content has an error; amber when it changed since the last save
+  invalid?: boolean;
+  changed?: boolean;
 };
 
-// Editor frame: card look + toolbar buttons of one size/radius, blue when active (same as the admin buttons)
+// Editor frame: card look + toolbar buttons of one size/radius, blue when active (same as the admin buttons).
+// The typing area itself (height, padding, text size) and the "more tools" panel are styled in global.css under
+// .post-editor-scroll: their CKEditor class names hold "__", which Tailwind reads as spaces in an arbitrary variant.
 const EDITOR_FRAME_CLASS = [
-  'mb-2 post-editor-scroll rounded-xl border border-slate-200 bg-white shadow-sm',
-  // Frame and content area
+  'post-editor-scroll rounded-xl border bg-white shadow-sm transition-colors',
+  // Frame
   '[&_.ck.ck-editor]:border-0',
-  '[&_.ck.ck-editor__main>.ck-editor__editable]:min-h-[300px]',
-  '[&_.ck.ck-editor__main>.ck-editor__editable]:border-0',
-  '[&_.ck.ck-editor__main>.ck-editor__editable]:px-4',
-  '[&_.ck.ck-editor__main>.ck-editor__editable]:py-3',
-  '[&_.ck.ck-editor__main>.ck-editor__editable]:text-sm',
-  '[&_.ck.ck-editor__main>.ck-editor__editable]:leading-6',
   '[&_.ck-content_.image>img]:rounded-xl [&_.ck-content_.image>img]:max-w-full [&_.ck-content_.image>img]:h-auto',
   // Toolbar bar
   '[&_.ck.ck-top_.ck-sticky-panel_.ck-toolbar]:border-0',
@@ -81,10 +84,15 @@ const EDITOR_FRAME_CLASS = [
   'relative z-0 isolate',
   // CKEditor's own sticky panel works against the window and slid under the page header: keep it in the flow.
   // The toolbar sticks with CSS instead (.post-editor-scroll .ck-editor__top in global.css, under --post-editor-toolbar-top).
-  '[&_.ck-sticky-panel__content]:!static [&_.ck-sticky-panel__content]:!w-auto [&_.ck-sticky-panel__content]:!m-0 [&_.ck-sticky-panel__placeholder]:!hidden',
-  // Safety net: if a dropdown panel with a toolbar is ever shown, keep it narrow and wrapped inside the editor
-  '[&_.ck.ck-dropdown__panel_.ck-toolbar]:flex-wrap [&_.ck.ck-dropdown__panel_.ck-toolbar]:max-w-[22rem]'
+  '[&_.ck-sticky-panel__content]:!static [&_.ck-sticky-panel__content]:!w-auto [&_.ck-sticky-panel__content]:!m-0 [&_.ck-sticky-panel__placeholder]:!hidden'
 ].join(' ');
+
+// Border of the frame: red on an error, amber when changed since the last save, blue while typing
+function editor_border_class(invalid?: boolean, changed?: boolean) {
+  if (invalid) return 'border-red-400 ring-1 ring-red-400';
+  if (changed) return 'border-amber-500 ring-1 ring-amber-500';
+  return 'border-slate-200 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/20';
+}
 
 // View only (the post is not being edited): the toolbar buttons would do nothing, so the bar is hidden and the frame
 // shows the content alone. Edit mode keeps the toolbar, sticky under the page header. The selector names the sticky
@@ -128,7 +136,7 @@ function cloudinaryUploadPlugin(editor: any) {
 
 // Where the page's sticky header ends, measured from where it sticks: its height plus its own "top" (negative when
 // the header sticks over the page padding). Kept up to date when the header wraps or the screen size changes.
-function useStickyHeaderHeight(stickyHeaderRef?: RefObject<HTMLElement | null>) {
+export function useStickyHeaderHeight(stickyHeaderRef?: RefObject<HTMLElement | null>) {
   const [headerHeight, setHeaderHeight] = useState(0);
 
   useEffect(() => {
@@ -152,7 +160,7 @@ function useStickyHeaderHeight(stickyHeaderRef?: RefObject<HTMLElement | null>) 
   return headerHeight;
 }
 
-export function PostRichTextEditor({ value, onChange, disabled, stickyHeaderRef }: PostRichTextEditorProps) {
+export function PostRichTextEditor({ value, onChange, disabled, stickyHeaderRef, id, invalid, changed }: PostRichTextEditorProps) {
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const editorRef = useRef<any>(null);
   const isLocal = typeof window !== 'undefined' && window.location.hostname === 'localhost';
@@ -162,6 +170,8 @@ export function PostRichTextEditor({ value, onChange, disabled, stickyHeaderRef 
   const editorConfig = useMemo<EditorConfig>(
     () => ({
       licenseKey: 'GPL',
+      language: 'vi',
+      translations: [viTranslations],
       plugins: [
         Essentials,
         Paragraph,
@@ -201,41 +211,50 @@ export function PostRichTextEditor({ value, onChange, disabled, stickyHeaderRef 
         Undo
       ],
       toolbar: {
-        // Wrap onto several rows instead of hiding buttons behind the "..." menu (that menu overflowed the editor)
+        // Wrap onto several rows instead of hiding buttons behind CKEditor's own "..." menu (that menu overflowed the editor)
         shouldNotGroupWhenFull: true,
+        // One row of the tools a news post needs (it fits the editor at 1366px); the others sit in the "⋮" group
         items: [
-        'undo',
-        'redo',
-        '|',
-        'heading',
-        '|',
-        'fontSize',
-        '|',
-        'bold',
-        'italic',
-        'underline',
-        'strikethrough',
-        'code',
-        '|',
-        'fontColor',
-        'fontBackgroundColor',
-        'highlight',
-        'removeFormat',
-        'alignment',
-        'link',
-        '|',
-        'bulletedList',
-        'numberedList',
-        'todoList',
-        '|',
-        'outdent',
-        'indent',
-        'blockQuote',
-        'codeBlock',
-        'horizontalLine',
-        '|',
-        'insertTable',
-        'uploadImage'
+          'undo',
+          'redo',
+          '|',
+          'heading',
+          '|',
+          'bold',
+          'italic',
+          'underline',
+          '|',
+          'link',
+          'bulletedList',
+          'numberedList',
+          '|',
+          'uploadImage',
+          '|',
+          {
+            label: 'Thêm công cụ',
+            tooltip: 'Thêm công cụ',
+            icon: 'threeVerticalDots',
+            items: [
+              'fontColor',
+              'alignment',
+              'insertTable',
+              '|',
+              'fontSize',
+              'fontBackgroundColor',
+              'highlight',
+              'strikethrough',
+              'removeFormat',
+              '|',
+              'blockQuote',
+              'horizontalLine',
+              'todoList',
+              'outdent',
+              'indent',
+              '|',
+              'code',
+              'codeBlock'
+            ]
+          }
         ]
       },
       heading: {
@@ -307,7 +326,10 @@ export function PostRichTextEditor({ value, onChange, disabled, stickyHeaderRef 
 
   return (
     <div>
-      <div className={disabled ? `${EDITOR_FRAME_CLASS} ${VIEW_ONLY_FRAME_CLASS}` : EDITOR_FRAME_CLASS} style={frameStyle}>
+      <div
+        className={`${EDITOR_FRAME_CLASS} ${editor_border_class(invalid, changed)} ${disabled ? VIEW_ONLY_FRAME_CLASS : ''}`}
+        style={frameStyle}
+      >
         <CKEditor
           editor={ClassicEditor}
           disabled={disabled}
@@ -315,6 +337,12 @@ export function PostRichTextEditor({ value, onChange, disabled, stickyHeaderRef 
           config={editorConfig}
           onReady={(editor) => {
             editorRef.current = editor;
+            // The typing area gets the id (and a tabindex, so the error helper may put the cursor in it)
+            const editable = editor.ui.view.editable.element;
+            if (editable && id) {
+              editable.id = id;
+              editable.tabIndex = 0;
+            }
             const fileRepository = editor.plugins.get('FileRepository');
             const originalCreateUploadAdapter = fileRepository.createUploadAdapter.bind(fileRepository);
 
@@ -345,7 +373,7 @@ export function PostRichTextEditor({ value, onChange, disabled, stickyHeaderRef 
           }}
         />
       </div>
-      <p className="mt-2 text-xs text-slate-500">
+      <p className="mt-1 min-h-4 text-xs text-slate-500">
         {isUploadingImage ? (isLocal ? 'Đang tải ảnh lên máy chủ (local)...' : 'Đang tải ảnh lên...') : ''}
       </p>
     </div>

@@ -198,6 +198,35 @@
         /* Post editor: the text area grows with its content (min height from the component), no inner scrollbar.
            From 768px the toolbar sticks right under the page's sticky header (height set by PostRichTextEditor) while the
            page scrolls. On a phone the header and the wrapped toolbar together would cover half the screen, so it scrolls away. */
+        /* Post editor typing area: room for a short post from the start, padding and text size of the admin inputs.
+           The frame (PostRichTextEditor) draws the border, so the area's own border and focus shadow are dropped. */
+        .post-editor-scroll .ck.ck-editor .ck.ck-editor__main > .ck-editor__editable {
+                min-height: 420px;
+                border: 0;
+                box-shadow: none;
+                padding: 0.75rem 1rem;
+                font-size: 0.875rem;
+                line-height: 1.5rem;
+        }
+
+        /* Paragraph style picker of the post editor: narrower than CKEditor's 8em, so the toolbar stays on one row */
+        .post-editor-scroll .ck.ck-dropdown.ck-heading-dropdown .ck-dropdown__button .ck-button__label {
+                width: 6.5em;
+        }
+
+        /* CKEditor's "Powered by" badge sits at the bottom of the typing area but lives in <body> with z-index 1000000:
+           when that edge scrolls under the page's sticky header (z-10) it showed over the header buttons. Kept under
+           the header and above the content card (z-[1]). */
+        .ck.ck-balloon-panel.ck-powered-by-balloon {
+                z-index: 9 !important;
+        }
+
+        /* "⋮" group of the post editor toolbar ("Thêm công cụ"): its tools wrap inside a narrow panel */
+        .post-editor-scroll .ck.ck-dropdown__panel .ck-toolbar {
+                flex-wrap: wrap;
+                max-width: 22rem;
+        }
+
         @media (min-width: 768px) {
                 .post-editor-scroll .ck.ck-editor__top {
                         position: sticky;
