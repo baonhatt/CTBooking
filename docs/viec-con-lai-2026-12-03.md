@@ -139,6 +139,15 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Quay lại: backend live `f73586aa`, admin live `26be5247`, web live `9037658d` (bản Production trước của cinema-next, `aa56a28`); backend preview `d7389735`.
 - Sau đó (10/12, user đồng ý): ô chọn ở mọi thanh lọc tự rộng theo lựa chọn dài nhất (`ac737e75`, chỉ admin). Đã chọn lựa chọn dài nhất ở từng màn và chụp kiểm ở 1366; 1024 và 375 không tràn ngang. Admin preview `aa8f78a3`, admin live `c2478932`. Quay lại admin: `5c95be49`.
 
+**Lên preview và live, 11/12 (user đồng ý):** `2c01c5d4`, `afa214fb`, `277b5e70`; không có migration. Plan: docs/ke-hoach-2026-12-11-tim-kiem-goi-ve.md.
+- Tìm kiếm ở mọi màn admin không phân biệt hoa thường (cả chữ có dấu), cắt khoảng trắng 2 đầu.
+- Gói vé, Voucher, Chi nhánh mở ra mặc định đang bán / đang bật / đang hoạt động; có thêm "Mọi trạng thái".
+- Huy hiệu chi nhánh hiện tên thật thay "Chi nhánh #3" (API `branches/options?namesOnly=true`). Dòng vàng "Khách không thấy gói ở: …" và bộ lọc "Bị ẩn ở chi nhánh" chỉ tính chi nhánh của nhân viên chi nhánh.
+- Form gói vé: tick chi nhánh thì tự tick phim của chi nhánh đó, bỏ tick thì bỏ phim chỉ chiếu ở đó.
+- Kiểm local bằng siêu quản trị và quản lý HCM; tsc sạch, 1799 test đạt.
+- Backend preview `c5226168`, admin preview `85f1838c`; backend live `fcc2bec5`, admin live `e9fedbdc`.
+- Quay lại: backend live `7a11e3d8`, admin live `c2478932`, backend preview `707ab8a0`, admin preview `aa8f78a3`.
+
 **Dọn dẹp, 08/12:**
 - Đã push docs `3f11dda0` lên `main` / `preview` (chỉ tài liệu).
 - Đã xoá mọi dữ liệu thử ZZ / `zz-*@example.com` trong DB local (bản sao trước khi xoá nằm trong scratchpad của phiên):
