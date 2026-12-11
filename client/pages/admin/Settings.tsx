@@ -10,6 +10,7 @@ import { useStaffPermission } from '@/hooks/useStaffPermission';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { notify } from '@/components/admin/common/notify';
+import { IntegerInput } from '@/components/admin/common/IntegerInput';
 import { ADMIN_BTN_PRIMARY, ADMIN_BTN_GHOST, ADMIN_CARD, ADMIN_INPUT, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
 
 // ====================================================================================================================
@@ -136,16 +137,17 @@ function OtpCard({ title, description, savedConfig, canEdit, isSaving, onSave }:
               {field.label}
             </Label>
             <div className="flex items-center gap-2 mt-1.5">
-              <Input
+              <IntegerInput
                 id={fieldPrefix + field.key}
-                type="number"
-                inputMode="numeric"
+                label={field.label}
+                fallback={DEFAULT_OTP_CONFIG[field.key]}
                 min={field.min}
                 max={field.max}
-                value={draft[field.key]}
+                value={draft[field.key] === '' ? null : Number(draft[field.key])}
                 disabled={!canEdit}
-                onChange={(event) => setDraft({ ...draft, [field.key]: event.target.value })}
-                className={`w-28 ${ADMIN_INPUT} ${errors[field.key] ? 'border-red-400' : ''}`}
+                onValueChange={(number) => setDraft({ ...draft, [field.key]: number === null ? '' : String(number) })}
+                hasError={!!errors[field.key]}
+                className="w-28"
               />
               <span className="text-sm text-slate-500">{field.unit}</span>
             </div>

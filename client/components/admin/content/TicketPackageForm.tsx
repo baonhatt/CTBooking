@@ -9,6 +9,8 @@ import { BranchGroupHeader } from '@/components/admin/BranchGroups';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
 import { ChipInput, chip_list_of } from '@/components/admin/common/ChipInput';
 import { SuffixInput } from '@/components/admin/common/SuffixInput';
+import { IntegerInput } from '@/components/admin/common/IntegerInput';
+import { integer_draft } from '@/lib/integer-input';
 import { IMAGE_ACCEPT, IMAGE_HINT, image_file_error } from '@/components/admin/common/imageFileRules';
 import { ADMIN_INPUT, ADMIN_TEXTAREA } from '@/components/admin/common/adminTokens';
 import { branch_scope_of, type BranchScope } from '@/lib/branch-scope';
@@ -296,7 +298,8 @@ function VrSessionRow({
 }: Pick<FormProps, 'editData' | 'setEditData' | 'errors' | 'clearError'>) {
   const playersError = errors.min_players || errors.max_players;
   const set_players = (field: 'min_players' | 'max_players', text: string) => {
-    setEditData({ ...editData, [field]: text === '' ? undefined : Number(text) });
+    const digits = integer_draft(text);
+    setEditData({ ...editData, [field]: digits === '' ? undefined : Number(digits) });
     clearError('min_players');
     clearError('max_players');
   };
@@ -305,14 +308,14 @@ function VrSessionRow({
   return (
     <div className="grid grid-cols-1 gap-3 rounded-xl border border-purple-100 bg-purple-50/40 p-3 sm:grid-cols-[1fr_1.1fr_1.2fr]">
       <FormField label="Thời lượng" htmlFor="fmi_ticket_duration_min" error={errors.duration_min}>
-        <SuffixInput
+        <IntegerInput
           id="fmi_ticket_duration_min"
-          type="number"
+          label="Thời lượng"
           min={1}
           placeholder="30"
-          value={editData?.duration_min ?? ''}
-          onChange={(event) => {
-            setEditData({ ...editData, duration_min: event.target.value ? Number(event.target.value) : undefined });
+          value={editData?.duration_min ?? null}
+          onValueChange={(duration_min) => {
+            setEditData({ ...editData, duration_min: duration_min ?? undefined });
             clearError('duration_min');
           }}
           hasError={!!errors.duration_min}
@@ -330,8 +333,9 @@ function VrSessionRow({
         >
           <input
             id="fmi_ticket_min_players"
-            type="number"
-            min={1}
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
             placeholder="1"
             aria-label="Người chơi tối thiểu"
             value={editData?.min_players ?? ''}
@@ -341,8 +345,9 @@ function VrSessionRow({
           <span className="text-slate-400">–</span>
           <input
             id="fmi_ticket_max_players"
-            type="number"
-            min={1}
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
             placeholder="4"
             aria-label="Người chơi tối đa (để trống: không giới hạn)"
             value={editData?.max_players ?? ''}
@@ -388,17 +393,18 @@ function PackageDisplaySection({ editData, setEditData, errors, clearError }: Fo
       {/* One row from 1280px wide; below that the two switches would not fit beside the order box, so "Hoạt động" wraps */}
       <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)]">
         <FormField label="Thứ tự" htmlFor="fmi_ticket_display_order" error={errors.display_order}>
-          <Input
+          <IntegerInput
             id="fmi_ticket_display_order"
-            type="number"
+            label="Thứ tự"
+            fallback={0}
             min={0}
             placeholder="0"
             value={editData?.display_order ?? 0}
-            onChange={(event) => {
-              setEditData({ ...editData, display_order: Number(event.target.value || 0) });
+            onValueChange={(display_order) => {
+              setEditData({ ...editData, display_order });
               clearError('display_order');
             }}
-            className={cn(ADMIN_INPUT, errors.display_order && 'border-red-500')}
+            hasError={!!errors.display_order}
           />
         </FormField>
         {switch_box('Chỉ thành viên', 'fmi_ticket_is_member_only', !!editData?.is_member_only, (checked) =>

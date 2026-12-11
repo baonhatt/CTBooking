@@ -10,6 +10,7 @@ import {
 } from '@/lib/api/branches';
 import { useNavigate } from 'react-router-dom';
 import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
+import { IntegerInput } from '@/components/admin/common/IntegerInput';
 import {
   Edit2,
   Search,
@@ -1788,13 +1789,15 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                     error={expiryError}
                     className="md:col-span-2"
                   >
-                    <Input
-                      type="number"
-                      min="1"
-                      max="365"
+                    <IntegerInput
+                      label="Thời hạn sử dụng vé"
+                      fallback={10}
+                      min={1}
+                      max={365}
                       value={settingsData.ticket_expiry_days}
-                      onChange={(e) => handleSettingsChange('ticket_expiry_days', parseInt(e.target.value) || 10)}
-                      className={`${ADMIN_INPUT} md:max-w-xs`}
+                      onValueChange={(days) => handleSettingsChange('ticket_expiry_days', days)}
+                      suffix="ngày"
+                      className="md:max-w-xs"
                       placeholder="10"
                     />
                   </FormField>

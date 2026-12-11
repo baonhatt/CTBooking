@@ -62,6 +62,7 @@ import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton
 import { CODE_TEXT, CodeText } from '@/components/admin/common/CodeText';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
 import { SuffixInput } from '@/components/admin/common/SuffixInput';
+import { IntegerInput } from '@/components/admin/common/IntegerInput';
 import { VnDateTimeInput } from '@/components/admin/common/VnDateTimeInput';
 import { notify } from '@/components/admin/common/notify';
 import { AdminFilterBar, FilterGroup, FilterSearch, FilterSelect } from '@/components/admin/common/AdminFilterBar';
@@ -1742,15 +1743,14 @@ export default function VouchersContent(props: Props) {
                         />
                     </FormField>
                     <FormField label="Mỗi khách dùng" htmlFor="fmi_voucher_per_user_limit">
-                        <SuffixInput
+                        <IntegerInput
                             id="fmi_voucher_per_user_limit"
-                            inputMode="numeric"
+                            label="Mỗi khách dùng"
+                            fallback={1}
+                            min={1}
                             placeholder="1"
                             value={editData?.per_user_limit ?? 1}
-                            onChange={(e) => {
-                                const count = Number(digits_of(e.target.value));
-                                update_fields({ per_user_limit: count > 0 ? count : 1 });
-                            }}
+                            onValueChange={(per_user_limit) => update_fields({ per_user_limit })}
                             suffix="lượt"
                             suffixWidthClass={UNIT_ROOM_COUNT}
                         />
