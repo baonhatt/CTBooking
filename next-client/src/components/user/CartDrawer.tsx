@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -19,6 +19,16 @@ import {
 import { useCart, CartItem } from '@/store/cartStore';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle
+} from '@/components/ui/alert-dialog';
 import { optimizeCloudinaryUrl } from '@/lib/utils';
 import { useBranch } from '@/hooks/useBranch';
 import { formatDurationMinutes } from '@shared/duration';
@@ -45,17 +55,25 @@ export default function CartDrawer() {
   } = useCart(selectedBranch?.id);
 
   const drawerRef = useRef<HTMLDivElement>(null);
+  // "Xóa toàn bộ giỏ hàng" asks first (removing one package does not: it is one click to add back)
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
-  // Close drawer on ESC key
+  // Close drawer on ESC key. An Esc that closes the clear-cart question leaves the cart open: the dialog handles it
+  // first and marks it (defaultPrevented), and by the time this listener runs the dialog state may already read closed
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
+      if (e.key === 'Escape' && isOpen && !e.defaultPrevented) {
         closeCart();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, closeCart]);
+
+  // The question never outlives the cart
+  useEffect(() => {
+    if (!isOpen) setConfirmClearOpen(false);
+  }, [isOpen]);
 
   // Lock body scroll when drawer is open
   useEffect(() => {
@@ -137,6 +155,7 @@ export default function CartDrawer() {
   };
 
   return (
+    <>
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-[100] flex justify-end touch-manipulation">
@@ -182,7 +201,7 @@ export default function CartDrawer() {
               <div className="flex items-center gap-2">
                 {items.length > 0 && (
                   <button
-                    onClick={clearAll}
+                    onClick={() => setConfirmClearOpen(true)}
                     title="Xóa toàn bộ giỏ hàng"
                     aria-label="Xóa toàn bộ giỏ hàng"
                     className="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg text-xs transition-colors"
@@ -413,5 +432,32 @@ export default function CartDrawer() {
         </div>
       )}
     </AnimatePresence>
+
+    {/* Over the drawer (z-[100]), so the dialog and its backdrop use z-[110] */}
+    <AlertDialog open={confirmClearOpen} onOpenChange={setConfirmClearOpen}>
+      <AlertDialogContent overlayClassName="z-[110]" className="z-[110] bg-[#0e1730] border-white/[0.2] text-white max-w-[400px]">
+        <AlertDialogHeader>
+          <AlertDialogTitle className="text-xl font-bold text-white text-center">Xóa toàn bộ giỏ hàng?</AlertDialogTitle>
+          <AlertDialogDescription className="text-gray-300 text-center">
+            {items.length} gói trong giỏ sẽ bị xóa.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="h-11 bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white">
+            Giữ lại
+          </AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              clearAll();
+              setConfirmClearOpen(false);
+            }}
+            className="h-11 bg-red-600 hover:bg-red-700 text-white"
+          >
+            Xóa hết
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
