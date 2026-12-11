@@ -8,6 +8,7 @@ import { orderHasWaitingMoneySql } from '../../lib/payment-ledger';
 import { loadOrderItems, orderLineFields } from '../../lib/order-lines';
 import { originalTotalSql } from '../../lib/booking-utils';
 import { normalizeAccountEmail } from '../../lib/account-email';
+import { isValidVnPhone, normalizePhone, PHONE_INVALID_MESSAGE } from '../../../shared/phone';
 
 export async function updateUserProfileImpl(
   anyDb: any,
@@ -57,7 +58,12 @@ export async function updateUserProfileImpl(
     if (/[<>]/.test(trimmedName)) return { status: 400, message: 'Họ và tên không được chứa ký tự < hoặc >' };
     updateData.fullname = trimmedName;
   }
-  if (typeof phone === 'string') updateData.phone = phone;
+  if (typeof phone === 'string') {
+    // The one phone rule (shared/phone.ts); an empty box clears the phone, a number is stored as its digits
+    const trimmedPhone = phone.trim();
+    if (trimmedPhone && !isValidVnPhone(trimmedPhone)) return { status: 400, message: PHONE_INVALID_MESSAGE };
+    updateData.phone = trimmedPhone ? normalizePhone(trimmedPhone) : '';
+  }
   if (normalizedGender) updateData.gender = normalizedGender;
   if (dobDate) updateData.dob = formatDateForDb(dobDate);
   // Try to use .returning() to fetch updated row when supported, fallback for D1/SQLite

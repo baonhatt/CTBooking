@@ -463,9 +463,10 @@ describe('own profile (GET / PATCH /api/admin/auth/me)', () => {
       isActive: false
     });
     expect(result.status).toBe(200);
-    expect(result.body.staff).toEqual({ fullname: 'Nguyễn Văn Hai', email: LEGACY_EMAIL, phone: '0912 345 678' });
+    // The phone is stored as its digits (shared/phone.ts normalizePhone)
+    expect(result.body.staff).toEqual({ fullname: 'Nguyễn Văn Hai', email: LEGACY_EMAIL, phone: '0912345678' });
 
-    expect(staffRow()).toEqual({ fullname: 'Nguyễn Văn Hai', email: LEGACY_EMAIL, phone: '0912 345 678', is_super_admin: 0 });
+    expect(staffRow()).toEqual({ fullname: 'Nguyễn Văn Hai', email: LEGACY_EMAIL, phone: '0912345678', is_super_admin: 0 });
     expect(raw.prepare('SELECT role_id FROM staff_roles WHERE staff_id = 2').all().map((row: any) => row.role_id)).toEqual([1]);
     expect(raw.prepare('SELECT is_active FROM staffs WHERE id = 2').get().is_active).toBe(1);
     // Another staff member is untouched
@@ -492,6 +493,9 @@ describe('own profile (GET / PATCH /api/admin/auth/me)', () => {
     const badPhone = await call('PATCH', '/api/admin/auth/me', token, { fullname: 'Staff Two', phone: '12345' });
     expect(badPhone.status).toBe(400);
     expect(badPhone.body.message).toBe('Số điện thoại không hợp lệ (ví dụ 0901234567)');
+    // Letters are refused too, not dropped
+    const lettersPhone = await call('PATCH', '/api/admin/auth/me', token, { fullname: 'Staff Two', phone: '0901abc567' });
+    expect(lettersPhone.status).toBe(400);
 
     const noName = await call('PATCH', '/api/admin/auth/me', token, { fullname: '   ', phone: '' });
     expect(noName.status).toBe(400);

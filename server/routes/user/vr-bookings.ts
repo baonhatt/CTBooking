@@ -10,6 +10,7 @@ import * as schema from '../../../shared/schema';
 import { isValidCustomerName, isValidCustomerEmail } from '../../lib/customer-input';
 import { releaseVoucherForCancelledBooking } from '../scheduled/booking-expiry';
 import { findOrderAccount } from '../../lib/order-account';
+import { isValidVnPhone, normalizePhone, PHONE_INVALID_MESSAGE } from '../../../shared/phone';
 
 // =============== 1. List VR Packages for user booking page ===============
 /** The VR packages sold at a branch (without a branch: the default branch), with the branch's price. */
@@ -38,7 +39,8 @@ export async function validateVRBookingInput(
   }
   if (!name || !name.trim()) throw new Error('Vui lòng nhập họ và tên');
   if (!isValidCustomerName(name)) throw new Error('Họ và tên không hợp lệ (tối đa 100 ký tự, không chứa < hoặc >)');
-  if (!phone || !/^[0-9]{9,11}$/.test(phone.replace(/\D/g, ''))) throw new Error('Số điện thoại không hợp lệ');
+  // The one phone rule (shared/phone.ts); the order stores normalizePhone(phone)
+  if (!isValidVnPhone(phone)) throw new Error(PHONE_INVALID_MESSAGE);
   if (!isValidCustomerEmail(emailBook)) throw new Error('Email không hợp lệ');
 
   const vrPackageIds = vr_items.map((i) => i.vr_package_id);
@@ -147,7 +149,7 @@ export async function validateVRBookingInput(
     total_price: final_total,
     total_quantity: total_items_quantity,
     voucher_result: voucher_result.valid ? voucher_result : null,
-    customer: { name: name.trim(), phone: phone.trim(), email: emailBook.trim() },
+    customer: { name: name.trim(), phone: normalizePhone(phone), email: emailBook.trim() },
     account_user_id: account?.user_id ?? null
   };
 }
@@ -272,7 +274,7 @@ export async function createVRBookingImpl(
               voucher_discount_amount: String(validated.voucher_discount_amount),
               total_price: String(validated.total_price),
               payment_method: (paymentMethod || 'cash').toLowerCase(),
-              phone: phone.trim(),
+              phone: normalizePhone(phone),
               name: name.trim(),
               email: emailBook.trim(),
               branch_id,

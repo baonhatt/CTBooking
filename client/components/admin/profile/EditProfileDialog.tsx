@@ -6,7 +6,8 @@ import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminD
 import { ADMIN_INPUT } from '@/components/admin/common/adminTokens';
 import { notify } from '@/components/admin/common/notify';
 import { updateOwnStaffProfile, type OwnStaffProfile } from '@/lib/api/admin';
-import { isValidStaffPhone, STAFF_PHONE_INVALID_MESSAGE } from '@shared/staff-profile';
+import { PhoneInput } from '@/components/admin/common/PhoneInput';
+import { isValidVnPhone, PHONE_INVALID_MESSAGE } from '@shared/phone';
 
 // "Sửa thông tin" on the profile (C12): the signed-in staff member edits their own name and phone.
 // The email is shown but locked: it is the sign-in and OTP address, and no one can change a staff email.
@@ -48,7 +49,7 @@ export function EditProfileDialog({ open, onClose, current, onSaved }: EditProfi
   const handleSave = () => {
     const newErrors: { fullname?: string; phone?: string } = {};
     if (!fullname.trim()) newErrors.fullname = 'Vui lòng nhập họ và tên';
-    if (phone.trim() && !isValidStaffPhone(phone.trim())) newErrors.phone = STAFF_PHONE_INVALID_MESSAGE;
+    if (phone.trim() && !isValidVnPhone(phone)) newErrors.phone = PHONE_INVALID_MESSAGE;
     setErrors(newErrors);
     if (Object.keys(newErrors).length > 0) return;
     saveMutation.mutate({ fullname: fullname.trim(), phone: phone.trim() });
@@ -94,14 +95,14 @@ export function EditProfileDialog({ open, onClose, current, onSaved }: EditProfi
 
         <div>
           <Label htmlFor="profile-phone">Số điện thoại</Label>
-          <Input
+          <PhoneInput
             id="profile-phone"
-            type="tel"
-            inputMode="tel"
             value={phone}
-            onChange={(event) => setPhone(event.target.value)}
-            placeholder="Ví dụ: 0901234567"
-            className={ADMIN_INPUT}
+            onValueChange={(digits) => {
+              setPhone(digits);
+              if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
+            }}
+            className={errors.phone ? `${ADMIN_INPUT} border-destructive` : ADMIN_INPUT}
           />
           {errors.phone && <p className="mt-1 text-xs text-red-600">{errors.phone}</p>}
         </div>

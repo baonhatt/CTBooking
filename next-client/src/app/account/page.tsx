@@ -12,6 +12,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Lock, Mars, ShieldCheck, User, Venus } from 'lucide-react';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
+import PhoneInput from '@/components/PhoneInput';
+import { isValidVnPhone, PHONE_INVALID_MESSAGE } from '@shared/phone';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -121,6 +123,7 @@ export default function Account() {
     const [isCancelling, setIsCancelling] = useState(false);
     const [isSavingProfile, setIsSavingProfile] = useState(false);
     const [nameError, setNameError] = useState('');
+    const [phoneError, setPhoneError] = useState('');
     // Server clock minus this browser's clock. A payment deadline is counted on the server's time.
     const [serverClockOffset, setServerClockOffset] = useState(0);
     const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -446,7 +449,10 @@ export default function Account() {
                 ? 'Họ và tên không được chứa ký tự < hoặc >'
                 : '';
         setNameError(nameProblem);
-        if (nameProblem) return;
+        // The phone may stay empty; a number follows the one phone rule (shared/phone.ts), the same the server checks
+        const phoneProblem = String(profile.phone || '').trim() && !isValidVnPhone(profile.phone) ? PHONE_INVALID_MESSAGE : '';
+        setPhoneError(phoneProblem);
+        if (nameProblem || phoneProblem) return;
         setIsSavingProfile(true);
         try {
             await updateUserProfileApi({
@@ -469,6 +475,7 @@ export default function Account() {
         } catch (e: any) {
             const message = String(e?.message || '');
             if (/tên/i.test(message)) setNameError(message);
+            if (/điện thoại/i.test(message)) setPhoneError(message);
             toast.error('Chưa lưu được thông tin, vui lòng thử lại', { description: message });
         } finally {
             setIsSavingProfile(false);
@@ -592,16 +599,22 @@ export default function Account() {
 
                                                     <div className="space-y-2">
                                                         <Label htmlFor="profile-phone" className="text-xs font-semibold text-gray-400 ml-1">Số điện thoại</Label>
-                                                        <Input
-                                                            id="profile-phone" type="tel" inputMode="numeric" autoComplete="tel" className="h-11 bg-[#0e1730] border-white/[0.2] text-white"
+                                                        <PhoneInput
+                                                            id="profile-phone"
+                                                            className={`h-11 bg-[#0e1730] border-white/[0.2] text-white ${phoneError ? 'border-red-400/60' : ''}`}
+                                                            aria-invalid={!!phoneError}
+                                                            aria-describedby={phoneError ? 'profile-phone-error' : undefined}
                                                             value={profile.phone}
-                                                            onChange={(e) =>
-                                                                setProfile((p) => ({
-                                                                    ...p,
-                                                                    phone: e.target.value
-                                                                }))
-                                                            }
+                                                            onValueChange={(digits) => {
+                                                                setProfile((p) => ({ ...p, phone: digits }));
+                                                                if (phoneError) setPhoneError('');
+                                                            }}
                                                         />
+                                                        {phoneError && (
+                                                            <p id="profile-phone-error" className="ml-1 text-xs text-red-400">
+                                                                {phoneError}
+                                                            </p>
+                                                        )}
                                                     </div>
                                                 </div>
 

@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { roleDisplayName } from './roleConstants';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { isValidStaffPhone, STAFF_PHONE_INVALID_MESSAGE } from '@shared/staff-profile';
+import { isValidVnPhone, PHONE_INVALID_MESSAGE } from '@shared/phone';
 import { Input } from '@/components/ui/input';
+import { PhoneInput } from '@/components/admin/common/PhoneInput';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -441,8 +442,8 @@ export default function StaffPage() {
     if (!formData.fullname?.trim()) {
       newErrors.fullname = 'Vui lòng nhập họ và tên';
     }
-    if (formData.phone.trim() && !isValidStaffPhone(formData.phone.trim())) {
-      newErrors.phone = STAFF_PHONE_INVALID_MESSAGE;
+    if (formData.phone.trim() && !isValidVnPhone(formData.phone)) {
+      newErrors.phone = PHONE_INVALID_MESSAGE;
     }
     if (isSuperAdmin && !editedStaffIsSuperAdmin && formData.roleIds.length === 0) {
       newErrors.roleIds = 'Vui lòng chọn ít nhất một vai trò';
@@ -930,10 +931,10 @@ export default function StaffPage() {
               />
             </FormField>
             <FormField label="Số điện thoại" error={errors.phone}>
-              <Input
+              <PhoneInput
                 value={formData.phone}
-                onChange={(e) => {
-                  setFormData({ ...formData, phone: e.target.value });
+                onValueChange={(digits) => {
+                  setFormData({ ...formData, phone: digits });
                   if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
                 }}
                 className={errors.phone ? `${ADMIN_INPUT} border-destructive` : ADMIN_INPUT}
@@ -1016,10 +1017,10 @@ export default function StaffPage() {
               />
             </FormField>
             <FormField label="Số điện thoại" error={errors.phone}>
-              <Input
+              <PhoneInput
                 value={formData.phone}
-                onChange={(e) => {
-                  setFormData({ ...formData, phone: e.target.value });
+                onValueChange={(digits) => {
+                  setFormData({ ...formData, phone: digits });
                   if (errors.phone) setErrors((prev) => ({ ...prev, phone: '' }));
                 }}
                 className={errors.phone ? `${ADMIN_INPUT} border-destructive` : ADMIN_INPUT}

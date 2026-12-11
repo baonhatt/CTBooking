@@ -7,6 +7,7 @@ import { releaseVoucherForCancelledBooking } from '../../scheduled/booking-expir
 import { runBatch } from '../../../lib/catalog-scope';
 import { orderLinesStatements, priceOrderLines, withOrderLines } from '../../../lib/order-lines';
 import { originalTotalOf } from '../../../lib/booking-utils';
+import { normalizePhone } from '../../../../shared/phone';
 
 /** How many fresh random pay_txt_code values are tried if one happens to collide with an existing order. */
 const PAY_CODE_MAX_ATTEMPTS = 5;
@@ -105,7 +106,8 @@ export async function createPaymentImpl(
               voucher_discount_amount: Number(voucherDiscountAmount || 0),
               booking_type: bookingType,
               payment_method: (paymentMethod || 'cash').toLowerCase(),
-              phone,
+              // validateBookingInput already checked it; the digits only are stored ("0901 234 567" -> 0901234567)
+              phone: normalizePhone(phone),
               name,
               email: emailBook,
               branch_id: branchIdToSave,

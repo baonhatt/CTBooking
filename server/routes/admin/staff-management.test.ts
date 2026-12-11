@@ -13,6 +13,7 @@ import {
   STAFF_EMAIL_LOCKED_MESSAGE
 } from './staff-management';
 import { logAuditAction } from '../../lib/audit-logger';
+import { PHONE_INVALID_MESSAGE } from '../../../shared/phone';
 
 vi.mock('../../lib/audit-logger', () => ({
   logAuditAction: vi.fn(async () => undefined)
@@ -269,6 +270,46 @@ describe('staff always have at least one branch', () => {
     const result: any = await updateStaffImpl(db, tables, null, 30, { branchIds: [] }, SUPER_ADMIN);
     expect(result.status).toBe('error');
     expect(updated).toHaveLength(0);
+  });
+});
+
+describe('the staff phone (one rule: shared/phone.ts)', () => {
+  const newStaff = (phone: string) => ({ email: 'new@example.com', fullname: 'New', branchIds: [1], phone });
+
+  it('create stores the digits only; an empty phone is stored as no phone', async () => {
+    const spaced = makeDb(new Map());
+    expect(((await createStaffImpl(spaced.db, tables, null, newStaff(' +84 901 234 567 '), MANAGER_A)) as any).status).toBe('success');
+    expect(spaced.inserted.find((entry) => entry.table === staffs)!.values.phone).toBe('0901234567');
+
+    const empty = makeDb(new Map());
+    expect(((await createStaffImpl(empty.db, tables, null, newStaff(''), MANAGER_A)) as any).status).toBe('success');
+    expect(empty.inserted.find((entry) => entry.table === staffs)!.values.phone).toBeNull();
+  });
+
+  it('create refuses letters, too few or too many digits, and stores nothing', async () => {
+    for (const phone of ['0901abc567', '090123456', '090123456789']) {
+      const { db, inserted } = makeDb(new Map());
+      const result: any = await createStaffImpl(db, tables, null, newStaff(phone), MANAGER_A);
+      expect(result).toMatchObject({ status: 'error', message: PHONE_INVALID_MESSAGE });
+      expect(inserted).toHaveLength(0);
+    }
+  });
+
+  it('edit stores the digits only, clears an empty phone and refuses a wrong one', async () => {
+    const rows = () => new Map<any, any[]>([[staffs, [staffRow()]], [staffBranches, [{ branchId: 1 }]]]);
+
+    const dotted = makeDb(rows());
+    expect(((await updateStaffImpl(dotted.db, tables, null, 30, { phone: '028.3812.3456' }, SUPER_ADMIN)) as any).status).toBe('success');
+    expect(dotted.updated.find((entry) => entry.table === staffs)!.values.phone).toBe('02838123456');
+
+    const cleared = makeDb(rows());
+    expect(((await updateStaffImpl(cleared.db, tables, null, 30, { phone: '' }, SUPER_ADMIN)) as any).status).toBe('success');
+    expect(cleared.updated.find((entry) => entry.table === staffs)!.values.phone).toBeNull();
+
+    const wrong = makeDb(rows());
+    const result: any = await updateStaffImpl(wrong.db, tables, null, 30, { phone: '09x1234567' }, SUPER_ADMIN);
+    expect(result).toMatchObject({ status: 'error', message: PHONE_INVALID_MESSAGE });
+    expect(wrong.updated).toHaveLength(0);
   });
 });
 

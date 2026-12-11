@@ -4,6 +4,7 @@ import { loginImpl, resendOTPImpl, LOGIN_FAILED_MESSAGE } from './auth';
 import { forgetPassImpl, FORGET_PASSWORD_MESSAGE } from './password';
 import { updateUserProfileImpl } from './users';
 import { sendOTPEmail } from '../../lib/otp-utils';
+import { PHONE_INVALID_MESSAGE } from '../../../shared/phone';
 
 vi.mock('../../lib/otp-utils', async (importOriginal) => ({
   ...(await importOriginal<any>()),
@@ -72,5 +73,39 @@ describe('profile name', () => {
 
   it('accepts a normal name', async () => {
     expect(((await update('Nguyễn Văn An')) as any).status).toBe(200);
+  });
+});
+
+describe('profile phone (one rule: shared/phone.ts)', () => {
+  // The values written to the users row, or null when nothing was written
+  async function save(phone: string) {
+    let written: any = null;
+    const db: any = {
+      ...makeDb({ id: 1, user_id: 3 }),
+      update: () => ({
+        set: (values: any) => {
+          written = values;
+          return { where: () => ({ returning: async () => [{ id: 3, fullname: 'An', phone: values.phone }] }) };
+        }
+      })
+    };
+    const result: any = await updateUserProfileImpl(db, tables, { accountId: 1, phone });
+    return { result, written };
+  }
+
+  it('stores the digits only; an empty box clears the phone', async () => {
+    const spaced = await save(' +84 901 234.567 ');
+    expect(spaced.result.status).toBe(200);
+    expect(spaced.written.phone).toBe('0901234567');
+    expect((await save('02838123456')).written.phone).toBe('02838123456');
+    expect((await save('')).written.phone).toBe('');
+  });
+
+  it('refuses letters, too few or too many digits, and writes nothing', async () => {
+    for (const phone of ['0901abc567', '090123456', '090123456789']) {
+      const { result, written } = await save(phone);
+      expect(result).toEqual({ status: 400, message: PHONE_INVALID_MESSAGE });
+      expect(written).toBeNull();
+    }
   });
 });

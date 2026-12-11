@@ -3,6 +3,7 @@ import * as schema from '../../../../shared/schema';
 import { makeSqliteDb, insertRows } from '../../../test-utils/sqlite-db';
 import { createPaymentImpl } from './create';
 import { createVRBookingImpl } from '../vr-bookings';
+import { PHONE_INVALID_MESSAGE } from '../../../../shared/phone';
 
 // Order creation end to end on a real in-memory SQLite database: the real validation (branch, packages as sold at the
 // branch, movies of the package, voucher), the price split over the lines, and the order + lines in one batch.
@@ -242,6 +243,41 @@ describe('creating a VR order', () => {
     expect(sum(stored.map((line) => line.voucher_discount_amount))).toBe(Number(order.voucher_discount_amount));
     expect(sum(stored.map((line) => line.quantity))).toBe(order.ticket_count);
     expect(lineMovies()).toEqual([]);
+  });
+});
+
+describe('the phone of an order (one rule: shared/phone.ts)', () => {
+  const vrPayload = (phone: string): any => ({
+    name: 'Khách',
+    phone,
+    emailBook: 'guest@example.com',
+    paymentMethod: 'vietqr',
+    branch_id: 1,
+    vr_items: [{ vr_package_id: 5, quantity: 1 }]
+  });
+
+  it('a movie order stores the digits only; spaces, dots and +84 are accepted', async () => {
+    expect(((await createPaymentImpl(db, payload({ phone: ' 0901 234.567 ' }), tables)) as any).status).toBe(201);
+    expect(((await createPaymentImpl(db, payload({ phone: '+84 912 345 678' }), tables)) as any).status).toBe(201);
+    expect(((await createPaymentImpl(db, payload({ phone: '02838123456' }), tables)) as any).status).toBe(201);
+    expect(orders().map((order) => order.phone)).toEqual(['0901234567', '0912345678', '02838123456']);
+  });
+
+  it('a movie order with letters, too few or too many digits is refused and nothing is stored', async () => {
+    for (const phone of ['0901abc567', '090123456', '090123456789', '901234567']) {
+      expect(await createPaymentImpl(db, payload({ phone }), tables)).toEqual({ status: 400, message: PHONE_INVALID_MESSAGE });
+    }
+    expect(orders()).toHaveLength(0);
+  });
+
+  it('a VR order follows the same rule', async () => {
+    const stored: any = await createVRBookingImpl(db, vrPayload('0901-234-567'), tables);
+    expect(stored.success).toBe(true);
+    expect(orders()[0].phone).toBe('0901234567');
+
+    const refused: any = await createVRBookingImpl(db, vrPayload('0901abc567'), tables);
+    expect(refused).toMatchObject({ success: false, error: PHONE_INVALID_MESSAGE, status: 400 });
+    expect(orders()).toHaveLength(1);
   });
 });
 

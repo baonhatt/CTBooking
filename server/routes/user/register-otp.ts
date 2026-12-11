@@ -5,6 +5,7 @@ import { getGlobalSettingsImpl } from '../../lib/global-settings';
 import { formatDateForDb } from '../../lib/date-utils';
 import { LOCKED_MESSAGE, OTP_DEFAULT_MAX_FAILS } from '../../lib/login-throttle';
 import { checkEmailAvailableImpl, registerImpl } from './auth';
+import { isValidVnPhone, normalizePhone, PHONE_INVALID_MESSAGE } from '../../../shared/phone';
 
 /**
  * Registration with email verification. No account exists until the code mailed to the email is entered.
@@ -75,6 +76,9 @@ export async function startRegistrationImpl(
 ) {
   const email = normalizeEmail(payload.email);
   if (!email || !payload.password) return { status: 400, message: 'Email và mật khẩu không được để trống' };
+  // The phone is optional; when given it follows the one phone rule (shared/phone.ts) and is kept as its digits
+  const phoneText = String(payload.phone ?? '').trim();
+  if (phoneText && !isValidVnPhone(phoneText)) return { status: 400, message: PHONE_INVALID_MESSAGE };
 
   const emailCheck: any = await checkEmailAvailableImpl(db, tables, email);
   if (!emailCheck.available) return { status: 400, message: emailCheck.message };
@@ -97,7 +101,7 @@ export async function startRegistrationImpl(
     email,
     registration_id: registrationId,
     name: String(payload.name || '').trim() || email.split('@')[0],
-    phone: payload.phone ?? null,
+    phone: phoneText ? normalizePhone(phoneText) : null,
     gender: payload.gender ?? null,
     dob: payload.dob ?? null,
     password_hash: await bcrypt.hash(payload.password, 10),

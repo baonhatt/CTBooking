@@ -9,6 +9,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import PhoneInput from '@/components/PhoneInput';
+import { isValidVnPhone, phone_digits, PHONE_INVALID_MESSAGE } from '@shared/phone';
 import { Label } from '@/components/ui/label';
 import {
   AlertDialog,
@@ -399,7 +401,8 @@ export default function BookingPage() {
         const p = JSON.parse(profRaw);
         if (p?.email) setEmail((prev) => prev || p.email);
         if (p?.name) setName((prev) => prev || p.name);
-        if (p?.phone) setPhone((prev) => prev || p.phone);
+        // A saved phone may hold spaces or +84: the box keeps its digits only
+        if (p?.phone) setPhone((prev) => prev || phone_digits(p.phone));
       }
     } catch {}
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -407,7 +410,7 @@ export default function BookingPage() {
 
   // Auto clear form errors
   useEffect(() => {
-    if (phone.length === 10 && phone.startsWith('0') && /^\d+$/.test(phone) && formErrors.phone) {
+    if (isValidVnPhone(phone) && formErrors.phone) {
       setFormErrors((prev) => ({ ...prev, phone: '' }));
     }
   }, [phone, formErrors.phone]);
@@ -501,10 +504,9 @@ export default function BookingPage() {
 
     if (!phone.trim()) {
       errors.phone = 'Vui lòng nhập số điện thoại';
-    } else if (phone.length !== 10) {
-      errors.phone = 'Số điện thoại phải có 10 số';
-    } else if (!phone.startsWith('0')) {
-      errors.phone = 'Số điện thoại phải bắt đầu bằng số 0';
+    } else if (!isValidVnPhone(phone)) {
+      // The one phone rule (shared/phone.ts), the same the server checks
+      errors.phone = PHONE_INVALID_MESSAGE;
     } else if (phoneError) {
       errors.phone = phoneError;
     }
@@ -525,8 +527,8 @@ export default function BookingPage() {
   const missingReason = useMemo(() => {
     if (selectedItems.length === 0) return '';
     if (!name.trim() || name.trim().length < 2) return 'họ và tên';
-    if (!phone.trim() || phone.length !== 10 || !phone.startsWith('0') || Boolean(phoneError)) {
-      return 'số điện thoại 10 số, bắt đầu bằng 0';
+    if (!isValidVnPhone(phone) || Boolean(phoneError)) {
+      return 'số điện thoại hợp lệ (10-11 số, bắt đầu bằng 0)';
     }
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || Boolean(emailError)) return 'email nhận vé hợp lệ';
     if (!confirmChecked) return 'đánh dấu đồng ý điều khoản';
@@ -537,7 +539,7 @@ export default function BookingPage() {
   const focusFirstProblem = () => {
     let targetId = '';
     if (!name.trim() || name.trim().length < 2) targetId = 'booking-name';
-    else if (!phone.trim() || phone.length !== 10 || !phone.startsWith('0') || phoneError) targetId = 'booking-phone';
+    else if (!isValidVnPhone(phone) || phoneError) targetId = 'booking-phone';
     else if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || emailError) targetId = 'booking-email';
     else if (!confirmChecked) targetId = 'agree-terms';
     const element = targetId ? document.getElementById(targetId) : null;
@@ -1164,25 +1166,19 @@ export default function BookingPage() {
                         <Label htmlFor="booking-phone" className="text-xs font-semibold text-slate-300">
                           Số điện thoại <span className="text-cyan-400">*</span>
                         </Label>
-                        <Input
+                        <PhoneInput
                           id="booking-phone"
                           name="phone"
-                          type="tel"
-                          autoComplete="tel"
                           value={phone}
-                          maxLength={10}
-                          inputMode="numeric"
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            if (!/^\d*$/.test(val)) return;
-                            setPhone(val);
-                            if (val && !val.startsWith('0')) {
+                          onValueChange={(digits) => {
+                            setPhone(digits);
+                            // A hint while typing; the full check (isValidVnPhone) runs before paying
+                            if (digits && !digits.startsWith('0')) {
                               setPhoneError('Số điện thoại phải bắt đầu bằng số 0');
                             } else {
                               setPhoneError('');
                             }
                           }}
-                          placeholder="VD: 0912345678"
                           className={`h-11 bg-[#0e1730] border-white/[0.2] placeholder:text-slate-400 focus:border-cyan-400 text-base md:text-sm rounded-xl ${
                             phoneError || formErrors.phone ? 'border-orange-500/50' : ''
                           }`}

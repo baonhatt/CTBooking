@@ -15,6 +15,7 @@ import {
 } from '../../lib/login-throttle';
 import { accountEmailIs, staffEmailIs } from '../../lib/account-email';
 import { claimGuestOrders } from '../../lib/order-account';
+import { isValidVnPhone, normalizePhone, PHONE_INVALID_MESSAGE } from '../../../shared/phone';
 
 // Shown when a staff member has locked the customer account (accounts.is_active = false)
 export const ACCOUNT_LOCKED_MESSAGE = 'Tài khoản đã bị khóa, vui lòng liên hệ hỗ trợ';
@@ -344,10 +345,15 @@ export async function registerImpl(
     const { email, password, password_hash } = payload;
     const gender = payload.gender;
     const dobStr = payload.dob;
-    const phone = payload.phone;
+    // The phone is optional; when given it follows the one phone rule (shared/phone.ts) and is stored as its digits
+    const phoneText = String(payload.phone ?? '').trim();
+    const phone = phoneText ? normalizePhone(phoneText) : undefined;
 
     if (!email || (!password && !password_hash)) {
       return { status: 400, message: 'Email và mật khẩu không được để trống' };
+    }
+    if (phoneText && !isValidVnPhone(phoneText)) {
+      return { status: 400, message: PHONE_INVALID_MESSAGE };
     }
 
     const emailCheck = await checkEmailAvailableImpl(anyDb, tables, email);

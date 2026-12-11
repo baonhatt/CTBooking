@@ -12,7 +12,7 @@ import {
 import { logAuditAction } from '../../lib/audit-logger';
 import { staffEmailIs } from '../../lib/account-email';
 import { buildAuditPayload } from '../../lib/audit-utils';
-import { isValidStaffPhone, STAFF_PHONE_INVALID_MESSAGE } from '../../../shared/staff-profile';
+import { isValidVnPhone, normalizePhone, PHONE_INVALID_MESSAGE } from '../../../shared/phone';
 import { sendStaffPasswordChangeOTP, validateStaffOTP, deleteStaffOTP, staffOtpCodeOf } from '../../lib/otp-utils';
 import { getGlobalSettingsImpl } from '../../lib/global-settings';
 import { makeStaffOtpChallenge, readStaffOtpChallenge } from '../../lib/otp-challenge';
@@ -385,13 +385,15 @@ export async function staffUpdateOwnProfileImpl(
 ) {
   const { staffs } = tables;
   const fullname = typeof body?.fullname === 'string' ? body.fullname.trim() : '';
-  const phone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+  const phoneText = typeof body?.phone === 'string' ? body.phone.trim() : '';
   if (!fullname) {
     return { status: 'error', message: 'Vui lòng nhập họ và tên' };
   }
-  if (phone && !isValidStaffPhone(phone)) {
-    return { status: 'error', message: STAFF_PHONE_INVALID_MESSAGE };
+  // The one phone rule (shared/phone.ts); stored as its digits, an empty box clears it
+  if (phoneText && !isValidVnPhone(phoneText)) {
+    return { status: 'error', message: PHONE_INVALID_MESSAGE };
   }
+  const phone = phoneText ? normalizePhone(phoneText) : '';
 
   const [existing] = await db.select().from(staffs).where(eq(staffs.id, staffId)).limit(1);
   if (!existing) {

@@ -7,6 +7,7 @@ import { HttpError, MAX_TICKET_PER_ORDER, BookingValidationResult, normalizeQuan
 import { assertBranchTakesOrders, resolveOrderBranchId } from '../../../lib/booking-branch';
 import { isValidCustomerName, isValidCustomerEmail, NAME_MAX_LENGTH } from '../../../lib/customer-input';
 import { findOrderAccount } from '../../../lib/order-account';
+import { isValidVnPhone, normalizePhone, PHONE_INVALID_MESSAGE } from '../../../../shared/phone';
 
 /** A list of ids from JSON text or an array (bad entries dropped). */
 function parseIdList(value: any): number[] {
@@ -60,6 +61,10 @@ export async function validateBookingInput(
   }
   if (!isValidCustomerEmail(email) || !isValidCustomerEmail(emailBook)) {
     throw new HttpError(400, 'Email không hợp lệ');
+  }
+  // The one phone rule (shared/phone.ts); the order stores normalizePhone(phone)
+  if (!isValidVnPhone(phone)) {
+    throw new HttpError(400, PHONE_INVALID_MESSAGE);
   }
   const usersTable = tables.users;
   const accountsTable = tables.accounts;
@@ -256,7 +261,7 @@ export async function validateBookingInput(
       id: user?.id ?? null,
       email: userEmail,
       fullname: user?.fullname ?? name,
-      phone: user?.phone ?? phone
+      phone: user?.phone ?? normalizePhone(phone)
     },
     movies,
     ticketPackage,

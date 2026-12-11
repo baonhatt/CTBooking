@@ -6,6 +6,7 @@ import { startRegistrationImpl, verifyRegistrationImpl, resendRegistrationImpl }
 import { registerImpl, checkEmailAvailableImpl } from './auth';
 import { makeRegisterChallenge, readRegisterChallenge, makeOtpChallenge, readOtpChallenge } from '../../lib/otp-challenge';
 import { sendOTPEmail } from '../../lib/otp-utils';
+import { PHONE_INVALID_MESSAGE } from '../../../shared/phone';
 
 // The code that is mailed is captured here, so a test can "read the email"
 let lastCode = '';
@@ -75,6 +76,18 @@ describe('registration with an email code', () => {
     expect(saved).not.toContain(`"${lastCode}"`);
     // The mail is the sign-up one (its own subject and wording), not the sign-in one (C25)
     expect(vi.mocked(sendOTPEmail).mock.calls[0][8]).toBe('register');
+  });
+
+  it('an optional phone follows the one phone rule: kept as digits, a wrong one refused before any code is sent', async () => {
+    const withPhone = makeDb();
+    expect(((await startRegistrationImpl(withPhone.db, tables, undefined, { ...form, phone: '+84 901 234 567' })) as any).status).toBe(200);
+    expect(pendingRow(withPhone.sqlite).phone).toBe('0901234567');
+
+    const wrong = makeDb();
+    const refused = await startRegistrationImpl(wrong.db, tables, undefined, { ...form, phone: '0901abc567' });
+    expect(refused).toEqual({ status: 400, message: PHONE_INVALID_MESSAGE });
+    expect(pendingRow(wrong.sqlite)).toBeUndefined();
+    expect(vi.mocked(sendOTPEmail)).toHaveBeenCalledTimes(1);
   });
 
   it('a taken email is refused before any code is sent', async () => {

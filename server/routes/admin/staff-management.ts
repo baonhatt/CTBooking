@@ -6,6 +6,7 @@ import { canManageStaffTarget, type StaffScope } from '../../lib/branch-guard';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
 import { accountEmailIs, normalizeStaffEmail, staffEmailIs } from '../../lib/account-email';
+import { isValidVnPhone, normalizePhone, PHONE_INVALID_MESSAGE } from '../../../shared/phone';
 
 /**
  * Why a list of role ids cannot be given to a staff member (a role that does not exist or is deleted), or null.
@@ -292,6 +293,12 @@ export async function createStaffImpl(
   if (!email) {
     return { status: 'error', message: 'Vui lòng nhập email nhân viên' };
   }
+  // The phone is optional; when given it follows the one phone rule (shared/phone.ts) and is stored as its digits
+  const phoneText = String(phone ?? '').trim();
+  if (phoneText && !isValidVnPhone(phoneText)) {
+    return { status: 'error', message: PHONE_INVALID_MESSAGE };
+  }
+  const storedPhone = phoneText ? normalizePhone(phoneText) : null;
 
   // Check if email already exists in staffs (ignoring case and spaces: older rows may hold the email as it was typed)
   const [existingStaff] = await db.select().from(staffs).where(staffEmailIs(staffs.email, email)).limit(1);
@@ -354,7 +361,7 @@ export async function createStaffImpl(
         email,
         password: hashedPassword,
         fullname,
-        phone: phone || null,
+        phone: storedPhone,
         isSuperAdmin: false,
         isActive: true,
         deletedAt: null,
@@ -379,7 +386,7 @@ export async function createStaffImpl(
         email,
         password: hashedPassword,
         fullname,
-        phone,
+        phone: storedPhone,
         isSuperAdmin: false,
         isActive: true,
         forcePasswordChange: true,
@@ -554,6 +561,12 @@ export async function updateStaffImpl(
     return { status: 'error', message: 'Không tìm thấy nhân viên' };
   }
 
+  // The phone, when sent, follows the one phone rule (shared/phone.ts); an empty box clears it
+  const phoneText = phone === undefined ? undefined : String(phone ?? '').trim();
+  if (phoneText && !isValidVnPhone(phoneText)) {
+    return { status: 'error', message: PHONE_INVALID_MESSAGE };
+  }
+
   // A Super Admin account: only its owner's name and phone, or removing the flag (see checkSuperAdminTargetEdit)
   const revokesSuperAdmin = Boolean(existing.isSuperAdmin) && body.isSuperAdmin !== undefined && !body.isSuperAdmin;
   if (existing.isSuperAdmin) {
@@ -624,7 +637,7 @@ export async function updateStaffImpl(
   // Update staff
   const updateData: any = { updatedAt: now };
   if (fullname) updateData.fullname = fullname;
-  if (phone !== undefined) updateData.phone = phone;
+  if (phoneText !== undefined) updateData.phone = phoneText ? normalizePhone(phoneText) : null;
   if (isActive !== undefined) updateData.isActive = isActive;
   if (forcePasswordChange !== undefined) updateData.forcePasswordChange = forcePasswordChange;
   if (callerIsSuperAdmin && (body as any).isSuperAdmin !== undefined) {
