@@ -1,43 +1,44 @@
-/*
- * The rules of a whole-number box (order, uses per customer, ticket expiry days, OTP settings ...):
- *   - while typing only digits stay (letters, signs, dots and spaces are dropped), and the box may be emptied;
- *   - when the box is left, an empty value takes the field's default and a value out of range is brought back to it,
- *     with a note saying what was changed.
- * In this file, in order: integer_draft, settle_integer.
- */
+import { describe, expect, it } from 'vitest';
+import { integer_draft, settle_integer } from './integer-input';
 
-/** Longest number kept (9 digits stays a safe integer and fits every field) */
-const MAX_DIGITS = 9;
+describe('integer_draft', () => {
+  it('keeps digits only', () => {
+    expect(integer_draft('12abc3')).toBe('123');
+    expect(integer_draft('-5')).toBe('5');
+    expect(integer_draft('1.5')).toBe('15');
+    expect(integer_draft('1e3')).toBe('13');
+    expect(integer_draft(' 4 2 ')).toBe('42');
+  });
 
-/** What the box shows while typing: digits only, no leading zeros ("007" -> "7", "0" stays), at most 9 digits */
-export function integer_draft(text: string): string {
-  const digits = String(text ?? '').replace(/\D/g, '').slice(0, MAX_DIGITS);
-  return digits.replace(/^0+(?=\d)/, '');
-}
+  it('may be emptied, drops leading zeros but keeps a single 0', () => {
+    expect(integer_draft('')).toBe('');
+    expect(integer_draft('abc')).toBe('');
+    expect(integer_draft('007')).toBe('7');
+    expect(integer_draft('0')).toBe('0');
+    expect(integer_draft('000')).toBe('0');
+  });
 
-export type IntegerRules = {
-  /** Value used when the box is left empty; undefined = the field may stay empty */
-  fallback?: number;
-  min?: number;
-  max?: number;
-};
+  it('keeps at most 9 digits', () => {
+    expect(integer_draft('12345678901')).toBe('123456789');
+  });
+});
 
-export type SettledInteger = {
-  /** The value the field keeps (null = empty, allowed only without a fallback) */
-  value: number | null;
-  /** Why the value was changed, '' when it was kept as typed */
-  note: string;
-};
+describe('settle_integer', () => {
+  it('an empty box takes the default, with a note', () => {
+    expect(settle_integer('', { fallback: 10 })).toEqual({ value: 10, note: 'Không được để trống, đã đặt lại 10' });
+  });
 
-/** The value kept when the box is left, and a note when it was not the one typed */
-export function settle_integer(draft: string, rules: IntegerRules): SettledInteger {
-  const { fallback, min, max } = rules;
-  if (draft === '') {
-    if (fallback === undefined) return { value: null, note: '' };
-    return { value: fallback, note: `Không được để trống, đã đặt lại ${fallback}` };
-  }
-  const typed = Number(draft);
-  if (min !== undefined && typed < min) return { value: min, note: `Nhỏ nhất là ${min}, đã đặt lại ${min}` };
-  if (max !== undefined && typed > max) return { value: max, note: `Lớn nhất là ${max}, đã đặt lại ${max}` };
-  return { value: typed, note: '' };
-}
+  it('an empty box stays empty when the field has no default', () => {
+    expect(settle_integer('', {})).toEqual({ value: null, note: '' });
+  });
+
+  it('brings a value back into range, with a note', () => {
+    expect(settle_integer('0', { fallback: 1, min: 1 })).toEqual({ value: 1, note: 'Nhỏ nhất là 1, đã đặt lại 1' });
+    expect(settle_integer('500', { fallback: 10, min: 1, max: 365 })).toEqual({ value: 365, note: 'Lớn nhất là 365, đã đặt lại 365' });
+  });
+
+  it('keeps a value in range as typed', () => {
+    expect(settle_integer('42', { fallback: 10, min: 1, max: 365 })).toEqual({ value: 42, note: '' });
+    expect(settle_integer('0', { fallback: 0, min: 0 })).toEqual({ value: 0, note: '' });
+  });
+});
