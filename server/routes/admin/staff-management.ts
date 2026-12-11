@@ -561,12 +561,6 @@ export async function updateStaffImpl(
     return { status: 'error', message: 'Không tìm thấy nhân viên' };
   }
 
-  // The phone, when sent, follows the one phone rule (shared/phone.ts); an empty box clears it
-  const phoneText = phone === undefined ? undefined : String(phone ?? '').trim();
-  if (phoneText && !isValidVnPhone(phoneText)) {
-    return { status: 'error', message: PHONE_INVALID_MESSAGE };
-  }
-
   // A Super Admin account: only its owner's name and phone, or removing the flag (see checkSuperAdminTargetEdit)
   const revokesSuperAdmin = Boolean(existing.isSuperAdmin) && body.isSuperAdmin !== undefined && !body.isSuperAdmin;
   if (existing.isSuperAdmin) {
@@ -607,6 +601,13 @@ export async function updateStaffImpl(
   // account. Checked after the scope checks above, so a caller outside their scope still gets the 403.
   if (emailChanged) {
     return { status: 'error', message: STAFF_EMAIL_LOCKED_MESSAGE };
+  }
+
+  // The phone, when sent, follows the one phone rule (shared/phone.ts); an empty box clears it. Also after the scope
+  // checks, for the same reason.
+  const phoneText = phone === undefined ? undefined : String(phone ?? '').trim();
+  if (phoneText && !isValidVnPhone(phoneText)) {
+    return { status: 'error', message: PHONE_INVALID_MESSAGE };
   }
 
   // The branch list may change but never become empty, unless the person is being made Super Admin

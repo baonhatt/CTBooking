@@ -39,6 +39,7 @@ export function IntegerInput({
   suffixWidthClass = 'pr-3',
   onBlur,
   onFocus,
+  onKeyDown,
   ...props
 }: IntegerInputProps) {
   const [draft, setDraft] = useState(text_of(value));
@@ -48,6 +49,14 @@ export function IntegerInput({
   useEffect(() => {
     if (!focused) setDraft(text_of(value));
   }, [value, focused]);
+
+  // An empty or out-of-range box takes its default or nearest limit, with a note (on a click outside or on Enter)
+  const settle_draft = () => {
+    const settled = settle_integer(draft, { fallback, min, max });
+    setDraft(text_of(settled.value));
+    if (settled.value !== (draft === '' ? null : Number(draft))) onValueChange(settled.value);
+    if (settled.note) notify.info(`${label}: ${settled.note}`);
+  };
 
   return (
     <SuffixInput
@@ -67,12 +76,14 @@ export function IntegerInput({
         setDraft(next);
         onValueChange(next === '' ? null : Number(next));
       }}
+      onKeyDown={(event) => {
+        // Enter submits the form without leaving the box: settle first, so the form saves the settled value
+        if (event.key === 'Enter') settle_draft();
+        onKeyDown?.(event);
+      }}
       onBlur={(event) => {
         setFocused(false);
-        const settled = settle_integer(draft, { fallback, min, max });
-        setDraft(text_of(settled.value));
-        if (settled.value !== (draft === '' ? null : Number(draft))) onValueChange(settled.value);
-        if (settled.note) notify.info(`${label}: ${settled.note}`);
+        settle_draft();
         onBlur?.(event);
       }}
     />

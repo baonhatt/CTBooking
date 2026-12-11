@@ -4,8 +4,11 @@
 // 11-digit landlines 02x. "+84" in front means the same as the 0. Spaces, dots, dashes and brackets may be typed or
 // pasted and are dropped; any other character (a letter, a symbol) makes the number invalid.
 //
+// A branch's own phone and hotline are contact numbers shown to customers as typed ("036.6431.179", "1900 1234"):
+// they keep their separators and follow the looser contact-number rule at the end of this file.
+//
 // In this file, in order: constants, phone_digits (what an input box keeps while typing), normalizePhone (what is
-// stored), isValidVnPhone (the check).
+// stored), isValidVnPhone (the check), contact numbers (contact_phone_chars, contactPhoneError).
 
 // ==== CONSTANTS ====
 
@@ -33,12 +36,19 @@ function replaceCountryCode(digitsAfterPlus: string): string {
 
 /**
  * What a phone box keeps while typing or pasting: digits only, a leading +84 turned into 0, at most PHONE_MAX_DIGITS.
- * Letters and symbols never reach the box.
+ * Letters and symbols never reach the box; only "+", "+8" or "+84" is kept while the country code is being typed.
  */
 export function phone_digits(text: unknown): string {
-  const raw = String(text ?? '').trim();
-  let digits = raw.replace(/\D/g, '');
-  if (/^\(?\+84/.test(raw.replace(/[\s.\-]/g, ''))) digits = replaceCountryCode(digits);
+  let raw = String(text ?? '').trim();
+  // A "+" after other text means a number was pasted into a box that held some digits: the pasted number wins
+  const plusAt = raw.lastIndexOf('+');
+  if (plusAt > 0) raw = raw.slice(plusAt);
+  const digits = raw.replace(/\D/g, '');
+  if (raw.startsWith('+')) {
+    // "+", "+8" and "+84" stay as typed, so the country code can be typed key by key
+    if ('84'.startsWith(digits)) return `+${digits}`;
+    if (digits.startsWith('84')) return replaceCountryCode(digits).slice(0, PHONE_MAX_DIGITS);
+  }
   return digits.slice(0, PHONE_MAX_DIGITS);
 }
 
@@ -59,4 +69,30 @@ export function normalizePhone(text: unknown): string {
 /** True for a leading 0 then 9 or 10 digits, after normalizePhone (so "+84 901 234 567" and "0901-234-567" pass) */
 export function isValidVnPhone(text: unknown): boolean {
   return /^0\d{9,10}$/.test(normalizePhone(text));
+}
+
+// ==== CONTACT NUMBERS (branch phone, hotline) ====
+
+/** Shown when a contact number holds a character other than digits and separators */
+export const CONTACT_PHONE_CHARS_MESSAGE = 'Chỉ nhập số, dấu cách, dấu chấm hoặc dấu gạch ngang';
+
+/** Shown when a contact number is too short or too long (a hotline like 1900 1234 has 8 digits) */
+export const CONTACT_PHONE_LENGTH_MESSAGE = 'Số điện thoại phải có từ 8 đến 15 chữ số';
+
+/** What a contact-number box keeps while typing: digits, spaces, dots, dashes, brackets, and a + only at the start */
+export function contact_phone_chars(text: unknown): string {
+  const kept = String(text ?? '').replace(/[^0-9\s.\-()+]/g, '');
+  const plusFirst = kept.trimStart().startsWith('+');
+  const withoutPlus = kept.replace(/\+/g, '');
+  return plusFirst ? `+${withoutPlus.trimStart()}` : withoutPlus;
+}
+
+/** The error of a contact number, or '' when it is empty or valid (8 to 15 digits, separators and a leading + allowed) */
+export function contactPhoneError(text: unknown): string {
+  const value = String(text ?? '').trim();
+  if (!value) return '';
+  if (!/^\+?[0-9\s.\-()]+$/.test(value)) return CONTACT_PHONE_CHARS_MESSAGE;
+  const digitCount = value.replace(/\D/g, '').length;
+  if (digitCount < 8 || digitCount > 15) return CONTACT_PHONE_LENGTH_MESSAGE;
+  return '';
 }

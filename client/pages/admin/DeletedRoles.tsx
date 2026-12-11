@@ -19,7 +19,7 @@ import { useNavigate } from 'react-router-dom';
 import { useStaffStore } from '@/store/staffStore';
 import { Shield, ArrowLeft } from 'lucide-react';
 import { buildUrl } from '@/lib/api/http';
-import { useHasStaffPermission } from '@/hooks/useStaffPermission';
+import { useHasStaffPermission, useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import { formatVnDateTime } from '@/lib/format';
 
 // The deleted roles, with a restore button per row. Same filter bar, sortable titles and pagination as the roles list.
@@ -45,7 +45,8 @@ const SORT_FIRST_DIR: Record<string, SortDir> = { name: 'asc', deleted_at: 'desc
 export default function DeletedRolesPage() {
   const navigate = useNavigate();
   const hasPermission = useHasStaffPermission();
-  const canRestore = hasPermission('roles', 'restore');
+  // Restoring a role is Super Admin only on the server (the "SA" cell of the role matrix), whatever the role holds
+  const canRestore = useIsSuperAdmin() && hasPermission('roles', 'restore');
   const staffStore = useStaffStore();
   const [activeTab, setActiveTab] = useState('deleted-roles');
   const [roles, setRoles] = useState<Role[]>([]);

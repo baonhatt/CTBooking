@@ -212,6 +212,28 @@ describe('the Super Admin', () => {
   });
 });
 
+describe('branch phone and hotline', () => {
+  it('a changed phone or hotline with letters or too few digits is refused; separators are kept as typed', async () => {
+    await expect(updateBranchImpl(db, tables, 2, { phone: '0911abc111' }, staffInfo)).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'Số điện thoại chi nhánh: Chỉ nhập số, dấu cách, dấu chấm hoặc dấu gạch ngang'
+    });
+    const shortHotline = JSON.stringify({ ...SETTINGS, hotline: '1900' });
+    await expect(updateBranchImpl(db, tables, 2, { settings: shortHotline }, staffInfo, LIMITED)).rejects.toMatchObject({
+      statusCode: 400,
+      message: 'Hotline hỗ trợ: Số điện thoại phải có từ 8 đến 15 chữ số'
+    });
+    await updateBranchImpl(db, tables, 2, { phone: '036.6431.179' }, staffInfo);
+    expect(raw.prepare('SELECT phone FROM branches WHERE id = 2').get().phone).toBe('036.6431.179');
+  });
+
+  it('an older stored number that breaks the rule never blocks a save that does not change it', async () => {
+    raw.prepare("UPDATE branches SET phone = 'xem web' WHERE id = 2").run();
+    await updateBranchImpl(db, tables, 2, { name: 'Van Hanh 2', phone: 'xem web' }, staffInfo);
+    expect(raw.prepare('SELECT name FROM branches WHERE id = 2').get().name).toBe('Van Hanh 2');
+  });
+});
+
 describe('createBranchImpl', () => {
   it('a creator who is not the Super Admin never sets the default flag or a bank account', async () => {
     const result: any = await createBranchImpl(

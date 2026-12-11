@@ -6,6 +6,7 @@ import { buildAuditPayload } from '../../lib/audit-utils';
 import { branchUsage, runBatch, sqlCountServedAt } from '../../lib/catalog-scope';
 import { badRequest, isUniqueViolation } from '../../lib/db-errors';
 import { normalizeTicketExpiryDays } from '../../lib/ticket-expiry';
+import { contactPhoneError } from '../../../shared/phone';
 import {
   branchBannersStatements,
   branchPaymentAccountStatement,
@@ -443,6 +444,21 @@ function branchError(message: string, statusCode: 400 | 404) {
   return err;
 }
 
+/**
+ * Refuses a branch phone or settings hotline that breaks the contact-number rule (shared/phone.ts) with a 400.
+ * On an edit only a number that changes is checked, so an older stored value never blocks an unrelated save.
+ */
+function assertContactNumbers(phone: unknown, settings: unknown, existing?: { phone?: unknown; settings?: unknown }) {
+  const phoneChanged = phone !== undefined && phone !== null && String(phone) !== String(existing?.phone ?? '');
+  const phoneProblem = phoneChanged ? contactPhoneError(phone) : '';
+  if (phoneProblem) throw branchError(`Số điện thoại chi nhánh: ${phoneProblem}`, 400);
+  if (settings === undefined || settings === null) return;
+  const hotline = String(parseBranchSettings(settings).hotline ?? '');
+  const oldHotline = String(parseBranchSettings(existing?.settings).hotline ?? '');
+  const hotlineProblem = hotline !== oldHotline || !existing ? contactPhoneError(hotline) : '';
+  if (hotlineProblem) throw branchError(`Hotline hỗ trợ: ${hotlineProblem}`, 400);
+}
+
 /** How far back an unpaid order still counts as a customer paying right now (the payment window is 10 minutes) */
 const PAYING_NOW_MINUTES = 15;
 
@@ -497,6 +513,7 @@ export async function createBranchImpl(
   const finalIsDefault = existingCount?.count === 0 ? true : creatorIsSuperAdmin && is_default === true;
   // The default branch is always active (customers without a branch are served by it)
   if (finalIsDefault && is_active === false) throw defaultBranchHiddenError();
+  assertContactNumbers(phone, settings);
   await assertBranchCodeFree(anyDb, tables.branches, code);
 
   let inserted: any;
@@ -595,6 +612,7 @@ export async function updateBranchImpl(
   const willBeDefault = is_default === true || Boolean(existing.is_default);
   const willBeActive = is_active !== undefined ? Boolean(is_active) : Boolean(existing.is_active);
   if (willBeDefault && !willBeActive) throw defaultBranchHiddenError();
+  assertContactNumbers(phone, settings, existing);
 
   if (name !== undefined) data.name = name;
   if (code !== undefined) data.code = code;

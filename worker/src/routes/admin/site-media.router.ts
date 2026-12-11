@@ -2,7 +2,7 @@ import { Hono, Context } from 'hono';
 import { assertStaffMayAssign, readScopeChange, readScopeInput } from '../../../../server/lib/catalog-scope';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../../../../shared/schema';
-import { requireStaffAuth, requirePermission, requireAnyPermission } from '../../middleware';
+import { requireStaffAuth, requirePermission, requireAnyPermission, staffHasPermission } from '../../middleware';
 import { getRestrictBranchIds, getCloudHelpers } from './admin-helpers';
 import { hasCloudinary, parseMediaUrl, pingIndexNow, cloudinarySignedParams, CLOUDINARY_UPLOAD_NAMING } from '../../utils';
 
@@ -18,6 +18,7 @@ import {
   findSiteMediaBranchIdsImpl,
   staffCanModifySiteMedia,
   isAllowedUploadFolder,
+  uploadRightsForFolder,
   CLOUDINARY_UPLOAD_SUBFOLDERS
 } from '../../../../server/routes/admin/site-media';
 
@@ -57,7 +58,8 @@ sitemediaRouter.all(
 // ============================================================
 
 // The browser uploads straight to Cloudinary from the media page and from the forms that take an image: post images,
-// the VR package cover and the branch banners. Each of those rights is enough to sign an upload.
+// the VR package cover and the branch banners. Each of those rights opens the route; the folder check below then lets
+// a form right sign only into that form's own folder (uploadRightsForFolder), while uploads:upload signs any of them.
 sitemediaRouter.post(
   '/api/admin/cloudinary/sign',
   requireStaffAuth,
@@ -78,6 +80,12 @@ sitemediaRouter.post(
 
     // Only the folders the admin screens upload into: a signature allows adding files to the signed folder
     if (!isAllowedUploadFolder(folder, resourceType)) return c.json({ message: 'Thư mục tải lên không hợp lệ' }, 400);
+
+    const mayUploadHere = uploadRightsForFolder(folder).some((key) => {
+      const [module, action] = key.split(':');
+      return staffHasPermission(c, module, action);
+    });
+    if (!mayUploadHere) return c.json({ message: 'Bạn không có quyền tải tệp lên mục này' }, 403);
 
     const timestamp = Math.floor(Date.now() / 1000);
 

@@ -235,17 +235,42 @@ describe('branch routes are scoped to the staff branches', () => {
 
 describe('site media and Cloudinary signing', () => {
   it('signs for the media page and for every form that takes an image, and for no one else', async () => {
-    const sign = (permissions: string) =>
+    const sign = (permissions: string, folder: string) =>
       call(sitemediaRouter, '/api/admin/cloudinary/sign', {
         method: 'POST',
         permissions,
         branches: '1',
-        body: { folder: 'ctbooking/images/posts', resource_type: 'image' }
+        body: { folder, resource_type: 'image' }
       });
-    for (const permissions of ['uploads:upload', 'posts:create', 'posts:edit', 'tickets:edit', 'branches:edit']) {
-      expect((await sign(permissions)).status).toBe(200);
+    const formFolders: Array<[string, string]> = [
+      ['uploads:upload', 'ctbooking/images/posts'],
+      ['posts:create', 'ctbooking/images/posts'],
+      ['posts:edit', 'ctbooking/images/posts'],
+      ['tickets:create', 'ctbooking/images/vr_packages'],
+      ['tickets:edit', 'ctbooking/images/vr_packages'],
+      ['branches:edit', 'ctbooking/images/branch_banners']
+    ];
+    for (const [permissions, folder] of formFolders) {
+      expect((await sign(permissions, folder)).status).toBe(200);
     }
-    expect((await sign('movies:view,vouchers:edit')).status).toBe(403);
+    expect((await sign('movies:view,vouchers:edit', 'ctbooking/images/posts')).status).toBe(403);
+  });
+
+  it('lets a form right sign only into its own form folder; uploads:upload signs any folder', async () => {
+    const sign = (permissions: string, folder: string, resource_type = 'image') =>
+      call(sitemediaRouter, '/api/admin/cloudinary/sign', {
+        method: 'POST',
+        permissions,
+        branches: '1',
+        body: { folder, resource_type }
+      });
+    expect((await sign('posts:create', 'ctbooking/images/posts')).status).toBe(200);
+    expect((await sign('posts:create', 'ctbooking/images/hero_section')).status).toBe(403);
+    expect((await sign('posts:edit', 'ctbooking/videos/technology_section2', 'video')).status).toBe(403);
+    expect((await sign('tickets:edit', 'ctbooking/images/vr_packages')).status).toBe(200);
+    expect((await sign('tickets:edit', 'ctbooking/images/posts')).status).toBe(403);
+    expect((await sign('branches:edit', 'ctbooking/images/branch_banners')).status).toBe(200);
+    expect((await sign('uploads:upload', 'ctbooking/videos/technology_section2', 'video')).status).toBe(200);
   });
 
   it('signs only the folders the admin screens use', async () => {

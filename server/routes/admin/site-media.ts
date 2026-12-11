@@ -29,6 +29,21 @@ export const CLOUDINARY_UPLOAD_SUBFOLDERS = [
   'branch_banners'
 ];
 
+/**
+ * The image folder each form uploads into, and the rights that open that form. A staff member without uploads:upload
+ * may sign an upload only into the folder of a form they can use (a post writer into posts, not into the home videos).
+ */
+export const FORM_UPLOAD_FOLDER_RIGHTS: Record<string, string[]> = {
+  'ctbooking/images/posts': ['posts:create', 'posts:edit'],
+  'ctbooking/images/vr_packages': ['tickets:create', 'tickets:edit'],
+  'ctbooking/images/branch_banners': ['branches:edit']
+};
+
+/** The "module:action" rights that allow signing into this folder: uploads:upload always, plus the form's own rights */
+export function uploadRightsForFolder(folder: string): string[] {
+  return ['uploads:upload', ...(FORM_UPLOAD_FOLDER_RIGHTS[folder] ?? [])];
+}
+
 /** True when the folder is one the admin screens use, under the root that matches the resource type. */
 export function isAllowedUploadFolder(folder: string, resourceType: string): boolean {
   const root = resourceType === 'video' ? 'ctbooking/videos' : resourceType === 'image' ? 'ctbooking/images' : null;

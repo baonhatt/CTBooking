@@ -1,6 +1,35 @@
 import { describe, it, expect } from 'vitest';
-import { phone_digits, normalizePhone, isValidVnPhone, PHONE_INVALID_MESSAGE, PHONE_MAX_DIGITS } from './phone';
+import {
+  phone_digits,
+  normalizePhone,
+  isValidVnPhone,
+  PHONE_INVALID_MESSAGE,
+  PHONE_MAX_DIGITS,
+  contact_phone_chars,
+  contactPhoneError,
+  CONTACT_PHONE_CHARS_MESSAGE,
+  CONTACT_PHONE_LENGTH_MESSAGE
+} from './phone';
 import { isValidStaffPhone, STAFF_PHONE_INVALID_MESSAGE } from './staff-profile';
+
+describe('contact numbers (branch phone and hotline)', () => {
+  it('keep digits and separators while typing, a + only at the start', () => {
+    expect(contact_phone_chars('036.6431.179')).toBe('036.6431.179');
+    expect(contact_phone_chars('1900 abc 1234')).toBe('1900  1234');
+    expect(contact_phone_chars('+84 (28) 3812-3456')).toBe('+84 (28) 3812-3456');
+    expect(contact_phone_chars('0901+234')).toBe('0901234');
+    expect(contact_phone_chars('hotline: 1900')).toBe(' 1900');
+  });
+
+  it('need 8 to 15 digits; empty is fine', () => {
+    expect(contactPhoneError('')).toBe('');
+    expect(contactPhoneError('1900 1234')).toBe('');
+    expect(contactPhoneError('036 643 1179')).toBe('');
+    expect(contactPhoneError('1900')).toBe(CONTACT_PHONE_LENGTH_MESSAGE);
+    expect(contactPhoneError('0901abc234')).toBe(CONTACT_PHONE_CHARS_MESSAGE);
+    expect(contactPhoneError('0123456789012345')).toBe(CONTACT_PHONE_LENGTH_MESSAGE);
+  });
+});
 
 describe('phone_digits (what a phone box keeps while typing)', () => {
   it('drops letters and symbols', () => {
@@ -20,6 +49,19 @@ describe('phone_digits (what a phone box keeps while typing)', () => {
     expect(phone_digits('+84 901 234 567')).toBe('0901234567');
     expect(phone_digits('(+84) 901 234 567')).toBe('0901234567');
     expect(phone_digits('+84 0901234567')).toBe('0901234567');
+  });
+
+  it('keeps +84 while it is typed key by key, then turns it into 0', () => {
+    expect(phone_digits('+')).toBe('+');
+    expect(phone_digits('+8')).toBe('+8');
+    expect(phone_digits('+84')).toBe('+84');
+    expect(phone_digits('+849')).toBe('09');
+    expect(phone_digits('+1')).toBe('1');
+  });
+
+  it('a +84 number pasted into a box that already holds digits replaces them', () => {
+    expect(phone_digits('0+84 901 234 567')).toBe('0901234567');
+    expect(phone_digits('090+84901234567')).toBe('0901234567');
   });
 
   it('stops at 11 digits', () => {

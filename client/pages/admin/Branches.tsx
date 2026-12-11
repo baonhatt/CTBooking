@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import AdminLayout from '@/admin/layouts/AdminLayout';
+import { contact_phone_chars, contactPhoneError } from '@shared/phone';
 import {
   getBranches,
   getBranchById,
@@ -941,14 +942,10 @@ const BRANCH_FORM_SECTIONS: Array<{ id: BranchFormSection; label: string }> = [
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// A phone or hotline may hold digits, spaces, dots, dashes, brackets and a leading +; it needs 8 to 15 digits
+// A phone or hotline may hold digits, spaces, dots, dashes, brackets and a leading +; it needs 8 to 15 digits. The
+// boxes keep only those characters while typing (contact_phone_chars) and the server checks the same rule.
 function getPhoneError(value: string): string {
-  const text = (value || '').trim();
-  if (!text) return '';
-  if (!/^\+?[0-9\s.\-()]+$/.test(text)) return 'Chỉ nhập số, dấu cách, dấu chấm hoặc dấu gạch ngang';
-  const digitCount = text.replace(/\D/g, '').length;
-  if (digitCount < 8 || digitCount > 15) return 'Số điện thoại phải có từ 8 đến 15 chữ số';
-  return '';
+  return contactPhoneError(value);
 }
 
 // The legal rows of a branch's settings. Older branches kept them as separate fields, newer ones as extra_info.
@@ -1477,8 +1474,9 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                   <FormField label="Số điện thoại" error={phoneError}>
                     <Input
                       type="text"
+                      inputMode="tel"
                       value={formData.phone}
-                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                      onChange={(e) => setFormData({ ...formData, phone: contact_phone_chars(e.target.value) })}
                       className={ADMIN_INPUT}
                       placeholder="Nhập số điện thoại..."
                     />
@@ -1664,8 +1662,9 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                   <FormField label="Hotline hỗ trợ" error={hotlineError}>
                     <Input
                       type="text"
+                      inputMode="tel"
                       value={settingsData.hotline}
-                      onChange={(e) => handleSettingsChange('hotline', e.target.value)}
+                      onChange={(e) => handleSettingsChange('hotline', contact_phone_chars(e.target.value))}
                       className={ADMIN_INPUT}
                       placeholder="036.6431.179"
                     />
