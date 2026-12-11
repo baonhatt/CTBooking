@@ -128,7 +128,14 @@ export default function PostEditPage() {
     try {
       const { post } = await getPostById(id);
       if (post) {
-        setEditData(post);
+        // A background reload (after a save) replaces the form only while it still shows what was saved: text typed
+        // in the meantime stays and shows as unsaved
+        const savedSnapshot = initialSnapshotRef.current;
+        if (options?.background) {
+          setEditData((current) => (snapshot_post_data(current) === savedSnapshot ? post : current));
+        } else {
+          setEditData(post);
+        }
         savedPostRef.current = post;
         setSavedScope(branch_scope_of(post));
         setPostFacts({
@@ -186,16 +193,24 @@ export default function PostEditPage() {
       notify.error('Vui lòng kiểm tra các ô báo lỗi');
       return;
     }
+    // A save that passes clears what is left from earlier (e.g. an image file that was refused and not kept)
+    setErrors({});
 
     setIsSaving(true);
     try {
+      // What the form held when Lưu was clicked: text typed while the images upload is kept, not overwritten
+      const clickedSnapshot = snapshot_post_data(editData);
       const images = await upload_post_images(editData);
       if (!images) return;
       const nextStatus = overrideStatus || (editData.status as PostStatus) || 'draft';
       await updatePostApi(parseInt(id!), build_post_payload(editData, nextStatus, images));
       notify.saved('bài viết');
       const saved = { ...editData, ...images, status: nextStatus, imageFile: undefined, ogImageFile: undefined };
-      setEditData(saved);
+      setEditData((current) =>
+        snapshot_post_data(current) === clickedSnapshot
+          ? saved
+          : { ...current, ...images, status: nextStatus, imageFile: undefined, ogImageFile: undefined }
+      );
       savedPostRef.current = saved;
       initialSnapshotRef.current = snapshot_post_data(saved);
       fetchPost({ background: true });

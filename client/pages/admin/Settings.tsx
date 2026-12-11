@@ -304,7 +304,7 @@ export default function SettingsPage() {
           title="Đăng nhập nhân viên"
           description="Nhân viên nhận mã qua email. Các con số bên dưới dùng cho cả hai loại mã: mã đăng nhập (khi bật xác thực 2 lớp) và mã đổi mật khẩu (luôn dùng, kể cả khi tắt). Siêu quản trị không cần mã khi đăng nhập."
           savedConfig={staffConfig}
-          isLoading={!isLoaded}
+          isLoading={!isLoaded && !loadFailed}
           canEdit={canManageSettings && isLoaded}
           isSaving={savingKey === 'staff'}
           onSave={(config) => requestSave('staff', config)}
@@ -314,7 +314,7 @@ export default function SettingsPage() {
           title="Đăng nhập khách hàng"
           description="Khách hàng nhận mã OTP qua email khi đăng nhập trên website."
           savedConfig={customerConfig}
-          isLoading={!isLoaded}
+          isLoading={!isLoaded && !loadFailed}
           canEdit={canManageSettings && isLoaded}
           isSaving={savingKey === 'customer'}
           onSave={(config) => requestSave('customer', config)}

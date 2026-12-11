@@ -3,7 +3,7 @@
  * what the customer site shows when an SEO field is left empty. Pure functions, so they are tested on their own.
  */
 import { branch_scope_of, branch_scope_payload } from '@/lib/branch-scope';
-import { image_file_error } from '@/components/admin/common/imageFileRules';
+import { image_file_error, POST_IMAGE_MAX_BYTES } from '@/components/admin/common/imageFileRules';
 
 export type PostStatus = 'draft' | 'published' | 'archived';
 
@@ -80,7 +80,7 @@ export function is_post_content_empty(content: string | undefined): boolean {
 export function validate_post(data: PostFormData, is_super_admin: boolean): PostFormErrors {
   const errors: PostFormErrors = {};
   if (!data.title?.trim()) errors.title = 'Vui lòng nhập tiêu đề';
-  const featured_image_error = image_file_error(data.imageFile);
+  const featured_image_error = image_file_error(data.imageFile, POST_IMAGE_MAX_BYTES);
   if (featured_image_error) errors.featured_image = featured_image_error;
   if (is_post_content_empty(data.content)) errors.content = 'Vui lòng nhập nội dung';
   // A branch staff member picks at least one of their branches; a Super Admin may leave the post without a branch
@@ -88,7 +88,7 @@ export function validate_post(data: PostFormData, is_super_admin: boolean): Post
   if (!is_super_admin && (scope.all_branches || scope.branch_ids.length === 0)) {
     errors.branches = 'Vui lòng chọn ít nhất một chi nhánh bạn phụ trách';
   }
-  const og_image_error = image_file_error(data.ogImageFile);
+  const og_image_error = image_file_error(data.ogImageFile, POST_IMAGE_MAX_BYTES);
   if (og_image_error) errors.og_image = og_image_error;
   return errors;
 }

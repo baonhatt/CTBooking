@@ -24,7 +24,12 @@ import { PageHeader } from '@/components/admin/common/PageHeader';
 import { VnDateTimeInput } from '@/components/admin/common/VnDateTimeInput';
 import { notify } from '@/components/admin/common/notify';
 import { ADMIN_INPUT, ADMIN_TEXTAREA } from '@/components/admin/common/adminTokens';
-import { IMAGE_ACCEPT, IMAGE_HINT, image_file_error } from '@/components/admin/common/imageFileRules';
+import {
+  IMAGE_ACCEPT,
+  POST_IMAGE_HINT,
+  POST_IMAGE_MAX_BYTES,
+  image_file_error
+} from '@/components/admin/common/imageFileRules';
 import { PostRichTextEditor, useStickyHeaderHeight } from '@/components/admin/content/PostRichTextEditor';
 import { getAdminBranchOptions } from '@/lib/api';
 import { uploadDirectToCloudinary } from '@/lib/api/uploads';
@@ -496,7 +501,7 @@ export function PostForm({
   // A picked image is checked at once; a wrong file keeps the image there was and shows why
   const pick_image = (file: File, kind: 'featured' | 'og') => {
     const error_field: PostErrorField = kind === 'featured' ? 'featured_image' : 'og_image';
-    const error = image_file_error(file);
+    const error = image_file_error(file, POST_IMAGE_MAX_BYTES);
     if (error) {
       setErrors((prev) => ({ ...prev, [error_field]: error }));
       return;
@@ -542,7 +547,7 @@ export function PostForm({
               id="fmi_post_featured_image"
               url={data.featured_image}
               aspectClass="aspect-video"
-              hint={IMAGE_HINT}
+              hint={POST_IMAGE_HINT}
               error={errors.featured_image}
               changed={isChanged('featured_image')}
               disabled={disabled}

@@ -118,6 +118,8 @@ export default function PostCreatePage() {
       notify.error('Vui lòng kiểm tra các ô báo lỗi');
       return;
     }
+    // A save that passes clears what is left from earlier (e.g. an image file that was refused and not kept)
+    setErrors({});
 
     setIsSaving(true);
     try {

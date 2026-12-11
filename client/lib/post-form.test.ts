@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { image_file_error } from '@/components/admin/common/imageFileRules';
 import { build_post_payload, changed_post_fields, is_post_content_empty, snapshot_post_data, make_post_slug, post_share_preview, validate_post } from './post-form';
 
 describe('make_post_slug', () => {
@@ -43,6 +44,16 @@ describe('validate_post', () => {
   it('refuses a cover image that is not JPG, PNG or WEBP', () => {
     const gif = new File(['x'], 'a.gif', { type: 'image/gif' });
     expect(validate_post({ ...filled, imageFile: gif }, false).featured_image).toBe('Chỉ nhận ảnh JPG, PNG hoặc WEBP');
+  });
+});
+
+describe('post image size', () => {
+  it('a post image over 10MB is refused (posters and covers keep 15MB, they are compressed first)', () => {
+    const file_of = (bytes: number) => ({ type: 'image/jpeg', size: bytes }) as File;
+    const big = { title: 'Tin', content: '<p>Nội dung</p>', imageFile: file_of(12_000_000) };
+    expect(validate_post(big as any, true).featured_image).toBe('Ảnh phải nhỏ hơn 10MB');
+    expect(validate_post({ ...big, imageFile: file_of(9_000_000) } as any, true).featured_image).toBeUndefined();
+    expect(image_file_error(file_of(12_000_000))).toBe('');
   });
 });
 

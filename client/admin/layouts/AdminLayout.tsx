@@ -243,9 +243,14 @@ export default function AdminLayout({
 
   // Number of open items on "Việc cần xử lý" (unmatched transfers + orders + failed emails): the red sidebar alert
   const canSeeUnmatched = hasPermission('transactions', 'view');
-  const [unmatchedCount, setUnmatchedCount] = useState(last_action_items_count);
+  const [unmatchedCount, setUnmatchedCount] = useState(canSeeUnmatched ? last_action_items_count : 0);
   useEffect(() => {
-    if (!canSeeUnmatched) return;
+    if (!canSeeUnmatched) {
+      // Without the right there is no alert: a count kept from before (another role, same tab) is not shown
+      last_action_items_count = 0;
+      setUnmatchedCount(0);
+      return;
+    }
     let isCancelled = false;
     const refresh = async () => {
       try {
