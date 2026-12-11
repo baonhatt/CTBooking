@@ -307,14 +307,15 @@ export default function ProfilePage() {
           className="space-y-4"
           autoComplete="off"
         >
-          <input type="text" name="username" value={staff.email} readOnly className="hidden" autoComplete="off" />
           <div>
             <Label htmlFor="oldPassword">Mật khẩu cũ *</Label>
+            {/* new-password, not current-password: the browser must not fill the saved password by itself, the staff
+                member types it (no hidden username field either, it is what made the browser fill this box) */}
             <Input
               id="oldPassword"
               name="oldPassword"
               type="password"
-              autoComplete="current-password"
+              autoComplete="new-password"
               value={oldPassword}
               onChange={(e) => setOldPassword(e.target.value)}
               placeholder="Nhập mật khẩu cũ"

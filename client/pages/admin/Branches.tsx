@@ -1064,8 +1064,9 @@ function PullFromDefaultButton({
       </button>
       {sourceLoading && <Skeleton className="h-3.5 w-24" />}
       {!sourceLoading && sourceName && (
-        <span className="max-w-[260px] truncate text-[10px] font-normal normal-case tracking-normal text-slate-400" title={sourceName}>
-          Từ: {sourceName}
+        // The name in the admin's blue (the button's own hover colour), "Từ:" in grey: read at a glance, not a status
+        <span className="max-w-[260px] truncate text-[11px] font-normal normal-case tracking-normal text-slate-500" title={sourceName}>
+          Từ: <span className="font-semibold text-blue-700">{sourceName}</span>
         </span>
       )}
     </span>
