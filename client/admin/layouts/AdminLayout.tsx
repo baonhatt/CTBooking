@@ -51,6 +51,7 @@ import { useStaffStore } from '@/store/staffStore';
 import { performLogout } from '@/lib/auth-utils';
 import { getActionItemsCountApi } from '@/lib/api/admin';
 import { UNMATCHED_TRANSFERS_CHANGED_EVENT } from '@/components/admin/content/UnmatchedTransfersContent';
+import { text_matches } from '@/lib/search-text';
 
 // How often the sidebar asks for the number of things staff must handle (the red alert, see ActionItemsContent)
 const UNMATCHED_COUNT_REFRESH_MS = 60 * 1000;
@@ -273,7 +274,6 @@ export default function AdminLayout({
   };
 
   const filteredGroups = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
 
     return menuGroups
       .map((group) => {
@@ -281,7 +281,7 @@ export default function AdminLayout({
           const perm = menuPermissions[item.key];
           const hasPerm = perm ? hasPermission(perm.module, perm.action) : true;
           const matchesSearch =
-            query === '' || item.label.toLowerCase().includes(query) || group.title.toLowerCase().includes(query);
+            text_matches(searchQuery, item.label, group.title);
           return hasPerm && matchesSearch;
         });
 

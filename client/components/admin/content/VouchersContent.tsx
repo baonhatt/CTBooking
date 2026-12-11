@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { fold_search_text } from '@/lib/search-text';
 import {
     Ticket as TicketIcon,
     Search,
@@ -278,14 +279,6 @@ const PACKAGE_SECTION_TEXT: Record<'movie' | 'vr', { title: string; hint: string
         empty: 'Không có gói VR — vui lòng tạo ít nhất 1 gói VR trước'
     }
 };
-
-// Lower case without Vietnamese accents, so "ve xem" finds "VÉ XEM PHIM"
-const fold_text = (text: string): string =>
-    String(text || '')
-        .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
-        .replace(/đ/gi, 'd')
-        .toLowerCase();
 
 // Red text under a form field (same as the error of FormField)
 function FieldError({ message }: { message?: string }) {
@@ -1883,8 +1876,8 @@ export default function VouchersContent(props: Props) {
         const show_branch_groups = voucherBranches.all_branches || voucherBranches.branch_ids.length > 1;
         // A long list gets a name filter; the filter only narrows what is shown, never the choice itself
         const show_package_filter = vrPackages.length >= PACKAGE_FILTER_MIN_COUNT;
-        const filter_text = show_package_filter ? fold_text(packageFilter.trim()) : '';
-        const shown_packages = filter_text ? vrPackages.filter((pkg: any) => fold_text(pkg.name).includes(filter_text)) : vrPackages;
+        const filter_text = show_package_filter ? fold_search_text(packageFilter.trim()) : '';
+        const shown_packages = filter_text ? vrPackages.filter((pkg: any) => fold_search_text(pkg.name).includes(filter_text)) : vrPackages;
         const branch_list = branchOptions.length > 0 ? branchOptions : branches;
         const package_groups = group_items_by_branch(shown_packages, (pkg: any) => branch_scope_of(pkg), branch_list);
         const toggle_package_group = (items: any[]) => {

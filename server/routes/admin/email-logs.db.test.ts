@@ -90,6 +90,9 @@ describe('email logs', () => {
     expect(await ids({ search: 'NV8@' })).toEqual([4]);
     // Vietnamese letters in any case, and a % that matches only itself
     expect(await ids({ search: ' MÃ XÁC NHẬN ' })).toEqual([6]);
+    // ...and typed without accents
+    expect(await ids({ search: 'dang ky' })).toEqual([6]);
+    expect(await ids({ search: 'MA XAC NHAN' })).toEqual([6]);
     expect(await ids({ search: '%' })).toEqual([]);
     // the branch limit still applies to a search
     expect(await ids({ search: 'cs202', restrictToBranchIds: [1] })).toEqual([]);

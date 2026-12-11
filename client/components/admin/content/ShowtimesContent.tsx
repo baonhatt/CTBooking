@@ -39,6 +39,7 @@ import {
 } from '@/lib/api/showtimes';
 import { formatVnDateTime } from '@/lib/format';
 import { formatDurationClock, formatDurationMinutes } from '@shared/duration';
+import { fold_search_text, text_matches } from '@/lib/search-text';
 
 // loading: waiting for the branch list; ready: loaded (the list may be empty); error: the branch list failed to load
 export type BranchesStatus = 'loading' | 'ready' | 'error';
@@ -79,16 +80,6 @@ function formatDurationShort(minutes: number | null | undefined): string {
 function toMinutes(value: string): number {
   const [hours, mins] = value.split(':').map(Number);
   return hours * 60 + mins;
-}
-
-// Lower case without Vietnamese accents, so "lat mat" finds "Lật Mặt" and "ha noi" finds "Hà Nội"
-function fold_text(value: string | null | undefined): string {
-  return String(value || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase();
 }
 
 // What the branch list filter needs to know about one branch's schedule
@@ -418,13 +409,12 @@ export default function ShowtimesContent({
 
   // The slot cards: each slot with the free minutes before it (a gap in the day), then the movie search
   const slotCards = useMemo(() => {
-    const keyword = slotSearch.trim().toLowerCase();
     return items
       .map((slot, slotIndex) => ({
         slot,
         gapBefore: slotIndex > 0 ? minutesBetween(items[slotIndex - 1].end_time, slot.start_time) : 0
       }))
-      .filter(({ slot }) => !keyword || (slot.movie_title || '').toLowerCase().includes(keyword));
+      .filter(({ slot }) => text_matches(slotSearch, slot.movie_title));
   }, [items, slotSearch]);
 
   // One slot of the grid: times, movie, "movie length / slot length", Sửa / Xóa. The buttons show on hover or keyboard
@@ -501,7 +491,7 @@ export default function ShowtimesContent({
 
   // BRANCH LIST FILTER: search (branch or movie) and the schedule state, worked out here from the loaded schedules
   const { filters, setFilter, setFilters } = list;
-  const searchText = fold_text(filters.q.trim());
+  const searchText = fold_search_text(filters.q.trim());
 
   const scheduleStateOf = (branch: any): BranchScheduleState => {
     const slots = schedules[branch.id] || [];
@@ -518,13 +508,13 @@ export default function ShowtimesContent({
     if (!searchText) return [];
     const titles = (schedules[branch.id] || [])
       .map((slot) => slot.movie_title || '')
-      .filter((title) => title && fold_text(title).includes(searchText));
+      .filter((title) => title && fold_search_text(title).includes(searchText));
     return [...new Set(titles)];
   };
 
   const branchMatchesSearch = (branch: any) => {
     if (!searchText) return true;
-    const branchText = fold_text([branch.name, branch.address, branch.code].filter(Boolean).join(' '));
+    const branchText = fold_search_text([branch.name, branch.address, branch.code].filter(Boolean).join(' '));
     return branchText.includes(searchText) || matchedMoviesOf(branch).length > 0;
   };
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { fold_search_text } from '@/lib/search-text';
 import { useQuery } from '@tanstack/react-query';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { request } from '@/lib/api/http';
@@ -232,16 +233,6 @@ const PICKER_BASE =
 const PICKER_IDLE = 'border-slate-200 bg-white text-slate-700';
 const PICKER_ACTIVE = 'border-blue-300 bg-blue-50 font-medium text-blue-800';
 
-// Lower case without Vietnamese accents, so "hung" finds "Hưng"
-function plain_text(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase();
-}
-
 // ==== STAFF PICKER ====
 // A select you can type in: the list of staff narrows to the names or emails that match. Locked staff are listed
 // too (marked), their past actions stay in the log. FilterSelect cannot search, hence this control.
@@ -283,9 +274,9 @@ function StaffPicker({ value, onChange, staff, loading, failed, fallbackName }: 
           ? 'Nhân viên đã chọn'
           : 'Mọi nhân viên';
 
-  const needle = plain_text(text.trim());
+  const needle = fold_search_text(text.trim());
   const matches = needle
-    ? staff.filter((person) => plain_text(`${person.fullname} ${person.email}`).includes(needle))
+    ? staff.filter((person) => fold_search_text(`${person.fullname} ${person.email}`).includes(needle))
     : staff;
 
   const pick = (next: string) => {

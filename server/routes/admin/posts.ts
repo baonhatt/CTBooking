@@ -1,5 +1,5 @@
 import { eq, desc, asc, and, sql, inArray } from 'drizzle-orm';
-import { textSearchCondition } from '../../lib/text-search';
+import { idsRankOrder, matchCondition, matchingIds } from '../../lib/text-search';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { sanitizePostHtml } from '../../lib/sanitize-html';
@@ -146,12 +146,6 @@ export async function listPostsImpl(
   let whereCondition: any = undefined;
   const conditions: any[] = [];
 
-  // Title and summary: the article HTML matched tag and style text ("span", "color") and made the results unclear
-  const searchCondition = textSearchCondition([tables.posts.title, tables.posts.excerpt], q);
-  if (searchCondition) {
-    conditions.push(searchCondition);
-  }
-
   if (status && status !== 'all') {
     conditions.push(eq(tables.posts.status, status));
   }
@@ -166,6 +160,15 @@ export async function listPostsImpl(
   if (restrictToBranchIds) {
     conditions.push(sqlInStaffBranches('post', restrictToBranchIds));
   }
+
+  // Title and summary: the article HTML matched tag and style text ("span", "color") and made the results unclear
+  const match = await matchingIds(
+    anyDb,
+    { from: tables.posts, id: tables.posts.id, text: [tables.posts.title, tables.posts.excerpt], where: and(...conditions) },
+    q
+  );
+  const searchCondition = matchCondition(tables.posts.id, match);
+  if (searchCondition) conditions.push(searchCondition);
 
   if (conditions.length > 0) {
     whereCondition = and(...conditions);
@@ -186,6 +189,8 @@ export async function listPostsImpl(
   const orderBy = sortColumn
     ? [dir === 'asc' ? asc(sortColumn) : desc(sortColumn), desc(tables.posts.id)]
     : [
+        // Posts matching the search text as typed first, like a web search
+        ...idsRankOrder(tables.posts.id, match),
         // Sort by status priority: published (1) > draft (2) > archived (3)
         sql`CASE
                                 WHEN ${tables.posts.status} = 'published' THEN 1

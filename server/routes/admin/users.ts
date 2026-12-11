@@ -1,5 +1,5 @@
 import { eq, asc, desc, count, sql, and, inArray } from 'drizzle-orm';
-import { textSearchCondition } from '../../lib/text-search';
+import { idsRankOrder, matchCondition, matchingIds } from '../../lib/text-search';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { withOrderLines } from '../../lib/order-lines';
@@ -35,14 +35,25 @@ export async function getUsersImpl(
     .groupBy(tables.bookings.user_id)
     .as('booking_counts');
   const conditions: any[] = [];
-  // The helper trims the text, so spaces pasted around a name or phone never hide the customer
-  const searchCondition = textSearchCondition([tables.users.fullname, tables.accounts.email, tables.users.phone], q);
-  if (searchCondition) {
-    conditions.push(searchCondition);
-  }
   // Account status filter: 'active' or 'inactive' (anything else means all)
   if (status === 'active') conditions.push(eq(tables.accounts.is_active, true));
   if (status === 'inactive') conditions.push(eq(tables.accounts.is_active, false));
+  // The text is trimmed, so spaces pasted around a name or phone never hide the customer. The email and phone are
+  // plain ASCII; the name may carry accents. Read among the customers the status filter keeps.
+  const match = await matchingIds(
+    anyDb,
+    {
+      from: tables.users,
+      id: tables.users.id,
+      text: [tables.users.fullname],
+      plain: [tables.accounts.email, tables.users.phone],
+      join: (query: any) => query.innerJoin(tables.accounts, eq(tables.users.id, tables.accounts.user_id)),
+      where: and(...conditions)
+    },
+    q
+  );
+  const searchCondition = matchCondition(tables.users.id, match);
+  if (searchCondition) conditions.push(searchCondition);
   if (has_bookings === 'yes') conditions.push(sql`${bookingCountSq.userId} IS NOT NULL`);
   if (has_bookings === 'no') conditions.push(sql`${bookingCountSq.userId} IS NULL`);
   const whereCondition = conditions.length > 0 ? and(...conditions) : undefined;
@@ -56,6 +67,8 @@ export async function getUsersImpl(
   };
   const sortColumn = USER_SORTS[String(sort || '')] || tables.users.created_at;
   const sortOrder = dir === 'asc' ? asc(sortColumn) : desc(sortColumn);
+  // The default order (newest account first) puts customers holding the search text as typed first
+  const rankOrder = sortColumn === tables.users.created_at && dir !== 'asc' ? idsRankOrder(tables.users.id, match) : [];
   const itemsQuery = anyDb
     .select({
       user: tables.users,
@@ -72,7 +85,7 @@ export async function getUsersImpl(
     .leftJoin(bookingCountSq, eq(tables.users.id, bookingCountSq.userId))
     .where(whereCondition)
     .groupBy(tables.users.id)
-    .orderBy(sortOrder, desc(tables.users.created_at), desc(tables.users.id))
+    .orderBy(...rankOrder, sortOrder, desc(tables.users.created_at), desc(tables.users.id))
     .limit(pageSize)
     .offset(skip);
   const items = await itemsQuery;

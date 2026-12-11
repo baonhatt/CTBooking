@@ -38,6 +38,7 @@ import {
   ADMIN_COL_ACTIONS
 } from '@/components/admin/common/adminTokens';
 import { roleDisplayName, permissionLabel, roleLevelLabel, TOTAL_APPLICABLE_PERMISSIONS } from './roleConstants';
+import { fold_search_text } from '@/lib/search-text';
 
 // The roles list. There are only a few roles, so all of them are read at once (pageSize 100) and searched, filtered
 // and sorted here: the search then also finds a default role by its Vietnamese name ("Quản lý rạp" = manager),
@@ -84,24 +85,13 @@ const SORT_FIRST_DIR: Record<string, SortDir> = {
   createdAt: 'desc'
 };
 
-/** Lower case without Vietnamese accents, so "quan ly" finds "Quản lý rạp" */
-function plain_text(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim();
-}
-
 /** The Vietnamese name, the stored name and the description of a role, for the search */
 function role_search_text(role: Role): string {
-  return plain_text(`${roleDisplayName(role.name)} ${role.name} ${role.description || ''}`);
+  return fold_search_text(`${roleDisplayName(role.name)} ${role.name} ${role.description || ''}`);
 }
 
 function sort_value(role: Role, column: string): string | number {
-  if (column === 'name') return plain_text(roleDisplayName(role.name));
+  if (column === 'name') return fold_search_text(roleDisplayName(role.name));
   if (column === 'staffCount') return role.staffCount || 0;
   if (column === 'permissionCount') return role.permissionCount || 0;
   return role.createdAt || '';
@@ -109,7 +99,7 @@ function sort_value(role: Role, column: string): string | number {
 
 /** The roles that match the filters, in the order of the clicked column (the server order when none) */
 function filter_roles(roles: Role[], filters: typeof ROLE_FILTER_DEFAULTS): Role[] {
-  const words = plain_text(filters.q).split(/\s+/).filter(Boolean);
+  const words = fold_search_text(filters.q).split(/\s+/).filter(Boolean);
   const matching = roles.filter((role) => {
     if (filters.type === 'system' && !role.isSystem) return false;
     if (filters.type === 'custom' && role.isSystem) return false;

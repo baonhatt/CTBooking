@@ -82,6 +82,9 @@ describe('deleted roles list', () => {
     expect(await found('kế toán')).toEqual([5]);
     expect(await found('  Kế Toán Trưởng ')).toEqual([5]);
     expect(await found('CŨ')).toEqual([2]);
+    // Without accents, in any case
+    expect(await found('ke toan truong')).toEqual([5]);
+    expect(await found('KE TOAN')).toEqual([5]);
   });
 });
 

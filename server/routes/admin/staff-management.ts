@@ -1,5 +1,5 @@
 import { eq, ne, and, or, isNull, isNotNull, desc, asc, count, sql, aliasedTable, inArray } from 'drizzle-orm';
-import { textSearchCondition } from '../../lib/text-search';
+import { idsRankOrder, matchCondition, matchingIds } from '../../lib/text-search';
 import bcrypt from 'bcryptjs';
 import { generateStrongPassword, hashPassword, invalidateStaffPermissionCache } from '../../lib/staff-auth';
 import { canManageStaffTarget, type StaffScope } from '../../lib/branch-guard';
@@ -92,7 +92,6 @@ export async function listStaffImpl(
       updatedAt: staffs.updatedAt
     })
     .from(staffs)
-    .orderBy(sortOrder, desc(staffs.createdAt), desc(staffs.id))
     .limit(pageSize)
     .offset(offset);
   const conditions = [];
@@ -104,13 +103,6 @@ export async function listStaffImpl(
     conditions.push(isNull(staffs.deletedAt));
   } else {
     conditions.push(and(eq(staffs.isActive, true), isNull(staffs.deletedAt)));
-  }
-
-  // The helper builds with or(), which puts the group in brackets. A bare "a OR b" inside and() let a match on email
-  // skip the branch and super-admin limits below.
-  const searchCondition = textSearchCondition([staffs.email, staffs.fullname, staffs.phone], q);
-  if (searchCondition) {
-    conditions.push(searchCondition);
   }
 
   if (roleId) {
@@ -139,9 +131,21 @@ export async function listStaffImpl(
     );
   }
 
+  // The email and phone are plain ASCII; the name may carry accents. Read among the staff the other filters keep.
+  const match = await matchingIds(
+    db,
+    { from: staffs, id: staffs.id, text: [staffs.fullname], plain: [staffs.email, staffs.phone], where: and(...conditions) },
+    q
+  );
+  const searchCondition = matchCondition(staffs.id, match);
+  if (searchCondition) conditions.push(searchCondition);
+
   if (conditions.length > 0) {
     query = query.where(and(...conditions));
   }
+  // The default order (newest account first) puts staff matching the search text as typed first
+  const rankOrder = sortColumn === staffs.createdAt && dir !== 'asc' ? idsRankOrder(staffs.id, match) : [];
+  query = query.orderBy(...rankOrder, sortOrder, desc(staffs.createdAt), desc(staffs.id));
 
   const staffList = await query;
 
@@ -863,10 +867,6 @@ export async function listDeletedStaffImpl(
   const search = String(options.search || '').trim();
 
   const conditions = [];
-  const searchCondition = textSearchCondition([staffs.fullname, staffs.email, staffs.phone], search);
-  if (searchCondition) {
-    conditions.push(searchCondition);
-  }
   conditions.push(isNotNull(staffs.deletedAt));
   if (options.branchId) {
     conditions.push(
@@ -886,6 +886,13 @@ export async function listDeletedStaffImpl(
       )
     );
   }
+  const match = await matchingIds(
+    db,
+    { from: staffs, id: staffs.id, text: [staffs.fullname], plain: [staffs.email, staffs.phone], where: and(...conditions) },
+    search
+  );
+  const searchCondition = matchCondition(staffs.id, match);
+  if (searchCondition) conditions.push(searchCondition);
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
@@ -907,6 +914,8 @@ export async function listDeletedStaffImpl(
     .limit(pageSize)
     .offset((page - 1) * pageSize)
     .orderBy(
+      // The default order (latest deleted first) puts staff matching the text as typed first
+      ...(sort !== 'name' && dir !== 'asc' ? idsRankOrder(staffs.id, match) : []),
       sort === 'name'
         ? dir === 'asc' ? asc(staffs.fullname) : desc(staffs.fullname)
         : dir === 'asc' ? asc(staffs.deletedAt) : desc(staffs.deletedAt),

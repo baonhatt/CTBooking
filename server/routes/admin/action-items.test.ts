@@ -432,6 +432,16 @@ describe('search in "Việc cần xử lý"', () => {
     expect(await orderIds('100,000')).toEqual([12]);
   });
 
+  it('orders: a name found with or without accents, in any case; "120.000 đ" is still an amount', async () => {
+    insertRows(raw, 'bookings', [
+      { id: 3, branch_id: 1, payment_status: 'expired', total_price: 90000, pay_txt_code: 'CS000000000003', name: 'Trần Thị Hồng', phone: '0905555666', email: 'hong@example.com' }
+    ]);
+    insertRows(raw, 'payments', [moneyRow(13, 3)]);
+    expect(await orderIds('tran thi hong')).toEqual([13]);
+    expect(await orderIds('TRẦN THỊ')).toEqual([13]);
+    expect(await orderIds('120.000 đ')).toEqual([11]);
+  });
+
   it('orders: the total counts only the rows found', async () => {
     const result = await listOrderIssuesImpl(db, tables, { status: 'open', q: 'lan' }, null);
     expect(result.total).toBe(1);
@@ -453,6 +463,8 @@ describe('search in "Việc cần xử lý"', () => {
     expect(await found('120k')).toEqual([31]);
     expect(await found('120000')).toEqual([31]);
     expect(await found('chuyen')).toEqual([31]);
+    // The transfer text typed with accents still finds the one written without
+    expect(await found('CHUYỂN TIỀN')).toEqual([31]);
   });
 });
 

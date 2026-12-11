@@ -35,6 +35,9 @@ const FORBIDDEN_TEXT = [
   'branch_ids_parsed'
 ];
 
+/** Files that may use a forbidden text for another purpose: the search passes its id list as one JSON value */
+const ALLOWED_TEXT_IN_FILE: Record<string, string[]> = { [join('server', 'lib', 'text-search.ts')]: ['json_each('] };
+
 /** A ticket package's combo (bookings.combo, the order snapshot, stays allowed). */
 const PACKAGE_COMBO = /\b(ticket_packages|pkg|pkgs|ticketPackage|packages)\.combo\b/;
 
@@ -101,9 +104,10 @@ describe('no code reads the old model', () => {
     const hits: string[] = [];
     for (const file of files) {
       const lines = readFileSync(file, 'utf-8').split(/\r?\n/);
+      const allowed = ALLOWED_TEXT_IN_FILE[relative(ROOT, file)] || [];
       lines.forEach((line, index) => {
         for (const text of FORBIDDEN_TEXT) {
-          if (line.includes(text)) hits.push(`${relative(ROOT, file).split(sep).join('/')}:${index + 1}: ${text}`);
+          if (line.includes(text) && !allowed.includes(text)) hits.push(`${relative(ROOT, file).split(sep).join('/')}:${index + 1}: ${text}`);
         }
         if (PACKAGE_COMBO.test(line)) hits.push(`${relative(ROOT, file).split(sep).join('/')}:${index + 1}: package .combo`);
       });

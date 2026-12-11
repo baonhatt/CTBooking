@@ -1,5 +1,5 @@
 import { eq, desc, asc, count, and, sql, isNull, isNotNull, gte, inArray } from 'drizzle-orm';
-import { textSearchCondition } from '../../lib/text-search';
+import { idsRankOrder, matchCondition, matchingIds, type SearchMatch } from '../../lib/text-search';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
@@ -137,15 +137,26 @@ export async function listBranchesImpl(
   if (onlyOpen || args.open === 'open') whereCondition = and(whereCondition, eq(tables.branches.is_open, true));
   if (args.open === 'closed' && !onlyOpen) whereCondition = and(whereCondition, eq(tables.branches.is_open, false));
 
-  const searchCondition = textSearchCondition([tables.branches.name, tables.branches.code, tables.branches.address], q);
-  if (searchCondition) {
-    whereCondition = whereCondition ? and(whereCondition, searchCondition) : searchCondition;
-  }
+  // The code is plain ASCII; the name and address may carry accents. Read among the branches the filters keep.
+  const match = await matchingIds(
+    anyDb,
+    {
+      from: tables.branches,
+      id: tables.branches.id,
+      text: [tables.branches.name, tables.branches.address],
+      plain: [tables.branches.code],
+      where: whereCondition
+    },
+    q
+  );
+  const searchCondition = matchCondition(tables.branches.id, match);
+  if (searchCondition) whereCondition = and(whereCondition, searchCondition);
 
   // A click on a column title sorts by it; ties (and no click) keep the default branch first, then the oldest
   const BRANCH_SORTS: Record<string, any> = { name: tables.branches.name, code: tables.branches.code };
   const sortColumn = BRANCH_SORTS[String(sort || '')];
-  const sortOrder = sortColumn ? [dir === 'desc' ? desc(sortColumn) : asc(sortColumn)] : [];
+  // No click: branches matching the search text as typed come first, like a web search
+  const sortOrder = sortColumn ? [dir === 'desc' ? desc(sortColumn) : asc(sortColumn)] : idsRankOrder(tables.branches.id, match);
 
   const [totalResArray, branchList] = await Promise.all([
     anyDb.select({ count: count() }).from(tables.branches).where(whereCondition),
@@ -870,6 +881,12 @@ function deletedBranchOrder(branches: any, sort: string | undefined, dir: string
   return dir === 'asc' ? asc(column) : desc(column);
 }
 
+/** The default order (latest deleted first) puts branches matching the search text as typed first */
+function deletedBranchRank(branches: any, sort: string | undefined, dir: string | undefined, match: SearchMatch | undefined) {
+  const isDefaultOrder = sort !== 'name' && sort !== 'code' && dir !== 'asc';
+  return isDefaultOrder ? idsRankOrder(branches.id, match) : [];
+}
+
 export async function listDeletedBranchesImpl(
   anyDb: any,
   tables: { branches: any; staffs: any },
@@ -888,15 +905,18 @@ export async function listDeletedBranchesImpl(
   const restrictToBranchIds = options.restrictToBranchIds ?? null;
 
   const conditions = [];
-  // The page says "Tên, mã hoặc địa chỉ": all three are searched, in any case
-  const searchCondition = textSearchCondition([branches.name, branches.code, branches.address], options.search);
-  if (searchCondition) {
-    conditions.push(searchCondition);
-  }
   conditions.push(isNotNull(branches.deleted_at));
   if (restrictToBranchIds) {
     conditions.push(restrictToBranchIds.length ? inArray(branches.id, restrictToBranchIds) : sql`1 = 0`);
   }
+  // The page says "Tên, mã hoặc địa chỉ": all three are searched, in any case and with or without accents
+  const match = await matchingIds(
+    anyDb,
+    { from: branches, id: branches.id, text: [branches.name, branches.address], plain: [branches.code], where: and(...conditions) },
+    options.search
+  );
+  const searchCondition = matchCondition(branches.id, match);
+  if (searchCondition) conditions.push(searchCondition);
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
@@ -917,7 +937,11 @@ export async function listDeletedBranchesImpl(
     .where(whereClause)
     .limit(pageSize)
     .offset((page - 1) * pageSize)
-    .orderBy(deletedBranchOrder(branches, sort, dir), desc(branches.id));
+    .orderBy(
+      ...deletedBranchRank(branches, sort, dir, match),
+      deletedBranchOrder(branches, sort, dir),
+      desc(branches.id)
+    );
 
   const [countResult] = await anyDb.select({ count: count() }).from(branches).where(whereClause);
 

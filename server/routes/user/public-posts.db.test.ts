@@ -9,6 +9,7 @@ import { listPublicPosts, getPublicPost } from './public-posts';
 const NOW = '2026-11-20T03:00:00.000Z';
 const tables = { posts: (schema as any).posts };
 let db: any;
+let made: any;
 
 function post(id: number, overrides: Record<string, unknown> = {}) {
   return {
@@ -26,7 +27,7 @@ function post(id: number, overrides: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
-  const made = makeSqliteDb(['posts', 'post_branches']);
+  made = makeSqliteDb(['posts', 'post_branches']);
   db = made.db;
   insertRows(made.raw, 'posts', [
     post(1, { all_branches: 1 }), // every branch
@@ -50,6 +51,19 @@ describe('public posts', () => {
     const result = await listPublicPosts(db, tables, { page: 1, pageSize: 10, q: 'Post 3' });
     expect(result.items).toEqual([]);
     expect(result.total).toBe(0);
+  });
+
+  it('the search ignores letter case and accents; titles written as typed come first', async () => {
+    insertRows(made.raw, 'posts', [
+      post(5, { all_branches: 1, title: 'Ưu đãi tháng 12' }),
+      post(6, { all_branches: 1, title: 'Uu dai cuoi tuan' })
+    ]);
+    const found = async (q: string) => (await listPublicPosts(db, tables, { page: 1, pageSize: 10, q })).items.map((item: any) => item.id);
+    // Newest first when the text has no accent
+    expect(await found('uu dai')).toEqual([6, 5]);
+    expect(await found(' ƯU ĐÃI ')).toEqual([5, 6]);
+    expect(await found('tháng 12')).toEqual([5]);
+    expect(await found('%')).toEqual([]);
   });
 
   it('the article of a post of no branch is not found; the others are', async () => {

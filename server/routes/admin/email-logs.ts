@@ -1,5 +1,5 @@
 import { eq, desc, and, or, sql, count, gte, lte, inArray } from 'drizzle-orm';
-import { textSearchCondition } from '../../lib/text-search';
+import { idsRankOrder, matchCondition, matchingIds } from '../../lib/text-search';
 import { clampPage } from '../../lib/paging';
 
 /**
@@ -76,16 +76,25 @@ export async function getEmailLogsImpl(
     if (query.from) whereConditions.push(gte(email_logs.created_at, query.from));
     if (query.to) whereConditions.push(lte(email_logs.created_at, query.to));
 
-    const logMatch = textSearchCondition([email_logs.recipient, email_logs.subject], query.search);
-    const codeMatch = textSearchCondition([bookings.booking_code, bookings.pay_txt_code], query.search);
-    if (logMatch && codeMatch) {
-      // The order code is matched in a sub-query, so the count below needs no join
-      const orderWithCode = sql`(SELECT ${bookings.id} FROM ${bookings} WHERE ${codeMatch})`;
-      whereConditions.push(or(logMatch, inArray(email_logs.booking_id, orderWithCode)));
-    }
-
     const scope = emailBranchScopeCondition(tables, query.restrictToBranchIds ?? null);
     if (scope) whereConditions.push(scope);
+
+    // The subject, the recipient, or the code of the order the email is about. The recipient and the codes are plain
+    // ASCII; the subject may carry accents. The order is joined only here, so the count below needs no join.
+    const match = await matchingIds(
+      anyDb,
+      {
+        from: email_logs,
+        id: email_logs.id,
+        text: [email_logs.subject],
+        plain: [email_logs.recipient, bookings.booking_code, bookings.pay_txt_code],
+        join: (rows: any) => rows.leftJoin(bookings, eq(bookings.id, email_logs.booking_id)),
+        where: and(...whereConditions)
+      },
+      query.search
+    );
+    const searchCondition = matchCondition(email_logs.id, match);
+    if (searchCondition) whereConditions.push(searchCondition);
 
     const whereClause = whereConditions.length > 0 ? and(...whereConditions) : undefined;
 
@@ -115,7 +124,8 @@ export async function getEmailLogsImpl(
       .from(email_logs)
       .leftJoin(bookings, eq(bookings.id, email_logs.booking_id))
       .where(whereClause)
-      .orderBy(desc(email_logs.created_at), desc(email_logs.id))
+      // Newest first; emails whose subject or recipient holds the search text as typed come before the others
+      .orderBy(...idsRankOrder(email_logs.id, match), desc(email_logs.created_at), desc(email_logs.id))
       .limit(limit)
       .offset(offset);
 

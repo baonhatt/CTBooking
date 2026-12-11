@@ -1,5 +1,5 @@
 import { eq, and, or, inArray, desc, asc, count, sql, isNull, isNotNull } from 'drizzle-orm';
-import { textSearchCondition } from '../../lib/text-search';
+import { matchCondition, matchingIds, plainSearchCondition } from '../../lib/text-search';
 import { readVoucherScope } from '../../lib/catalog-scope';
 import { voucherInvoicePackageIds } from '../user/vouchers';
 import { formatDateForDb } from '../../../server/lib/date-utils';
@@ -162,19 +162,27 @@ export async function listTransactionsImpl(
     const isNumber = /^\d+$/.test(searchText);
 
     // Staff search by email, phone, booking code, pay code or voucher. A number can also be the booking's own id,
-    // a phone number or part of a code, so those are all tried together.
-    const textMatches: any[] = [
-      textSearchCondition(
-        [
-          tables.bookings.email,
-          tables.bookings.phone,
-          tables.bookings.booking_code,
-          tables.bookings.pay_txt_code,
-          tables.bookings.voucher_code_snapshot
-        ],
-        searchText
-      )
+    // a phone number or part of a code, so those are all tried together. All plain ASCII columns: the text's accents
+    // are dropped and one LIKE runs; only a text too long for D1's LIKE goes through matchingIds. No ranking: a
+    // match is always as good as typed.
+    const searchColumns = [
+      tables.bookings.email,
+      tables.bookings.phone,
+      tables.bookings.booking_code,
+      tables.bookings.pay_txt_code,
+      tables.bookings.voucher_code_snapshot
     ];
+    const textMatch =
+      plainSearchCondition(searchColumns, searchText) ||
+      matchCondition(
+        tables.bookings.id,
+        await matchingIds(
+          anyDb,
+          { from: tables.bookings, id: tables.bookings.id, plain: searchColumns, where: and(...whereCondition) },
+          searchText
+        )
+      );
+    const textMatches: any[] = [textMatch];
     if (isNumber) textMatches.push(eq(tables.bookings.id, Number(searchText)));
     whereCondition.push(or(...textMatches));
   }

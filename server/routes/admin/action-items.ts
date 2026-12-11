@@ -8,7 +8,7 @@ import { formatDateForDb } from '../../lib/date-utils';
 import { vnTodayDate } from '../../lib/vn-time';
 import { chunk, clampPage, IN_QUERY_CHUNK } from '../../lib/paging';
 import { emailBranchScopeCondition } from './email-logs';
-import { normalizeSearchText } from '../../lib/text-search';
+import { foldSearchText } from '../../lib/text-search';
 
 /**
  * "Đơn cần xử lý": what staff must handle by hand, on one admin page with one red alert.
@@ -469,12 +469,11 @@ const toEmailRow = (issue: EmailIssue) => ({
 // LISTS AND COUNT
 // ============================================================
 
-/** The search text in lower case, trimmed ('' = no search). JS toLowerCase folds Vietnamese letters too */
-const searchTextOf = (q: unknown) => normalizeSearchText(q).toLowerCase();
+/** The search text without accents, in lower case, trimmed ('' = no search): "Nguyễn" and "NGUYEN" are one search */
+const searchTextOf = (q: unknown) => foldSearchText(q);
 
-/** Whether one of the texts holds the search (NFC on both sides, so accents typed either way match) */
-const anyTextHas = (search: string, texts: unknown[]) =>
-  texts.some((text) => String(text ?? '').normalize('NFC').toLowerCase().includes(search));
+/** Whether one of the texts holds the search, both sides folded the same way (no accents, lower case) */
+const anyTextHas = (search: string, texts: unknown[]) => texts.some((text) => foldSearchText(text).includes(search));
 
 /**
  * An order item matches by its transfer code (CS…), booking code, customer name, email or phone, bank reference, or an

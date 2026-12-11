@@ -1,5 +1,5 @@
 import { eq, desc, asc, and, inArray, sql, isNull, isNotNull, count } from 'drizzle-orm';
-import { textSearchCondition } from '../../lib/text-search';
+import { idsRankOrder, matchCondition, matchingIds } from '../../lib/text-search';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
@@ -408,11 +408,6 @@ export async function listDeletedMoviesImpl(
   const { page = 1, pageSize = 10, search = '', sort, dir, branch_id, restrictToBranchIds = null } = options;
 
   const conditions = [];
-  // Spaces around the search text never hide a movie
-  const searchCondition = textSearchCondition([movies.title], search);
-  if (searchCondition) {
-    conditions.push(searchCondition);
-  }
   if (branch_id) {
     conditions.push(sqlServesBranch('movie', branch_id));
   }
@@ -420,6 +415,10 @@ export async function listDeletedMoviesImpl(
     conditions.push(sqlInStaffBranches('movie', restrictToBranchIds));
   }
   conditions.push(isNotNull(movies.deleted_at));
+  // Spaces around the search text never hide a movie; read among the movies the other filters keep
+  const match = await matchingIds(anyDb, { from: movies, id: movies.id, text: [movies.title], where: and(...conditions) }, search);
+  const searchCondition = matchCondition(movies.id, match);
+  if (searchCondition) conditions.push(searchCondition);
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
@@ -441,6 +440,8 @@ export async function listDeletedMoviesImpl(
     .limit(pageSize)
     .offset((page - 1) * pageSize)
     .orderBy(
+      // The default order (latest deleted first) puts movies matching the text as typed first
+      ...(sort !== 'name' && dir !== 'asc' ? idsRankOrder(movies.id, match) : []),
       sort === 'name'
         ? dir === 'asc' ? asc(movies.title) : desc(movies.title)
         : dir === 'asc' ? asc(movies.deleted_at) : desc(movies.deleted_at)
@@ -527,12 +528,17 @@ export async function listAdminMoviesImpl(
   const restrictToBranchIds = options.restrictToBranchIds ?? null;
 
   const conditions: any[] = [isNull(movies.deleted_at)];
-  const searchCondition = textSearchCondition([movies.title, movies.description], q);
-  if (searchCondition) conditions.push(searchCondition);
   if (status === 'active') conditions.push(eq(movies.is_active, true));
   if (status === 'inactive') conditions.push(eq(movies.is_active, false));
   if (branch_id) conditions.push(sqlServesBranch('movie', branch_id));
   if (restrictToBranchIds) conditions.push(sqlInStaffBranches('movie', restrictToBranchIds));
+  const match = await matchingIds(
+    anyDb,
+    { from: movies, id: movies.id, text: [movies.title, movies.description], where: and(...conditions) },
+    q
+  );
+  const searchCondition = matchCondition(movies.id, match);
+  if (searchCondition) conditions.push(searchCondition);
   const whereClause = and(...conditions);
 
   const sortColumns: Record<string, any> = {
@@ -542,7 +548,12 @@ export async function listAdminMoviesImpl(
     updated_at: movies.updated_at
   };
   const sortColumn = sortColumns[sort] || movies.updated_at;
-  const order = dir === 'asc' ? asc(sortColumn) : desc(sortColumn);
+  // The default order (last updated first) puts movies matching the text as typed first, like a web search
+  const isDefaultOrder = sortColumn === movies.updated_at && dir === 'desc';
+  const order = [
+    ...(isDefaultOrder ? idsRankOrder(movies.id, match) : []),
+    dir === 'asc' ? asc(sortColumn) : desc(sortColumn)
+  ];
 
   const listColumns = {
     id: movies.id,
@@ -564,7 +575,7 @@ export async function listAdminMoviesImpl(
     .select(listColumns)
     .from(movies)
     .where(whereClause)
-    .orderBy(order, desc(movies.id))
+    .orderBy(...order, desc(movies.id))
     .limit(pageSize)
     .offset((page - 1) * pageSize);
 
@@ -592,7 +603,7 @@ async function listMoviesByPackageCount(
     movies: any;
     listColumns: Record<string, any>;
     whereClause: any;
-    order: any;
+    order: any[];
     page: number;
     pageSize: number;
     packages: 'none' | 'some';
@@ -600,7 +611,7 @@ async function listMoviesByPackageCount(
   }
 ) {
   const { movies, listColumns, whereClause, order, page, pageSize, packages, restrictToBranchIds } = args;
-  const rows = await anyDb.select(listColumns).from(movies).where(whereClause).orderBy(order, desc(movies.id));
+  const rows = await anyDb.select(listColumns).from(movies).where(whereClause).orderBy(...order, desc(movies.id));
 
   const links = rows.length > 0
     ? await anyDb.select({ movie_id: schema.movie_branches.movie_id, branch_id: schema.movie_branches.branch_id }).from(schema.movie_branches)

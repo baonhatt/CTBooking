@@ -1,5 +1,5 @@
 import { and, count, desc, eq, gte, inArray, like, lt, lte, or, sql } from 'drizzle-orm';
-import { textSearchCondition } from '../../lib/text-search';
+import { idsRankOrder, matchCondition, matchingIds, type SearchMatch } from '../../lib/text-search';
 import * as schema from '../../../shared/schema';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
@@ -144,17 +144,24 @@ export async function listUnmatchedTransfersImpl(
   const pageSize = Math.min(MAX_PAGE_SIZE, Math.max(1, Number(args.pageSize) || 20));
   const conditions: any[] = [unmatchedRows(payments), eq(payments.result, STATUS_RESULT[status])];
   const search = String(args.q || '').trim();
-  if (search) {
-    // Staff look for a phone number, a name or an amount the customer wrote ("120.000" and "120k" are 120000 đ)
-    const amount = parseMoneySearch(search);
-    const matches: any[] = [textSearchCondition([payments.content, payments.bank_ref], search)];
-    if (amount !== null) matches.push(eq(payments.amount, amount));
-    conditions.push(or(...matches));
-  }
   const moneyTime = moneyTimeCondition(payments, args.from, args.to);
   if (moneyTime) conditions.push(moneyTime);
   const scope = scopeCondition(payments, await staffAccountKeys(db, restrictToBranchIds));
   if (scope) conditions.push(scope);
+  let match: SearchMatch | undefined;
+  if (search) {
+    // Staff look for a phone number, a name or an amount the customer wrote ("120.000" and "120k" are 120000 đ).
+    // The transfer text may carry accents (a name the customer wrote); the bank reference is plain ASCII.
+    const amount = parseMoneySearch(search);
+    match = await matchingIds(
+      db,
+      { from: payments, id: payments.id, text: [payments.content], plain: [payments.bank_ref], where: and(...conditions) },
+      search
+    );
+    const matches: any[] = [matchCondition(payments.id, match)];
+    if (amount !== null) matches.push(eq(payments.amount, amount));
+    conditions.push(or(...matches));
+  }
   const where = and(...conditions);
   const [totalRow] = await db.select({ total: count() }).from(payments).where(where);
   const rows = await db
@@ -182,7 +189,8 @@ export async function listUnmatchedTransfersImpl(
     .from(payments)
     .leftJoin(tables.bookings, eq(payments.booking_id, tables.bookings.id))
     .where(where)
-    .orderBy(desc(payments.created_at))
+    // Newest first; transfers holding the search text as typed come before those matching only without accents
+    .orderBy(...idsRankOrder(payments.id, match), desc(payments.created_at))
     .limit(pageSize)
     .offset((page - 1) * pageSize);
   const items = rows.map(({ result, ...row }: any) => ({ ...row, status: RESULT_STATUS[result] || 'open' }));
@@ -371,9 +379,15 @@ async function branchNames(db: any, ids: number[]): Promise<Map<number, string>>
 }
 
 /** The words of a search, for the order's code, booking code, phone or name */
-function searchCondition(bookings: any, search: string) {
-  const digits = search.replace(/\D/g, '');
-  const conditions: any[] = [textSearchCondition([bookings.pay_txt_code, bookings.booking_code, bookings.name], search)];
+async function searchCondition(db: any, bookings: any, search: string, otherFilters: any) {
+  // At most 48 digits, so the LIKE pattern stays within D1's 50 bytes
+  const digits = search.replace(/\D/g, '').slice(0, 48);
+  const match = await matchingIds(
+    db,
+    { from: bookings, id: bookings.id, text: [bookings.name], plain: [bookings.pay_txt_code, bookings.booking_code], where: otherFilters },
+    search
+  );
+  const conditions: any[] = [matchCondition(bookings.id, match)];
   // Only the digits for the phone, so "0901 234 567" finds 0901234567
   if (digits.length >= SEARCH_MIN_LENGTH) conditions.push(like(bookings.phone, `%${digits}%`));
   return or(...conditions);
@@ -409,7 +423,7 @@ export async function suggestOrdersForTransferImpl(
   if (restrictToBranchIds !== null) {
     conditions.push(inArray(bookings.branch_id, restrictToBranchIds.length ? restrictToBranchIds : [-1]));
   }
-  if (searching) conditions.push(searchCondition(bookings, search));
+  if (searching) conditions.push(await searchCondition(db, bookings, search, and(...conditions)));
 
   const orders = await db
     .select({

@@ -1,5 +1,5 @@
 import { eq, and, desc, asc, count, isNull, isNotNull, sql, inArray } from 'drizzle-orm';
-import { textSearchCondition } from '../../lib/text-search';
+import { idsRankOrder, matchCondition, matchingIds } from '../../lib/text-search';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
 import { addRequiredPermissions } from '../../../shared/permission-rules';
@@ -108,19 +108,18 @@ export async function listRolesImpl(
     .from(roles);
   
   const conditions = [isNull(roles.deleted_at)];
-  const searchCondition = textSearchCondition([roles.name], q);
-  if (searchCondition) {
-    conditions.push(searchCondition);
-  }
-  
   if (isSystem !== undefined) {
     // Some drizzle tables use isSystem, some is_system, sql handles SQLite natively
     conditions.push(sql`is_system = ${isSystem ? 1 : 0}`);
   }
+  const match = await matchingIds(db, { from: roles, id: roles.id, text: [roles.name], where: and(...conditions) }, q);
+  const searchCondition = matchCondition(roles.id, match);
+  if (searchCondition) conditions.push(searchCondition);
 
   const roleList = await query
     .where(and(...conditions))
-    .orderBy(desc(roles.level))
+    // Roles matching the search text as typed first, like a web search
+    .orderBy(...idsRankOrder(roles.id, match), desc(roles.level))
     .limit(pageSize)
     .offset(offset);
 
@@ -159,12 +158,15 @@ export async function listDeletedRolesImpl(
   const search = String(options.search || '').trim();
 
   const conditions = [];
-  // The name or the description, as the search box says
-  const searchCondition = textSearchCondition([roles.name, roles.description], search);
-  if (searchCondition) {
-    conditions.push(searchCondition);
-  }
   conditions.push(isNotNull(roles.deleted_at));
+  // The name or the description, as the search box says
+  const match = await matchingIds(
+    db,
+    { from: roles, id: roles.id, text: [roles.name, roles.description], where: and(...conditions) },
+    search
+  );
+  const searchCondition = matchCondition(roles.id, match);
+  if (searchCondition) conditions.push(searchCondition);
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
@@ -184,6 +186,8 @@ export async function listDeletedRolesImpl(
     .limit(pageSize)
     .offset((page - 1) * pageSize)
     .orderBy(
+      // The default order (latest deleted first) puts roles matching the text as typed first
+      ...(sort !== 'name' && dir !== 'asc' ? idsRankOrder(roles.id, match) : []),
       sort === 'name'
         ? dir === 'asc' ? asc(roles.name) : desc(roles.name)
         : dir === 'asc' ? asc(roles.deleted_at) : desc(roles.deleted_at)

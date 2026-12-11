@@ -79,6 +79,21 @@ describe('branch list filters', () => {
     expect(ids(await list({ includeInactive: true, q: 'đn' }))).toEqual([3]);
     expect(ids(await list({ includeInactive: true, q: '%' }))).toEqual([]);
   });
+
+  it('finds names and addresses typed without accents', async () => {
+    expect(ids(await list({ includeInactive: true, q: 'cau giay' }))).toEqual([2]);
+    expect(ids(await list({ includeInactive: true, q: 'HAI CHAU' }))).toEqual([3]);
+    expect(ids(await list({ includeInactive: true, q: 'dn' }))).toEqual([3]);
+    expect(ids(await list({ includeInactive: true, q: 'xuan thuy' }))).toEqual([2]);
+  });
+
+  it('without a clicked column, branches holding the text as typed come first', async () => {
+    insertRows(raw, 'branches', [branch(7, { name: 'Van Phuc', code: 'VP' })]);
+    expect(ids(await list({ includeInactive: true, q: 'van' }))).toEqual([1, 7]);
+    expect(ids(await list({ includeInactive: true, q: 'Vạn' }))).toEqual([1, 7]);
+    expect(ids(await list({ includeInactive: true, q: 'VAN' }))).toEqual([7, 1]);
+    expect(ids(await list({ includeInactive: true, q: 'VAN', sort: 'code', dir: 'asc' }))).toEqual([1, 7]);
+  });
 });
 
 describe('deleted branch list', () => {
@@ -90,6 +105,9 @@ describe('deleted branch list', () => {
     expect(ids(await deleted({ search: 'ngân' }))).toEqual([6]);
     expect(ids(await deleted({ search: 'thủ' }))).toEqual([6]);
     expect((await deleted({ search: 'td' })).total).toBe(1);
+    expect(ids(await deleted({ search: 'vo van ngan' }))).toEqual([6]);
+    expect(ids(await deleted({ search: 'NGUYEN THI' }))).toEqual([5]);
+    expect(ids(await deleted({ search: 'da xoa' }))).toEqual([6, 5]);
   });
 
   it('newest deletion first by default; name and code sort when clicked', async () => {

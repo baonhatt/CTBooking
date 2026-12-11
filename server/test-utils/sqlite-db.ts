@@ -26,6 +26,26 @@ function createTableSql(table: any, withUnique: boolean): string {
   return 'CREATE TABLE "' + config.name + '" (' + parts.join(', ') + ')';
 }
 
+/** D1 refuses a LIKE or GLOB pattern over 50 bytes (SQLITE_LIMIT_LIKE_PATTERN_LENGTH) */
+const D1_MAX_LIKE_PATTERN_BYTES = 50;
+
+/**
+ * Throws like D1 when a value bound right after LIKE or GLOB is over D1's pattern limit, which node:sqlite does not
+ * have, so a test fails where the real database would. Quoted texts in the SQL are skipped while counting the "?".
+ */
+function checkPatternLengths(sqlText: string, params: any[]) {
+  let paramIndex = 0;
+  for (const token of sqlText.matchAll(/'(?:[^']|'')*'|\?/g)) {
+    if (token[0] !== '?') continue;
+    const value = params[paramIndex];
+    paramIndex += 1;
+    const isPattern = /\b(LIKE|GLOB)\s*$/i.test(sqlText.slice(0, token.index));
+    if (isPattern && typeof value === 'string' && Buffer.byteLength(value) > D1_MAX_LIKE_PATTERN_BYTES) {
+      throw new Error('LIKE or GLOB pattern too complex (' + Buffer.byteLength(value) + ' bytes): ' + value);
+    }
+  }
+}
+
 /**
  * Makes a database with the given schema tables created and returns the drizzle handle and the raw database.
  * withoutUnique names tables created without their unique rules, for a test that needs rows the real database would
@@ -39,6 +59,7 @@ export function makeSqliteDb(tableNames: string[], options: { withoutUnique?: st
   }
 
   const runOne = (sqlText: string, params: any[], method: string) => {
+    checkPatternLengths(sqlText, params);
     const statement = raw.prepare(sqlText);
     if (method === 'run') {
       statement.run(...params);

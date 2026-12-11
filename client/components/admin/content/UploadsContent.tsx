@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
+import { text_matches } from '@/lib/search-text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
@@ -553,13 +554,7 @@ export default function UploadsContent() {
     return true;
   };
   const matches_search = (media: any) => {
-    if (!searchQuery.trim()) return true;
-    const search_text = searchQuery.toLowerCase();
-    return (
-      media_display_name(media).toLowerCase().includes(search_text) ||
-      (media.url || '').toLowerCase().includes(search_text) ||
-      (media.section || '').toLowerCase().includes(search_text)
-    );
+    return text_matches(searchQuery, media_display_name(media), media.url, media.section);
   };
   // A file shown at every branch is shown at the chosen branch too
   const matches_branch = (media: any) => {

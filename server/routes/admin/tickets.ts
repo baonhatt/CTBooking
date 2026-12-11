@@ -1,5 +1,5 @@
 import { eq, desc, asc, count, countDistinct, inArray, and, sql, isNull, isNotNull } from 'drizzle-orm';
-import { textSearchCondition } from '../../lib/text-search';
+import { idsRankOrder, matchCondition, matchingIds } from '../../lib/text-search';
 import * as schema from '../../../shared/schema';
 import { formatDateForDb } from '../../lib/date-utils';
 
@@ -227,14 +227,6 @@ export async function listTicketPackagesImpl(
     whereCondition = whereCondition ? and(whereCondition, vrCond) : vrCond;
   }
 
-  // "Tên hoặc mã gói": the code too, so staff find a package by the code printed on an order
-  const searchCondition = textSearchCondition(
-    [tables.ticket_packages.name, tables.ticket_packages.code, tables.ticket_packages.description, tables.ticket_packages.type],
-    q
-  );
-  if (searchCondition) {
-    whereCondition = whereCondition ? and(whereCondition, searchCondition) : searchCondition;
-  }
   if (branch_id) {
     const branchFilter = sqlServesBranch('package', branch_id);
     whereCondition = whereCondition ? and(whereCondition, branchFilter) : branchFilter;
@@ -249,8 +241,25 @@ export async function listTicketPackagesImpl(
   if (member_only) {
     whereCondition = and(whereCondition, eq(tables.ticket_packages.is_member_only, true));
   }
-  // No sort chosen: the order customers see the packages in (catalog-scope packagesAtBranch)
+  // "Tên hoặc mã gói": the code too, so staff find a package by the code printed on an order. Codes and the type are
+  // plain ASCII; the name and description may carry accents. Read among the packages the other filters keep.
+  const match = await matchingIds(
+    anyDb,
+    {
+      from: tables.ticket_packages,
+      id: tables.ticket_packages.id,
+      text: [tables.ticket_packages.name, tables.ticket_packages.description],
+      plain: [tables.ticket_packages.code, tables.ticket_packages.type],
+      where: whereCondition
+    },
+    q
+  );
+  const searchCondition = matchCondition(tables.ticket_packages.id, match);
+  if (searchCondition) whereCondition = and(whereCondition, searchCondition);
+  // No sort chosen: the order customers see the packages in (catalog-scope packagesAtBranch), packages matching the
+  // search text as typed first
   let orderByClause = [
+    ...idsRankOrder(tables.ticket_packages.id, match),
     asc(tables.ticket_packages.display_order),
     asc(tables.ticket_packages.price),
     asc(tables.ticket_packages.id)
@@ -844,11 +853,6 @@ export async function listDeletedTicketPackagesImpl(
   const { page = 1, pageSize = 10, search = '', sort, dir, branch_id, restrictToBranchIds = null } = options;
 
   const conditions = [];
-  // "Tên hoặc mã gói", spaces around the text ignored
-  const searchCondition = textSearchCondition([ticket_packages.name, ticket_packages.code], search);
-  if (searchCondition) {
-    conditions.push(searchCondition);
-  }
   if (branch_id) {
     conditions.push(sqlServesBranch('package', branch_id));
   }
@@ -856,6 +860,14 @@ export async function listDeletedTicketPackagesImpl(
     conditions.push(sqlInStaffBranches('package', restrictToBranchIds));
   }
   conditions.push(isNotNull(ticket_packages.deleted_at));
+  // "Tên hoặc mã gói", spaces around the text ignored, among the packages the other filters keep
+  const match = await matchingIds(
+    anyDb,
+    { from: ticket_packages, id: ticket_packages.id, text: [ticket_packages.name], plain: [ticket_packages.code], where: and(...conditions) },
+    search
+  );
+  const searchCondition = matchCondition(ticket_packages.id, match);
+  if (searchCondition) conditions.push(searchCondition);
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
@@ -878,6 +890,8 @@ export async function listDeletedTicketPackagesImpl(
     .limit(pageSize)
     .offset((page - 1) * pageSize)
     .orderBy(
+      // The default order (latest deleted first) puts packages matching the text as typed first
+      ...(sort !== 'name' && dir !== 'asc' ? idsRankOrder(ticket_packages.id, match) : []),
       sort === 'name'
         ? dir === 'asc' ? asc(ticket_packages.name) : desc(ticket_packages.name)
         : dir === 'asc' ? asc(ticket_packages.deleted_at) : desc(ticket_packages.deleted_at)

@@ -1,5 +1,5 @@
 import { eq, desc, asc, count, and, isNull, isNotNull, sql, sum, inArray } from 'drizzle-orm';
-import { textSearchCondition } from '../../lib/text-search';
+import { idsRankOrder, matchCondition, matchingIds } from '../../lib/text-search';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
@@ -205,11 +205,6 @@ export async function listVouchersImpl(
   const conditions = [] as any[];
   conditions.push(isNull(tables.vouchers.deleted_at));
 
-  const searchCondition = textSearchCondition([tables.vouchers.code, tables.vouchers.name, tables.vouchers.description], q);
-  if (searchCondition) {
-    conditions.push(searchCondition);
-  }
-
   if (scope && scope !== 'all') {
     conditions.push(eq(tables.vouchers.scope, scope));
   }
@@ -249,13 +244,32 @@ export async function listVouchersImpl(
     }
   }
 
+  // The code is plain ASCII; the name and description may carry accents. Read among the vouchers the filters keep.
+  const match = await matchingIds(
+    anyDb,
+    {
+      from: tables.vouchers,
+      id: tables.vouchers.id,
+      text: [tables.vouchers.name, tables.vouchers.description],
+      plain: [tables.vouchers.code],
+      where: and(...conditions)
+    },
+    q
+  );
+  const searchCondition = matchCondition(tables.vouchers.id, match);
+  if (searchCondition) conditions.push(searchCondition);
+
   const whereCondition = conditions.length > 0 ? and(...conditions) : undefined;
 
   const [totalRes] = await anyDb.select({ count: count() }).from(tables.vouchers).where(whereCondition);
   const total = totalRes?.count || 0;
   const rawItems = await anyDb.query.vouchers.findMany({
     where: whereCondition,
-    orderBy: buildVoucherOrderBy(tables.vouchers, sort_by, sort_dir),
+    // The default order (newest first) puts vouchers matching the search text as typed first
+    orderBy: [
+      ...(sort_by && VOUCHER_SORT_COLUMNS[sort_by] ? [] : idsRankOrder(tables.vouchers.id, match)),
+      ...buildVoucherOrderBy(tables.vouchers, sort_by, sort_dir)
+    ],
     limit: pageSize,
     offset: (page - 1) * pageSize
   });
@@ -336,10 +350,6 @@ export async function listDeletedVouchersImpl(
   const { page = 1, pageSize = 10, scope, is_active, branch_id, restrictToBranchIds = null } = options;
   const search = String(options.search || '').trim();
   const conditions = [] as any[];
-  const searchCondition = textSearchCondition([vouchers.code, vouchers.name], search);
-  if (searchCondition) {
-    conditions.push(searchCondition);
-  }
   if (scope && scope !== 'all') {
     conditions.push(eq(vouchers.scope, scope));
   }
@@ -359,13 +369,20 @@ export async function listDeletedVouchersImpl(
       conditions.push(sqlInStaffBranches('voucher', restrictToBranchIds));
     }
   }
+  const match = await matchingIds(
+    anyDb,
+    { from: vouchers, id: vouchers.id, text: [vouchers.name], plain: [vouchers.code], where: and(...conditions) },
+    search
+  );
+  const searchCondition = matchCondition(vouchers.id, match);
+  if (searchCondition) conditions.push(searchCondition);
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
   const itemsRaw = await anyDb.query.vouchers.findMany({
     where: whereClause,
     // Only the name of the staff member who deleted it (never the whole staff record)
     with: { deleted_by_staff: { columns: { fullname: true } } },
-    orderBy: [desc(vouchers.deleted_at)],
+    orderBy: [...idsRankOrder(vouchers.id, match), desc(vouchers.deleted_at)],
     limit: pageSize,
     offset: (page - 1) * pageSize
   });

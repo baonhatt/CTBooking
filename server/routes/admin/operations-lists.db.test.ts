@@ -184,6 +184,22 @@ describe('ticket package list: search, status, movie and order', () => {
     expect(ids(await list({ q: '%' }))).toEqual([]);
   });
 
+  it('finds names without accents or in mixed case, and part of a code; names as typed first by default', async () => {
+    insertRows(raw, 'ticket_packages', [
+      ticketPackage(6, { name: 'VÉ XEM PHIM 1 NGƯỜI', code: '6X310', description: null, display_order: 4 }),
+      ticketPackage(7, { name: 'Vé 1 nguoi', code: 'NG1', description: null, display_order: 0 })
+    ]);
+    expect(ids(await list({ q: '6x31' }))).toEqual([6]);
+    expect(ids(await list({ q: 've thuong' }))).toEqual([1]);
+    // No accent typed: the default order (display order) stays
+    expect(ids(await list({ q: 'nguoi' }))).toEqual([7, 6]);
+    // Accents typed: the name written that way comes first, the other still matches
+    expect(ids(await list({ q: 'người' }))).toEqual([6, 7]);
+    expect(ids(await list({ q: 'NgƯời' }))).toEqual([6, 7]);
+    // A clicked column keeps its own order
+    expect(ids(await list({ q: 'người', sort: 'display_order', dir: 'asc' }))).toEqual([7, 6]);
+  });
+
   it('status: active, inactive and all; includeInactive still works without a status', async () => {
     expect(ids(await list({ status: 'inactive' }))).toEqual([4]);
     expect(ids(await list({ status: 'active' }))).not.toContain(4);
@@ -319,6 +335,12 @@ describe('post list: branch, featured, sort and search', () => {
     expect(ids(await list({ q: '  ƯU ĐÃI ' }))).toEqual([2]);
     expect(ids(await list({ q: 'RẠP MỚI' }))).toEqual([1]);
     expect(ids(await list({ q: '_' }))).toEqual([]);
+  });
+
+  it('finds a Vietnamese title or summary typed without accents', async () => {
+    expect(ids(await list({ q: 'uu dai' }))).toEqual([2]);
+    expect(ids(await list({ q: 'RAP MOI' }))).toEqual([1]);
+    expect(ids(await list({ q: ' lich  nghi ' }))).toEqual([3]);
   });
 });
 

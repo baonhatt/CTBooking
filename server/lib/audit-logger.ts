@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { eq, and, gte, lte, desc, count, or, inArray, notInArray, sql } from 'drizzle-orm';
 import { clampPage } from './paging';
-import { textSearchCondition } from './text-search';
+import { idsRankOrder, matchCondition, matchingIds, type SearchMatch } from './text-search';
 
 // ==================== WHERE THE REQUEST CAME FROM ====================
 
@@ -214,8 +214,11 @@ function auditScopeCondition(tables: any, scope: AuditLogScope) {
   return or(colleagueLines, ownLines);
 }
 
-/** Every filter and the caller limit in one condition (undefined = none). Shared by the list and the export. */
-function auditLogsWhere(tables: any, params: AuditLogFilters) {
+/**
+ * Every filter and the caller limit in one condition (undefined = none), and the search's match for the ranking.
+ * Shared by the list and the export.
+ */
+async function auditLogsWhere(db: any, tables: any, params: AuditLogFilters): Promise<{ where: any; match?: SearchMatch }> {
   const { auditLogs, staff_branches } = tables;
   const { module, action, staffId, branchId, from, to, restrictToBranchIds } = params;
 
@@ -235,16 +238,25 @@ function auditLogsWhere(tables: any, params: AuditLogFilters) {
   // Date range filtering
   if (from) conditions.push(gte(auditLogs.createdAt, from));
   if (to) conditions.push(lte(auditLogs.createdAt, to));
-  // Search across multiple fields
-  // The helper trims, so spaces typed around the words never stop a match
-  const searchCondition = textSearchCondition(
-    [auditLogs.staffEmail, auditLogs.staffFullname, auditLogs.action, auditLogs.oldValues, auditLogs.description],
-    params.search
-  );
-  if (searchCondition) conditions.push(searchCondition);
   const scope = auditScopeCondition(tables, params);
   if (scope) conditions.push(scope);
-  return conditions.length > 0 ? and(...conditions) : undefined;
+  // Search across several fields, trimmed, among the lines the filters above keep. The email and the action are plain
+  // ASCII; the name, the saved values (JSON with record names) and the description may carry accents. Only these
+  // columns are read in the search step (not new_values).
+  const match = await matchingIds(
+    db,
+    {
+      from: auditLogs,
+      id: auditLogs.id,
+      text: [auditLogs.staffFullname, auditLogs.oldValues, auditLogs.description],
+      plain: [auditLogs.staffEmail, auditLogs.action],
+      where: and(...conditions)
+    },
+    params.search
+  );
+  const searchCondition = matchCondition(auditLogs.id, match);
+  if (searchCondition) conditions.push(searchCondition);
+  return { where: conditions.length > 0 ? and(...conditions) : undefined, match };
 }
 
 // ==================== LIST ====================
@@ -263,7 +275,7 @@ export async function getAuditLogsImpl(db: any, tables: any, params: AuditLogFil
   // The page size is capped at 100 and a bad page number becomes 1
   const { page, pageSize } = clampPage(params.page, params.pageSize);
   const offset = (page - 1) * pageSize;
-  const whereClause = auditLogsWhere(tables, params);
+  const { where: whereClause, match } = await auditLogsWhere(db, tables, params);
 
   // The saved values are read to name the record, but not sent: the detail route gives them for one line
   const rows = await db
@@ -284,7 +296,8 @@ export async function getAuditLogsImpl(db: any, tables: any, params: AuditLogFil
     })
     .from(auditLogs)
     .where(whereClause)
-    .orderBy(desc(auditLogs.createdAt))
+    // Newest first; lines holding the search text as typed come before those matching only without accents
+    .orderBy(...idsRankOrder(auditLogs.id, match), desc(auditLogs.createdAt))
     .limit(pageSize)
     .offset(offset);
 
@@ -340,7 +353,7 @@ function auditNoteText(row: { description?: string | null; oldValues?: string | 
  */
 export async function exportAuditLogsImpl(db: any, tables: any, params: AuditLogFilters, maxRows: number = AUDIT_EXPORT_MAX_ROWS) {
   const { auditLogs, bookings, payments } = tables;
-  const whereClause = auditLogsWhere(tables, params);
+  const { where: whereClause } = await auditLogsWhere(db, tables, params);
   const [totalResult] = await db.select({ count: count() }).from(auditLogs).where(whereClause);
   const total = Number(totalResult?.count || 0);
   const wanted = Math.min(total, maxRows);

@@ -56,6 +56,11 @@ describe('logAuditAction description', () => {
     // Spaces typed around the words are left out
     const trimmed: any = await getAuditLogsImpl(db, tables, { page: 1, pageSize: 20, search: '  Super Admin  ' });
     expect(trimmed.total).toBe(1);
+    // Without accents, in any case
+    const plain: any = await getAuditLogsImpl(db, tables, { page: 1, pageSize: 20, search: 'GO QUYEN' });
+    expect(plain.items.map((line: any) => line.entityType)).toEqual(['staff']);
+    expect(plain.total).toBe(1);
+    expect((await getAuditLogsImpl(db, tables, { page: 1, pageSize: 20, search: 'doi ten' }) as any).total).toBe(1);
   });
 });
 
