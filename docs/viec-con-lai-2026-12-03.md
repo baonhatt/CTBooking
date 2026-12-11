@@ -167,6 +167,28 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Preview: backend `ddb77f6c`, admin `49857660`. Live: backend `681d12cc`, admin `87db5a07`, web `f031a82a`; `main` / `preview` = `0374bb6d`.
 - Quay lại: backend live `e9bdb1ac`, admin live `8267ee75`, web live `92109d56`.
 
+**Lên preview và live, 11/12 khuya (user: "key search … làm xong lên preview và live", "xong đẩy hết lên preview và live"):** `7c6d1068`, `aaf6a1c4`, `4339438f`; không migration, không ghi DB.
+- Ô tìm kiếm chỉ tìm tên / mã (không tìm mô tả, tóm tắt, nội dung bài: chữ thường gặp như "tham gia", "thăm quan" và thẻ HTML làm ra kết quả lạ). Chốt theo màn:
+
+  | Màn | Tìm theo |
+  |---|---|
+  | Phim, phim đã xóa | tên phim |
+  | Gói vé (+ đã xóa) | tên gói, mã gói (bỏ mô tả, loại: đã có tab) |
+  | Voucher (+ đã xóa) | mã, tên (bỏ mô tả: ghi chú, người bán) |
+  | Vai trò (+ đã xóa) | tên vai trò |
+  | Bài viết admin, trang Tin tức khách | tiêu đề (bỏ tóm tắt, nội dung) |
+  | Giữ nguyên | chi nhánh (tên, địa chỉ, mã); nhân viên, khách (tên, email, SĐT); đơn hàng, giao dịch (mã, email, SĐT, voucher); chuyển khoản chưa khớp (nội dung, mã NH); nhật ký hoạt động, nhật ký email; lịch chiếu; tệp media |
+
+  Ô tìm ghi rõ: "Tên phim", "Tiêu đề bài viết", "Tên vai trò".
+- Form gói vé: tick chi nhánh thì phim của chi nhánh tự tick, không hiện thông báo; bỏ hàng thẻ phim đã chọn (dấu tick trong danh sách là đủ, "Đã chọn N" vẫn ở đầu mục).
+- Form chi nhánh: dòng "Từ: …" dưới "Lấy từ chi nhánh mặc định" có tên chi nhánh in đậm màu xanh.
+- Đổi mật khẩu (Hồ sơ cá nhân): trình duyệt không tự điền mật khẩu cũ nữa (bỏ ô email ẩn, ô mật khẩu cũ khai báo `new-password`).
+- Giỏ hàng web khách: nút thùng rác trên đầu giỏ hỏi "Xóa toàn bộ giỏ hàng? N gói trong giỏ sẽ bị xóa." (Giữ lại / Xóa hết); Esc chỉ đóng hộp hỏi, giỏ vẫn mở. Xóa 1 gói vẫn 1 lần bấm, không hỏi, không hoàn tác (user chốt).
+- Kiểm: bản sạch `4339438f` tsc qua, 1873 test qua (chỉ `middleware.test.ts` lỗi ở worktree deploy vì thiếu `next`, qua ở main); local: giỏ thử ZZ trong localStorage (xóa 1 gói, hỏi khi xóa hết, Giữ lại, Xóa hết, Esc); API tìm bài trên preview và live: "tham" / "span" / "color" → 0, "8 ky quan" → đúng 1 bài.
+- Preview: backend `314cf10e`, admin `f5837d59`. Live: backend `c126d1ca`, admin `a138bdb6`, web `4a9aa620`; `main` / `preview` = `4339438f`.
+- Quay lại: backend live `681d12cc`, admin live `87db5a07`, web live `f031a82a`.
+- Chưa thử trên trình duyệt thật: ô mật khẩu cũ không tự điền (cần user đăng nhập admin, mở Hồ sơ → Đổi mật khẩu); lưu bài viết cũ trên live (local đã lưu được bài #3).
+
 **Dọn dẹp, 08/12:**
 - Đã push docs `3f11dda0` lên `main` / `preview` (chỉ tài liệu).
 - Đã xoá mọi dữ liệu thử ZZ / `zz-*@example.com` trong DB local (bản sao trước khi xoá nằm trong scratchpad của phiên):
@@ -178,6 +200,21 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Đã tắt server local và lưu trữ 3 phiên: bố cục admin 2, thiết kế đơn vé, hỏi đáp.
 
 ---
+
+## 0. Tình trạng các mục dưới, rà lại 11/12 tối
+
+- **Đã xong** (code hiện tại đã có): 2.1 `TURNSTILE_SECRET` thành Secret (03/12); 2.2 không còn thừa dấu chấm; 2.3 SePay 429 thử lại 1 lần sau 1 giây; 2.4 tab đăng nhập admin "Quản trị Cinesphere"; 2.5 preview cố ý không có `INDEXNOW_KEY` (trang preview không gửi máy tìm kiếm); 2.6 PUT phim dùng `statusCode`; 3.2 không còn nhánh `worktree-agent-*`; mục 8 dòng 1 (đồng bộ giao diện admin) đã đóng 03/12.
+- **Còn mở, cần user:**
+  - 1.1–1.4 theo dõi live (SePay thật, email vé thật, "Kiểm tra SePay" ở Soát vé, OTP): chưa có ai ghi kết quả ở đây.
+  - 4. Bảo trì: `MAINTENANCE_SITE` đã thử trên preview 03/12; **`MAINTENANCE_ADMIN` chưa thử** (user bật biến trên dashboard preview, trưởng nhóm kiểm).
+  - 3.3 nâng wrangler (không gấp).
+  - 6. Nội dung nhập trong admin (mô tả gói, nhãn chi nhánh).
+  - 7.1 đơn thử preview `CS624736916800`: hủy hay để.
+  - 7.4 lưu trữ các phiên đã xong, kể cả "post-form-redesign" và "admin-loading-state" (đã lên live 11/12): chỉ khi user đồng ý.
+  - Thử 2 việc ở đợt 11/12 khuya: ô mật khẩu cũ không tự điền; lưu bài viết cũ trên live.
+- **Còn mở, trưởng nhóm làm được:**
+  - 5. Tài liệu: `luong-du-lieu.html` (sửa 08/12) chưa có các đợt 11/12: quy tắc SĐT chung (`shared/phone.ts`), quyền tải ảnh theo thư mục form, khóa SA trong ma trận vai trò, khóa tìm kiếm mới, trạng thái đang tải, form bài viết mới, hỏi trước khi xóa hết giỏ. `so-do-database-live.html` và `thiet-ke-database-dat-ve.md` (03/12) không cần đổi (11/12 không đổi DB).
+  - Dọn worktree deploy `.claude/worktrees/deploy-1112b` khi không deploy nữa (gỡ junction `node_modules` trước khi `git worktree remove`).
 
 ## 1. Theo dõi trên live (ngay đầu ngày)
 
