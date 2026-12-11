@@ -148,6 +148,17 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Backend preview `c5226168`, admin preview `85f1838c`; backend live `fcc2bec5`, admin live `e9fedbdc`.
 - Quay lại: backend live `7a11e3d8`, admin live `c2478932`, backend preview `707ab8a0`, admin preview `aa8f78a3`.
 
+**Lên preview và live, 11/12 chiều (user đồng ý "Đẩy lên live"):** `e2f3d915`, `9f44580d`, `52f957d4`, `01fdc2dd`, `35e8282c`, `2947be1d`; không có migration, không ghi DB.
+- Chữ admin: voucher "Toàn đơn" (kèm giải thích), bỏ chữ "Cloudinary" ở các nút tải ảnh, tên chi nhánh mặc định hiện dưới nút "Lấy từ chi nhánh mặc định". Tài liệu quyền: `docs/huong-dan-quyen-vai-tro.md`.
+- Quyền khớp máy chủ: các ô chỉ Super Admin làm được bị khóa "SA" trong ma trận vai trò; sửa phim / gói vé / voucher mà không có quyền Bật/tắt thì không đổi được trạng thái (cả form lẫn API); nút thêm / xóa / ẩn chi nhánh và nút khôi phục vai trò chỉ dành cho Super Admin; bỏ quyền `ticket_check:history` khỏi seed và ma trận (dòng cũ trong DB live vô hại, không còn nơi nào đọc).
+- Tải ảnh: quyền của form (bài viết, gói vé, chi nhánh) chỉ tải được vào thư mục ảnh của form đó; `uploads:upload` tải được mọi mục.
+- Ô số nguyên (thứ tự, mỗi khách dùng, thời hạn vé, OTP): chỉ gõ được số, xóa trắng được, bấm ra ngoài hoặc Enter thì về giá trị mặc định / giới hạn kèm thông báo.
+- Một quy tắc SĐT cho khách và nhân viên (`shared/phone.ts`): 0 + 9–10 chữ số, +84 tính như 0, ô chỉ giữ chữ số (gõ từng phím "+84" được); máy chủ kiểm và lưu dạng chữ số ở đặt vé phim / VR, đăng ký, sửa tài khoản, thêm / sửa nhân viên, hồ sơ cá nhân. SĐT và hotline chi nhánh giữ định dạng hiển thị nhưng chỉ gõ được số và dấu phân cách, cần 8–15 chữ số; máy chủ chỉ kiểm số nào thực sự đổi.
+- Kiểm: review độc lập 5 commit (3304 test server / worker / shared), sửa 6 điểm nhẹ; bản sạch `2947be1d` tsc qua, 1854 test qua; local bằng Super Admin (ma trận SA, ghi chú chi nhánh mặc định, Enter ở thời hạn vé, ô SĐT chi nhánh) và trang đặt vé; live: API ký tải ảnh không đăng nhập 401, admin / web / `/booking` 200, ô SĐT trang đặt vé live bỏ chữ và đổi +84 thành 0.
+- Preview: backend `74d31c5e`, admin `ae9c3911`. Live: backend `e9bdb1ac`, admin `8267ee75`, web `92109d56`; `main` / `preview` = `2947be1d`.
+- Quay lại: backend live `07dd0143`, admin live `d5d224d1`, web live `5f0f4f80`.
+- Chưa lên: phần trạng thái đang tải của admin (phiên loading, chờ user đồng ý commit) và form bài viết mới (phiên form bài viết, chưa commit).
+
 **Dọn dẹp, 08/12:**
 - Đã push docs `3f11dda0` lên `main` / `preview` (chỉ tài liệu).
 - Đã xoá mọi dữ liệu thử ZZ / `zz-*@example.com` trong DB local (bản sao trước khi xoá nằm trong scratchpad của phiên):
