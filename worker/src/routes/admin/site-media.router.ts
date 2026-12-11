@@ -2,7 +2,7 @@ import { Hono, Context } from 'hono';
 import { assertStaffMayAssign, readScopeChange, readScopeInput } from '../../../../server/lib/catalog-scope';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../../../../shared/schema';
-import { requireStaffAuth, requirePermission } from '../../middleware';
+import { requireStaffAuth, requirePermission, requireAnyPermission } from '../../middleware';
 import { getRestrictBranchIds, getCloudHelpers } from './admin-helpers';
 import { hasCloudinary, parseMediaUrl, pingIndexNow, cloudinarySignedParams, CLOUDINARY_UPLOAD_NAMING } from '../../utils';
 
@@ -56,7 +56,13 @@ sitemediaRouter.all(
 // ===== UPLOADS & CLOUDINARY (Batch 8) =======================
 // ============================================================
 
-sitemediaRouter.post('/api/admin/cloudinary/sign', requireStaffAuth, requirePermission('uploads', 'upload'), async (c) => {
+// The browser uploads straight to Cloudinary from the media page and from the forms that take an image: post images,
+// the VR package cover and the branch banners. Each of those rights is enough to sign an upload.
+sitemediaRouter.post(
+  '/api/admin/cloudinary/sign',
+  requireStaffAuth,
+  requireAnyPermission('uploads:upload', 'posts:create', 'posts:edit', 'tickets:create', 'tickets:edit', 'branches:edit'),
+  async (c) => {
   try {
     const env = c.env;
 

@@ -90,7 +90,7 @@ export const APPLICABLE_ACTIONS: Record<string, string[]> = {
   tickets: ['view', 'create', 'edit', 'delete', 'toggle_status', 'view_deleted', 'restore'],
   vouchers: ['view', 'create', 'edit', 'delete', 'toggle_status', 'view_deleted', 'restore'],
   posts: ['view', 'create', 'edit', 'delete'],
-  ticket_check: ['scan', 'validate', 'history'],
+  ticket_check: ['scan', 'validate'],
   branches: ['view', 'create', 'edit', 'delete', 'toggle_status', 'view_deleted', 'restore'],
   uploads: ['view', 'upload', 'delete'],
   email_logs: ['view'],
@@ -98,6 +98,18 @@ export const APPLICABLE_ACTIONS: Record<string, string[]> = {
   settings: ['view', 'manage'],
   transactions: ['view', 'export']
 };
+
+// Boxes the server ignores for anyone but the Super Admin (roles, creating / hiding / deleting branches, staff passwords):
+// the matrix shows them locked so nobody ticks them expecting an effect
+export const SUPER_ADMIN_ONLY_ACTIONS: Record<string, string[]> = {
+  roles: ['create', 'edit', 'delete', 'restore'],
+  branches: ['create', 'toggle_status', 'delete', 'view_deleted', 'restore'],
+  staff: ['reset_password']
+};
+
+export function isSuperAdminOnlyAction(module: string, action: string): boolean {
+  return SUPER_ADMIN_ONLY_ACTIONS[module]?.includes(action) || false;
+}
 
 // The actions most modules have: the columns of the permission matrix. Every other action of a module (export, scan,
 // lock, reset_password ...) is ticked in that module's "Quyền riêng" cell.

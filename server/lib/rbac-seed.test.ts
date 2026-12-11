@@ -27,11 +27,10 @@ describe('ROLES_SEED', () => {
     }
   });
 
-  it('Nhân viên rạp keeps its five permissions', () => {
+  it('Nhân viên rạp keeps its four permissions', () => {
     expect([...role('staff').permissions].sort()).toEqual(
       [
         'dashboard:view',
-        'ticket_check:history',
         'ticket_check:scan',
         'ticket_check:validate',
         'transactions:view'
@@ -43,7 +42,7 @@ describe('ROLES_SEED', () => {
     const permissions = role('manager').permissions;
     expect(permissions.filter((key) => key.startsWith('users:') || key.startsWith('toys:'))).toEqual([]);
     expect(permissions.filter((key) => /:(delete|restore|view_deleted)$/.test(key))).toEqual([]);
-    expect(permissions).toHaveLength(29);
+    expect(permissions).toHaveLength(28);
   });
 
   it('Quản trị chi nhánh = Quản lý rạp + delete/restore of content + branch display details', () => {

@@ -14,7 +14,9 @@ vi.mock('../../middleware', () => ({
     c.set('staffBranchIds', branches);
     await next();
   },
-  requirePermission: () => async (_c: any, next: any) => next()
+  requirePermission: () => async (_c: any, next: any) => next(),
+  // Every permission is granted here, so an edit keeps the is_active it sends
+  dropStatusWithoutToggleRight: (_c: any, _module: string, body: any) => body
 }));
 
 // The list and the export are faked here (their SQL is tested in operations-lists.db.test.ts); create stays real

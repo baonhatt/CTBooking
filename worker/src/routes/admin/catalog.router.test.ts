@@ -20,8 +20,10 @@ import {
 } from '../../../../server/routes/admin/site-media';
 
 // Test headers: x-test-permissions "module:action,...", x-test-branches "1,2" (none = Super Admin).
-// requirePermission really checks the permissions; the staff permissions are also set for in-route checks.
-vi.mock('../../middleware', () => ({
+// requirePermission really checks the permissions; the staff permissions are also set for in-route checks (the real
+// staffHasPermission / requireAnyPermission / dropStatusWithoutToggleRight read them).
+vi.mock('../../middleware', async (importOriginal) => ({
+  ...(await importOriginal<any>()),
   requireStaffAuth: async (c: any, next: any) => {
     const branches = c.req.header('x-test-branches');
     const granted = (c.req.header('x-test-permissions') || '').split(',').filter(Boolean);
@@ -232,6 +234,20 @@ describe('branch routes are scoped to the staff branches', () => {
 });
 
 describe('site media and Cloudinary signing', () => {
+  it('signs for the media page and for every form that takes an image, and for no one else', async () => {
+    const sign = (permissions: string) =>
+      call(sitemediaRouter, '/api/admin/cloudinary/sign', {
+        method: 'POST',
+        permissions,
+        branches: '1',
+        body: { folder: 'ctbooking/images/posts', resource_type: 'image' }
+      });
+    for (const permissions of ['uploads:upload', 'posts:create', 'posts:edit', 'tickets:edit', 'branches:edit']) {
+      expect((await sign(permissions)).status).toBe(200);
+    }
+    expect((await sign('movies:view,vouchers:edit')).status).toBe(403);
+  });
+
   it('signs only the folders the admin screens use', async () => {
     const bad = await call(sitemediaRouter, '/api/admin/cloudinary/sign', {
       method: 'POST',

@@ -333,14 +333,31 @@ function TitleSwitch<T extends string>({
 }
 
 // A switch in a box as tall as an input ("Hoạt động", like the package form)
-function SwitchBox({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+function SwitchBox({
+    id,
+    label,
+    checked,
+    onChange,
+    disabledReason = ''
+}: {
+    id: string;
+    label: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+    /** Set: the switch is greyed out and this says why */
+    disabledReason?: string;
+}) {
     return (
         <label
             htmlFor={id}
-            className="flex h-10 cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3"
+            title={disabledReason || undefined}
+            className={cn(
+                'flex h-10 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3',
+                disabledReason ? 'cursor-not-allowed bg-slate-50' : 'cursor-pointer'
+            )}
         >
             <span className="truncate text-sm text-slate-700">{label}</span>
-            <Switch id={id} checked={checked} onCheckedChange={onChange} className="shrink-0" />
+            <Switch id={id} checked={checked} onCheckedChange={onChange} disabled={!!disabledReason} className="shrink-0" />
         </label>
     );
 }
@@ -1744,6 +1761,8 @@ export default function VouchersContent(props: Props) {
                             label="Hoạt động"
                             checked={!!(editData?.is_active ?? true)}
                             onChange={(is_active) => update_fields({ is_active })}
+                            // Editing: turning the voucher on or off is its own right (the server ignores it otherwise)
+                            disabledReason={editData?.id && !hasPermission('vouchers', 'toggle_status') ? 'Cần quyền Bật/tắt để đổi trạng thái' : ''}
                         />
                     </FormField>
                 </div>

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../../../../shared/schema';
-import { requireStaffAuth, requirePermission } from '../../middleware';
+import { requireStaffAuth, requirePermission, dropStatusWithoutToggleRight } from '../../middleware';
 import { getRestrictBranchIds } from './admin-helpers';
 
 import {
@@ -138,7 +138,7 @@ vouchersRouter.post('/api/admin/vouchers', requireStaffAuth, requirePermission('
 vouchersRouter.put('/api/admin/vouchers/:id', requireStaffAuth, requirePermission('vouchers', 'edit'), async (c) => {
   try {
     const id = Number(c.req.param('id'));
-    const body = await c.req.json().catch(() => ({}));
+    const body = dropStatusWithoutToggleRight(c, 'vouchers', await c.req.json().catch(() => ({})));
     const restrictBranchIds = getRestrictBranchIds(c);
     const db = drizzle(c.env.cinema_db, { schema });
 

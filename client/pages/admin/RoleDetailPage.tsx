@@ -11,7 +11,7 @@ import { request } from '@/lib/api/http';
 import AdminLayout from '@/admin/layouts/AdminLayout';
 import { useStaffStore } from '@/store/staffStore';
 import { useIsSuperAdmin, useHasStaffPermission } from '@/hooks/useStaffPermission';
-import { ArrowLeft, FileText } from 'lucide-react';
+import { ArrowLeft, FileText, Lock } from 'lucide-react';
 import {
   MODULES,
   ACTIONS,
@@ -19,6 +19,7 @@ import {
   ACTION_LABELS,
   APPLICABLE_ACTIONS,
   SHARED_MATRIX_ACTIONS,
+  isSuperAdminOnlyAction,
   roleLevelLabel,
   roleDisplayName
 } from './roleConstants';
@@ -211,6 +212,7 @@ export default function RoleDetailPage() {
   const getRowPermissionIds = (module: string): number[] => {
     const rowIds: number[] = [];
     (APPLICABLE_ACTIONS[module] || []).forEach((action) => {
+      if (isSuperAdminOnlyAction(module, action)) return;
       const permissionId = getPermissionId(module, action);
       if (typeof permissionId === 'number') rowIds.push(permissionId);
     });
@@ -220,7 +222,7 @@ export default function RoleDetailPage() {
   const getColumnPermissionIds = (action: string): number[] => {
     const columnIds: number[] = [];
     MODULES.forEach((module) => {
-      if (!isActionApplicable(module, action)) return;
+      if (!isActionApplicable(module, action) || isSuperAdminOnlyAction(module, action)) return;
       const permissionId = getPermissionId(module, action);
       if (typeof permissionId === 'number') columnIds.push(permissionId);
     });
@@ -341,6 +343,18 @@ export default function RoleDetailPage() {
 
   /** The tick box of one permission (module + action), the same in a matrix cell and in the "Quyền riêng" cell */
   const permissionCheckbox = (module: string, action: string) => {
+    // The server lets only the Super Admin do these, whatever a role holds: a lock instead of a box nobody should tick
+    if (isSuperAdminOnlyAction(module, action)) {
+      return (
+        <span
+          className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1 py-0.5 text-[10px] font-semibold text-slate-500"
+          title="Chỉ siêu quản trị làm được việc này, vai trò không cấp được"
+          aria-label={`${MODULE_LABELS[module] || module}: ${ACTION_LABELS[action] || action} — chỉ siêu quản trị`}
+        >
+          <Lock className="h-3 w-3" /> SA
+        </span>
+      );
+    }
     const permissionId = getPermissionId(module, action);
     const checked = typeof permissionId === 'number' ? permissionIds.includes(permissionId) : false;
     const isMissing = typeof permissionId !== 'number';
@@ -649,6 +663,12 @@ export default function RoleDetailPage() {
               </tbody>
             </table>
           </div>
+          <p className="flex items-center gap-1.5 border-t border-slate-100 px-4 py-2.5 text-xs text-slate-500">
+            <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 px-1 py-0.5 text-[10px] font-semibold text-slate-500">
+              <Lock className="h-3 w-3" /> SA
+            </span>
+            Chỉ siêu quản trị làm được (vai trò, thêm / ẩn / xóa chi nhánh, đặt lại mật khẩu nhân viên); vai trò không cấp được.
+          </p>
         </div>
 
         {/* Role Info Section - shown in view and edit mode */}

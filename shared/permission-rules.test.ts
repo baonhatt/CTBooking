@@ -10,8 +10,7 @@ const ALL_KEYS = [
   'dashboard:view',
   'dashboard:view_revenue',
   'ticket_check:scan',
-  'ticket_check:validate',
-  'ticket_check:history'
+  'ticket_check:validate'
 ];
 
 describe('addRequiredPermissions', () => {

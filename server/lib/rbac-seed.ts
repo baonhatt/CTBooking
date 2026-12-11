@@ -19,11 +19,11 @@ export const PERMISSIONS_SEED = [
 
   // Roles
   { module: 'roles', action: 'view', description: 'Xem danh sách vai trò và quyền' },
-  { module: 'roles', action: 'create', description: 'Tạo vai trò mới' },
-  { module: 'roles', action: 'edit', description: 'Sửa vai trò và quyền của vai trò' },
-  { module: 'roles', action: 'delete', description: 'Xóa vai trò' },
+  { module: 'roles', action: 'create', description: 'Tạo vai trò mới (chỉ Super Admin)' },
+  { module: 'roles', action: 'edit', description: 'Sửa vai trò và quyền của vai trò (chỉ Super Admin)' },
+  { module: 'roles', action: 'delete', description: 'Xóa vai trò (chỉ Super Admin)' },
   { module: 'roles', action: 'view_deleted', description: 'Xem vai trò đã xóa' },
-  { module: 'roles', action: 'restore', description: 'Khôi phục vai trò đã xóa' },
+  { module: 'roles', action: 'restore', description: 'Khôi phục vai trò đã xóa (chỉ Super Admin)' },
 
   // Dashboard
   { module: 'dashboard', action: 'view', description: 'Xem bảng điều khiển' },
@@ -39,7 +39,7 @@ export const PERMISSIONS_SEED = [
   { module: 'movies', action: 'create', description: 'Thêm phim mới' },
   { module: 'movies', action: 'edit', description: 'Sửa thông tin phim' },
   { module: 'movies', action: 'delete', description: 'Xóa phim' },
-  { module: 'movies', action: 'toggle_status', description: 'Bật / tắt phim đang chiếu' },
+  { module: 'movies', action: 'toggle_status', description: 'Bật / tắt phim đang chiếu (thiếu quyền này thì form Sửa không đổi được trạng thái)' },
   { module: 'movies', action: 'view_deleted', description: 'Xem phim đã xóa' },
   { module: 'movies', action: 'restore', description: 'Khôi phục phim đã xóa' },
 
@@ -61,7 +61,7 @@ export const PERMISSIONS_SEED = [
   { module: 'tickets', action: 'view', description: 'Xem gói vé và gói VR' },
   { module: 'tickets', action: 'create', description: 'Thêm gói vé' },
   { module: 'tickets', action: 'edit', description: 'Sửa gói vé' },
-  { module: 'tickets', action: 'toggle_status', description: 'Bật / tắt bán gói vé' },
+  { module: 'tickets', action: 'toggle_status', description: 'Bật / tắt bán gói vé (thiếu quyền này thì form Sửa không đổi được trạng thái)' },
   { module: 'tickets', action: 'delete', description: 'Xóa gói vé' },
   { module: 'tickets', action: 'view_deleted', description: 'Xem gói vé đã xóa' },
   { module: 'tickets', action: 'restore', description: 'Khôi phục gói vé đã xóa' },
@@ -77,13 +77,14 @@ export const PERMISSIONS_SEED = [
   {
     module: 'ticket_check',
     action: 'validate',
-    description: 'Xác nhận vé đã dùng, xác nhận thanh toán tay, gửi lại email vé'
+    description:
+      'Xác nhận vé đã dùng, xác nhận thanh toán tay, gửi lại email vé, kiểm tra SePay, xử lý "Việc cần xử lý" ' +
+      'và gán / bỏ qua chuyển khoản không khớp'
   },
-  { module: 'ticket_check', action: 'history', description: 'Xem lịch sử soát vé' },
 
   // Branches
   { module: 'branches', action: 'view', description: 'Xem chi nhánh của mình' },
-  { module: 'branches', action: 'create', description: 'Thêm chi nhánh' },
+  { module: 'branches', action: 'create', description: 'Thêm chi nhánh (chỉ Super Admin)' },
   {
     module: 'branches',
     action: 'edit',
@@ -91,14 +92,18 @@ export const PERMISSIONS_SEED = [
       'Sửa thông tin hiển thị chi nhánh của mình (tên, địa chỉ, hotline, email, banner, bản đồ). ' +
       'Tài khoản ngân hàng, mã, mặc định, ẩn/hiện, đóng/mở cửa, hạn vé, thông tin pháp lý: chỉ Super Admin'
   },
-  { module: 'branches', action: 'toggle_status', description: 'Ẩn / hiện chi nhánh' },
-  { module: 'branches', action: 'delete', description: 'Xóa chi nhánh' },
-  { module: 'branches', action: 'view_deleted', description: 'Xem chi nhánh đã xóa' },
-  { module: 'branches', action: 'restore', description: 'Khôi phục chi nhánh đã xóa' },
+  { module: 'branches', action: 'toggle_status', description: 'Ẩn / hiện chi nhánh (chỉ Super Admin)' },
+  { module: 'branches', action: 'delete', description: 'Xóa chi nhánh (chỉ Super Admin)' },
+  { module: 'branches', action: 'view_deleted', description: 'Xem chi nhánh đã xóa (chỉ Super Admin)' },
+  { module: 'branches', action: 'restore', description: 'Khôi phục chi nhánh đã xóa (chỉ Super Admin)' },
 
   // Uploads
   { module: 'uploads', action: 'view', description: 'Xem ảnh / video trang chủ' },
-  { module: 'uploads', action: 'upload', description: 'Tải lên ảnh / video' },
+  {
+    module: 'uploads',
+    action: 'upload',
+    description: 'Tải lên ảnh / video ở trang Tệp media (ảnh trong bài viết, ảnh bìa VR, banner chi nhánh đi theo quyền Thêm / Sửa của mục đó)'
+  },
   { module: 'uploads', action: 'delete', description: 'Xóa ảnh / video' },
 
   // Email logs
@@ -119,7 +124,7 @@ export const PERMISSIONS_SEED = [
   { module: 'vouchers', action: 'view', description: 'Xem mã giảm giá' },
   { module: 'vouchers', action: 'create', description: 'Tạo mã giảm giá' },
   { module: 'vouchers', action: 'edit', description: 'Sửa mã giảm giá' },
-  { module: 'vouchers', action: 'toggle_status', description: 'Bật / tắt mã giảm giá' },
+  { module: 'vouchers', action: 'toggle_status', description: 'Bật / tắt mã giảm giá (thiếu quyền này thì form Sửa không đổi được trạng thái)' },
   { module: 'vouchers', action: 'delete', description: 'Xóa mã giảm giá' },
   { module: 'vouchers', action: 'view_deleted', description: 'Xem mã giảm giá đã xóa' },
   { module: 'vouchers', action: 'restore', description: 'Khôi phục mã giảm giá đã xóa' }
@@ -132,8 +137,7 @@ const STAFF_PERMISSIONS = [
   'dashboard:view',
   'transactions:view',
   'ticket_check:scan',
-  'ticket_check:validate',
-  'ticket_check:history'
+  'ticket_check:validate'
 ];
 
 /**
@@ -168,8 +172,7 @@ const MANAGER_PERMISSIONS = [
   'uploads:view',
   'uploads:upload',
   'ticket_check:scan',
-  'ticket_check:validate',
-  'ticket_check:history'
+  'ticket_check:validate'
 ];
 
 /**

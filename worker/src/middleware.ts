@@ -226,5 +226,34 @@ export function requirePermission(module: string, action: string) {
   };
 }
 
+/** Whether the signed-in staff member holds module:action (the Super Admin holds everything) */
+export function staffHasPermission(c: Context, module: string, action: string): boolean {
+  if (c.get('isSuperAdmin')) return true;
+  const permissions: Array<{ module: string; action: string }> = c.get('staffPermissions') || [];
+  return permissions.some((permission) => permission.module === module && permission.action === action);
+}
+
+/** Lets the request through when the staff member holds any one of the given "module:action" permissions */
+export function requireAnyPermission(...keys: string[]) {
+  return async (c: Context, next: Next) => {
+    const allowed = keys.some((key) => {
+      const [module, action] = key.split(':');
+      return staffHasPermission(c, module, action);
+    });
+    if (!allowed) return c.json({ status: 'error', message: 'Không có quyền thực hiện thao tác này' }, 403);
+    await next();
+  };
+}
+
+/**
+ * Turning an item on or off is its own right (toggle_status). The edit forms always send is_active, so without that
+ * right the field is dropped from an edit and the item keeps its current state.
+ */
+export function dropStatusWithoutToggleRight(c: Context, module: string, body: any): any {
+  if (!body || typeof body !== 'object' || staffHasPermission(c, module, 'toggle_status')) return body;
+  const { is_active: _ignored, ...rest } = body;
+  return rest;
+}
+
 
 

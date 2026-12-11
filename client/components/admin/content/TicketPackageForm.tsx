@@ -25,6 +25,7 @@ import {
   type ScopedMovie
 } from './package-movie-autotick';
 import { notify } from '@/components/admin/common/notify';
+import { useHasStaffPermission } from '@/hooks/useStaffPermission';
 import { cn } from '@/lib/utils';
 
 /*
@@ -366,13 +367,20 @@ function VrSessionRow({
 
 /** Where the package shows: its place in the list, members only, active. */
 function PackageDisplaySection({ editData, setEditData, errors, clearError }: FormProps) {
-  const switch_box = (label: string, id: string, checked: boolean, onChange: (checked: boolean) => void) => (
+  const hasPermission = useHasStaffPermission();
+  // Editing: turning the package on or off is its own right (the server ignores it otherwise)
+  const activeLockedReason = editData?.id && !hasPermission('tickets', 'toggle_status') ? 'Cần quyền Bật/tắt để đổi trạng thái' : '';
+  const switch_box = (label: string, id: string, checked: boolean, onChange: (checked: boolean) => void, disabledReason = '') => (
     <label
       htmlFor={id}
-      className="flex h-10 cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3"
+      title={disabledReason || undefined}
+      className={cn(
+        'flex h-10 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3',
+        disabledReason ? 'cursor-not-allowed bg-slate-50' : 'cursor-pointer'
+      )}
     >
       <span className="truncate text-sm text-slate-700">{label}</span>
-      <Switch id={id} checked={checked} onCheckedChange={onChange} className="shrink-0" />
+      <Switch id={id} checked={checked} onCheckedChange={onChange} disabled={!!disabledReason} className="shrink-0" />
     </label>
   );
   return (
@@ -396,8 +404,12 @@ function PackageDisplaySection({ editData, setEditData, errors, clearError }: Fo
         {switch_box('Chỉ thành viên', 'fmi_ticket_is_member_only', !!editData?.is_member_only, (checked) =>
           setEditData({ ...editData, is_member_only: checked })
         )}
-        {switch_box('Hoạt động', 'fmi_ticket_is_active', editData?.is_active !== false, (checked) =>
-          setEditData({ ...editData, is_active: checked })
+        {switch_box(
+          'Hoạt động',
+          'fmi_ticket_is_active',
+          editData?.is_active !== false,
+          (checked) => setEditData({ ...editData, is_active: checked }),
+          activeLockedReason
         )}
       </div>
     </FormSection>

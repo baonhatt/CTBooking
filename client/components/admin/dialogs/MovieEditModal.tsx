@@ -8,7 +8,7 @@ import { BranchMultiSelect, branch_tick_all_label } from '@/components/admin/Bra
 import { branch_scope_of, branch_scope_payload } from '@/lib/branch-scope';
 import { createMovieApi, updateMovieApi, getMovieById, getAdminBranchOptions } from '@/lib/api';
 import { formatToVNDatetimeLocal, vnDatetimeLocalToUTC, cn } from '@/lib/utils';
-import { useIsSuperAdmin, useStaffBranchIds } from '@/hooks/useStaffPermission';
+import { useHasStaffPermission, useIsSuperAdmin, useStaffBranchIds } from '@/hooks/useStaffPermission';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
 import { VnDateTimeInput } from '@/components/admin/common/VnDateTimeInput';
@@ -59,6 +59,7 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
 }) => {
   const isSuperAdmin = useIsSuperAdmin();
   const staffBranchIds = useStaffBranchIds();
+  const hasPermission = useHasStaffPermission();
 
   const [isSaving, setIsSaving] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
@@ -367,11 +368,17 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
     </FormSection>
   );
 
+  // Editing: turning the movie on or off is its own right (the server ignores it otherwise)
+  const activeLockedReason = editData?.id && !hasPermission('movies', 'toggle_status') ? 'Cần quyền Bật/tắt để đổi trạng thái' : '';
   const displaySection = (
     <FormSection title="Hiển thị">
       <label
         htmlFor="fmi_movie_is_active"
-        className="flex h-10 cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3"
+        title={activeLockedReason || undefined}
+        className={cn(
+          'flex h-10 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3',
+          activeLockedReason ? 'cursor-not-allowed bg-slate-50' : 'cursor-pointer'
+        )}
       >
         <span className="truncate text-sm text-slate-700">{activeStatusLabel(editData?.is_active !== false)}</span>
         <Switch
@@ -379,6 +386,7 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
           className="shrink-0"
           checked={editData?.is_active !== false}
           aria-label="Trạng thái phim"
+          disabled={!!activeLockedReason}
           onCheckedChange={(checked) => set_field({ is_active: checked })}
         />
       </label>

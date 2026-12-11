@@ -34,8 +34,7 @@ const EXTRA_REQUIREMENTS: Record<PermissionKey, PermissionKey[]> = {
   'vouchers:restore': ['vouchers:view_deleted'],
   'branches:restore': ['branches:view_deleted'],
   // Marking a ticket as used starts from looking the ticket up
-  'ticket_check:validate': ['ticket_check:scan'],
-  'ticket_check:history': ['ticket_check:scan']
+  'ticket_check:validate': ['ticket_check:scan']
 };
 
 // permission key -> the keys it needs (built once)

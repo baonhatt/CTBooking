@@ -120,10 +120,11 @@ const BRANCH_OPEN_OPTIONS = [
   { value: 'closed', label: 'Đang đóng cửa' }
 ];
 
+// Adding, hiding and deleting a branch stay with the Super Admin whatever a role holds (the server refuses them)
 const NO_RIGHT = {
-  create: 'Bạn không có quyền thêm chi nhánh',
+  create: 'Chỉ siêu quản trị thêm được chi nhánh',
   edit: 'Bạn không có quyền sửa chi nhánh',
-  delete: 'Bạn không có quyền xóa chi nhánh'
+  delete: 'Chỉ siêu quản trị xóa được chi nhánh'
 };
 
 export default function BranchesPage() {
@@ -338,7 +339,7 @@ export default function BranchesPage() {
   const branchToDeleteItem = branches.find((item) => item.id === branchToDelete) || null;
 
   // PAGE BUTTONS: Làm mới, "Chi nhánh đã xóa" (Super Admin only, as the server), Thêm chi nhánh
-  const canCreate = hasPermission('branches', 'create');
+  const canCreate = isSuperAdmin;
   const renderPageActions = () => (
     <>
       <RefreshButton onClick={handleRefresh} loading={isLoading} />
@@ -370,7 +371,7 @@ export default function BranchesPage() {
 
   const renderRowActions = (branch: Branch) => {
     const canEdit = hasPermission('branches', 'edit');
-    const canDelete = hasPermission('branches', 'delete');
+    const canDelete = isSuperAdmin;
     return (
       <RowActions>
         <RowActionButton
@@ -451,7 +452,7 @@ export default function BranchesPage() {
         )}
       </TableCell>
       <TableCell className={ADMIN_COL_CHIP}>
-        <BranchActiveToggle branch={branch} canToggle={hasPermission('branches', 'toggle_status')} onToggle={() => requestToggleActive(branch)} />
+        <BranchActiveToggle branch={branch} canToggle={isSuperAdmin} onToggle={() => requestToggleActive(branch)} />
       </TableCell>
       <TableCell className={ADMIN_COL_ACTIONS}>{renderRowActions(branch)}</TableCell>
     </TableRow>

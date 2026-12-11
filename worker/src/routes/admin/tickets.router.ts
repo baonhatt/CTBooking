@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { drizzle } from 'drizzle-orm/d1';
 import * as schema from '../../../../shared/schema';
-import { requireStaffAuth, requirePermission } from '../../middleware';
+import { requireStaffAuth, requirePermission, dropStatusWithoutToggleRight } from '../../middleware';
 import { getRestrictBranchIds } from './admin-helpers';
 
 import {
@@ -67,7 +67,7 @@ ticketsRouter.put('/api/admin/tickets/:id', requireStaffAuth, requirePermission(
 
     const db = drizzle(c.env.cinema_db, { schema });
 
-    const body = await c.req.json().catch(() => ({}));
+    const body = dropStatusWithoutToggleRight(c, 'tickets', await c.req.json().catch(() => ({})));
 
     const staffId = c.get('staffId');
 
