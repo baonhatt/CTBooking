@@ -11,6 +11,8 @@ import { PageHeader } from '@/components/admin/common/PageHeader';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { notify } from '@/components/admin/common/notify';
 import { IntegerInput } from '@/components/admin/common/IntegerInput';
+import { FormSkeleton } from '@/components/admin/common/EmptyState';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ADMIN_BTN_PRIMARY, ADMIN_BTN_GHOST, ADMIN_CARD, ADMIN_INPUT, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
 
 // ====================================================================================================================
@@ -56,6 +58,8 @@ interface OtpCardProps {
   title: string;
   description: string;
   savedConfig: OtpConfig;
+  // True until the saved settings have been loaded: the card then shows a skeleton, never the default values
+  isLoading: boolean;
   canEdit: boolean;
   isSaving: boolean;
   onSave: (config: OtpConfig) => void;
@@ -67,7 +71,7 @@ function config_to_draft(config: OtpConfig) {
   return draft;
 }
 
-function OtpCard({ title, description, savedConfig, canEdit, isSaving, onSave }: OtpCardProps) {
+function OtpCard({ title, description, savedConfig, isLoading, canEdit, isSaving, onSave }: OtpCardProps) {
   const fields = OTP_FIELDS;
   const [isEnabled, setIsEnabled] = useState(savedConfig.enable_2fa);
   // Numbers are kept as text while typing, so a field can be cleared and retyped
@@ -115,46 +119,56 @@ function OtpCard({ title, description, savedConfig, canEdit, isSaving, onSave }:
           <h2 className="text-base font-bold text-slate-900">{title}</h2>
           <p className="text-sm text-slate-500 mt-0.5">{description}</p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className={`text-xs font-semibold ${isEnabled ? 'text-blue-600' : 'text-slate-400'}`}>
-            {isEnabled ? 'Đang bật' : 'Đang tắt'}
-          </span>
-          <Switch
-            aria-label={`Bật xác thực 2 lớp: ${title}`}
-            checked={isEnabled}
-            disabled={!canEdit}
-            onCheckedChange={setIsEnabled}
-            className="data-[state=checked]:bg-blue-600"
-          />
-        </div>
+        {isLoading ? (
+          <Skeleton className="h-6 w-28 shrink-0 rounded-full" />
+        ) : (
+          <div className="flex items-center gap-2 shrink-0">
+            <span className={`text-xs font-semibold ${isEnabled ? 'text-blue-600' : 'text-slate-400'}`}>
+              {isEnabled ? 'Đang bật' : 'Đang tắt'}
+            </span>
+            <Switch
+              aria-label={`Bật xác thực 2 lớp: ${title}`}
+              checked={isEnabled}
+              disabled={!canEdit}
+              onCheckedChange={setIsEnabled}
+              className="data-[state=checked]:bg-blue-600"
+            />
+          </div>
+        )}
       </div>
 
       {/* The numbers stay editable when two-factor is off: the staff password-change code uses them too */}
-      <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
-        {fields.map((field) => (
-          <div key={field.key}>
-            <Label htmlFor={fieldPrefix + field.key} className="text-sm text-slate-700">
-              {field.label}
-            </Label>
-            <div className="flex items-center gap-2 mt-1.5">
-              <IntegerInput
-                id={fieldPrefix + field.key}
-                label={field.label}
-                fallback={DEFAULT_OTP_CONFIG[field.key]}
-                min={field.min}
-                max={field.max}
-                value={draft[field.key] === '' ? null : Number(draft[field.key])}
-                disabled={!canEdit}
-                onValueChange={(number) => setDraft({ ...draft, [field.key]: number === null ? '' : String(number) })}
-                hasError={!!errors[field.key]}
-                className="w-28"
-              />
-              <span className="text-sm text-slate-500">{field.unit}</span>
+      {isLoading ? (
+        <div className="p-5">
+          <FormSkeleton fields={fields.length} />
+        </div>
+      ) : (
+        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+          {fields.map((field) => (
+            <div key={field.key}>
+              <Label htmlFor={fieldPrefix + field.key} className="text-sm text-slate-700">
+                {field.label}
+              </Label>
+              <div className="flex items-center gap-2 mt-1.5">
+                <IntegerInput
+                  id={fieldPrefix + field.key}
+                  label={field.label}
+                  fallback={DEFAULT_OTP_CONFIG[field.key]}
+                  min={field.min}
+                  max={field.max}
+                  value={draft[field.key] === '' ? null : Number(draft[field.key])}
+                  disabled={!canEdit}
+                  onValueChange={(number) => setDraft({ ...draft, [field.key]: number === null ? '' : String(number) })}
+                  hasError={!!errors[field.key]}
+                  className="w-28"
+                />
+                <span className="text-sm text-slate-500">{field.unit}</span>
+              </div>
+              {errors[field.key] && <p className="text-xs text-red-600 mt-1">{errors[field.key]}</p>}
             </div>
-            {errors[field.key] && <p className="text-xs text-red-600 mt-1">{errors[field.key]}</p>}
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       <div className="flex items-center justify-end gap-3 px-5 py-3 border-t border-slate-100 bg-slate-50/60 rounded-b-xl">
         {isDirty && <span className="text-xs text-amber-600">Có thay đổi chưa lưu</span>}
@@ -166,7 +180,7 @@ function OtpCard({ title, description, savedConfig, canEdit, isSaving, onSave }:
         <button
           type="button"
           onClick={handleSave}
-          disabled={!isDirty || isSaving || !canEdit}
+          disabled={isLoading || !isDirty || isSaving || !canEdit}
           className={`${ADMIN_BTN_PRIMARY} disabled:opacity-40 disabled:cursor-not-allowed`}
         >
           {isSaving ? 'Đang lưu...' : ADMIN_TEXT.save}
@@ -185,8 +199,8 @@ export default function SettingsPage() {
   const clearStaff = useStaffStore((state) => state.clearStaff);
   const canManageSettings = useStaffPermission('settings', 'manage');
 
-  // The settings as they were loaded or last saved. Saving is blocked until they have been loaded, so the screen's
-  // default values can never overwrite the real ones.
+  // The settings as they were loaded or last saved. Until they have been loaded the cards show a skeleton and saving is
+  // blocked, so the default values are never shown and can never overwrite the real ones.
   const [staffConfig, setStaffConfig] = useState<OtpConfig>({ ...DEFAULT_OTP_CONFIG, enable_2fa: true });
   const [customerConfig, setCustomerConfig] = useState<OtpConfig>({ ...DEFAULT_OTP_CONFIG });
   const [isLoaded, setIsLoaded] = useState(false);
@@ -290,6 +304,7 @@ export default function SettingsPage() {
           title="Đăng nhập nhân viên"
           description="Nhân viên nhận mã qua email. Các con số bên dưới dùng cho cả hai loại mã: mã đăng nhập (khi bật xác thực 2 lớp) và mã đổi mật khẩu (luôn dùng, kể cả khi tắt). Siêu quản trị không cần mã khi đăng nhập."
           savedConfig={staffConfig}
+          isLoading={!isLoaded}
           canEdit={canManageSettings && isLoaded}
           isSaving={savingKey === 'staff'}
           onSave={(config) => requestSave('staff', config)}
@@ -299,6 +314,7 @@ export default function SettingsPage() {
           title="Đăng nhập khách hàng"
           description="Khách hàng nhận mã OTP qua email khi đăng nhập trên website."
           savedConfig={customerConfig}
+          isLoading={!isLoaded}
           canEdit={canManageSettings && isLoaded}
           isSaving={savingKey === 'customer'}
           onSave={(config) => requestSave('customer', config)}

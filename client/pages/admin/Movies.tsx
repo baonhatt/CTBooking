@@ -56,7 +56,8 @@ export default function MoviesPage() {
 
   const [movies, setMovies] = useState<any[]>([]);
   const [totalMovies, setTotalMovies] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  // True from the start: the list is fetched on mount, so the first paint shows the skeleton, not "Chưa có ..."
+  const [isLoading, setIsLoading] = useState(true);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editData, setEditData] = useState<any>({});
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);

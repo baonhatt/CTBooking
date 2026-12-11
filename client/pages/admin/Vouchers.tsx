@@ -68,7 +68,8 @@ export default function VouchersPage() {
   const [total, setTotal] = useState(0);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editData, setEditData] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  // True from the start: the list is fetched on mount, so the first paint shows the skeleton, not "Chưa có ..."
+  const [isLoading, setIsLoading] = useState(true);
   const branchOptions = useBranchOptions();
   const list = useListFilters({
     key: 'vouchers',

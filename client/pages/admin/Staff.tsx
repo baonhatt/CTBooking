@@ -38,7 +38,8 @@ import {
   ADMIN_TEXT,
   ADMIN_COL_TEXT,
   ADMIN_COL_CHIP,
-  ADMIN_COL_ACTIONS
+  ADMIN_COL_ACTIONS,
+  loading_count_text
 } from '@/components/admin/common/adminTokens';
 import { getAdminBranchOptions } from '@/lib/api';
 import { getStaffTrackingApi } from '@/lib/api/admin-ops';
@@ -261,7 +262,7 @@ export default function StaffPage() {
   const canViewRoles = useStaffPermission('roles', 'view');
 
   // Fetch roles
-  const { data: rolesData } = useQuery({
+  const { data: rolesData, isLoading: rolesLoading } = useQuery({
     queryKey: ['roles'],
     queryFn: async () => {
       return request('/api/admin/roles?pageSize=100');
@@ -277,6 +278,15 @@ export default function StaffPage() {
     },
     enabled: canViewBranches
   });
+  // The role and branch tick lists of the create / edit forms are still loading: the dialogs show a skeleton meanwhile
+  // (isPending stays true for a disabled query, so the branch flag also checks that the list is fetched at all)
+  const formListsLoading = rolesLoading || (canViewBranches && branchesLoading);
+  // The create form opened before the branches loaded: its starting branch is ticked once they arrive
+  const [createBranchesPending, setCreateBranchesPending] = useState(false);
+  if (createBranchesPending && !formListsLoading) {
+    setCreateBranchesPending(false);
+    setFormData((prev) => ({ ...prev, branchIds: startingBranchIds() }));
+  }
 
   // Create staff mutation
   const createMutation = useMutation({
@@ -408,6 +418,7 @@ export default function StaffPage() {
   // Called once the dialog is really allowed to close (AdminDialog asks about unsaved changes itself)
   const closeCreateDialog = () => {
     setIsCreateDialogOpen(false);
+    setCreateBranchesPending(false);
     resetForm();
   };
 
@@ -631,6 +642,7 @@ export default function StaffPage() {
         disabled={!canCreate}
         onClick={() => {
           resetForm();
+          setCreateBranchesPending(formListsLoading);
           setIsCreateDialogOpen(true);
         }}
         className={`${ADMIN_BTN_PRIMARY} gap-2`}
@@ -654,11 +666,19 @@ export default function StaffPage() {
 
   // TOOLBAR: search | status | role + branch (each hidden when there is nothing to choose)
   const renderToolbar = () => (
-    <AdminFilterBar summary={`${total} nhân viên`} activeCount={filterCount} onClear={clear_filters}>
+    <AdminFilterBar
+      summary={loading_count_text(staffFirstLoad, total, `${total} nhân viên`)}
+      activeCount={filterCount}
+      onClear={clear_filters}
+    >
       <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên, email hoặc số điện thoại" />
       <FilterSelect label="Trạng thái" value={filters.status} onChange={(value) => setFilter('status', value)} options={STATUS_OPTIONS} />
       <FilterGroup>
-        {canViewRoles && roles.length > 0 && (
+        {/* While the roles load the select is held in place (disabled), so the toolbar does not shift */}
+        {canViewRoles && rolesLoading && (
+          <FilterSelect label="Vai trò" value="" onChange={() => {}} options={[{ value: '', label: 'Đang tải vai trò…' }]} disabled />
+        )}
+        {canViewRoles && !rolesLoading && roles.length > 0 && (
           <FilterSelect label="Vai trò" value={filters.role} onChange={(value) => setFilter('role', value)} options={roleOptions} />
         )}
         {canViewBranches && (
@@ -864,7 +884,7 @@ export default function StaffPage() {
       <div className="space-y-6">
         <PageHeader
           title="Tài khoản nhân viên"
-          description={`Tổng cộng ${total} nhân viên${isFiltered ? ' khớp bộ lọc' : ''}`}
+          description={loading_count_text(staffFirstLoad, total, `Tổng cộng ${total} nhân viên${isFiltered ? ' khớp bộ lọc' : ''}`)}
           actions={renderPageActions()}
         />
 
@@ -876,7 +896,7 @@ export default function StaffPage() {
           page={page}
           totalPages={totalPages || 1}
           onPageChange={list.setPage}
-          totalLabel={`${total} nhân viên`}
+          totalLabel={loading_count_text(staffFirstLoad, total, `${total} nhân viên`)}
           pageSize={pageSize}
           onPageSizeChange={list.setPageSize}
           pageSizeOptions={[20, 50, 100]}
@@ -893,6 +913,7 @@ export default function StaffPage() {
           mode="form"
           dirty={isCreateDirty}
           busy={createMutation.isPending}
+          loading={formListsLoading || createBranchesPending}
           footer={
             <AdminDialogFooter
               onCancel={() => closeCreateDialog()}
@@ -980,6 +1001,7 @@ export default function StaffPage() {
           mode="form"
           dirty={isEditDirty}
           busy={updateMutation.isPending}
+          loading={formListsLoading}
           footer={
             <AdminDialogFooter
               onCancel={() => closeEditDialog()}

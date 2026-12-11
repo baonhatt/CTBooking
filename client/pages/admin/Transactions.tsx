@@ -68,7 +68,8 @@ export default function TransactionsPage() {
   const [activeTab, setActiveTab] = useState('transactions');
   const [transactions, setTransactions] = useState<any[]>([]);
   const [totalTransactions, setTotalTransactions] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  // True from the start: the list is fetched on mount, so the first paint shows the skeleton, not "Chưa có ..."
+  const [isLoading, setIsLoading] = useState(true);
   const branchOptions = useBranchOptions();
   const list = useListFilters({
     key: 'transactions',

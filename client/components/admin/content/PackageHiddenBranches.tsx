@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, EyeOff } from 'lucide-react';
 import { previewHiddenBranches, type HiddenAtBranch } from '@/lib/api/tickets';
 import { branch_scope_of } from '@/lib/branch-scope';
@@ -46,10 +46,21 @@ export function use_hidden_branches_preview(draft: PackageDraft, is_open: boolea
   const movie_ids = movie_ids_of(draft);
   // One text for every input of the preview, so the effect runs only when one of them really changes
   const draft_key = JSON.stringify([is_movie_package, scope.all_branches, scope.branch_ids, movie_scope, movie_ids]);
+  // False until the first ask after the form opens: that one goes out at once (nothing to debounce yet), so the
+  // warning of a saved package shows with the form instead of ~400 ms later
+  const asked_since_open = useRef(false);
 
   useEffect(() => {
     const has_branch = scope.all_branches || scope.branch_ids.length > 0;
-    if (!is_open || !is_movie_package || !has_branch) {
+    if (!is_open) {
+      asked_since_open.current = false;
+      set_hidden_branches([]);
+      return;
+    }
+    // Only the first run after opening skips the wait; later changes (ticking boxes) are debounced
+    const delay_ms = asked_since_open.current ? PREVIEW_DEBOUNCE_MS : 0;
+    asked_since_open.current = true;
+    if (!is_movie_package || !has_branch) {
       set_hidden_branches([]);
       return;
     }
@@ -64,7 +75,7 @@ export function use_hidden_branches_preview(draft: PackageDraft, is_open: boolea
           // A failed preview only hides the warning: it must never block editing or saving the package
           if (!controller.signal.aborted) set_hidden_branches([]);
         });
-    }, PREVIEW_DEBOUNCE_MS);
+    }, delay_ms);
     return () => {
       window.clearTimeout(timer);
       controller.abort();

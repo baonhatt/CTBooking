@@ -18,7 +18,17 @@ import { EmptyState, TableSkeleton, InlineLoading } from '@/components/admin/com
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_TEXT, ADMIN_COL_TEXT, ADMIN_COL_NUM, ADMIN_COL_CHIP, ADMIN_COL_ACTIONS } from '@/components/admin/common/adminTokens';
+import {
+  ADMIN_CARD,
+  ADMIN_TABLE_HEAD,
+  ADMIN_TH,
+  ADMIN_TEXT,
+  ADMIN_COL_TEXT,
+  ADMIN_COL_NUM,
+  ADMIN_COL_CHIP,
+  ADMIN_COL_ACTIONS,
+  loading_count_text
+} from '@/components/admin/common/adminTokens';
 import { AdminFilterBar, FilterSearch, FilterSelect } from '@/components/admin/common/AdminFilterBar';
 import { SortableHead, next_sort, type SortDir } from '@/components/admin/common/SortableHead';
 import { RefreshButton } from '@/components/admin/common/RefreshButton';
@@ -186,6 +196,9 @@ export default function UsersContent({
   const handleViewDetails = (userId: number) => {
     if (!hasPermission('users', 'view_detail')) return;
     setUserDetails(null);
+    // Loading from the first frame, else "Không tìm thấy khách hàng" shows until the fetch effect starts
+    setIsLoadingDetails(true);
+    setDetailsError(null);
     setSelectedUserId(userId);
     setIsDetailsOpen(true);
   };
@@ -233,7 +246,7 @@ export default function UsersContent({
 
   // TOOLBAR
   const renderToolbar = () => (
-    <AdminFilterBar summary={`${usersLength} khách hàng`} activeCount={filterCount} onClear={clear_filters}>
+    <AdminFilterBar summary={loading_count_text(isLoading, usersLength, `${usersLength} khách hàng`)} activeCount={filterCount} onClear={clear_filters}>
       <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên, email hoặc số điện thoại" />
       <FilterSelect label="Trạng thái tài khoản" value={filters.status} onChange={(value) => setFilter('status', value)} options={STATUS_OPTIONS} />
       <FilterSelect
@@ -542,7 +555,7 @@ export default function UsersContent({
     <div className="space-y-4">
       <PageHeader
         title="Tài khoản khách hàng"
-        description={`Tổng cộng ${usersLength} khách hàng`}
+        description={loading_count_text(isLoading, usersLength, `Tổng cộng ${usersLength} khách hàng`)}
         actions={<RefreshButton onClick={onRefresh} loading={isLoading} />}
       />
 
@@ -554,7 +567,7 @@ export default function UsersContent({
         page={list.page}
         totalPages={totalPages}
         onPageChange={list.setPage}
-        totalLabel={`${usersLength} khách hàng`}
+        totalLabel={loading_count_text(isLoading, usersLength, `${usersLength} khách hàng`)}
         pageSize={list.pageSize}
         onPageSizeChange={list.setPageSize}
       />

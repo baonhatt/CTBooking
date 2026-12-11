@@ -73,8 +73,11 @@ export function BranchFilterSelect({
   widthClass = 'w-52'
 }: BranchFilterSelectProps) {
   const is_super_admin = useStaffStore((state) => Boolean(state.staff?.isSuperAdmin));
+  // Known at once from the stored session, so a one-branch staff never sees the control appear and then vanish
+  const staff_branch_count = useStaffStore((state) => state.branchIds.length);
 
   if (loading) {
+    if (!is_super_admin && staff_branch_count <= 1) return null;
     return <FilterSelect value="" onChange={() => {}} label="Chi nhánh" options={[{ value: '', label: 'Đang tải chi nhánh…' }]} widthClass={widthClass} disabled />;
   }
   if (failed) {

@@ -29,7 +29,7 @@ export default function ProfilePage() {
     navigate('/login');
   };
   // The role names come from the server (the stored session only knows whether the user is a super admin)
-  const { data: meData } = useQuery({
+  const { data: meData, isPending: meLoading } = useQuery({
     queryKey: ['staff-me'],
     queryFn: () =>
       request<{
@@ -64,6 +64,8 @@ export default function ProfilePage() {
     }
   }, [meData?.staff?.fullname, meData?.staff?.email, meData?.staff?.phone, updateStaffProfile]);
   const NOT_UPDATED = 'Chưa cập nhật';
+  // While the server reply is pending, values it would change show a placeholder instead of a default
+  const valueSkeleton = <Skeleton className="mt-1 h-5 w-40" />;
   // Staff OTP settings from the server (4-8 digits, default 6; wait between two sends, default 30 seconds)
   const otpLength = Math.min(8, Math.max(4, meData?.otp?.length || 6));
   const resendCooldownSeconds = meData?.otp?.resendCooldownSeconds || 30;
@@ -207,37 +209,57 @@ export default function ProfilePage() {
           <CardContent className="space-y-4">
             <div>
               <Label className="text-sm text-slate-500">Họ và tên</Label>
-              <p className="font-medium text-slate-800">{profile.fullname}</p>
+              {meLoading && !profile.fullname ? (
+                valueSkeleton
+              ) : (
+                <p className="font-medium text-slate-800">{profile.fullname}</p>
+              )}
             </div>
             <div>
               <Label className="text-sm text-slate-500">Email</Label>
-              <p className="font-medium text-slate-800">{profile.email}</p>
+              {meLoading && !profile.email ? valueSkeleton : <p className="font-medium text-slate-800">{profile.email}</p>}
             </div>
             <div>
               <Label className="text-sm text-slate-500">Số điện thoại</Label>
-              <p className="font-medium text-slate-800">{profile.phone || NOT_UPDATED}</p>
+              {meLoading ? valueSkeleton : <p className="font-medium text-slate-800">{profile.phone || NOT_UPDATED}</p>}
             </div>
             <div>
               <Label className="text-sm text-slate-500">Vai trò</Label>
-              <p className="font-medium text-slate-800">
-                {staff.isSuperAdmin ? 'Siêu quản trị' : roleNames.length > 0 ? roleNames.join(', ') : 'Nhân viên'}
-              </p>
+              {meLoading && !staff.isSuperAdmin ? (
+                valueSkeleton
+              ) : (
+                <p className="font-medium text-slate-800">
+                  {staff.isSuperAdmin ? 'Siêu quản trị' : roleNames.length > 0 ? roleNames.join(', ') : 'Nhân viên'}
+                </p>
+              )}
             </div>
             <div>
               <Label className="text-sm text-slate-500">Chi nhánh phụ trách</Label>
-              <p className="font-medium text-slate-800">
-                {staff.isSuperAdmin ? 'Tất cả chi nhánh' : branchNames.length > 0 ? branchNames.join(', ') : NOT_UPDATED}
-              </p>
+              {meLoading && !staff.isSuperAdmin ? (
+                valueSkeleton
+              ) : (
+                <p className="font-medium text-slate-800">
+                  {staff.isSuperAdmin ? 'Tất cả chi nhánh' : branchNames.length > 0 ? branchNames.join(', ') : NOT_UPDATED}
+                </p>
+              )}
             </div>
             <div>
               <Label className="text-sm text-slate-500">Ngày tạo tài khoản</Label>
-              <p className="font-medium text-slate-800">
-                {meData?.staff?.createdAt ? formatVnDateTime(meData.staff.createdAt) : NOT_UPDATED}
-              </p>
+              {meLoading ? (
+                valueSkeleton
+              ) : (
+                <p className="font-medium text-slate-800">
+                  {meData?.staff?.createdAt ? formatVnDateTime(meData.staff.createdAt) : NOT_UPDATED}
+                </p>
+              )}
             </div>
             <div>
               <Label className="text-sm text-slate-500">Lần đăng nhập cuối</Label>
-              <p className="font-medium text-slate-800">{lastLoginAt ? formatVnDateTime(lastLoginAt) : NOT_UPDATED}</p>
+              {meLoading ? (
+                valueSkeleton
+              ) : (
+                <p className="font-medium text-slate-800">{lastLoginAt ? formatVnDateTime(lastLoginAt) : NOT_UPDATED}</p>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -262,6 +284,9 @@ export default function ProfilePage() {
         mode="form"
         dirty={formDirty}
         busy={changePasswordMutation.isPending}
+        // The OTP length and expiry come from the server: wait for them (and for the boxes to follow the length)
+        loading={meLoading || otpDigits.length !== otpLength}
+        loadingFields={4}
         title="Đổi mật khẩu"
         footer={
           <AdminDialogFooter
@@ -358,6 +383,7 @@ export default function ProfilePage() {
         open={profileDialogOpen}
         onClose={() => setProfileDialogOpen(false)}
         current={profile}
+        loading={meLoading}
         onSaved={(saved) => {
           updateStaffProfile(saved);
           void queryClient.invalidateQueries({ queryKey: ['staff-me'] });

@@ -48,7 +48,8 @@ import {
   ADMIN_CARD,
   ADMIN_TABLE_HEAD,
   ADMIN_TH,
-  ADMIN_TEXT
+  ADMIN_TEXT,
+  loading_count_text
 } from '@/components/admin/common/adminTokens';
 
 // "Nhật ký hoạt động". In this file, in order:
@@ -563,7 +564,7 @@ export default function AuditLogsPage() {
   // TOOLBAR: search | staff | record | action, then the staff's branch and the dates on a second line
   const renderToolbar = () => (
     <AdminFilterBar
-      summary={`${total} bản ghi`}
+      summary={loading_count_text(logsFirstLoad, total, `${total} bản ghi`)}
       activeCount={filterCount}
       onClear={list.clear}
       secondRow={
@@ -814,7 +815,7 @@ export default function AuditLogsPage() {
       <div className="space-y-4">
         <PageHeader
           title="Nhật ký hoạt động"
-          description={`Tổng cộng ${total} bản ghi`}
+          description={loading_count_text(logsFirstLoad, total, `Tổng cộng ${total} bản ghi`)}
           actions={
             <>
               <RefreshButton onClick={() => refetchLogs()} loading={logsLoading} />
@@ -840,7 +841,7 @@ export default function AuditLogsPage() {
           page={page}
           totalPages={totalPages || 1}
           onPageChange={list.setPage}
-          totalLabel={`${total} bản ghi`}
+          totalLabel={loading_count_text(logsFirstLoad, total, `${total} bản ghi`)}
           pageSize={pageSize}
           onPageSizeChange={list.setPageSize}
           pageSizeOptions={PAGE_SIZE_OPTIONS}

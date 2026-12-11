@@ -28,6 +28,7 @@ import {
 } from './package-movie-autotick';
 import { notify } from '@/components/admin/common/notify';
 import { useHasStaffPermission } from '@/hooks/useStaffPermission';
+import { InlineLoading } from '@/components/admin/common/EmptyState';
 import { cn } from '@/lib/utils';
 
 /*
@@ -798,6 +799,8 @@ function MoviePicker({ editData, setEditData, clearError, branchOptions, isOpen,
   const [search, setSearch] = useState('');
   const [movies, setMovies] = useState<any[]>([]);
   const [movieTotal, setMovieTotal] = useState(0);
+  // The movie list request is running (true until the first reply, so the empty text does not flash)
+  const [moviesLoading, setMoviesLoading] = useState(true);
   // Every movie seen so far, by id, to name the chosen ones that the current search does not list
   const [knownMovies, setKnownMovies] = useState<Record<number, any>>({});
   const [showAllChips, setShowAllChips] = useState(false);
@@ -833,13 +836,15 @@ function MoviePicker({ editData, setEditData, clearError, branchOptions, isOpen,
     const text = search.trim();
     const timer = setTimeout(
       () => {
+        setMoviesLoading(true);
         getMoviesAdmin({ status: 'active', pageSize: MOVIE_PAGE_SIZE, q: text, picker: true })
           .then((response) => {
             setMovies(response.items);
             setMovieTotal(Number(response.total ?? response.items.length));
             remember_movies(response.items);
           })
-          .catch(() => notify.error('Không tải được danh sách phim'));
+          .catch(() => notify.error('Không tải được danh sách phim'))
+          .finally(() => setMoviesLoading(false));
       },
       text ? MOVIE_SEARCH_DEBOUNCE_MS : 0
     );
@@ -888,7 +893,9 @@ function MoviePicker({ editData, setEditData, clearError, branchOptions, isOpen,
         className="flex-1 basis-0 overflow-y-auto rounded-xl border border-slate-200 bg-white px-1.5 pb-1.5"
         style={{ minHeight: MOVIE_LIST_MIN_HEIGHT }}
       >
-        {groups.length === 0 ? (
+        {groups.length === 0 && moviesLoading && ticked_branch_ids_of(editData, branchOptions).length > 0 ? (
+          <InlineLoading text="Đang tải phim..." />
+        ) : groups.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-400">{empty_picker_text(search, editData, branchOptions)}</p>
         ) : (
           groups.map((group) => (

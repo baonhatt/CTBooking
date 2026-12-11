@@ -6,6 +6,7 @@ import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
 import { branch_scope_label, branch_scope_of, branch_scope_payload, branch_scope_status, staff_may_modify_scope } from '@/lib/branch-scope';
 import { splitBranchName } from '@/components/admin/BranchName';
@@ -47,7 +48,8 @@ import {
   ADMIN_COL_TEXT,
   ADMIN_COL_NUM,
   ADMIN_COL_CHIP,
-  ADMIN_COL_ACTIONS
+  ADMIN_COL_ACTIONS,
+  loading_count_text
 } from '@/components/admin/common/adminTokens';
 import { EMPTY_VALUE, formatVnDateTime, formatVnd } from '@/lib/format';
 import { formatDurationMinutes } from '@shared/duration';
@@ -314,6 +316,10 @@ export default function TicketsContent(props: Props) {
   const [confirmSaveData, setConfirmSaveData] = useState<{ payload: any; changes: string[] } | null>(null);
   const [ticketErrors, setTicketErrors] = useState<Record<string, string>>({});
   const [detailLoadError, setDetailLoadError] = useState(false);
+  // The detail request (creator, editor, movie titles) is still running
+  const [detailLoading, setDetailLoading] = useState(false);
+  // Package id of the latest detail request, so an older reply does not end the loading state
+  const detailRequestIdRef = React.useRef<number | null>(null);
   // The form as it was when the dialog opened; null while the dialog is closed
   const [initialFormSnapshot, setInitialFormSnapshot] = useState<string | null>(null);
 
@@ -503,6 +509,8 @@ export default function TicketsContent(props: Props) {
     setSelectedTicket(ticket);
     setIsDetailDialogOpen(true);
     setDetailLoadError(false);
+    setDetailLoading(true);
+    detailRequestIdRef.current = ticket.id;
     // The API returns the package itself (older code expected it inside "item").
     getTicketById(ticket.id)
       .then((res: any) => {
@@ -520,7 +528,11 @@ export default function TicketsContent(props: Props) {
             : current
         );
       })
-      .catch(() => setDetailLoadError(true));
+      .catch(() => setDetailLoadError(true))
+      .finally(() => {
+        // A later open (another package) keeps its own loading state
+        if (detailRequestIdRef.current === ticket.id) setDetailLoading(false);
+      });
   };
 
   // TOOLBAR: search, type, "Hiển thị" | branch, movie, status (each group stays on one line when the bar wraps).
@@ -583,7 +595,7 @@ export default function TicketsContent(props: Props) {
       summary={
         isFiltered || filters.sort ? (
           <span className="inline-flex items-center gap-2">
-            {isFiltered && <span>{total} kết quả</span>}
+            {isFiltered && <span>{loading_count_text(isLoading, total, `${total} kết quả`)}</span>}
             {renderSortSummary()}
           </span>
         ) : undefined
@@ -621,7 +633,7 @@ export default function TicketsContent(props: Props) {
       {/* PAGE HEADER: Làm mới, Xuất bảng giá, Gói đã xóa, Thêm gói */}
       <PageHeader
         title="Gói vé & bảng giá"
-        description={isFiltered ? `${total} gói khớp bộ lọc` : `Tổng cộng ${total} gói`}
+        description={loading_count_text(isLoading, total, isFiltered ? `${total} gói khớp bộ lọc` : `Tổng cộng ${total} gói`)}
         actions={
           <>
             <RefreshButton onClick={onRefresh} loading={isLoading} />
@@ -833,7 +845,7 @@ export default function TicketsContent(props: Props) {
             page={list.page}
             totalPages={totalPages}
             onPageChange={list.setPage}
-            totalLabel={`${total} gói`}
+            totalLabel={loading_count_text(isLoading, total, `${total} gói`)}
             pageSize={list.pageSize}
             onPageSizeChange={list.setPageSize}
           />
@@ -924,7 +936,7 @@ export default function TicketsContent(props: Props) {
         }
       >
         {selectedTicket && (
-          <PackageDetailBody ticket={selectedTicket} branches={branches || []} loadError={detailLoadError} />
+          <PackageDetailBody ticket={selectedTicket} branches={branches || []} loadError={detailLoadError} loading={detailLoading} />
         )}
       </AdminDialog>
 
@@ -1040,9 +1052,11 @@ type PackageDetailBodyProps = {
   branches: { id: number; name: string }[];
   // The detail request failed: creator, editor and movie titles are missing
   loadError: boolean;
+  // The detail request is still running: creator and editor show a placeholder
+  loading: boolean;
 };
 
-function PackageDetailBody({ ticket, branches, loadError }: PackageDetailBodyProps) {
+function PackageDetailBody({ ticket, branches, loadError, loading }: PackageDetailBodyProps) {
   const isVr = ticket.type === 'vr';
   return (
     <div className="space-y-4">
@@ -1057,7 +1071,7 @@ function PackageDetailBody({ ticket, branches, loadError }: PackageDetailBodyPro
         <PackageInfoCard ticket={ticket} />
         {isVr ? <VrExperienceCard ticket={ticket} /> : <PackageMoviesCard ticket={ticket} loadError={loadError} />}
       </div>
-      <SystemInfoBox ticket={ticket} />
+      <SystemInfoBox ticket={ticket} loading={loading} />
     </div>
   );
 }
@@ -1321,20 +1335,22 @@ function SystemInfoCell({ label, value }: { label: string; value: React.ReactNod
   return (
     <div className="min-w-0">
       <p className="text-xs text-slate-500">{label}</p>
-      <p className="truncate text-sm font-semibold text-slate-700">{value}</p>
+      <div className="truncate text-sm font-semibold text-slate-700">{value}</div>
     </div>
   );
 }
 
-function SystemInfoBox({ ticket }: { ticket: TicketPackage }) {
+function SystemInfoBox({ ticket, loading }: { ticket: TicketPackage; loading: boolean }) {
+  // Creator and editor come from the detail request; a placeholder stands in until it returns
+  const staff_name = (name?: string | null) => (loading ? <Skeleton className="mt-1 h-4 w-24" /> : name || EMPTY_VALUE);
   return (
     <section>
       <h3 className={`mb-2 ${DETAIL_SECTION_TITLE}`}>Thông tin hệ thống</h3>
       <div className="grid grid-cols-2 gap-4 rounded-xl bg-slate-50 p-4 md:grid-cols-4">
         <SystemInfoCell label="Tạo lúc" value={formatVnDateTime(ticket.created_at)} />
-        <SystemInfoCell label="Người tạo" value={ticket.created_by_staff_name || EMPTY_VALUE} />
+        <SystemInfoCell label="Người tạo" value={staff_name(ticket.created_by_staff_name)} />
         <SystemInfoCell label="Sửa lần cuối" value={formatVnDateTime(ticket.updated_at)} />
-        <SystemInfoCell label="Người sửa" value={ticket.updated_by_staff_name || EMPTY_VALUE} />
+        <SystemInfoCell label="Người sửa" value={staff_name(ticket.updated_by_staff_name)} />
       </div>
     </section>
   );

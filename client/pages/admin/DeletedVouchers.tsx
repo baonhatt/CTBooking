@@ -49,7 +49,8 @@ export default function DeletedVouchersPage() {
   const [total, setTotal] = useState(0);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editData, setEditData] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  // True from the start: the list is fetched on mount, so the first paint shows the skeleton, not "Chưa có ..."
+  const [isLoading, setIsLoading] = useState(true);
   // Every staff member gets their branches here (the list was empty without the "Chi nhánh – Xem" right)
   const branchOptions = useBranchOptions();
   // The same filter names as the voucher list; this list reads q, scope and branch

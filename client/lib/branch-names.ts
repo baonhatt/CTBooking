@@ -7,6 +7,7 @@ import { getAdminBranchNames } from '@/lib/api/branches';
  * load and shared by every badge; until it arrives (or if it fails) the badges keep their own list.
  *
  * In this file, in order:
+ *   use_branch_names_state - the id -> name lookup plus whether it is still loading
  *   use_branch_names    - the id -> name lookup, loaded once
  *   with_branch_names   - a branch list completed with the names it lacks
  */
@@ -37,19 +38,27 @@ function load_branch_names(): Promise<Record<number, string>> {
   return loading;
 }
 
-export function use_branch_names(): Record<number, string> {
+export function use_branch_names_state(): { names: Record<number, string>; is_loading: boolean } {
   const [names, set_names] = useState<Record<number, string>>(() => loaded_names || {});
+  // True until the first answer (a failed load ends it too, so a badge never waits forever)
+  const [is_loading, set_is_loading] = useState(() => !loaded_names);
   useEffect(() => {
     if (loaded_names) return;
     let alive = true;
     load_branch_names().then((lookup) => {
-      if (alive) set_names(lookup);
+      if (!alive) return;
+      set_names(lookup);
+      set_is_loading(false);
     });
     return () => {
       alive = false;
     };
   }, []);
-  return names;
+  return { names, is_loading };
+}
+
+export function use_branch_names(): Record<number, string> {
+  return use_branch_names_state().names;
 }
 
 /** The given list plus every branch of `names` it lacks, so a lookup by id finds the name. */

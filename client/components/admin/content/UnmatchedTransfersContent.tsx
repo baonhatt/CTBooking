@@ -19,8 +19,10 @@ import {
   ADMIN_TH,
   ADMIN_COL_TEXT,
   ADMIN_COL_NUM,
-  ADMIN_COL_ACTIONS
+  ADMIN_COL_ACTIONS,
+  loading_count_text
 } from '@/components/admin/common/adminTokens';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useStaffPermission } from '@/hooks/useStaffPermission';
 import {
   AmountCheck,
@@ -209,7 +211,7 @@ export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_k
         statusOptions={STATUS_OPTIONS}
         status={status}
         placeholder="Nội dung CK, SĐT, mã GD, số tiền (120.000 / 120k)"
-        summary={`${total} khoản chuyển`}
+        summary={loading_count_text(loading, total, `${total} khoản chuyển`)}
       >
         <DateRangeFilter label="Tiền về" from={from} to={to} onChange={(next_from, next_to) => list.setFilters({ from: next_from, to: next_to })} />
       </IssueFilterBar>
@@ -318,7 +320,7 @@ export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_k
         page={page}
         totalPages={total_pages}
         onPageChange={list.setPage}
-        totalLabel={`${total} khoản chuyển`}
+        totalLabel={loading_count_text(loading, total, `${total} khoản chuyển`)}
         pageSize={pageSize}
         onPageSizeChange={list.setPageSize}
       />
@@ -381,9 +383,18 @@ type SuggestionState = {
   searched: boolean;
   loading: boolean;
   error: string;
+  // The transfer the last reply was for: until the first reply of the opened transfer, everything shows as loading
+  answered_for: number | null;
 };
 
-const EMPTY_SUGGESTIONS: SuggestionState = { items: [], receiving_branches: [], searched: false, loading: false, error: '' };
+const EMPTY_SUGGESTIONS: SuggestionState = {
+  items: [],
+  receiving_branches: [],
+  searched: false,
+  loading: false,
+  error: '',
+  answered_for: null
+};
 
 /**
  * The orders the transfer may belong to: the suggestions when the dialog opens, then the results of the search box
@@ -411,11 +422,19 @@ function useTransferSuggestions(transfer_id: number | null, search_text: string)
               receiving_branches: previous.receiving_branches.length ? previous.receiving_branches : oData.receiving_branches || [],
               searched: !!oData.searched,
               loading: false,
-              error: ''
+              error: '',
+              answered_for: transfer_id
             }));
           })
           .catch((error) => {
-            if (!cancelled) set_state((previous) => ({ ...previous, items: [], loading: false, error: error?.message || 'Không tải được đơn gợi ý.' }));
+            if (cancelled) return;
+            set_state((previous) => ({
+              ...previous,
+              items: [],
+              loading: false,
+              error: error?.message || 'Không tải được đơn gợi ý.',
+              answered_for: transfer_id
+            }));
           });
       },
       query ? SEARCH_DELAY_MS : 0
@@ -426,11 +445,14 @@ function useTransferSuggestions(transfer_id: number | null, search_text: string)
     };
   }, [transfer_id, query]);
 
-  return state;
+  // From the frame the dialog opens: no "Không thuộc chi nhánh nào" / "Không có đơn nào khớp" before the first reply
+  const is_first_reply_pending = transfer_id !== null && state.answered_for !== transfer_id;
+  return is_first_reply_pending ? { ...EMPTY_SUGGESTIONS, loading: true } : state;
 }
 
 /** The money: amount, bank time, receiving account (with its branches) and the text the customer wrote */
-function TransferSummary({ transfer, branches }: { transfer: UnmatchedTransfer; branches: string[] }) {
+function TransferSummary(props: { transfer: UnmatchedTransfer; branches: string[]; branchesLoading: boolean }) {
+  const { transfer, branches, branchesLoading } = props;
   const account = receiving_account(transfer);
   return (
     <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs sm:grid-cols-3">
@@ -444,7 +466,11 @@ function TransferSummary({ transfer, branches }: { transfer: UnmatchedTransfer; 
       </div>
       <div className="col-span-2 min-w-0 sm:col-span-1">
         <p className="text-slate-500">TK nhận</p>
-        <p className="font-semibold text-slate-800">{branches.length ? branches.join(', ') : account ? 'Không thuộc chi nhánh nào' : '—'}</p>
+        {branchesLoading ? (
+          <Skeleton className="my-0.5 h-4 w-28" />
+        ) : (
+          <p className="font-semibold text-slate-800">{branches.length ? branches.join(', ') : account ? 'Không thuộc chi nhánh nào' : '—'}</p>
+        )}
         {account && <CodeText className="text-slate-500">{account}</CodeText>}
       </div>
       <div className="col-span-2 min-w-0 sm:col-span-3">
@@ -633,7 +659,11 @@ function AssignDialog(props: { transfer: UnmatchedTransfer | null; onClose: () =
     >
       {transfer && (
         <div className="space-y-3 text-sm">
-          <TransferSummary transfer={transfer} branches={suggestions.receiving_branches} />
+          <TransferSummary
+            transfer={transfer}
+            branches={suggestions.receiving_branches}
+            branchesLoading={suggestions.answered_for !== transfer.id}
+          />
           <SuggestionPicker
             state={suggestions}
             pay_code={pay_code}

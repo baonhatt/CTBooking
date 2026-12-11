@@ -26,7 +26,8 @@ import {
   ADMIN_COL_TEXT,
   ADMIN_COL_NUM,
   ADMIN_COL_CHIP,
-  ADMIN_COL_ACTIONS
+  ADMIN_COL_ACTIONS,
+  loading_count_text
 } from '@/components/admin/common/adminTokens';
 import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
 import { getPosts, updatePostApi, deletePostApi } from '@/lib/api';
@@ -120,7 +121,8 @@ export const PostManagement = () => {
 
   const [posts, setPosts] = useState<PostData[]>([]);
   const [totalPosts, setTotalPosts] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  // True from the start: the list is fetched on mount, so the first paint shows the skeleton, not "Chưa có ..."
+  const [isLoading, setIsLoading] = useState(true);
   // The post waiting for "Lưu trữ" / "Xóa vĩnh viễn" to be confirmed (two separate confirmations)
   const [postToArchive, setPostToArchive] = useState<PostData | null>(null);
   const [postToDelete, setPostToDelete] = useState<PostData | null>(null);
@@ -372,7 +374,7 @@ export const PostManagement = () => {
     if (!isFiltered && !filters.sort) return undefined;
     return (
       <span className="inline-flex items-center gap-2">
-        {isFiltered && <span>{totalPosts} kết quả</span>}
+        {isFiltered && <span>{loading_count_text(isLoading, totalPosts, `${totalPosts} kết quả`)}</span>}
         {filters.sort && (
           <button
             type="button"
@@ -392,7 +394,11 @@ export const PostManagement = () => {
     <div className="space-y-4">
       <PageHeader
         title="Bài viết & bảng tin"
-        description={isFiltered ? `${totalPosts} bài viết khớp bộ lọc` : `Tổng cộng ${totalPosts} bài viết`}
+        description={loading_count_text(
+          isLoading,
+          totalPosts,
+          isFiltered ? `${totalPosts} bài viết khớp bộ lọc` : `Tổng cộng ${totalPosts} bài viết`
+        )}
         actions={
           <>
             <RefreshButton onClick={fetchPosts} loading={isLoading} />
@@ -439,7 +445,7 @@ export const PostManagement = () => {
         page={page}
         totalPages={totalPages}
         onPageChange={list.setPage}
-        totalLabel={`${totalPosts} bài viết`}
+        totalLabel={loading_count_text(isLoading, totalPosts, `${totalPosts} bài viết`)}
         pageSize={pageSize}
         onPageSizeChange={list.setPageSize}
       />

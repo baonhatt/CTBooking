@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,23 +16,30 @@ type EditProfileDialogProps = {
   open: boolean;
   onClose: () => void;
   current: OwnStaffProfile;
+  // True while the saved profile is still loading: the dialog shows a skeleton until it is known
+  loading?: boolean;
   onSaved: (profile: OwnStaffProfile) => void;
 };
 
-export function EditProfileDialog({ open, onClose, current, onSaved }: EditProfileDialogProps) {
+export function EditProfileDialog({ open, onClose, current, loading = false, onSaved }: EditProfileDialogProps) {
   const [fullname, setFullname] = useState('');
   const [phone, setPhone] = useState('');
   const [errors, setErrors] = useState<{ fullname?: string; phone?: string }>({});
+  // The values this opening started from (null until they are copied into the fields)
+  const [startValues, setStartValues] = useState<{ fullname: string; phone: string } | null>(null);
 
-  // Each opening starts from what is saved now
-  useEffect(() => {
-    if (!open) return;
-    setFullname(current.fullname || '');
-    setPhone(current.phone || '');
+  // Each opening starts from what is saved now, once it is loaded. This runs during render (not in an effect) so the
+  // fields are never shown empty for a frame, and only once per opening so a later refetch never overwrites typing.
+  if (open && !loading && !startValues) {
+    const start = { fullname: current.fullname || '', phone: current.phone || '' };
+    setStartValues(start);
+    setFullname(start.fullname);
+    setPhone(start.phone);
     setErrors({});
-  }, [open, current.fullname, current.phone]);
+  }
+  if (!open && startValues) setStartValues(null);
 
-  const dirty = fullname !== (current.fullname || '') || phone !== (current.phone || '');
+  const dirty = Boolean(startValues) && (fullname !== startValues?.fullname || phone !== startValues?.phone);
 
   const saveMutation = useMutation({
     mutationFn: updateOwnStaffProfile,
@@ -63,6 +70,8 @@ export function EditProfileDialog({ open, onClose, current, onSaved }: EditProfi
       mode="form"
       dirty={dirty}
       busy={saveMutation.isPending}
+      loading={loading}
+      loadingFields={3}
       title="Sửa thông tin"
       footer={
         <AdminDialogFooter

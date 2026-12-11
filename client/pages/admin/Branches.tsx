@@ -41,6 +41,7 @@ import { Input } from '@/components/ui/input';
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { AdminDialog, AdminDialogFooter } from '@/components/admin/common/AdminDialog';
 import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
@@ -63,7 +64,8 @@ import {
   ADMIN_TEXT,
   ADMIN_COL_TEXT,
   ADMIN_COL_CHIP,
-  ADMIN_COL_ACTIONS
+  ADMIN_COL_ACTIONS,
+  loading_count_text
 } from '@/components/admin/common/adminTokens';
 import { formatVnDateTime } from '@/lib/format';
 import { useListFilters } from '@/components/admin/common/useListFilters';
@@ -199,6 +201,9 @@ export default function BranchesPage() {
 
   // DETAIL: the list rows carry no creator / editor names, so the detail is read when the dialog opens
   const detailBranchId = isDetailDialogOpen ? selectedBranch?.id : undefined;
+  // Branch whose names have been read; derived loading, so the dialog never shows 'Hệ thống' before the answer
+  const [detailNamesLoadedId, setDetailNamesLoadedId] = useState<number | null>(null);
+  const isDetailNamesLoading = detailBranchId !== undefined && detailNamesLoadedId !== detailBranchId;
   useEffect(() => {
     if (!detailBranchId) return;
     const controller = new AbortController();
@@ -213,9 +218,15 @@ export default function BranchesPage() {
               }
             : current
         );
+        setDetailNamesLoadedId(detailBranchId);
       })
-      .catch(() => {});
-    return () => controller.abort();
+      .catch(() => {
+        if (!controller.signal.aborted) setDetailNamesLoadedId(detailBranchId);
+      });
+    return () => {
+      controller.abort();
+      setDetailNamesLoadedId(null);
+    };
   }, [detailBranchId]);
 
   const generateCode = () => {
@@ -362,7 +373,7 @@ export default function BranchesPage() {
 
   // FILTER BAR: search, status, open / closed
   const renderFilterBar = () => (
-    <AdminFilterBar summary={`${total} chi nhánh`} activeCount={filterCount} onClear={clear_filters}>
+    <AdminFilterBar summary={loading_count_text(isLoading, total, `${total} chi nhánh`)} activeCount={filterCount} onClear={clear_filters}>
       <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên, mã hoặc địa chỉ chi nhánh" />
       <FilterGroup>
         <FilterSelect label="Trạng thái" value={statusValue} onChange={(value) => setFilter('status', value)} options={BRANCH_STATUS_OPTIONS} />
@@ -506,7 +517,11 @@ export default function BranchesPage() {
       <div className="space-y-4">
         <PageHeader
           title="Quản lý chi nhánh"
-          description={filterCount > 0 ? `${total} chi nhánh khớp bộ lọc` : `Tổng cộng ${total} chi nhánh`}
+          description={loading_count_text(
+            isLoading,
+            total,
+            filterCount > 0 ? `${total} chi nhánh khớp bộ lọc` : `Tổng cộng ${total} chi nhánh`
+          )}
           actions={renderPageActions()}
         />
 
@@ -518,7 +533,7 @@ export default function BranchesPage() {
           page={page}
           totalPages={totalPages}
           onPageChange={list.setPage}
-          totalLabel={`${total} chi nhánh`}
+          totalLabel={loading_count_text(isLoading, total, `${total} chi nhánh`)}
           pageSize={pageSize}
           onPageSizeChange={list.setPageSize}
         />
@@ -530,7 +545,6 @@ export default function BranchesPage() {
           onClose={() => setIsEditOpen(false)}
           data={editData}
           onSave={handleRefresh}
-          branches={branches}
         />
       )}
 
@@ -634,7 +648,7 @@ export default function BranchesPage() {
           />
         }
       >
-        {selectedBranch && <BranchDetailBody branch={selectedBranch} />}
+        {selectedBranch && <BranchDetailBody branch={selectedBranch} namesLoading={isDetailNamesLoading} />}
       </AdminDialog>
     </AdminLayout>
   );
@@ -706,7 +720,16 @@ function DetailItem({ label, children, className }: { label: string; children: R
   );
 }
 
-function BranchDetailBody({ branch }: { branch: Branch }) {
+// "Bởi: <name>" of the history box; a small placeholder while the names are still being read
+function ByStaffLine({ name, loading }: { name?: string; loading: boolean }) {
+  return (
+    <div className="flex items-center gap-1 text-[11px] italic text-slate-400">
+      Bởi: {loading ? <Skeleton className="h-3 w-20" /> : name || 'Hệ thống'}
+    </div>
+  );
+}
+
+function BranchDetailBody({ branch, namesLoading }: { branch: Branch; namesLoading: boolean }) {
   const settings = parseBranchSettings(branch.settings);
   const banners = parseBannerImages(branch.banner_images);
   const mapLink = settings ? googleMapsLinkFrom(settings) : null;
@@ -762,11 +785,11 @@ function BranchDetailBody({ branch }: { branch: Branch }) {
           <div className="grid grid-cols-2 gap-4">
             <DetailItem label="Ngày tạo">
               <p className="font-medium">{formatVnDateTime(branch.created_at)}</p>
-              <p className="text-[11px] italic text-slate-400">Bởi: {branch.created_by_staff_name || 'Hệ thống'}</p>
+              <ByStaffLine name={branch.created_by_staff_name} loading={namesLoading} />
             </DetailItem>
             <DetailItem label="Cập nhật cuối">
               <p className="font-medium">{formatVnDateTime(branch.updated_at)}</p>
-              <p className="text-[11px] italic text-slate-400">Bởi: {branch.updated_by_staff_name || 'Hệ thống'}</p>
+              <ByStaffLine name={branch.updated_by_staff_name} loading={namesLoading} />
             </DetailItem>
           </div>
         </DetailCard>
@@ -1015,7 +1038,18 @@ function sectionHasValues(section: PullSection, settings: any): boolean {
 
 // The small "Lấy từ chi nhánh mặc định" button shown on the right of a section title, with the default branch's name
 // under it so the staff member knows where the data comes from
-function PullFromDefaultButton({ busy, onClick, sourceName }: { busy: boolean; onClick: () => void; sourceName: string }) {
+function PullFromDefaultButton({
+  busy,
+  onClick,
+  sourceName,
+  sourceLoading
+}: {
+  busy: boolean;
+  onClick: () => void;
+  sourceName: string;
+  // true while the default branch's name is being read: the "Từ:" line is kept with a small placeholder
+  sourceLoading: boolean;
+}) {
   return (
     <span className="inline-flex flex-col items-end gap-0.5">
       <button
@@ -1028,7 +1062,8 @@ function PullFromDefaultButton({ busy, onClick, sourceName }: { busy: boolean; o
         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CopyPlus className="h-3.5 w-3.5" />}
         <span>Lấy từ chi nhánh mặc định</span>
       </button>
-      {sourceName && (
+      {sourceLoading && <Skeleton className="h-3.5 w-24" />}
+      {!sourceLoading && sourceName && (
         <span className="max-w-[260px] truncate text-[10px] font-normal normal-case tracking-normal text-slate-400" title={sourceName}>
           Từ: {sourceName}
         </span>
@@ -1059,35 +1094,44 @@ function BranchFormPanel({
   );
 }
 
-function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
-  // Staff who are not the Super Admin edit the display details only; the server ignores a change to the rest
-  const isSuperAdmin = useIsSuperAdmin();
-  const superAdminOnly = !isSuperAdmin;
-  const [formData, setFormData] = useState({
-    name: '',
-    code: '',
-    address: '',
-    phone: '',
-    email: '',
-    is_default: false,
-    is_active: true,
-    is_open: true,
-    banner_images: '',
-    settings: ''
-  });
-  const [bannerImages, setBannerImages] = useState<string[]>([]);
-  const [isUploadingBanner, setIsUploadingBanner] = useState(false);
-  const [manualBannerUrl, setManualBannerUrl] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [isCodeEditable, setIsCodeEditable] = useState(false);
-  // The form as it was loaded, to tell whether the user changed anything before closing
-  const loadedFormJsonRef = useRef('');
-  const [settingsData, setSettingsData] = useState<any>({
+// EDIT FORM START VALUES: read from the branch being edited (or the blank new branch)
+
+/** Banner URLs of the branch: a JSON list, a list, or one bare URL */
+function branchBannersOf(data: any): string[] {
+  if (!data?.banner_images) return [];
+  try {
+    return Array.isArray(data.banner_images) ? data.banner_images : JSON.parse(data.banner_images);
+  } catch {
+    return typeof data.banner_images === 'string' && data.banner_images.startsWith('http') ? [data.banner_images] : [];
+  }
+}
+
+/** The main form fields of the branch */
+function branchFormDataOf(data: any) {
+  return {
+    name: data?.name || '',
+    code: data?.code || '',
+    address: data?.address || '',
+    phone: data?.phone || '',
+    email: data?.email || '',
+    // Only the branch's own flag: the list on screen may be filtered or paged, so its length says nothing.
+    // The very first branch is made the default by the server.
+    is_default: Boolean(data?.is_default),
+    is_active: data?.is_active ?? true,
+    is_open: data?.is_open ?? true,
+    banner_images: JSON.stringify(branchBannersOf(data)),
+    settings: data?.settings || ''
+  };
+}
+
+/** The settings fields of the branch (defaults when the settings are empty or cannot be read) */
+function branchSettingsDataOf(data: any) {
+  const defaults = {
     company_name: '',
     company_address: '',
     hotline: '',
     map_query: '',
-    map_coords: '', // New field for exact coordinates
+    map_coords: '', // Exact coordinates
     show_zalo_button: true,
     show_phone_button: true,
     ticket_expiry_days: 10, // Default 10 days
@@ -1104,69 +1148,43 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
       { label: 'Đăng ký lần đầu', value: '' },
       { label: 'Đăng ký thay đổi', value: '' }
     ]
-  });
+  };
+  try {
+    const parsed = data?.settings ? JSON.parse(data.settings) : {};
+    return {
+      company_name: parsed.company_name || '',
+      company_address: parsed.company_address || '',
+      hotline: parsed.hotline || '',
+      map_query: parsed.map_query || '',
+      map_coords: parsed.map_coords || '',
+      show_zalo_button: parsed.show_zalo_button ?? true,
+      show_phone_button: parsed.show_phone_button ?? true,
+      ticket_expiry_days: parsed.ticket_expiry_days || 10,
+      payment_config: parsed.payment_config || defaults.payment_config,
+      extra_info: legalInfoFromSettings(parsed)
+    };
+  } catch (e) {
+    console.error('Error parsing branch settings:', e);
+    return defaults;
+  }
+}
 
-  useEffect(() => {
-    if (data) {
-      let initialBanners: string[] = [];
-      try {
-        if (data.banner_images) {
-          initialBanners = Array.isArray(data.banner_images)
-            ? data.banner_images
-            : JSON.parse(data.banner_images);
-        }
-      } catch {
-        if (typeof data.banner_images === 'string' && data.banner_images.startsWith('http')) {
-          initialBanners = [data.banner_images];
-        }
-      }
-      setBannerImages(initialBanners);
-
-      const loadedFormData = {
-        name: data.name || '',
-        code: data.code || '',
-        address: data.address || '',
-        phone: data.phone || '',
-        email: data.email || '',
-        // Only the branch's own flag: the list on screen may be filtered or paged, so its length says nothing.
-        // The very first branch is made the default by the server.
-        is_default: Boolean(data.is_default),
-        is_active: data.is_active ?? true,
-        is_open: data.is_open ?? true,
-        banner_images: JSON.stringify(initialBanners),
-        settings: data.settings || ''
-      };
-      setFormData(loadedFormData);
-      loadedFormJsonRef.current = JSON.stringify(loadedFormData);
-
-      // Parse settings JSON
-      try {
-        const parsed = data.settings ? JSON.parse(data.settings) : {};
-
-        setSettingsData({
-          company_name: parsed.company_name || '',
-          company_address: parsed.company_address || '',
-          hotline: parsed.hotline || '',
-          map_query: parsed.map_query || '',
-          map_coords: parsed.map_coords || '',
-          show_zalo_button: parsed.show_zalo_button ?? true,
-          show_phone_button: parsed.show_phone_button ?? true,
-          ticket_expiry_days: parsed.ticket_expiry_days || 10,
-          payment_config: parsed.payment_config || {
-            bank_name: '',
-            bank_code: '',
-            account_number: '',
-            account_name: ''
-          },
-          extra_info: legalInfoFromSettings(parsed)
-        });
-      } catch (e) {
-        console.error('Error parsing branch settings:', e);
-      }
-
-      setIsCodeEditable(false); // Default to locked
-    }
-  }, [data, branches.length]);
+function BranchEditModal({ isOpen, onClose, data, onSave }: any) {
+  // Staff who are not the Super Admin edit the display details only; the server ignores a change to the rest
+  const isSuperAdmin = useIsSuperAdmin();
+  const superAdminOnly = !isSuperAdmin;
+  // The modal is mounted for each open with its branch (see isEditOpen), so the form starts from `data` in the first
+  // render: no frame of an empty form, and the "unsaved changes" check starts clean
+  const [formData, setFormData] = useState(() => branchFormDataOf(data));
+  const [bannerImages, setBannerImages] = useState<string[]>(() => branchBannersOf(data));
+  const [isUploadingBanner, setIsUploadingBanner] = useState(false);
+  const [manualBannerUrl, setManualBannerUrl] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [isCodeEditable, setIsCodeEditable] = useState(false);
+  // The form as it was loaded, to tell whether the user changed anything before closing (set once, on the first render)
+  const loadedFormJsonRef = useRef<string | null>(null);
+  if (loadedFormJsonRef.current === null) loadedFormJsonRef.current = JSON.stringify(formData);
+  const [settingsData, setSettingsData] = useState<any>(() => branchSettingsDataOf(data));
 
   const handleSettingsChange = (field: string, value: any) => {
     const newSettings = { ...settingsData, [field]: value };
@@ -1180,6 +1198,8 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
   const [pullConfirmSection, setPullConfirmSection] = useState<PullSection | null>(null);
   // Name of the default branch, shown under the pull buttons ('' until known, or when there is none)
   const [defaultBranchName, setDefaultBranchName] = useState('');
+  // true until the first answer, so the "Từ: <name>" line is reserved instead of appearing late
+  const [defaultBranchLoading, setDefaultBranchLoading] = useState(true);
   useEffect(() => {
     if (!canPullFromDefault) return;
     let alive = true;
@@ -1190,6 +1210,9 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
       })
       .catch(() => {
         // Only the name under the buttons is missing; pulling still works and says where it came from
+      })
+      .finally(() => {
+        if (alive) setDefaultBranchLoading(false);
       });
     return () => {
       alive = false;
@@ -1237,7 +1260,12 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
 
   const pullButton = (section: PullSection) =>
     canPullFromDefault && (isSuperAdmin || section === 'footer') ? (
-      <PullFromDefaultButton busy={pullingSection === section} onClick={() => requestPull(section)} sourceName={defaultBranchName} />
+      <PullFromDefaultButton
+        busy={pullingSection === section}
+        onClick={() => requestPull(section)}
+        sourceName={defaultBranchName}
+        sourceLoading={defaultBranchLoading}
+      />
     ) : undefined;
 
   const addExtraInfo = () => {

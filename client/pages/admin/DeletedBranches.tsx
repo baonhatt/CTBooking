@@ -21,7 +21,8 @@ import {
   ADMIN_TEXT,
   ADMIN_COL_TEXT,
   ADMIN_COL_CHIP,
-  ADMIN_COL_ACTIONS
+  ADMIN_COL_ACTIONS,
+  loading_count_text
 } from '@/components/admin/common/adminTokens';
 import { useNavigate } from 'react-router-dom';
 import { useStaffStore } from '@/store/staffStore';
@@ -128,7 +129,7 @@ export default function DeletedBranchesPage() {
 
   // FILTER BAR
   const renderFilterBar = () => (
-    <AdminFilterBar summary={`${total} chi nhánh`} activeCount={filterCount} onClear={clear_filters}>
+    <AdminFilterBar summary={loading_count_text(isLoading, total, `${total} chi nhánh`)} activeCount={filterCount} onClear={clear_filters}>
       <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên, mã hoặc địa chỉ chi nhánh" />
     </AdminFilterBar>
   );
@@ -221,7 +222,11 @@ export default function DeletedBranchesPage() {
       <div className="space-y-4">
         <PageHeader
           title="Chi nhánh đã xóa"
-          description={filterCount > 0 ? `${total} chi nhánh khớp tìm kiếm` : `Tổng cộng ${total} chi nhánh đã xóa`}
+          description={loading_count_text(
+            isLoading,
+            total,
+            filterCount > 0 ? `${total} chi nhánh khớp tìm kiếm` : `Tổng cộng ${total} chi nhánh đã xóa`
+          )}
           leading={
             <Button variant="ghost" size="icon" onClick={() => navigate('/branches')} className="rounded-full" title="Quay lại">
               <ArrowLeft className="h-5 w-5" />
@@ -238,7 +243,7 @@ export default function DeletedBranchesPage() {
           page={page}
           totalPages={totalPages}
           onPageChange={list.setPage}
-          totalLabel={`${total} chi nhánh`}
+          totalLabel={loading_count_text(isLoading, total, `${total} chi nhánh`)}
           pageSize={pageSize}
           onPageSizeChange={list.setPageSize}
         />

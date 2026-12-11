@@ -40,7 +40,8 @@ export default function UsersPage() {
   const [activeTab, setActiveTab] = useState('users');
   const [users, setUsers] = useState<any[]>([]);
   const [totalUsers, setTotalUsers] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  // True from the start: the list is fetched on mount, so the first paint shows the skeleton, not "Chưa có ..."
+  const [isLoading, setIsLoading] = useState(true);
   const list = useListFilters({ key: 'users', defaults: USER_FILTER_DEFAULTS, remember: ['status', 'has_bookings', 'sort', 'dir'] });
   const { filters, page, pageSize } = list;
 

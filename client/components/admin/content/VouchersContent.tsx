@@ -57,7 +57,7 @@ import { RowActionButton, RowActions } from '@/components/admin/common/RowAction
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
-import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState';
+import { EmptyState, InlineLoading, TableSkeleton } from '@/components/admin/common/EmptyState';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
 import { CODE_TEXT, CodeText } from '@/components/admin/common/CodeText';
 import { FormField, FormSection } from '@/components/admin/common/FormField';
@@ -82,8 +82,10 @@ import {
     ADMIN_COL_TEXT,
     ADMIN_COL_NUM,
     ADMIN_COL_CHIP,
-    ADMIN_COL_ACTIONS
+    ADMIN_COL_ACTIONS,
+    loading_count_text
 } from '@/components/admin/common/adminTokens';
+import { Skeleton } from '@/components/ui/skeleton';
 
 interface VoucherItem {
     id: number;
@@ -868,7 +870,7 @@ function PackageRow({ name, price, missing = false }: { name: string; price?: nu
 }
 
 // "Áp dụng cho": the chosen packages, every package of the scope, or none chosen yet
-function VoucherPackagesCard({ voucher, packages }: { voucher: VoucherItem; packages: any[] }) {
+function VoucherPackagesCard({ voucher, packages, is_loading }: { voucher: VoucherItem; packages: any[]; is_loading: boolean }) {
     const choice = package_choice_of(voucher);
     const chosen_ids = choice.package_ids;
     const scope_text = SCOPE_TEXT[voucher.scope || 'all'] || SCOPE_TEXT.all;
@@ -889,6 +891,9 @@ function VoucherPackagesCard({ voucher, packages }: { voucher: VoucherItem; pack
     let body: React.ReactNode;
     if (no_package_yet) {
         body = <p className="py-2 text-sm italic text-slate-400">Voucher chưa áp dụng cho gói nào</p>;
+    } else if (is_loading) {
+        // Names come from the package list: not "Gói không còn khả dụng" for every package before it arrives
+        body = <p className="py-2 text-sm italic text-slate-400">Đang tải danh sách gói vé...</p>;
     } else if (has_chosen_packages) {
         body = (
             <ul className="divide-y divide-slate-100">
@@ -903,7 +908,7 @@ function VoucherPackagesCard({ voucher, packages }: { voucher: VoucherItem; pack
             </ul>
         );
     } else if (packages.length === 0) {
-        body = <p className="py-2 text-sm italic text-slate-400">Đang tải danh sách gói vé...</p>;
+        body = <p className="py-2 text-sm italic text-slate-400">Chưa có gói vé nào</p>;
     } else {
         body = (
             <ul className="divide-y divide-slate-100">
@@ -923,25 +928,38 @@ function VoucherPackagesCard({ voucher, packages }: { voucher: VoucherItem; pack
 }
 
 // One cell of the system info box
-function SystemInfoCell({ label, value }: { label: string; value: string }) {
+function SystemInfoCell({ label, value, is_loading = false }: { label: string; value: string; is_loading?: boolean }) {
     return (
         <div className="min-w-0">
             <p className="text-xs text-slate-500">{label}</p>
-            <p className="truncate text-sm font-semibold text-slate-800" title={value}>{value}</p>
+            {is_loading ? (
+                <Skeleton className="mt-1 h-4 w-24 rounded" />
+            ) : (
+                <p className="truncate text-sm font-semibold text-slate-800" title={value}>{value}</p>
+            )}
         </div>
     );
 }
 
-// "Thông tin hệ thống": who created and last changed the voucher, and when
-function VoucherSystemInfo({ voucher }: { voucher: VoucherItem }) {
+// "Thông tin hệ thống": who created and last changed the voucher, and when. The names come from the detail request
+// (the list rows carry none), so they are placeholders until it answers instead of "Hệ thống".
+function VoucherSystemInfo({ voucher, is_loading }: { voucher: VoucherItem; is_loading: boolean }) {
     return (
         <section>
             <DetailSectionTitle>Thông tin hệ thống</DetailSectionTitle>
             <div className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-slate-50 p-4 lg:grid-cols-4">
                 <SystemInfoCell label="Tạo lúc" value={formatVnDateTime(voucher.created_at)} />
-                <SystemInfoCell label="Người tạo" value={voucher.created_by_staff_name || 'Hệ thống'} />
+                <SystemInfoCell
+                    label="Người tạo"
+                    value={voucher.created_by_staff_name || 'Hệ thống'}
+                    is_loading={is_loading && !voucher.created_by_staff_name}
+                />
                 <SystemInfoCell label="Sửa lần cuối" value={formatVnDateTime(voucher.updated_at)} />
-                <SystemInfoCell label="Người sửa" value={voucher.updated_by_staff_name || 'Hệ thống'} />
+                <SystemInfoCell
+                    label="Người sửa"
+                    value={voucher.updated_by_staff_name || 'Hệ thống'}
+                    is_loading={is_loading && !voucher.updated_by_staff_name}
+                />
             </div>
         </section>
     );
@@ -953,6 +971,7 @@ function VoucherDetailBody({
     packages,
     branches,
     is_loading,
+    is_loading_packages,
     can_load_more,
     on_load_more,
     on_copy_booking_code
@@ -961,6 +980,7 @@ function VoucherDetailBody({
     packages: any[];
     branches: { id: number; name: string }[];
     is_loading: boolean;
+    is_loading_packages: boolean;
     can_load_more: boolean;
     on_load_more: () => void;
     on_copy_booking_code: (booking_code: string) => void;
@@ -979,9 +999,9 @@ function VoucherDetailBody({
             />
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
                 <VoucherConditionsCard voucher={voucher} branches={branches} />
-                <VoucherPackagesCard voucher={voucher} packages={packages} />
+                <VoucherPackagesCard voucher={voucher} packages={packages} is_loading={is_loading_packages} />
             </div>
-            <VoucherSystemInfo voucher={voucher} />
+            <VoucherSystemInfo voucher={voucher} is_loading={is_loading} />
         </div>
     );
 }
@@ -1046,6 +1066,11 @@ export default function VouchersContent(props: Props) {
     const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false);
     const [selectedVoucher, setSelectedVoucher] = useState<VoucherItem | null>(null);
     const [detailPackages, setDetailPackages] = useState<any[]>([]);
+    // Loading flags: the form's package list, the form's branch list, the staff list, the detail's package names
+    const [isLoadingPackages, setIsLoadingPackages] = useState(false);
+    const [isLoadingBranchOptions, setIsLoadingBranchOptions] = useState(false);
+    const [isLoadingStaff, setIsLoadingStaff] = useState(true);
+    const [isLoadingDetailPackages, setIsLoadingDetailPackages] = useState(false);
     const [voucherToToggle, setVoucherToToggle] = useState<{ id: number; currentStatus: boolean } | null>(null);
     // Initialised from the voucher being edited, so the first render of the dialog already shows the right value
     const [isPermanent, setIsPermanent] = useState(() => (isEditOpen ? is_voucher_permanent(editData) : false));
@@ -1059,6 +1084,10 @@ export default function VouchersContent(props: Props) {
         if (form_key) {
             setIsPermanent(is_voucher_permanent(editData));
             setPackageFilter('');
+            // Never show the previous voucher's packages: the list is empty and loading until this voucher's arrives
+            setVrPackages([]);
+            setIsLoadingPackages(true);
+            if (branchOptions.length === 0) setIsLoadingBranchOptions(true);
         }
     }
     // The form as it was right after it was set up; null until the open effect has initialised it
@@ -1129,7 +1158,8 @@ export default function VouchersContent(props: Props) {
                     );
                 }
             })
-            .catch(() => { });
+            .catch(() => { })
+            .finally(() => setIsLoadingStaff(false));
     }, []);
 
     // Packages of the chosen scope, narrowed to the chosen branches. Reloads when the scope or the branches change.
@@ -1148,6 +1178,7 @@ export default function VouchersContent(props: Props) {
         // Do not show packages of the previous scope while the new list loads
         if (packagesScopeRef.current !== scope) {
             setVrPackages([]);
+            setIsLoadingPackages(true);
             packagesScopeRef.current = scope;
         }
         listVRTicketPackagesForVoucher(scope)
@@ -1156,6 +1187,7 @@ export default function VouchersContent(props: Props) {
                 const packages = res.items || [];
                 const visiblePackages = packages.filter((pkg: any) => package_in_voucher_branches(pkg, voucherBranches));
                 setVrPackages(visiblePackages);
+                setIsLoadingPackages(false);
                 // After the user changed the type or the branches (not on the first load): keep the package choice and
                 // drop only the chosen packages that no longer fit. An emptied list stays empty; it never becomes "all".
                 const loadedKey = JSON.stringify([scope, voucherBranches]);
@@ -1170,7 +1202,9 @@ export default function VouchersContent(props: Props) {
                     return { ...current, all_packages: false, package_ids: keptIds };
                 });
             })
-            .catch(() => { });
+            .catch(() => {
+                if (!cancelled) setIsLoadingPackages(false);
+            });
         return () => {
             cancelled = true;
         };
@@ -1182,18 +1216,26 @@ export default function VouchersContent(props: Props) {
             .then((res) => {
                 setBranchOptions(res.items || []);
             })
-            .catch(() => { });
+            .catch(() => { })
+            .finally(() => setIsLoadingBranchOptions(false));
     }, [isEditOpen]);
 
     useEffect(() => {
-        if (isDetailDialogOpen && selectedVoucher) {
-            const scope = selectedVoucher.scope || 'all';
-            listVRTicketPackagesForVoucher(scope)
-                .then((res) => {
-                    setDetailPackages(res.items || []);
-                })
-                .catch(() => { });
-        }
+        if (!isDetailDialogOpen || !selectedVoucher) return;
+        let cancelled = false;
+        const scope = selectedVoucher.scope || 'all';
+        setIsLoadingDetailPackages(true);
+        listVRTicketPackagesForVoucher(scope)
+            .then((res) => {
+                if (!cancelled) setDetailPackages(res.items || []);
+            })
+            .catch(() => { })
+            .finally(() => {
+                if (!cancelled) setIsLoadingDetailPackages(false);
+            });
+        return () => {
+            cancelled = true;
+        };
     }, [isDetailDialogOpen, selectedVoucher?.id, selectedVoucher?.scope]);
 
     // The list rows carry no redemption history or creator name, so the detail endpoint is read when the detail opens
@@ -1221,6 +1263,10 @@ export default function VouchersContent(props: Props) {
     const openDetail = (voucher: VoucherItem) => {
         setRedemptionLimitStep(0);
         setSelectedVoucher(voucher);
+        // Loading from the first frame: no "no orders yet" / "Hệ thống" / previous voucher's packages before the fetches
+        setIsLoadingDetail(true);
+        setDetailPackages([]);
+        setIsLoadingDetailPackages(true);
         setIsDetailDialogOpen(true);
     };
 
@@ -1304,7 +1350,12 @@ export default function VouchersContent(props: Props) {
         }
     };
 
-    const isEditLocked = !!editData?.id && isVoucherLockedForStaff(editData, branchOptions.map((b) => b.id));
+    // The form's branches: its own list once loaded, else the page's (same endpoint). Empty and still loading = loading.
+    const formBranches: Array<{ id: number; name: string }> = branchOptions.length > 0 ? branchOptions : branches;
+    const isLoadingFormBranches = formBranches.length === 0 && (isLoadingBranchOptions || listBranchOptions.loading);
+    // Not judged while the branches load (a staff member would see the lock flash, then go away)
+    const isEditLocked =
+        !!editData?.id && !isLoadingFormBranches && isVoucherLockedForStaff(editData, formBranches.map((branch) => Number(branch.id)));
     // A voucher for only VR or only movies picks its packages; one for both applies to every package
     const show_package_section = !!editData?.scope && editData.scope !== 'all';
 
@@ -1498,8 +1549,12 @@ export default function VouchersContent(props: Props) {
         { value: 'none', label: 'Voucher chung' },
         ...staffList.map((staff) => ({ value: String(staff.id), label: staff.fullname }))
     ];
+    // A staff member chosen in the address while the list loads: "Đang tải..." in the box, not "Mọi nhân viên bán"
+    if (isLoadingStaff && filters.sale_staff && filters.sale_staff !== 'none') {
+        saleOptions.push({ value: filters.sale_staff, label: 'Đang tải...' });
+    }
     // Which vouchers this staff member may change: their branches (the form's list once it has loaded)
-    const managedBranchIds = (branchOptions.length > 0 ? branchOptions : branches).map((branch: any) => Number(branch.id));
+    const managedBranchIds = formBranches.map((branch: any) => Number(branch.id));
 
     // ==== FORM PARTS (create / edit dialog) ====
     // In order: the scope switch next to the title, then the left column (info, discount & validity) and the right
@@ -1607,7 +1662,9 @@ export default function VouchersContent(props: Props) {
             <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
                 <FormField label="Nhân viên bán hàng" htmlFor="fmi_voucher_sale_staff">
                     <Select
-                        value={editData?.sale_staff_id ? String(editData.sale_staff_id) : 'none'}
+                        // While the staff list loads the chosen name is not known yet: a disabled box with "Đang tải..."
+                        value={isLoadingStaff ? '' : editData?.sale_staff_id ? String(editData.sale_staff_id) : 'none'}
+                        disabled={isLoadingStaff}
                         onValueChange={(val) => {
                             if (val === 'none') {
                                 setEditData({ ...editData, sale_staff_id: null, sale_name: null, sale_email: null });
@@ -1623,7 +1680,7 @@ export default function VouchersContent(props: Props) {
                         }}
                     >
                         <SelectTrigger id="fmi_voucher_sale_staff" className={`${ADMIN_INPUT} bg-white`} title="Ghi nhận doanh số theo nhân viên">
-                            <SelectValue placeholder="Chọn nhân viên bán hàng" />
+                            <SelectValue placeholder={isLoadingStaff ? 'Đang tải...' : 'Chọn nhân viên bán hàng'} />
                         </SelectTrigger>
                         <SelectContent className="rounded-xl">
                             <SelectItem value="none">Không gán (voucher chung)</SelectItem>
@@ -1814,7 +1871,7 @@ export default function VouchersContent(props: Props) {
 
     // Branches in two columns, "Đã chọn x/N · Chọn tất cả" in the title. Read-only for a staff member who may not edit it.
     const render_branch_section = () => {
-        const options: Array<{ id: number; name: string }> = branchOptions.length > 0 ? branchOptions : branches;
+        const options = formBranches;
         const scope = branch_scope_of(editData);
         const chosenIds = scope.all_branches ? options.map((branch) => Number(branch.id)) : scope.branch_ids;
         const allTicked = options.length > 0 && options.every((branch) => chosenIds.includes(Number(branch.id)));
@@ -1869,6 +1926,7 @@ export default function VouchersContent(props: Props) {
                             allowAll={false}
                             columns={2}
                             showTickAll={false}
+                            isLoading={isLoadingFormBranches}
                         />
                     )}
                 </div>
@@ -1897,7 +1955,7 @@ export default function VouchersContent(props: Props) {
         const show_package_filter = vrPackages.length >= PACKAGE_FILTER_MIN_COUNT;
         const filter_text = show_package_filter ? fold_search_text(packageFilter.trim()) : '';
         const shown_packages = filter_text ? vrPackages.filter((pkg: any) => fold_search_text(pkg.name).includes(filter_text)) : vrPackages;
-        const branch_list = branchOptions.length > 0 ? branchOptions : branches;
+        const branch_list = formBranches;
         const package_groups = group_items_by_branch(shown_packages, (pkg: any) => branch_scope_of(pkg), branch_list);
         const toggle_package_group = (items: any[]) => {
             const group_ids: number[] = items.map((pkg: any) => Number(pkg.id));
@@ -1984,7 +2042,9 @@ export default function VouchersContent(props: Props) {
                         }`}
                         style={{ minHeight: PACKAGE_LIST_MIN_HEIGHT }}
                     >
-                        {vrPackages.length === 0 ? (
+                        {isLoadingPackages && vrPackages.length === 0 ? (
+                            <InlineLoading text="Đang tải danh sách gói..." />
+                        ) : vrPackages.length === 0 ? (
                             <p className="py-6 text-center text-sm text-slate-400">
                                 {branch_scope_status(voucherBranches) === 'none' ? 'Chọn chi nhánh áp dụng để xem các gói' : text.empty}
                             </p>
@@ -2054,7 +2114,11 @@ export default function VouchersContent(props: Props) {
             {/* PAGE HEADER: Làm mới, Voucher đã xóa, Thêm voucher (the deleted list: Làm mới, Về danh sách) */}
             <PageHeader
                 title={isDeletedView ? 'Voucher đã xóa' : 'Mã giảm giá (Voucher)'}
-                description={isDeletedView ? `${total} voucher đã xóa. Khôi phục để dùng lại.` : `${total} voucher. Tạo, bật tắt và theo dõi lượt dùng.`}
+                description={loading_count_text(
+                    isLoading,
+                    total,
+                    isDeletedView ? `${total} voucher đã xóa. Khôi phục để dùng lại.` : `${total} voucher. Tạo, bật tắt và theo dõi lượt dùng.`
+                )}
                 actions={
                     <>
                         <RefreshButton onClick={() => void onRefresh()} loading={isLoading} />
@@ -2089,7 +2153,7 @@ export default function VouchersContent(props: Props) {
 
             {/* FILTER BAR: search, status (one select: the old "Chỉ đang hoạt động" switch is its "Đang bật") | scope,
                 branch, sales staff. At 1024 the groups wrap whole. */}
-            <AdminFilterBar summary={`${total} voucher`} activeCount={filterCount} onClear={clear_filters}>
+            <AdminFilterBar summary={loading_count_text(isLoading, total, `${total} voucher`)} activeCount={filterCount} onClear={clear_filters}>
                 <FilterGroup>
                     <FilterSearch value={filters.q} onSearch={(value) => setFilter('q', value)} placeholder="Mã hoặc tên voucher" className="sm:w-64" />
                     {!isDeletedView && (
@@ -2125,6 +2189,7 @@ export default function VouchersContent(props: Props) {
                             onChange={(value) => setFilter('sale_staff', value)}
                             options={saleOptions}
                             widthClass="w-48"
+                            disabled={isLoadingStaff}
                         />
                     )}
                 </FilterGroup>
@@ -2381,7 +2446,7 @@ export default function VouchersContent(props: Props) {
                         page={list.page}
                         totalPages={totalPages}
                         onPageChange={list.setPage}
-                        totalLabel={`${total} voucher`}
+                        totalLabel={loading_count_text(isLoading, total, `${total} voucher`)}
                         pageSize={list.pageSize}
                         onPageSizeChange={list.setPageSize}
                     />
@@ -2406,7 +2471,8 @@ export default function VouchersContent(props: Props) {
                         onSubmit={handleSave}
                         submitText={editData?.id ? ADMIN_TEXT.save : ADMIN_TEXT.create}
                         busy={isSaving}
-                        submitDisabled={isEditLocked}
+                        // A staff member's Save waits for the branch list (the lock rule needs it)
+                        submitDisabled={isEditLocked || (!isSuperAdmin && isLoadingFormBranches)}
                         leading={
                             <span className="hidden text-xs text-slate-500 md:inline">
                                 {editData?.id
@@ -2521,6 +2587,7 @@ export default function VouchersContent(props: Props) {
                         packages={detailPackages}
                         branches={branches}
                         is_loading={isLoadingDetail}
+                        is_loading_packages={isLoadingDetailPackages}
                         can_load_more={
                             (selectedVoucher.redemption_total_count ?? 0) > (selectedVoucher.recent_redemptions?.length ?? 0) &&
                             redemptionLimitStep < REDEMPTION_LIMIT_STEPS.length - 1

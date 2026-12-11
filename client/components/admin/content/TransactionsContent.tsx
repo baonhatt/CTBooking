@@ -47,8 +47,10 @@ import {
   ADMIN_COL_TEXT,
   ADMIN_COL_NUM,
   ADMIN_COL_CHIP,
-  ADMIN_COL_ACTIONS
+  ADMIN_COL_ACTIONS,
+  loading_count_text
 } from '@/components/admin/common/adminTokens';
+import { Skeleton } from '@/components/ui/skeleton';
 import { voucherScopeLabel } from '@shared/booking-invoice';
 import { OrderItemMovieList } from '@/components/admin/common/OrderItemMovieList';
 import { formatDurationMinutes } from '@shared/duration';
@@ -869,6 +871,8 @@ export default function TransactionsContent({ data, totalPages, list, transactio
   const branches = branchOptions.branches;
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedTxId, setSelectedTxId] = useState<number | null>(null);
+  // The opened row's booking code, so the title shows it while the order itself is loading
+  const [selectedTxCode, setSelectedTxCode] = useState('');
   const [txDetails, setTxDetails] = useState<any>(null);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [detailsError, setDetailsError] = useState<string | null>(null);
@@ -909,6 +913,11 @@ export default function TransactionsContent({ data, totalPages, list, transactio
   const detailTitleCode: string = detailBookingCode || txDetails?.booking_details?.pay_txt_code || '';
 
   const handleViewDetails = (tx: Tx) => {
+    // Clear the previous order first, so it never shows for a frame before the new one loads
+    setTxDetails(null);
+    setDetailsError(null);
+    setIsLoadingDetails(true);
+    setSelectedTxCode(tx.real_booking_code || '');
     setSelectedTxId(Number(tx.id));
     setIsDetailsOpen(true);
   };
@@ -1042,7 +1051,7 @@ export default function TransactionsContent({ data, totalPages, list, transactio
   // Line 1: search, status, ticket state | type, branch. Line 2: which date, from - to. At 1024 the groups wrap whole.
   const renderToolbar = () => (
     <AdminFilterBar
-      summary={`${transactionsLength} đơn`}
+      summary={loading_count_text(isLoading, transactionsLength, `${transactionsLength} đơn`)}
       activeCount={filterCount}
       onClear={clear_filters}
       secondRow={
@@ -1121,6 +1130,8 @@ export default function TransactionsContent({ data, totalPages, list, transactio
   };
 
   const renderBranchCell = (tx: Tx) => {
+    // Orders can arrive before the branch names: no "Chi nhánh đã xóa" on every row meanwhile
+    if (branchOptions.loading && tx.branch_id) return <Skeleton className="h-4 w-24" />;
     const branch = branches.find((item) => item.id === tx.branch_id);
     if (branch) return <BranchName name={branch.name} />;
     // The list of branches leaves out deleted ones; an order always had one branch
@@ -1312,7 +1323,7 @@ export default function TransactionsContent({ data, totalPages, list, transactio
     <div className="space-y-4">
       <PageHeader
         title="Đơn hàng"
-        description={`${transactionsLength} đơn. Tra cứu, đối soát và xuất Excel.`}
+        description={loading_count_text(isLoading, transactionsLength, `${transactionsLength} đơn. Tra cứu, đối soát và xuất Excel.`)}
         actions={
           <>
             <RefreshButton onClick={onRefresh} loading={isLoading} />
@@ -1329,7 +1340,7 @@ export default function TransactionsContent({ data, totalPages, list, transactio
         page={list.page}
         totalPages={totalPages}
         onPageChange={list.setPage}
-        totalLabel={`${transactionsLength} đơn`}
+        totalLabel={loading_count_text(isLoading, transactionsLength, `${transactionsLength} đơn`)}
         pageSize={list.pageSize}
         onPageSizeChange={list.setPageSize}
       />
@@ -1342,10 +1353,13 @@ export default function TransactionsContent({ data, totalPages, list, transactio
         size="lg"
         flushBody
         title={
-          txDetails && detailTitleCode ? (
+          (txDetails ? detailTitleCode : selectedTxCode) ? (
             <span className="inline-flex flex-wrap items-center gap-x-2">
               Đơn
-              <CopyableText text={detailTitleCode} label={detailBookingCode ? 'mã đặt vé' : 'nội dung chuyển khoản'} />
+              <CopyableText
+                text={txDetails ? detailTitleCode : selectedTxCode}
+                label={!txDetails || detailBookingCode ? 'mã đặt vé' : 'nội dung chuyển khoản'}
+              />
             </span>
           ) : (
             'Chi tiết đơn'

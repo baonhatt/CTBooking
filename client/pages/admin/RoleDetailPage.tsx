@@ -79,6 +79,8 @@ export default function RoleDetailPage() {
   const [permissionIds, setPermissionIds] = useState<number[]>([]);
   // Name, description and level can be edited here too (a typo in a role name used to be unfixable)
   const [roleInfo, setRoleInfo] = useState({ name: '', description: '', level: '0' });
+  // The role reply last copied into the state above: until the current reply is copied the page keeps its skeleton
+  const [copiedRoleData, setCopiedRoleData] = useState<unknown>(undefined);
   const headerRef = useRef<HTMLDivElement>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
 
@@ -93,7 +95,7 @@ export default function RoleDetailPage() {
   });
 
   // Fetch permissions
-  const { data: permissionsData } = useQuery({
+  const { data: permissionsData, isLoading: permissionsLoading } = useQuery({
     queryKey: ['permissions'],
     queryFn: async () => {
       return request('/api/admin/permissions');
@@ -270,11 +272,16 @@ export default function RoleDetailPage() {
       setPermissionIds(ids);
       setDirty(false);
     }
+    setCopiedRoleData(roleData);
   }, [roleData]);
 
   const role = (roleData as any)?.role;
+  // Skeleton until the role is first copied into the form state and the permission list is known, so the boxes never
+  // show unticked / "missing" for a frame before the real values. Only the first copy counts: a refetch after a save
+  // must not swap the page for the skeleton (that lost the scroll position).
+  const pageLoading = roleLoading || permissionsLoading || (Boolean(roleData) && copiedRoleData === undefined);
 
-  // Measure header height after render
+  // Measure header height after render (the header appears only once the page has loaded)
   useEffect(() => {
     if (!headerRef.current) return;
     const observer = new ResizeObserver(() => {
@@ -284,7 +291,7 @@ export default function RoleDetailPage() {
     });
     observer.observe(headerRef.current);
     return () => observer.disconnect();
-  }, [role]);
+  }, [role, pageLoading]);
   let permissions = (permissionsData as any)?.permissions || [];
 
   // Fallback: use permissions from selected role if global permissions list is empty
@@ -386,7 +393,7 @@ export default function RoleDetailPage() {
     navigate('/login');
   };
 
-  if (roleLoading) {
+  if (pageLoading) {
     return (
       <AdminLayout
         active={'roles' as any}

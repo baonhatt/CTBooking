@@ -14,6 +14,8 @@ import {
   resendBookingEmailApi
 } from '@/lib/api';
 import { getAdminBranchOptions } from '@/lib/api/branches';
+import { Skeleton } from '@/components/ui/skeleton';
+import { InlineLoading } from '@/components/admin/common/EmptyState';
 import { formatVnDateTime, formatVnd, paymentMethodLabel } from '@/lib/format';
 import { voucherScopeLabel } from '@shared/booking-invoice';
 import { OrderItemsTable } from '@/components/admin/common/OrderItemsTable';
@@ -349,7 +351,6 @@ function WaitingMoneySummary({ rows, orderPrice }: { rows: WaitingPayment[]; ord
 }
 
 export default function TicketCheckContent() {
-  const [code, setCode] = useState('');
   const [ticketInfo, setTicketInfo] = useState<TicketInfo | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -363,6 +364,8 @@ export default function TicketCheckContent() {
   // code there, so a reload or Back shows the same order again
   const [searchParams, setSearchParams] = useSearchParams();
   const initCode = (searchParams.get('code') || '').trim().toUpperCase();
+  // Starts with the code of a deep link, so the box is filled from the first frame
+  const [code, setCode] = useState(initCode);
   // The code already looked up for the address, so writing ?code= after a lookup does not look it up a second time
   const lookedUpCodeRef = useRef('');
 
@@ -373,6 +376,9 @@ export default function TicketCheckContent() {
   const isSuperAdmin = useIsSuperAdmin();
   const [branches, setBranches] = useState<any[]>([]);
   const [currentBranchId, setCurrentBranchId] = useState<number | null>(null);
+  // Until the branches are known the branch box is a placeholder and a looked-up order waits (its branch warning
+  // depends on them), so neither pops in later
+  const [branchesLoading, setBranchesLoading] = useState(true);
 
   const chooseBranch = (branchId: number | null) => {
     setCurrentBranchId(branchId);
@@ -402,6 +408,8 @@ export default function TicketCheckContent() {
         else setCurrentBranchId(null);
       } catch (e) {
         console.error('Failed to load branch options:', e);
+      } finally {
+        setBranchesLoading(false);
       }
     })();
   }, [isSuperAdmin]);
@@ -419,9 +427,6 @@ export default function TicketCheckContent() {
   // Why the staff member confirms the payment by hand (required by the server, 3 to 300 characters)
   const [paymentNote, setPaymentNote] = useState('');
   const isPaymentConfirm = confirmType === 'payment' || (confirmType as string) === 'force_payment';
-  useEffect(() => {
-    if (confirmOpen && confirmType === 'payment') setPaymentNote('');
-  }, [confirmOpen, confirmType]);
 
   const permissions = useStaffPermissions();
 
@@ -637,7 +642,9 @@ export default function TicketCheckContent() {
         description="Nhập mã đặt vé hoặc nội dung chuyển khoản để tra cứu đơn và trạng thái vé."
         actions={
           <>
-            {branches.length > 0 && (
+            {branchesLoading ? (
+              <Skeleton className="h-10 w-64 max-w-full rounded-xl" />
+            ) : branches.length > 0 && (
               // Amber ring while the ticket is of another branch: the warning points here to change the branch
               <div
                 id="div_ticket_check_branch"
@@ -739,7 +746,9 @@ export default function TicketCheckContent() {
         </Alert>
       )}
 
-      {ticketInfo && (() => {
+      {ticketInfo && branchesLoading && <InlineLoading text="Đang tải chi nhánh..." />}
+
+      {ticketInfo && !branchesLoading && (() => {
         const discountAmount = Number(ticketInfo.voucher_discount_amount || 0);
         // The lines of the order as bought; the discount label reads which lines took the voucher, not its scope today
         const orderLines = orderItemsOf(ticketInfo);
@@ -768,6 +777,8 @@ export default function TicketCheckContent() {
         const waitingRows = ticketInfo.waiting_payments || [];
         const canValidate = hasPermission('ticket_check', 'validate');
         const openConfirm = (type: typeof confirmType) => {
+          // A fresh note for each payment confirmation, set before opening (not in an effect after it)
+          if (type === 'payment') setPaymentNote('');
           setConfirmType(type);
           setConfirmOpen(true);
         };

@@ -52,11 +52,16 @@ import { performLogout } from '@/lib/auth-utils';
 import { getActionItemsCountApi } from '@/lib/api/admin';
 import { UNMATCHED_TRANSFERS_CHANGED_EVENT } from '@/components/admin/content/UnmatchedTransfersContent';
 import { text_matches } from '@/lib/search-text';
+import { Skeleton } from '@/components/ui/skeleton';
 
 // How often the sidebar asks for the number of things staff must handle (the red alert, see ActionItemsContent)
 const UNMATCHED_COUNT_REFRESH_MS = 60 * 1000;
 // How long the role names under the staff name are reused before they are asked again
 const STAFF_ROLE_STALE_MS = 5 * 60 * 1000;
+
+// Last known "Việc cần xử lý" count: every admin page mounts its own layout, so the next page shows the red alert at
+// once instead of popping it in (and pushing the menu down) after the count request
+let last_action_items_count = 0;
 
 
 
@@ -148,7 +153,7 @@ export default function AdminLayout({
   const staffName = staff?.fullname || staffEmail;
   // The role under the name: the stored session only knows "super admin or not", the role names come from the server
   // (same query as the profile page, so the two share one request)
-  const { data: meData } = useQuery({
+  const { data: meData, isPending: isMePending } = useQuery({
     queryKey: ['staff-me'],
     queryFn: () => request<{ roleNames?: string[] }>('/api/admin/auth/me'),
     enabled: !isSuperAdmin,
@@ -156,6 +161,8 @@ export default function AdminLayout({
   });
   const roleNames = (meData?.roleNames || []).map(roleDisplayName);
   const roleLabel = isSuperAdmin ? 'Siêu quản trị' : roleNames.length > 0 ? roleNames.join(', ') : 'Nhân viên';
+  // While the role names are still on their way, a placeholder chip instead of 'Nhân viên' that then changes
+  const isRoleLoading = !isSuperAdmin && isMePending;
 
   const menuGroups: SidebarMenuGroup[] = [
     {
@@ -236,14 +243,16 @@ export default function AdminLayout({
 
   // Number of open items on "Việc cần xử lý" (unmatched transfers + orders + failed emails): the red sidebar alert
   const canSeeUnmatched = hasPermission('transactions', 'view');
-  const [unmatchedCount, setUnmatchedCount] = useState(0);
+  const [unmatchedCount, setUnmatchedCount] = useState(last_action_items_count);
   useEffect(() => {
     if (!canSeeUnmatched) return;
     let isCancelled = false;
     const refresh = async () => {
       try {
         const oData = await getActionItemsCountApi();
-        if (!isCancelled) setUnmatchedCount(Number(oData?.total || 0));
+        if (isCancelled) return;
+        last_action_items_count = Number(oData?.total || 0);
+        setUnmatchedCount(last_action_items_count);
       } catch {
         // The alert is a helper: a failed count leaves the last value
       }
@@ -608,12 +617,16 @@ export default function AdminLayout({
                   <span className="text-sm font-bold text-slate-800 group-hover:text-blue-600 transition-colors">
                     {staffName}
                   </span>
-                  <span
-                    className="max-w-[180px] truncate text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded"
-                    title={roleLabel}
-                  >
-                    {roleLabel}
-                  </span>
+                  {isRoleLoading ? (
+                    <Skeleton className="mt-0.5 h-4 w-20 rounded" />
+                  ) : (
+                    <span
+                      className="max-w-[180px] truncate text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded"
+                      title={roleLabel}
+                    >
+                      {roleLabel}
+                    </span>
+                  )}
                 </div>
                 <div className="h-9 w-9 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-sm font-bold text-white uppercase shadow-md border border-white/20">
                   {staffName?.charAt(0) || 'N'}

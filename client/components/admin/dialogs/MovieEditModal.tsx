@@ -3,6 +3,7 @@ import { Clapperboard, Plus } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { Skeleton } from '@/components/ui/skeleton';
 import { activeStatusLabel } from '@/lib/format';
 import { BranchMultiSelect, branch_tick_all_label } from '@/components/admin/BranchMultiSelect';
 import { branch_scope_of, branch_scope_payload } from '@/lib/branch-scope';
@@ -40,11 +41,21 @@ const MOVIE_FIELD_ORDER: Array<[string, string]> = [
 // A movie is never saved for "every branch", so a branch opened later has to be ticked here
 const BRANCH_LATER_HINT = 'chi nhánh mở sau phải chọn thêm';
 
+/**
+ * A movie opened from a list row still needs its detail (the row has no description). Loaded once per opened movie:
+ * a blank description is a valid value, so the "detailsLoaded" flag is used instead of testing the description.
+ */
+function needs_detail(data: any): boolean {
+  if (!Number(data?.id) || data.detailsLoaded) return false;
+  return !(data.description && data.branch_ids !== undefined);
+}
+
 export interface MovieEditModalProps {
   isEditOpen: boolean;
   setIsEditOpen: (open: boolean) => void;
   editData: any;
-  setEditData: (data: any) => void;
+  // A state setter: also takes an updater function (used when the detail arrives)
+  setEditData: React.Dispatch<React.SetStateAction<any>>;
   branchesProp?: any[];
   onRefresh?: () => Promise<void>;
 }
@@ -66,6 +77,10 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isDragging, setIsDragging] = useState(false);
   const [branches, setBranches] = useState<any[]>([]);
+  // Id of the movie whose detail request failed (its form is no longer shown as loading)
+  const [detailFailedId, setDetailFailedId] = useState<string | null>(null);
+  // Editing from a list row: the description comes from the detail request, shown as loading until it arrives
+  const isDetailLoading = isEditOpen && needs_detail(editData) && detailFailedId !== String(editData.id);
 
   const availableBranches = React.useMemo(() => {
     if (isSuperAdmin) return branches;
@@ -104,43 +119,46 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
   // Load movie specific data
   useEffect(() => {
     const run = async () => {
-      if (!isEditOpen || !editData?.id) return;
+      if (!isEditOpen || !needs_detail(editData)) return;
       const idNum = Number(editData.id);
-      // Load the detail once per opened movie. A blank description is a valid value, so a flag is used instead of
-      // testing the description (otherwise a movie without description would be loaded again and again).
-      if (!idNum || editData.detailsLoaded || (editData.description && editData.branch_ids !== undefined)) return;
+      setDetailFailedId(null);
       try {
         const m = await getMovieById(idNum);
-        if (m) {
-          setEditData({
-            ...editData,
-            detailsLoaded: true,
-            description: m.description || '',
-            posterUrl: editData.posterUrl || m.cover_image || '',
-            genresText:
-              editData.genresText ??
-              (Array.isArray(editData.genres) && editData.genres.length
-                ? editData.genres.join(', ')
-                : Array.isArray(m.genres)
-                  ? m.genres.join(', ')
-                  : ''),
-            genres:
-              Array.isArray(editData.genres) && editData.genres.length
-                ? editData.genres
-                : Array.isArray(m.genres)
-                  ? m.genres
-                  : [],
-            rating: editData.rating ?? m.rating ?? null,
-            duration:
-              editData.duration !== undefined && editData.duration !== null
-                ? editData.duration
-                : (m.duration_min ?? ''),
-            release_date: editData.release_date ?? m.release_date ?? null,
-            ...branch_scope_of(editData.branch_ids !== undefined || editData.all_branches !== undefined ? editData : m),
-            is_active: editData.is_active ?? m.is_active ?? true
-          });
-        }
-      } catch {}
+        if (!m) throw new Error('Movie detail is empty');
+        // Functional update: keeps what was typed while the detail loaded and fills only what the row lacked
+        setEditData((current: any) =>
+          String(current?.id) !== String(idNum)
+            ? current
+            : {
+                ...current,
+                detailsLoaded: true,
+                description: current.description ?? (m.description || ''),
+                posterUrl: current.posterUrl || m.cover_image || '',
+                genresText:
+                  current.genresText ??
+                  (Array.isArray(current.genres) && current.genres.length
+                    ? current.genres.join(', ')
+                    : Array.isArray(m.genres)
+                      ? m.genres.join(', ')
+                      : ''),
+                genres:
+                  Array.isArray(current.genres) && current.genres.length
+                    ? current.genres
+                    : Array.isArray(m.genres)
+                      ? m.genres
+                      : [],
+                rating: current.rating ?? m.rating ?? null,
+                duration: current.duration !== undefined && current.duration !== null ? current.duration : (m.duration_min ?? ''),
+                release_date: current.release_date ?? m.release_date ?? null,
+                ...branch_scope_of(current.branch_ids !== undefined || current.all_branches !== undefined ? current : m),
+                is_active: current.is_active ?? m.is_active ?? true
+              }
+        );
+      } catch {
+        // The form opens anyway (description left as it is) so the movie can still be edited
+        setDetailFailedId(String(idNum));
+        notify.error('Không tải được mô tả phim');
+      }
     };
     run();
     // Keyed on the movie id only: editData changes on every keystroke and must not re-trigger the load
@@ -474,16 +492,25 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
             <Label htmlFor="fmi_movie_description" className="text-sm font-medium text-slate-700">
               Mô tả nội dung
             </Label>
-            <span className="text-xs text-slate-500">{editData?.description?.length || 0} ký tự</span>
+            {isDetailLoading ? (
+              <Skeleton className="h-3.5 w-12" />
+            ) : (
+              <span className="text-xs text-slate-500">{editData?.description?.length || 0} ký tự</span>
+            )}
           </div>
-          <textarea
-            id="fmi_movie_description"
-            rows={3}
-            value={editData?.description || ''}
-            onChange={(e) => set_field({ description: e.target.value })}
-            placeholder="Nhập tóm tắt nội dung phim..."
-            className={cn(ADMIN_TEXTAREA, 'max-h-[150px]')}
-          />
+          {/* Same height as the 3-row box, so nothing moves when the description arrives */}
+          {isDetailLoading ? (
+            <Skeleton role="status" aria-label="Đang tải mô tả phim" className="h-[86px] w-full rounded-xl" />
+          ) : (
+            <textarea
+              id="fmi_movie_description"
+              rows={3}
+              value={editData?.description || ''}
+              onChange={(e) => set_field({ description: e.target.value })}
+              placeholder="Nhập tóm tắt nội dung phim..."
+              className={cn(ADMIN_TEXTAREA, 'max-h-[150px]')}
+            />
+          )}
         </div>
       </div>
     </FormSection>
@@ -562,7 +589,7 @@ export const MovieEditModal: React.FC<MovieEditModalProps> = ({
           onSubmit={handleSubmit}
           submitText={editData?.id ? ADMIN_TEXT.save : ADMIN_TEXT.create}
           busy={isSaving}
-          submitDisabled={hasPosterError}
+          submitDisabled={hasPosterError || isDetailLoading}
         />
       }
     >

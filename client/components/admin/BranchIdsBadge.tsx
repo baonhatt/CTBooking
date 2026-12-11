@@ -1,6 +1,7 @@
 import { BranchName } from '@/components/admin/BranchName';
 import { branch_scope_label, branch_scope_of, branch_scope_status } from '@/lib/branch-scope';
-import { use_branch_names, with_branch_names } from '@/lib/branch-names';
+import { Skeleton } from '@/components/ui/skeleton';
+import { use_branch_names_state, with_branch_names } from '@/lib/branch-names';
 
 type BranchIdsBadgeProps = {
   all_branches?: unknown;
@@ -11,7 +12,8 @@ type BranchIdsBadgeProps = {
 
 export function BranchIdsBadge({ all_branches, branch_ids, branches: given_branches, className }: BranchIdsBadgeProps) {
   // Branches the staff member does not manage are named too, not "Chi nhánh #3"
-  const branches = with_branch_names(given_branches, use_branch_names());
+  const branch_names = use_branch_names_state();
+  const branches = with_branch_names(given_branches, branch_names.names);
   const scope = branch_scope_of({ all_branches, branch_ids });
   const status = branch_scope_status(scope);
   const label = branch_scope_label(scope, branches);
@@ -28,14 +30,19 @@ export function BranchIdsBadge({ all_branches, branch_ids, branches: given_branc
   if (status === 'specific') {
     return (
       <span className={`flex max-w-[260px] flex-wrap gap-1 ${className || ''}`} title={label}>
-        {scope.branch_ids.map((id) => (
-          <BranchName
-            key={id}
-            name={branches.find((branch) => branch.id === id)?.name || `Chi nhánh #${id}`}
-            tone="bg-emerald-50 text-emerald-800 border-emerald-200"
-            layout="inline"
-          />
-        ))}
+        {scope.branch_ids.map((id) => {
+          const name = branches.find((branch) => branch.id === id)?.name;
+          // A branch outside the staff member's own list: a placeholder chip until the names arrive, not "Chi nhánh #3"
+          if (!name && branch_names.is_loading) return <Skeleton key={id} className="h-5 w-20 rounded-full" />;
+          return (
+            <BranchName
+              key={id}
+              name={name || `Chi nhánh #${id}`}
+              tone="bg-emerald-50 text-emerald-800 border-emerald-200"
+              layout="inline"
+            />
+          );
+        })}
       </span>
     );
   }

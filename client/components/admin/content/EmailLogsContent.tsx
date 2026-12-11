@@ -35,7 +35,8 @@ import {
   ADMIN_TEXT,
   ADMIN_COL_TEXT,
   ADMIN_COL_CHIP,
-  ADMIN_COL_ACTIONS
+  ADMIN_COL_ACTIONS,
+  loading_count_text
 } from '@/components/admin/common/adminTokens';
 import {
   Mail,
@@ -263,7 +264,7 @@ export default function EmailLogsContent() {
   // Row 1: search | status (one click shows the failed mails) | type + recipient. Row 2: the dates.
   const renderToolbar = () => (
     <AdminFilterBar
-      summary={`${total} email`}
+      summary={loading_count_text(isLoading, total, `${total} email`)}
       activeCount={filterCount}
       onClear={clear_filters}
       secondRow={
@@ -494,7 +495,7 @@ export default function EmailLogsContent() {
     <div className="space-y-4">
       <PageHeader
         title="Nhật ký email"
-        description={`Tổng cộng ${total} email${scopeNote}`}
+        description={loading_count_text(isLoading, total, `Tổng cộng ${total} email${scopeNote}`)}
         actions={<RefreshButton onClick={fetchData} loading={isLoading} />}
       />
 
@@ -515,7 +516,7 @@ export default function EmailLogsContent() {
         page={page}
         totalPages={totalPages}
         onPageChange={list.setPage}
-        totalLabel={`${total} email`}
+        totalLabel={loading_count_text(isLoading, total, `${total} email`)}
         pageSize={pageSize}
         onPageSizeChange={list.setPageSize}
         pageSizeOptions={PAGE_SIZE_OPTIONS}

@@ -3,6 +3,7 @@ import { Loader2, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { ConfirmDialog } from './ConfirmDialog';
+import { FormSkeleton } from './EmptyState';
 import { ADMIN_TEXT } from './adminTokens';
 
 // Width scale for every modal (replaces the 700 / 950 / 998 / 1050 / 1200 px mix)
@@ -18,6 +19,8 @@ const SIZE_CLASS: Record<AdminDialogSize, string> = {
 
 // Lets the footer Cancel button use the same close path (with the unsaved-changes prompt) as the X and Esc
 const AdminDialogCloseContext = createContext<(() => void) | null>(null);
+// Lets the footer Save button stay disabled while the dialog's data is still loading
+const AdminDialogLoadingContext = createContext(false);
 
 export interface AdminDialogProps {
   open: boolean;
@@ -35,6 +38,11 @@ export interface AdminDialogProps {
   dirty?: boolean;
   // While true (saving) the dialog cannot be closed
   busy?: boolean;
+  // While true the data the body shows is still loading: the body shows a skeleton instead of the form (so default
+  // values never flash before the real ones) and the footer's Save button is disabled
+  loading?: boolean;
+  // Number of skeleton fields shown while loading
+  loadingFields?: number;
   // Footer content (use AdminDialogFooter for the standard Cancel / Save pair)
   footer?: React.ReactNode;
   // Remove default body padding (when the body has its own panels / tabs)
@@ -55,6 +63,8 @@ export function AdminDialog({
   mode = 'view',
   dirty = false,
   busy = false,
+  loading = false,
+  loadingFields = 6,
   footer,
   flushBody = false,
   className,
@@ -120,11 +130,15 @@ export function AdminDialog({
           </div>
 
           <AdminDialogCloseContext.Provider value={requestClose}>
-            <div className={cn('min-h-0 flex-1 overflow-y-auto bg-slate-50/50', flushBody ? '' : 'p-6')}>{children}</div>
+            <AdminDialogLoadingContext.Provider value={loading}>
+              <div className={cn('min-h-0 flex-1 overflow-y-auto bg-slate-50/50', flushBody && !loading ? '' : 'p-6')}>
+                {loading ? <FormSkeleton fields={loadingFields} /> : children}
+              </div>
 
-            {footer && (
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white px-6 py-3">{footer}</div>
-            )}
+              {footer && (
+                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white px-6 py-3">{footer}</div>
+              )}
+            </AdminDialogLoadingContext.Provider>
           </AdminDialogCloseContext.Provider>
         </DialogContent>
       </Dialog>
@@ -171,6 +185,7 @@ export function AdminDialogFooter({
   tone = 'primary',
 }: AdminDialogFooterProps) {
   const requestClose = useContext(AdminDialogCloseContext);
+  const isLoading = useContext(AdminDialogLoadingContext);
   return (
     <>
       {leading && <div className="mr-auto flex items-center gap-2">{leading}</div>}
@@ -186,7 +201,7 @@ export function AdminDialogFooter({
         <button
           type="button"
           onClick={onSubmit}
-          disabled={busy || submitDisabled}
+          disabled={busy || submitDisabled || isLoading}
           className={cn(
             'inline-flex h-10 min-w-[120px] items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold text-white shadow-sm transition-all active:scale-95 disabled:opacity-50',
             tone === 'danger' ? 'bg-red-600 shadow-red-500/20 hover:bg-red-700' : 'bg-blue-600 shadow-blue-500/20 hover:bg-blue-700'

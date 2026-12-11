@@ -863,7 +863,8 @@ export default function UploadsContent() {
               <span className="min-w-0 text-sm font-semibold text-slate-800">Tệp hiện có: {getSectionLabel(section)}</span>
               {mediaListState === 'ready' && <StatusBadge tone="neutral">{slot_media.length} tệp</StatusBadge>}
             </div>
-            <p className="mt-1 text-xs text-slate-500">{slot_rule_text}</p>
+            {/* The rule depends on the files at the position (full / locked): not guessed before they are loaded */}
+            <p className="mt-1 text-xs text-slate-500">{mediaListState === 'loading' ? 'Đang tải...' : slot_rule_text}</p>
           </div>
           {/* The library itself opens from "Thư viện media của website" (left) or from a card below */}
           <Button
@@ -1029,13 +1030,15 @@ export default function UploadsContent() {
                 allowAll={isSuperAdmin}
                 onChange={setMediaBranchScope}
                 disabled={has_active_upload}
+                isLoading={branchesLoading}
                 className="rounded-xl text-xs"
               />
             </FormField>
 
             <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4">
               <Button
-                disabled={!can_upload || !files.length || has_active_upload || is_slot_locked}
+                // Disabled until the position's files are known, so a locked position never looks open for a moment
+                disabled={!can_upload || !files.length || has_active_upload || is_slot_locked || mediaListState === 'loading'}
                 title={is_slot_locked ? MEDIA_LOCKED_TEXT : undefined}
                 onClick={checkAndPrepareUpload}
                 className={`${ADMIN_BTN_PRIMARY} gap-2 disabled:cursor-not-allowed disabled:opacity-50`}

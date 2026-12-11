@@ -35,7 +35,8 @@ import {
   ADMIN_COL_NUM,
   ADMIN_COL_TEXT,
   ADMIN_COL_CHIP,
-  ADMIN_COL_ACTIONS
+  ADMIN_COL_ACTIONS,
+  loading_count_text
 } from '@/components/admin/common/adminTokens';
 import { roleDisplayName, permissionLabel, roleLevelLabel, TOTAL_APPLICABLE_PERMISSIONS } from './roleConstants';
 import { fold_search_text } from '@/lib/search-text';
@@ -265,6 +266,8 @@ export default function RolesPage() {
 
   const allRoles: Role[] = (rolesData as any)?.items || [];
   const roles = useMemo(() => filter_roles(allRoles, filters), [allRoles, filters]);
+  // First load: no roles yet and the list is being fetched (counts show "Đang tải..." instead of 0)
+  const rolesFirstLoad = rolesLoading && allRoles.length === 0;
   const isCreateDirty = formData.name.trim() !== '' || formData.description.trim() !== '' || formData.level !== '0';
 
   // Sorting is not a filter: "Bỏ lọc" keeps it
@@ -317,7 +320,7 @@ export default function RolesPage() {
 
   // TOOLBAR
   const renderToolbar = () => (
-    <AdminFilterBar summary={`${roles.length} vai trò`} activeCount={filterCount} onClear={clearFilters}>
+    <AdminFilterBar summary={loading_count_text(rolesFirstLoad, roles.length, `${roles.length} vai trò`)} activeCount={filterCount} onClear={clearFilters}>
       <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên vai trò hoặc mô tả" />
       <FilterSegment label="Loại vai trò" value={filters.type} onChange={(value) => setFilter('type', value)} options={TYPE_OPTIONS} />
     </AdminFilterBar>
@@ -435,7 +438,7 @@ export default function RolesPage() {
       <div className="space-y-4">
         <PageHeader
           title="Quyền & vai trò"
-          description={`Tổng cộng ${allRoles.length} vai trò trong hệ thống`}
+          description={loading_count_text(rolesFirstLoad, allRoles.length, `Tổng cộng ${allRoles.length} vai trò trong hệ thống`)}
           actions={renderPageActions()}
         />
 

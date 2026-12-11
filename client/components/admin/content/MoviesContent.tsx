@@ -47,7 +47,8 @@ import {
   ADMIN_COL_TEXT,
   ADMIN_COL_NUM,
   ADMIN_COL_CHIP,
-  ADMIN_COL_ACTIONS
+  ADMIN_COL_ACTIONS,
+  loading_count_text
 } from '@/components/admin/common/adminTokens';
 import { optimizeCloudinaryUrl } from '@/lib/utils';
 import { formatDurationMinutes } from '@shared/duration';
@@ -261,7 +262,11 @@ export default function MoviesContent({
 
   // TOOLBAR: search | branch, status, packages (each group stays on one line when the bar wraps)
   const renderToolbar = () => (
-    <AdminFilterBar summary={isFiltered ? `${total} kết quả` : undefined} activeCount={filterCount} onClear={clear_filters}>
+    <AdminFilterBar
+      summary={isFiltered ? loading_count_text(isLoading, total, `${total} kết quả`) : undefined}
+      activeCount={filterCount}
+      onClear={clear_filters}
+    >
       <FilterGroup>
         <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên hoặc mô tả phim" />
       </FilterGroup>
@@ -323,6 +328,8 @@ export default function MoviesContent({
           action="view"
           label={`Xem chi tiết phim ${movie.title}`}
           onClick={() => {
+            // Loading from the first frame, so the dialog body is never blank before the spinner
+            setIsLoadingDetails(true);
             setSelectedMovieId(Number(movie.id));
             setIsDetailsOpen(true);
           }}
@@ -454,7 +461,7 @@ export default function MoviesContent({
     <div className="space-y-4 font-sans">
       <PageHeader
         title="Danh sách phim"
-        description={isFiltered ? `${total} phim khớp bộ lọc` : `Tổng cộng ${total} phim`}
+        description={loading_count_text(isLoading, total, isFiltered ? `${total} phim khớp bộ lọc` : `Tổng cộng ${total} phim`)}
         actions={renderPageActions()}
       />
 
@@ -468,7 +475,7 @@ export default function MoviesContent({
         page={list.page}
         totalPages={totalPages}
         onPageChange={list.setPage}
-        totalLabel={`${total} phim`}
+        totalLabel={loading_count_text(isLoading, total, `${total} phim`)}
         pageSize={list.pageSize}
         onPageSizeChange={list.setPageSize}
       />

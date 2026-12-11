@@ -15,7 +15,7 @@ import { SortableHead, next_sort, type SortDir } from '@/components/admin/common
 import { RefreshButton } from '@/components/admin/common/RefreshButton';
 import { useListFilters } from '@/components/admin/common/useListFilters';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_COL_TEXT, ADMIN_COL_CHIP, ADMIN_COL_ACTIONS, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
+import { ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_COL_TEXT, ADMIN_COL_CHIP, ADMIN_COL_ACTIONS, ADMIN_TEXT, loading_count_text } from '@/components/admin/common/adminTokens';
 import { useNavigate } from 'react-router-dom';
 import { formatVnDate, formatVnDateTime } from '@/lib/format';
 import { formatDurationMinutes } from '@shared/duration';
@@ -55,7 +55,8 @@ export default function DeletedMoviesPage() {
   const [activeTab, setActiveTab] = useState('deleted-movies');
   const [movies, setMovies] = useState<Movie[]>([]);
   const [total, setTotal] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  // True from the start: the list is fetched on mount, so the first paint shows the skeleton, not "Chưa có ..."
+  const [isLoading, setIsLoading] = useState(true);
   const [restoreDialogOpen, setRestoreDialogOpen] = useState(false);
   const [isRestoring, setIsRestoring] = useState(false);
   const [movieToRestore, setMovieToRestore] = useState<number | null>(null);
@@ -221,7 +222,7 @@ export default function DeletedMoviesPage() {
       <div className="space-y-4">
         <PageHeader
           title="Phim đã xóa"
-          description={filterCount > 0 ? `${total} phim khớp bộ lọc` : `Tổng cộng ${total} phim đã xóa`}
+          description={loading_count_text(isLoading, total, filterCount > 0 ? `${total} phim khớp bộ lọc` : `Tổng cộng ${total} phim đã xóa`)}
           leading={
             <Button variant="ghost" size="icon" onClick={() => navigate('/movies')} className="rounded-full" title="Quay lại danh sách phim" aria-label="Quay lại danh sách phim">
               <ArrowLeft className="h-5 w-5" />
@@ -249,7 +250,7 @@ export default function DeletedMoviesPage() {
           page={page}
           totalPages={totalPages}
           onPageChange={list.setPage}
-          totalLabel={`${total} phim`}
+          totalLabel={loading_count_text(isLoading, total, `${total} phim`)}
           pageSize={pageSize}
           onPageSizeChange={list.setPageSize}
         />

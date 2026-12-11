@@ -22,6 +22,8 @@ export type ActionItemsCount = { total: number; unmatched: number; orders: numbe
 type TodayCardsProps = {
   today: DashboardToday | null;
   actionItems: ActionItemsCount;
+  /** The staff member may see "Việc cần xử lý": its slot is kept (as a skeleton) while the count loads */
+  showActionItems: boolean;
   isLoading: boolean;
   /** Where "Vé sắp hết hạn" leads, or null when the staff member may not open the orders list */
   expiringLink: string | null;
@@ -170,7 +172,9 @@ function ExpiringNumbers({ today }: { today: DashboardToday | null }) {
 }
 
 function ExpiringTicketsCard({ today, isLoading, link }: { today: DashboardToday | null; isLoading: boolean; link: string | null }) {
-  const label = `Vé sắp hết hạn (${today?.expiring_soon?.days ?? 3} ngày)`;
+  // No number of days before the first answer, so the label does not change from the default to the real one
+  const days = today ? (today.expiring_soon?.days ?? 3) : null;
+  const label = days === null ? 'Vé sắp hết hạn' : `Vé sắp hết hạn (${days} ngày)`;
   if (!link) {
     return (
       <CardShell label={label} isLoading={isLoading}>
@@ -187,12 +191,16 @@ function ExpiringTicketsCard({ today, isLoading, link }: { today: DashboardToday
 
 /* ---------- The row ---------- */
 
-export function TodayCards({ today, actionItems, isLoading, expiringLink }: TodayCardsProps) {
+export function TodayCards({ today, actionItems, showActionItems, isLoading, expiringLink }: TodayCardsProps) {
+  // While the count loads the slot is reserved, so the row does not reflow from 3 to 4 cards when it arrives
+  const isActionItemsPending = showActionItems && !actionItems && isLoading;
+  const hasActionItemsSlot = Boolean(actionItems) || isActionItemsPending;
   return (
-    <div className={cn('grid grid-cols-2 gap-3 sm:gap-4', actionItems ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
+    <div className={cn('grid grid-cols-2 gap-3 sm:gap-4', hasActionItemsSlot ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
       <RevenueTodayCard today={today} isLoading={isLoading} />
       <OrdersTodayCard today={today} isLoading={isLoading} />
       {actionItems && <ActionItemsCard actionItems={actionItems} isLoading={isLoading} />}
+      {isActionItemsPending && <CardShell label="Việc cần xử lý" isLoading>{null}</CardShell>}
       <ExpiringTicketsCard today={today} isLoading={isLoading} link={expiringLink} />
     </div>
   );

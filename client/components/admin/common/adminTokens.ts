@@ -46,3 +46,9 @@ export const ADMIN_TEXT = {
   active: 'Hoạt động',
   inactive: 'Ngừng hoạt động',
 } as const;
+
+// A count text ("12 đơn", "Tổng cộng 12 đơn") for headers, filter bars and pagination. While the first load is still
+// running (loading and nothing counted yet) it says "Đang tải..." instead of a false "0" that then jumps to the real number.
+export function loading_count_text(isLoading: boolean, count: number, text: string) {
+  return isLoading && count === 0 ? 'Đang tải...' : text;
+}

@@ -9,7 +9,16 @@ import { EmptyState, TableSkeleton } from '@/components/admin/common/EmptyState'
 import { StatusBadge } from '@/components/admin/common/StatusBadge';
 import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_COL_TEXT, ADMIN_COL_NUM, ADMIN_COL_ACTIONS } from '@/components/admin/common/adminTokens';
+import {
+  ADMIN_CARD,
+  ADMIN_TABLE_HEAD,
+  ADMIN_TH,
+  ADMIN_COL_TEXT,
+  ADMIN_COL_NUM,
+  ADMIN_COL_ACTIONS,
+  loading_count_text
+} from '@/components/admin/common/adminTokens';
+import { Skeleton } from '@/components/ui/skeleton';
 import { RefreshButton } from '@/components/admin/common/RefreshButton';
 import {
   AmountCheck,
@@ -121,6 +130,8 @@ export default function ActionItemsContent() {
   const set_tab = (key: TabKey) => set_search_params({ tab: key }, { replace: true });
   const tab_bar = useRef<HTMLDivElement>(null);
   const [counts, set_counts] = useState({ unmatched: 0, orders: 0, emails: 0 });
+  // Until the first count reply the tabs show placeholder badges, not nothing and then a number
+  const [counts_loading, set_counts_loading] = useState(true);
   const [reload_key, set_reload_key] = useState(0);
 
   const load_counts = useCallback(async () => {
@@ -129,6 +140,8 @@ export default function ActionItemsContent() {
       set_counts({ unmatched: oData.unmatched, orders: oData.orders, emails: oData.emails });
     } catch {
       // The tab numbers are a help; the lists still load
+    } finally {
+      set_counts_loading(false);
     }
   }, []);
 
@@ -184,7 +197,8 @@ export default function ActionItemsContent() {
             }`}
           >
             {item.label}
-            {item.count > 0 && (
+            {counts_loading && <Skeleton className="h-5 w-6 rounded-full" />}
+            {!counts_loading && item.count > 0 && (
               <span className="rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-bold text-white">{item.count}</span>
             )}
           </button>
@@ -287,7 +301,7 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
         statusOptions={ISSUE_STATUS_OPTIONS}
         status={list.status}
         placeholder="Mã CS…, mã vé, tên, SĐT, email, số tiền (120.000 / 120k)"
-        summary={`${list.total} đơn`}
+        summary={loading_count_text(list.loading, list.total, `${list.total} đơn`)}
       />
 
       <div className={`${ADMIN_CARD} overflow-x-auto`}>
@@ -363,7 +377,7 @@ function OrdersPanel({ reload_key }: { reload_key: number }) {
         page={list.list.page}
         totalPages={Math.max(1, Math.ceil(list.total / list.list.pageSize))}
         onPageChange={list.list.setPage}
-        totalLabel={`${list.total} đơn`}
+        totalLabel={loading_count_text(list.loading, list.total, `${list.total} đơn`)}
         pageSize={list.list.pageSize}
         onPageSizeChange={list.list.setPageSize}
       />
@@ -498,7 +512,7 @@ function EmailsPanel({ reload_key }: { reload_key: number }) {
         statusOptions={ISSUE_STATUS_OPTIONS}
         status={list.status}
         placeholder="Email người nhận"
-        summary={`${list.total} email`}
+        summary={loading_count_text(list.loading, list.total, `${list.total} email`)}
       />
 
       <div className={`${ADMIN_CARD} overflow-x-auto`}>
@@ -575,7 +589,7 @@ function EmailsPanel({ reload_key }: { reload_key: number }) {
         page={list.list.page}
         totalPages={Math.max(1, Math.ceil(list.total / list.list.pageSize))}
         onPageChange={list.list.setPage}
-        totalLabel={`${list.total} email`}
+        totalLabel={loading_count_text(list.loading, list.total, `${list.total} email`)}
         pageSize={list.list.pageSize}
         onPageSizeChange={list.list.setPageSize}
       />
@@ -646,13 +660,16 @@ function NoteDialog(props: {
   const [tried, set_tried] = useState(false);
   const refund_error = withRefund ? refund_problem(refund, refundMaxAmount, refundCap) : '';
 
-  useEffect(() => {
+  // Reset while rendering the opening frame (not in an effect after it), so the last note never shows for a frame
+  const [was_open, set_was_open] = useState(open);
+  if (open !== was_open) {
+    set_was_open(open);
     if (open) {
       set_note('');
       set_refund(empty_refund());
       set_tried(false);
     }
-  }, [open]);
+  }
 
   const submit = async () => {
     if (refund_error) {

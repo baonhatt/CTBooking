@@ -158,6 +158,8 @@ export default function ShowtimesContent({
   useEffect(() => {
     if (!editorBranch?.id) {
       setMovies([]);
+      // The next open starts as loading, not as "Chi nhánh này chưa có phim đang hoạt động."
+      setMoviesStatus('loading');
       return;
     }
     let cancelled = false;
@@ -197,11 +199,16 @@ export default function ShowtimesContent({
         id: form.movie_id,
         title: slotOfMovie?.movie_title || 'Phim của suất này',
         duration_min: slotOfMovie?.movie_duration_min,
-        label_note: slotOfMovie?.movie_deleted ? 'phim đã xóa' : 'không còn trong danh sách đang chiếu'
+        // While the list loads the movie is not known to be missing yet: plain title, no "không còn" note
+        label_note: slotOfMovie?.movie_deleted
+          ? 'phim đã xóa'
+          : moviesStatus === 'loading'
+            ? undefined
+            : 'không còn trong danh sách đang chiếu'
       });
     }
     return options;
-  }, [movies, form.movie_id, items]);
+  }, [movies, moviesStatus, form.movie_id, items]);
 
   const selectedMovie = useMemo(() => movieOptions.find((m) => m.id === form.movie_id), [movieOptions, form.movie_id]);
 
@@ -219,6 +226,8 @@ export default function ShowtimesContent({
   };
 
   const openEditor = (branch: any) => {
+    // The movie list of this branch is fetched on open: loading from the first frame, never the "no movie" text
+    if (branch?.id !== editorBranch?.id) setMoviesStatus('loading');
     setEditorBranch(branch);
     setEditing(null);
     setFormErrors({});

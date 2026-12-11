@@ -35,6 +35,25 @@ export function TableSkeleton({ rows = 6 }: { rows?: number }) {
   );
 }
 
+// A form-shaped placeholder (label + field pairs) shown while the data a form edits is still loading, so the form never
+// shows its default values first and then jumps to the real ones. Use it in a card body or a modal body.
+export function FormSkeleton({ fields = 4, columns = 2 }: { fields?: number; columns?: 1 | 2 }) {
+  return (
+    <div
+      role="status"
+      aria-label={ADMIN_TEXT.loading}
+      className={columns === 2 ? 'grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2' : 'grid grid-cols-1 gap-y-5'}
+    >
+      {Array.from({ length: fields }).map((_, field_no) => (
+        <div key={field_no} className="space-y-2">
+          <Skeleton className="h-4 w-32 rounded" />
+          <Skeleton className="h-10 w-full rounded-lg" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function InlineLoading({ text = ADMIN_TEXT.loading }: { text?: string }) {
   return (
     <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">

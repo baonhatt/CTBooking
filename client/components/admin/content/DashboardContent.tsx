@@ -1,5 +1,6 @@
 import React from 'react';
 import { PageHeader } from '@/components/admin/common/PageHeader';
+import { Skeleton } from '@/components/ui/skeleton';
 import { RefreshButton } from '@/components/admin/common/RefreshButton';
 import { AdminFilterBar, FilterGroup, FilterSegment, FilterSelect } from '@/components/admin/common/AdminFilterBar';
 import { BranchFilterSelect, branch_option_label, type BranchOption } from '@/components/admin/common/BranchFilterSelect';
@@ -118,7 +119,9 @@ function PeriodBar(props: DashboardContentProps) {
     <AdminFilterBar
       summary={
         <span className="whitespace-normal">
-          Đang xem: <b className="font-semibold text-slate-800">{periodLabel(filters)}</b> · {branchLabel(props)}
+          Đang xem: <b className="font-semibold text-slate-800">{periodLabel(filters)}</b> ·{' '}
+          {/* The branch name is known only once the branches arrive: a placeholder instead of 'Tất cả chi nhánh' first */}
+          {branchesLoading ? <Skeleton className="inline-block h-4 w-28 align-middle" /> : branchLabel(props)}
         </span>
       }
     >
@@ -187,7 +190,13 @@ export default function DashboardContent(props: DashboardContentProps) {
 
       <section className="space-y-3">
         <SectionHeading title="Hôm nay" note={todayNote(today, props.todayUpdatedAt)} />
-        <TodayCards today={today} actionItems={props.actionItems} isLoading={isTodayLoading} expiringLink={expiringLink} />
+        <TodayCards
+          today={today}
+          actionItems={props.actionItems}
+          showActionItems={props.canOpenOrders}
+          isLoading={isTodayLoading}
+          expiringLink={expiringLink}
+        />
         {/* Under the row, over the whole width: a fifth card in the row would squeeze the four at 1366 */}
         <ShowtimesTodayCard
           showtimes={props.showtimesToday}

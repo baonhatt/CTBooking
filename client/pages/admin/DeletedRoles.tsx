@@ -14,7 +14,7 @@ import { SortableHead, next_sort, type SortDir } from '@/components/admin/common
 import { RefreshButton } from '@/components/admin/common/RefreshButton';
 import { useListFilters } from '@/components/admin/common/useListFilters';
 import { notify } from '@/components/admin/common/notify';
-import { ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_COL_TEXT, ADMIN_COL_ACTIONS } from '@/components/admin/common/adminTokens';
+import { ADMIN_CARD, ADMIN_TABLE_HEAD, ADMIN_TH, ADMIN_COL_TEXT, ADMIN_COL_ACTIONS, loading_count_text } from '@/components/admin/common/adminTokens';
 import { useNavigate } from 'react-router-dom';
 import { useStaffStore } from '@/store/staffStore';
 import { Shield, ArrowLeft } from 'lucide-react';
@@ -51,7 +51,8 @@ export default function DeletedRolesPage() {
   const [activeTab, setActiveTab] = useState('deleted-roles');
   const [roles, setRoles] = useState<Role[]>([]);
   const [total, setTotal] = useState(0);
-  const [isLoading, setIsLoading] = useState(false);
+  // True from the start: the list is fetched on mount, so the first paint shows the skeleton, not "Chưa có ..."
+  const [isLoading, setIsLoading] = useState(true);
   const [isRestoring, setIsRestoring] = useState(false);
   const [roleToRestore, setRoleToRestore] = useState<Role | null>(null);
 
@@ -177,7 +178,7 @@ export default function DeletedRolesPage() {
       <div className="space-y-4">
         <PageHeader
           title="Vai trò đã xóa"
-          description={`Tổng cộng ${total} vai trò đã xóa`}
+          description={loading_count_text(isLoading, total, `Tổng cộng ${total} vai trò đã xóa`)}
           leading={
             <Button variant="ghost" size="icon" onClick={() => navigate('/roles')} className="rounded-full" title="Quay lại">
               <ArrowLeft className="w-5 h-5" />
@@ -186,7 +187,7 @@ export default function DeletedRolesPage() {
           actions={<RefreshButton onClick={fetchDeletedRoles} loading={isLoading} />}
         />
 
-        <AdminFilterBar summary={`${total} vai trò`} activeCount={filterCount} onClear={clearFilters}>
+        <AdminFilterBar summary={loading_count_text(isLoading, total, `${total} vai trò`)} activeCount={filterCount} onClear={clearFilters}>
           <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên hoặc mô tả vai trò" />
         </AdminFilterBar>
 
@@ -196,7 +197,7 @@ export default function DeletedRolesPage() {
           page={page}
           totalPages={totalPages}
           onPageChange={list.setPage}
-          totalLabel={`${total} vai trò`}
+          totalLabel={loading_count_text(isLoading, total, `${total} vai trò`)}
           pageSize={pageSize}
           onPageSizeChange={list.setPageSize}
         />
