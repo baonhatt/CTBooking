@@ -189,6 +189,18 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Quay lại: backend live `681d12cc`, admin live `87db5a07`, web live `f031a82a`.
 - Chưa thử trên trình duyệt thật: ô mật khẩu cũ không tự điền (cần user đăng nhập admin, mở Hồ sơ → Đổi mật khẩu); lưu bài viết cũ trên live (local đã lưu được bài #3).
 
+**Lên preview và live, 11/12 đêm (user: "ok xong hết rồi thì lên preview và live"):** `f904cf67`; không migration, không ghi DB.
+- Bộ lọc mọi màn admin rà lại theo truy vấn máy chủ (ô lọc không có nhãn hiện ra, nên chữ của lựa chọn phải tự nói nó lọc gì):
+  - Gói vé: "Bị ẩn vì chi nhánh thiếu phim" chỉ tính gói đang bán (máy chủ); chọn nó thì Trạng thái về "Đang bán", đổi sang Ngừng bán / Mọi trạng thái thì tự bỏ; phim ngừng hoạt động ghi "(ngừng hoạt động)" trong ô lọc Phim; dòng đếm "N gói đang bán".
+  - Voucher: Trạng thái chia nhóm "Công tắc" / "Với khách"; "Sắp hết lượt" chỉ voucher đang bật; lọc được "Toàn đơn" (giá trị `whole_order`); "Không gắn NV bán"; dòng đếm "N voucher đang bật".
+  - Đơn hàng: loại đơn không chồng nhau (VR không còn gồm combo); "Vé quá hạn, chưa dùng" / "Vé sắp quá hạn (chưa dùng)"; chọn tình trạng vé thì Trạng thái thanh toán về "Đã thanh toán"; "Theo ngày thanh toán (chỉ đơn đã trả)"; thẻ Bảng điều khiển "Vé sắp quá hạn" mở kèm `status=paid`.
+  - Khách hàng "Có đơn (kể cả chưa thanh toán)", "Đang hoạt động"; Chi nhánh, Phim ("Gói đang bán"), Bài viết ("Đã lưu trữ"), Email ("Gửi lỗi"), Nhật ký ("Voucher"), Nhân viên / Vai trò đã xóa, Chuyển khoản, Lịch chiếu: dòng đếm và chữ.
+  - Giữ: "(ngừng)" sau tên chi nhánh (dài hơn làm ô chọn chi nhánh rộng thêm ~75 px); "Chỉ phim", "Voucher chung" ở form voucher / cột NV bán (dùng chung màn khác).
+- Form bài viết: "Google & chia sẻ" là khung rộng dưới Nội dung, mọi ô mở sẵn, hai cột khớp từng hàng (đo ở 1440 / 1366 / 1024); Tóm tắt cao bằng ảnh đại diện; dòng tắt "Google & chia sẻ" ở cột Hiển thị (đứng yên khi cuộn, từ 1280 px) báo tình trạng, vàng khi bài chưa có mô tả, bấm "Sửa ↓" nhảy xuống; Tóm tắt trống thì nhắc vàng "Nên viết: làm mô tả trên Google".
+- Kiểm: bản sạch tsc qua, 1878 test qua (`middleware.test.ts` thiếu `next` ở worktree deploy); 3 agent sửa theo nhóm file riêng, trưởng nhóm đọc diff máy chủ; bundle live không có `localhost:8080`.
+- Preview: backend `b15d52a7`, admin `750a151a`. Live: backend `ae5c3b10`, admin `296ac5bf`, web `678d5850`; `main` / `preview` = `f904cf67`.
+- Quay lại: backend live `c126d1ca`, admin live `a138bdb6`, web live `4a9aa620`.
+
 **Dọn dẹp, 08/12:**
 - Đã push docs `3f11dda0` lên `main` / `preview` (chỉ tài liệu).
 - Đã xoá mọi dữ liệu thử ZZ / `zz-*@example.com` trong DB local (bản sao trước khi xoá nằm trong scratchpad của phiên):
