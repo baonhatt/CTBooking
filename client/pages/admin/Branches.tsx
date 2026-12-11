@@ -99,7 +99,7 @@ interface Branch {
 // LIST FILTERS: kept in the address bar (useListFilters); the status, open state and sort come back next time
 const BRANCH_FILTER_DEFAULTS = {
   q: '',
-  // '' / 'active' / 'inactive'
+  // '' (Đang hoạt động, the list opens on it) / 'inactive' / 'all'. 'active' = '' (older links and remembered filters)
   status: '',
   // '' / 'open' / 'closed'
   open: '',
@@ -109,9 +109,9 @@ const BRANCH_FILTER_DEFAULTS = {
 };
 
 const BRANCH_STATUS_OPTIONS = [
-  { value: '', label: 'Mọi trạng thái' },
-  { value: 'active', label: 'Đang hoạt động' },
-  { value: 'inactive', label: 'Ngừng hoạt động' }
+  { value: '', label: 'Đang hoạt động' },
+  { value: 'inactive', label: 'Ngừng hoạt động' },
+  { value: 'all', label: 'Mọi trạng thái' }
 ];
 
 const BRANCH_OPEN_OPTIONS = [
@@ -150,7 +150,9 @@ export default function BranchesPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   // Sorting is not a filter: "Bỏ lọc" keeps it
-  const filterCount = [filters.q, filters.status, filters.open].filter(Boolean).length;
+  // 'active' (older links and remembered filters) is the same as '' (Đang hoạt động)
+  const statusValue = filters.status === 'active' ? '' : filters.status;
+  const filterCount = [filters.q, statusValue, filters.open].filter(Boolean).length;
   const clear_filters = () => setFilters({ q: '', status: '', open: '' });
 
   // Click a title: ascending, then descending, then back to the default order (default branch first)
@@ -225,13 +227,13 @@ export default function BranchesPage() {
   const handleRefresh = useCallback(async () => {
     setIsLoading(true);
     try {
-      // includeInactive: the status select decides; '' shows the turned-off branches too
+      // includeInactive: the status select decides ('' = the active ones, 'all' = the turned-off ones too)
       const { items, total } = await getBranches({
         page,
         pageSize,
         q: filters.q,
         includeInactive: true,
-        status: filters.status,
+        status: filters.status === 'all' ? '' : filters.status === 'inactive' ? 'inactive' : 'active',
         open: filters.open,
         sort: filters.sort || undefined,
         dir: filters.sort ? (filters.dir as SortDir) : undefined
@@ -360,7 +362,7 @@ export default function BranchesPage() {
     <AdminFilterBar summary={`${total} chi nhánh`} activeCount={filterCount} onClear={clear_filters}>
       <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên, mã hoặc địa chỉ chi nhánh" />
       <FilterGroup>
-        <FilterSelect label="Trạng thái" value={filters.status} onChange={(value) => setFilter('status', value)} options={BRANCH_STATUS_OPTIONS} />
+        <FilterSelect label="Trạng thái" value={statusValue} onChange={(value) => setFilter('status', value)} options={BRANCH_STATUS_OPTIONS} />
         <FilterSelect label="Mở cửa" value={filters.open} onChange={(value) => setFilter('open', value)} options={BRANCH_OPEN_OPTIONS} />
       </FilterGroup>
     </AdminFilterBar>

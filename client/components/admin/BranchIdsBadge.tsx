@@ -1,5 +1,6 @@
 import { BranchName } from '@/components/admin/BranchName';
 import { branch_scope_label, branch_scope_of, branch_scope_status } from '@/lib/branch-scope';
+import { use_branch_names, with_branch_names } from '@/lib/branch-names';
 
 type BranchIdsBadgeProps = {
   all_branches?: unknown;
@@ -8,7 +9,9 @@ type BranchIdsBadgeProps = {
   className?: string;
 };
 
-export function BranchIdsBadge({ all_branches, branch_ids, branches, className }: BranchIdsBadgeProps) {
+export function BranchIdsBadge({ all_branches, branch_ids, branches: given_branches, className }: BranchIdsBadgeProps) {
+  // Branches the staff member does not manage are named too, not "Chi nhánh #3"
+  const branches = with_branch_names(given_branches, use_branch_names());
   const scope = branch_scope_of({ all_branches, branch_ids });
   const status = branch_scope_status(scope);
   const label = branch_scope_label(scope, branches);

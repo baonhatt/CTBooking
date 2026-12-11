@@ -41,6 +41,13 @@ branchesRouter.get('/api/admin/branches/options', requireStaffAuth, async (c) =>
 
     const db = drizzle(c.env.cinema_db, { schema });
 
+    // namesOnly: id and name of every branch, also those this staff member does not manage. A package or movie of
+    // several branches then shows their names instead of "Chi nhánh #3"; the names are public on the customer site.
+    if (c.req.query('namesOnly') === 'true') {
+      const all = await listAdminBranchOptionsImpl(db, { branches: schema.branches }, { includeInactive: true });
+      return c.json({ items: all.items.map((branch: any) => ({ id: branch.id, name: branch.name })) });
+    }
+
     const r = await listAdminBranchOptionsImpl(
       db,
       { branches: schema.branches },

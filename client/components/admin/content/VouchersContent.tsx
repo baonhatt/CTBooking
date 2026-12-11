@@ -127,7 +127,8 @@ interface VoucherItem {
 export const VOUCHER_FILTER_DEFAULTS = {
     // Voucher code or name
     q: '',
-    // '' / usable / active / inactive / upcoming / expired / low_quota / out_of_quota
+    // '' (Đang bật, the list opens on it) / all / usable / inactive / upcoming / expired / low_quota / out_of_quota.
+    // 'active' = '' (older links and remembered filters)
     status: '',
     // '' / movie / vr: vouchers made for that kind only
     scope: '',
@@ -151,7 +152,8 @@ export function voucher_api_filters(filters: VoucherFilters, is_deleted_view: bo
     if (is_deleted_view) return shared;
     return {
         ...shared,
-        status: filters.status || undefined,
+        // '' = the turned-on vouchers; 'all' = no status filter
+        status: filters.status === 'all' ? undefined : filters.status || 'active',
         sale_staff_id: filters.sale_staff || undefined,
         sort_by: filters.sort || 'created_at',
         sort_dir: filters.dir === 'asc' ? 'asc' : 'desc'
@@ -159,14 +161,14 @@ export function voucher_api_filters(filters: VoucherFilters, is_deleted_view: bo
 }
 
 const VOUCHER_STATUS_OPTIONS = [
-    { value: '', label: 'Mọi trạng thái' },
+    { value: '', label: 'Đang bật' },
     { value: 'usable', label: 'Khách dùng được' },
-    { value: 'active', label: 'Đang bật' },
     { value: 'inactive', label: 'Đã tắt' },
     { value: 'upcoming', label: 'Chưa bắt đầu' },
     { value: 'expired', label: 'Đã hết hạn' },
     { value: 'low_quota', label: 'Sắp hết lượt' },
-    { value: 'out_of_quota', label: 'Hết lượt dùng' }
+    { value: 'out_of_quota', label: 'Hết lượt dùng' },
+    { value: 'all', label: 'Mọi trạng thái' }
 ];
 
 // Movie first, then VR, like the order types. A voucher for both kinds shows under neither (it is "Cả phim và VR").
@@ -1474,7 +1476,9 @@ export default function VouchersContent(props: Props) {
     // ==== FILTERS ====
     // The deleted list has no status, sale or sort; a value typed in its address for them is not counted
     const filterNames: Array<keyof VoucherFilters> = isDeletedView ? ['q', 'scope', 'branch'] : ['q', 'status', 'scope', 'branch', 'sale_staff'];
-    const filterCount = filterNames.filter((name) => filters[name]).length;
+    // 'active' (older links and remembered filters) is the same as '' (Đang bật)
+    const statusValue = filters.status === 'active' ? '' : filters.status;
+    const filterCount = filterNames.filter((name) => (name === 'status' ? statusValue : filters[name])).length;
     const isFiltered = filterCount > 0;
     // "Bỏ lọc": every filter back to "show everything"; the sort order stays
     const clear_filters = () => setFilters({ q: '', status: '', scope: '', branch: '', sale_staff: '' });
@@ -2078,7 +2082,7 @@ export default function VouchersContent(props: Props) {
                     {!isDeletedView && (
                         <FilterSelect
                             label="Trạng thái"
-                            value={filters.status}
+                            value={statusValue}
                             onChange={(value) => setFilter('status', value)}
                             options={VOUCHER_STATUS_OPTIONS}
                             widthClass="w-44"

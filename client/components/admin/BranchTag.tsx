@@ -1,4 +1,5 @@
 import { branch_scope_of } from '@/lib/branch-scope';
+import { use_branch_names, with_branch_names } from '@/lib/branch-names';
 
 type BranchTagProps = {
   all_branches?: unknown;
@@ -20,7 +21,9 @@ export function short_branch_name(name: string): string {
 
 // A small grey tag telling which branch(es) a package or movie belongs to. Used in pick-lists where several branches
 // show at once and two items can have the same name.
-export function BranchTag({ all_branches, branch_ids, branches, className }: BranchTagProps) {
+export function BranchTag({ all_branches, branch_ids, branches: given_branches, className }: BranchTagProps) {
+  // Branches the staff member does not manage are named too, not "CN khác"
+  const branches = with_branch_names(given_branches, use_branch_names());
   const scope = branch_scope_of({ all_branches, branch_ids });
   const ids = scope.branch_ids;
   const names = ids.map((id) => {

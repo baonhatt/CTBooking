@@ -55,6 +55,13 @@ export async function getAdminBranchOptions(options?: {
   }>(`/api/admin/branches/options?${params.toString()}`, { signal: options?.signal });
 }
 
+/** Id and name of every branch, also those the staff member does not manage: only to name them in a list. */
+export async function getAdminBranchNames(options?: { signal?: AbortSignal }) {
+  return request<{ items: Array<{ id: number; name: string }> }>('/api/admin/branches/options?namesOnly=true', {
+    signal: options?.signal
+  });
+}
+
 /** Booking codes of paid tickets of one branch that were never used (at most 50), and how many there are in all. */
 export async function getBranchUnusedCodes(id: number, options?: { signal?: AbortSignal }) {
   return request<{ codes: string[]; total: number }>(`/api/admin/branches/${id}/unused-codes`, {

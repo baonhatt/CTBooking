@@ -10,6 +10,7 @@ import { BranchIdsBadge } from '@/components/admin/BranchIdsBadge';
 import { branch_scope_label, branch_scope_of, branch_scope_payload, branch_scope_status, staff_may_modify_scope } from '@/lib/branch-scope';
 import { splitBranchName } from '@/components/admin/BranchName';
 import { HiddenBranchesLabel } from './PackageHiddenBranches';
+import { use_branch_names, with_branch_names } from '@/lib/branch-names';
 import { PackageTypeTitle, TicketPackageForm, TICKET_FIELD_ORDER, cover_file_error } from './TicketPackageForm';
 import { chip_list_of } from '@/components/admin/common/ChipInput';
 import { focus_first_field_error } from '@/components/admin/common/focusFieldError';
@@ -131,10 +132,11 @@ const TYPE_OPTIONS = [
   { value: 'vr', label: 'Gói VR', icon: Gamepad2 }
 ];
 
+// The list opens on the packages on sale (''), as before the filter bar; the turned-off ones are one choice away
 const STATUS_OPTIONS = [
-  { value: '', label: 'Mọi trạng thái' },
-  { value: 'active', label: 'Đang bán' },
-  { value: 'inactive', label: 'Ngừng bán' }
+  { value: '', label: 'Đang bán' },
+  { value: 'inactive', label: 'Ngừng bán' },
+  { value: 'all', label: 'Mọi trạng thái' }
 ];
 
 // "Hiển thị": who may buy the package, or where customers can't see it (a movie package with no movie shown at a branch)
@@ -274,7 +276,9 @@ export default function TicketsContent(props: Props) {
   const movieFilter = use_movie_filter_options();
 
   // FILTERS. Sorting is not a filter: "Bỏ lọc" keeps it
-  const filterCount = [filters.q, filters.type, filters.branch, filters.movie, filters.status, filters.show].filter(Boolean).length;
+  // 'active' (older links and remembered filters) is the same as '' (Đang bán)
+  const statusValue = filters.status === 'active' ? '' : filters.status;
+  const filterCount = [filters.q, filters.type, filters.branch, filters.movie, statusValue, filters.show].filter(Boolean).length;
   const isFiltered = filterCount > 0;
   const clear_filters = () => setFilters({ q: '', type: '', branch: '', movie: '', status: '', show: '' });
 
@@ -603,7 +607,7 @@ export default function TicketsContent(props: Props) {
         {renderMovieFilter()}
         <FilterSelect
           label="Trạng thái"
-          value={filters.status}
+          value={statusValue}
           onChange={(value) => setFilter('status', value)}
           options={STATUS_OPTIONS}
           widthClass="w-40"
@@ -1104,7 +1108,9 @@ function DetailStatCards({ ticket, branches }: { ticket: TicketPackage; branches
 }
 
 // One branch: region chip + name. Several: "N chi nhánh" with the names under it. All / none: the scope label.
-function BranchStatCard({ ticket, branches }: { ticket: TicketPackage; branches: { id: number; name: string }[] }) {
+function BranchStatCard({ ticket, branches: given_branches }: { ticket: TicketPackage; branches: { id: number; name: string }[] }) {
+  // Branches the staff member does not manage are named too, not "#3"
+  const branches = with_branch_names(given_branches, use_branch_names());
   const scope = branch_scope_of(ticket);
   const status = branch_scope_status(scope);
   const label = branch_scope_label(scope, branches);

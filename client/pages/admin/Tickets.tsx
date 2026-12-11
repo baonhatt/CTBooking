@@ -51,7 +51,7 @@ export const TICKET_FILTER_DEFAULTS = {
   branch: '',
   // Movie id as text: only the packages that sell this movie
   movie: '',
-  // '' / 'active' (Đang bán) / 'inactive' (Ngừng bán)
+  // '' (Đang bán, the list opens on it) / 'inactive' (Ngừng bán) / 'all' (Mọi trạng thái). 'active' = '' (older links)
   status: '',
   // "Hiển thị": '' (Mọi gói) / 'member' (Chỉ thành viên) / 'hidden' (Bị ẩn ở chi nhánh: no movie of it shown there)
   show: '',
@@ -66,7 +66,7 @@ function ticket_api_filters(filters: TicketFilters): TicketListFilters {
   return {
     q: filters.q,
     type: filters.type === 'movie' || filters.type === 'vr' ? filters.type : 'all',
-    status: filters.status === 'active' || filters.status === 'inactive' ? filters.status : 'all',
+    status: filters.status === 'inactive' || filters.status === 'all' ? filters.status : 'active',
     branch_id: filters.branch ? Number(filters.branch) : null,
     // A VR package sells no movie: the movie filter only applies to movie packages
     movie_id: filters.movie && filters.type !== 'vr' ? Number(filters.movie) : null,

@@ -1,4 +1,5 @@
-import { eq, or, desc, asc, count, countDistinct, inArray, and, sql, isNull, isNotNull, like } from 'drizzle-orm';
+import { eq, desc, asc, count, countDistinct, inArray, and, sql, isNull, isNotNull } from 'drizzle-orm';
+import { textSearchCondition } from '../../lib/text-search';
 import * as schema from '../../../shared/schema';
 import { formatDateForDb } from '../../lib/date-utils';
 
@@ -139,17 +140,19 @@ function sqlPackageSellsMovie(movieId: number) {
  * which SQL here cannot tell (withHiddenAtBranches works it out in code), so every package matching the other filters
  * is read, the hidden ones are kept, and the page is cut from them: total and paging stay right. Rows are read in
  * pieces of IN_QUERY_CHUNK because the helpers look their links up with one "IN (...)" per call.
- * With a branch chosen, a package counts when it is hidden at that branch; otherwise when it is hidden anywhere
- * (the same branches its "Ẩn ở: ..." label lists).
+ * With a branch chosen, a package counts when it is hidden at that branch; otherwise when it is hidden at any branch
+ * the staff member manages (every branch for a Super Admin): the same branches its "Khách không thấy gói ở" label lists.
  */
 async function pageOfHiddenPackages(
   anyDb: any,
   packagesTable: any,
   whereCondition: any,
   orderByClause: any[],
-  options: { page: number; pageSize: number; branch_id?: number }
+  options: { page: number; pageSize: number; branch_id?: number; restrictToBranchIds?: number[] | null }
 ) {
-  const { page, pageSize, branch_id } = options;
+  const { page, pageSize, branch_id, restrictToBranchIds = null } = options;
+  const counts = (branch: { id: number }) =>
+    branch_id ? branch.id === branch_id : !restrictToBranchIds || restrictToBranchIds.includes(branch.id);
   // VR packages are never hidden this way
   const movieOnly = sql`(${packagesTable.type} IS NULL OR ${packagesTable.type} != 'vr')`;
   const candidates = await anyDb
@@ -161,10 +164,7 @@ async function pageOfHiddenPackages(
   const hidden: any[] = [];
   for (const piece of chunk(candidates)) {
     for (const row of await packagesForAdmin(anyDb, piece)) {
-      const isHidden = branch_id
-        ? row.hidden_at_branches.some((branch: { id: number }) => branch.id === branch_id)
-        : row.hidden_at_branches.length > 0;
-      if (isHidden) hidden.push(row);
+      if (row.hidden_at_branches.some(counts)) hidden.push(row);
     }
   }
 
@@ -227,16 +227,12 @@ export async function listTicketPackagesImpl(
     whereCondition = whereCondition ? and(whereCondition, vrCond) : vrCond;
   }
 
-  if (q) {
-    const lowerSearch = q.toLowerCase();
-    // "Tên hoặc mã gói": the code too, so staff find a package by the code printed on an order
-    const searchCondition = or(
-      sql`LOWER(${tables.ticket_packages.name}) LIKE ${`%${lowerSearch}%`}`,
-      sql`LOWER(${tables.ticket_packages.code}) LIKE ${`%${lowerSearch}%`}`,
-      sql`LOWER(${tables.ticket_packages.description}) LIKE ${`%${lowerSearch}%`}`,
-      sql`LOWER(${tables.ticket_packages.type}) LIKE ${`%${lowerSearch}%`}`
-    );
-
+  // "Tên hoặc mã gói": the code too, so staff find a package by the code printed on an order
+  const searchCondition = textSearchCondition(
+    [tables.ticket_packages.name, tables.ticket_packages.code, tables.ticket_packages.description, tables.ticket_packages.type],
+    q
+  );
+  if (searchCondition) {
     whereCondition = whereCondition ? and(whereCondition, searchCondition) : searchCondition;
   }
   if (branch_id) {
@@ -284,7 +280,12 @@ export async function listTicketPackagesImpl(
   }
 
   if (hidden_only) {
-    return pageOfHiddenPackages(anyDb, tables.ticket_packages, whereCondition, orderByClause, { page, pageSize, branch_id });
+    return pageOfHiddenPackages(anyDb, tables.ticket_packages, whereCondition, orderByClause, {
+      page,
+      pageSize,
+      branch_id,
+      restrictToBranchIds
+    });
   }
 
   // 2. Lấy dữ liệu phân trang - tạm thời bỏ join branches
@@ -844,9 +845,9 @@ export async function listDeletedTicketPackagesImpl(
 
   const conditions = [];
   // "Tên hoặc mã gói", spaces around the text ignored
-  const searchText = String(search || '').trim();
-  if (searchText) {
-    conditions.push(or(like(ticket_packages.name, `%${searchText}%`), like(ticket_packages.code, `%${searchText}%`)));
+  const searchCondition = textSearchCondition([ticket_packages.name, ticket_packages.code], search);
+  if (searchCondition) {
+    conditions.push(searchCondition);
   }
   if (branch_id) {
     conditions.push(sqlServesBranch('package', branch_id));

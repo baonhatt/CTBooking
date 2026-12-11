@@ -3,6 +3,8 @@ import { AlertTriangle, EyeOff } from 'lucide-react';
 import { previewHiddenBranches, type HiddenAtBranch } from '@/lib/api/tickets';
 import { branch_scope_of } from '@/lib/branch-scope';
 import { short_branch_name } from '@/components/admin/BranchTag';
+import { useIsSuperAdmin } from '@/hooks/useStaffPermission';
+import { useStaffStore } from '@/store/staffStore';
 
 /*
  * Branches where a MOVIE package is offered but none of its movies is shown there: customers don't see the package
@@ -11,7 +13,7 @@ import { short_branch_name } from '@/components/admin/BranchTag';
  * In this file, in order:
  *   use_hidden_branches_preview - asks the server for the form draft, debounced, while the package form is open
  *   HiddenBranchesWarning       - the warning per branch under the branch field of the form (saving stays allowed)
- *   HiddenBranchesLabel         - the short "Ẩn ở: ..." label of a package in the list
+ *   HiddenBranchesLabel         - "Khách không thấy gói ở: ..." under the branches of a package in the list and detail
  */
 
 /** Wait after the last change of branches or movies before asking the server, so ticking several boxes asks once. */
@@ -91,18 +93,27 @@ export function HiddenBranchesWarning({ branches }: { branches: HiddenAtBranch[]
   );
 }
 
-/** "Ẩn ở: Vạn Hạnh Mall, Hà Đông" in the package list: short names, wraps, never wider than the branch column. */
+/**
+ * "Khách không thấy gói ở: Vạn Hạnh Mall" + why, under the branches of a package: short names, wraps, never wider than
+ * the branch column. A branch staff member sees only their own branches here (the others are not theirs to fix).
+ */
 export function HiddenBranchesLabel({ branches }: { branches?: HiddenAtBranch[] | null }) {
-  if (!branches || branches.length === 0) return null;
-  const names = branches.map((branch) => short_branch_name(branch.name)).join(', ');
-  const full_names = branches.map((branch) => branch.name).join(', ');
+  const is_super_admin = useIsSuperAdmin();
+  const staff_branch_ids = useStaffStore((state) => state.branchIds);
+  const shown = (branches || []).filter((branch) => is_super_admin || (staff_branch_ids || []).includes(Number(branch.id)));
+  if (shown.length === 0) return null;
+  const names = shown.map((branch) => short_branch_name(branch.name)).join(', ');
+  const full_names = shown.map((branch) => branch.name).join(', ');
   return (
     <span
-      className="mt-1 inline-flex w-fit max-w-[260px] items-start gap-1 whitespace-normal rounded border border-amber-200 bg-amber-50 px-1.5 py-[1px] text-[11px] font-semibold leading-snug text-amber-700"
-      title={`Không có phim nào của gói được chiếu ở: ${full_names}. Khách sẽ không thấy gói ở đó.`}
+      className="mt-1 inline-flex w-fit max-w-[260px] items-start gap-1 whitespace-normal rounded border border-amber-200 bg-amber-50 px-1.5 py-[1px] text-[11px] leading-snug text-amber-700"
+      title={`Gói có bán ở ${full_names} nhưng ở đó không chiếu phim nào của gói, nên khách không thấy gói. Thêm vào gói một phim chiếu ở đó để khách thấy.`}
     >
       <EyeOff className="mt-[2px] h-3 w-3 shrink-0" />
-      <span>Ẩn ở: {names}</span>
+      <span>
+        <span className="font-semibold">Khách không thấy gói ở: {names}</span>
+        <span className="block font-normal text-amber-600">Ở đó không chiếu phim nào của gói</span>
+      </span>
     </span>
   );
 }

@@ -174,6 +174,16 @@ describe('ticket package list: search, status, movie and order', () => {
     expect(ids(await list({ q: 'vr01' }))).toEqual([3]);
   });
 
+  it('finds an UPPER CASE Vietnamese name typed in lower case and back; % is a plain letter', async () => {
+    insertRows(raw, 'ticket_packages', [ticketPackage(6, { name: 'VÉ XEM PHIM 1 NGƯỜI', code: '6X310', description: null, display_order: 4 })]);
+    expect(ids(await list({ q: '1 người' }))).toEqual([6]);
+    expect(ids(await list({ q: '  1 người  ' }))).toEqual([6]);
+    expect(ids(await list({ q: 'vé xem phim' }))).toEqual([6]);
+    // The other way round: lower case names found by an UPPER CASE search
+    expect(ids(await list({ q: 'VÉ THƯỜNG' }))).toEqual([1]);
+    expect(ids(await list({ q: '%' }))).toEqual([]);
+  });
+
   it('status: active, inactive and all; includeInactive still works without a status', async () => {
     expect(ids(await list({ status: 'inactive' }))).toEqual([4]);
     expect(ids(await list({ status: 'active' }))).not.toContain(4);
@@ -234,6 +244,12 @@ describe('ticket package list: search, status, movie and order', () => {
     expect(ids(await list({ hidden_only: true, sort: 'price', dir: 'asc' }))).toEqual([1, 4]);
   });
 
+  it('hidden_only for branch staff: only hidden at one of their branches (what their label shows)', async () => {
+    // Package 1 is hidden at branch 2 only: not counted for the staff of branch 1
+    expect(ids(await list({ hidden_only: true, restrictToBranchIds: [1] }))).toEqual([4]);
+    expect(ids(await list({ hidden_only: true, restrictToBranchIds: [2] }))).toEqual([1]);
+  });
+
   it('export: every page with the filters, plus the branch and movie names the file shows', async () => {
     const all = await exportTicketPackagesImpl(db, { ...tables, branches: S.branches }, { q: '', status: 'all' });
     expect(all.total).toBe(5);
@@ -255,6 +271,7 @@ describe('ticket package list: search, status, movie and order', () => {
       listDeletedTicketPackagesImpl(db, { ticket_packages: S.ticket_packages, staffs: S.staffs, branches: S.branches }, { search });
     expect(ids(await deleted(' tet26 '))).toEqual([20]);
     expect(ids(await deleted('gói tết'))).toEqual([20]);
+    expect(ids(await deleted(' GÓI TẾT '))).toEqual([20]);
   });
 });
 
@@ -295,6 +312,13 @@ describe('post list: branch, featured, sort and search', () => {
     expect(ids(await list({ q: ' 20% ' }))).toEqual([2]);
     expect(ids(await list({ q: 'span' }))).toEqual([]);
     expect(ids(await list({ q: 'lịch' }))).toEqual([3]);
+  });
+
+  it('finds a Vietnamese title in any letter case', async () => {
+    expect(ids(await list({ q: 'ưu đãi' }))).toEqual([2]);
+    expect(ids(await list({ q: '  ƯU ĐÃI ' }))).toEqual([2]);
+    expect(ids(await list({ q: 'RẠP MỚI' }))).toEqual([1]);
+    expect(ids(await list({ q: '_' }))).toEqual([]);
   });
 });
 
