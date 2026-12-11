@@ -69,6 +69,13 @@ const STATUS_OPTIONS: Array<{ value: UnmatchedTransfer['status']; label: string 
   { value: 'ignored', label: 'Đã bỏ qua' }
 ];
 
+// The empty list of each status pill, no search or date on
+const EMPTY_TITLES: Record<UnmatchedTransfer['status'], string> = {
+  open: 'Không có chuyển khoản nào cần xử lý',
+  matched: 'Chưa có khoản nào đã gán vào đơn',
+  ignored: 'Chưa có khoản nào bị bỏ qua'
+};
+
 // ============================================================
 // SHARED WITH THE OTHER TABS OF "VIỆC CẦN XỬ LÝ" (ActionItemsContent imports them from here)
 // ============================================================
@@ -227,7 +234,7 @@ export default function UnmatchedTransfersContent({ reload_key = 0 }: { reload_k
             />
           ) : (
             <EmptyState
-              title={status === 'open' ? 'Không có chuyển khoản nào cần xử lý' : 'Chưa có dữ liệu'}
+              title={EMPTY_TITLES[status]}
               description={status === 'open' ? 'Mọi khoản tiền vào đều đã khớp với đơn.' : undefined}
             />
           )

@@ -107,9 +107,9 @@ const STATUS_OPTIONS = [
 ];
 
 const PACKAGE_OPTIONS = [
-  { value: '', label: 'Có gói hoặc chưa' },
-  { value: 'none', label: 'Chưa có gói vé' },
-  { value: 'some', label: 'Đã có gói vé' }
+  { value: '', label: 'Mọi tình trạng gói' },
+  { value: 'none', label: 'Chưa có gói đang bán' },
+  { value: 'some', label: 'Có gói đang bán' }
 ];
 
 // The first click on a number or date column shows the largest / newest first
@@ -286,7 +286,7 @@ export default function MoviesContent({
           widthClass="w-40"
         />
         <FilterSelect
-          label="Gói vé"
+          label="Gói đang bán"
           value={filters.packages}
           onChange={(value) => setFilter('packages', value)}
           options={PACKAGE_OPTIONS}

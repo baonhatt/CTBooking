@@ -81,9 +81,9 @@ describe('order list: type', () => {
     insertRows(raw, 'bookings', [booking(1), booking(2, { booking_type: 'vr' }), booking(3, { booking_type: 'combo_vr' })]);
   });
 
-  it('movie lists movie orders, combo the combo orders, and vr the VR and combo orders', async () => {
+  it('movie, vr and combo never overlap: each lists only its own orders ("Chỉ vé phim", "Chỉ VR", "Combo phim + VR")', async () => {
     expect(await ids({ booking_type: 'movie' })).toEqual([1]);
-    expect(await ids({ booking_type: 'vr' })).toEqual([2, 3]);
+    expect(await ids({ booking_type: 'vr' })).toEqual([2]);
     expect(await ids({ booking_type: 'combo' })).toEqual([3]);
     expect(await ids({ booking_type: 'all' })).toEqual([1, 2, 3]);
   });

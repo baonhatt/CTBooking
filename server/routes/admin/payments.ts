@@ -17,10 +17,11 @@ import { EXPIRING_SOON_DAYS } from './dashboard-daily';
 /** status=cancelled lists every order that stopped without payment by a cancel: cancelled and failed ones */
 const CANCELLED_STATUSES = ['cancelled', 'failed'];
 
-/** booking_type filter -> the stored booking types it lists. "vr" lists the combo orders too (they hold VR lines). */
+/** booking_type filter -> the stored booking types it lists. The three never overlap: "Chỉ vé phim", "Chỉ VR" and
+ *  "Combo phim + VR" (a combo order is listed under combo only, not under movie or vr). */
 const BOOKING_TYPE_VALUES: Record<string, string[]> = {
   movie: ['movie'],
-  vr: ['vr', 'combo_vr'],
+  vr: ['vr'],
   combo: ['combo_vr']
 };
 export type TransactionBookingType = 'all' | 'movie' | 'vr' | 'combo';

@@ -57,15 +57,18 @@ const GENDER_LABELS: Record<string, string> = { male: 'Nam', female: 'Nữ', oth
 
 const LOCK_REASON_MAX_LENGTH = 500;
 
+// The same words as the staff list ("Đang hoạt động" / "Đã khóa")
 const STATUS_OPTIONS = [
   { value: '', label: 'Mọi trạng thái' },
-  { value: 'active', label: ADMIN_TEXT.active },
+  { value: 'active', label: 'Đang hoạt động' },
   { value: 'inactive', label: 'Đã khóa' }
 ];
 
+// The server counts every order here, paid or not (server/routes/admin/users.ts has_bookings), the same orders as the
+// "Lượt đặt" and "Đặt gần nhất" columns, so "yes" says so
 const HAS_BOOKINGS_OPTIONS = [
-  { value: '', label: 'Đã đặt hoặc chưa' },
-  { value: 'yes', label: 'Đã từng đặt vé' },
+  { value: '', label: 'Mọi lịch sử đặt vé' },
+  { value: 'yes', label: 'Có đơn (kể cả chưa thanh toán)' },
   { value: 'no', label: 'Chưa đặt vé lần nào' }
 ];
 
@@ -234,6 +237,7 @@ export default function UsersContent({
 
   // Sorting is not a filter: "Bỏ lọc" keeps it
   const hasFilter = Boolean(filters.q || filters.status || filters.has_bookings);
+  const userCountText = hasFilter ? `${usersLength} khách khớp bộ lọc` : `Tổng cộng ${usersLength} khách hàng`;
   const filterCount = [filters.q, filters.status, filters.has_bookings].filter(Boolean).length;
   const clear_filters = () => setFilters({ q: '', status: '', has_bookings: '' });
 
@@ -246,11 +250,15 @@ export default function UsersContent({
 
   // TOOLBAR
   const renderToolbar = () => (
-    <AdminFilterBar summary={loading_count_text(isLoading, usersLength, `${usersLength} khách hàng`)} activeCount={filterCount} onClear={clear_filters}>
+    <AdminFilterBar
+      summary={hasFilter ? loading_count_text(isLoading, usersLength, `${usersLength} kết quả`) : undefined}
+      activeCount={filterCount}
+      onClear={clear_filters}
+    >
       <FilterSearch value={filters.q} onSearch={(text) => setFilter('q', text)} placeholder="Tên, email hoặc số điện thoại" />
       <FilterSelect label="Trạng thái tài khoản" value={filters.status} onChange={(value) => setFilter('status', value)} options={STATUS_OPTIONS} />
       <FilterSelect
-        label="Đã đặt vé"
+        label="Lịch sử đặt vé"
         value={filters.has_bookings}
         onChange={(value) => setFilter('has_bookings', value)}
         options={HAS_BOOKINGS_OPTIONS}
@@ -555,7 +563,7 @@ export default function UsersContent({
     <div className="space-y-4">
       <PageHeader
         title="Tài khoản khách hàng"
-        description={loading_count_text(isLoading, usersLength, `Tổng cộng ${usersLength} khách hàng`)}
+        description={loading_count_text(isLoading, usersLength, userCountText)}
         actions={<RefreshButton onClick={onRefresh} loading={isLoading} />}
       />
 

@@ -486,7 +486,7 @@ export default function ShowtimesContent({
         {slot.movie_deleted && <div className="text-[11px] font-medium text-red-600">Phim đã xóa</div>}
         {slot.movie_inactive && (
           <div className="text-[11px] font-medium text-amber-600" title="Phim đang ngừng hoạt động: khách không thấy suất này trên website">
-            Phim đang ngừng
+            Phim ngừng hoạt động
           </div>
         )}
         {gapBefore > 0 && <div className="text-[11px] font-medium text-amber-600">Trống {gapBefore} phút trước suất</div>}
@@ -541,7 +541,7 @@ export default function ShowtimesContent({
     { value: '', label: 'Tất cả' },
     { value: 'empty', label: 'Chưa có lịch', count: stateCounts.empty },
     { value: 'deleted_movie', label: 'Có phim đã xóa', count: stateCounts.deleted_movie },
-    { value: 'inactive_movie', label: 'Có phim đang ngừng', count: stateCounts.inactive_movie }
+    { value: 'inactive_movie', label: 'Có phim ngừng hoạt động', count: stateCounts.inactive_movie }
   ];
 
   const renderToolbar = () => (
@@ -608,7 +608,7 @@ export default function ShowtimesContent({
                   <span className="text-red-600">{scheduleState.deletedMovieSlots} suất của phim đã xóa</span>
                 )}
                 {scheduleState.inactiveMovieSlots > 0 && (
-                  <span className="text-amber-600">{scheduleState.inactiveMovieSlots} suất của phim đang ngừng</span>
+                  <span className="text-amber-600">{scheduleState.inactiveMovieSlots} suất của phim ngừng hoạt động</span>
                 )}
               </div>
             )}

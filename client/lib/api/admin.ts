@@ -160,7 +160,8 @@ export interface VoucherListFilters {
   page?: number;
   pageSize?: number;
   q?: string;
-  scope?: 'all' | 'vr' | 'movie' | '';
+  // whole_order = the "Toàn đơn" vouchers (stored scope 'all'); 'all' / '' = no scope filter
+  scope?: 'all' | 'vr' | 'movie' | 'whole_order' | '';
   is_active?: 'all' | 'true' | 'false';
   branch_id?: number | 'all';
   /** "Tình trạng": active, inactive, usable, upcoming, expired, low_quota, out_of_quota ('' = every voucher) */

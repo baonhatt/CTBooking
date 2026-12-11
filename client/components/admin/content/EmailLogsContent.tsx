@@ -75,11 +75,11 @@ export const EMAIL_LOG_FILTER_DEFAULTS = {
 const PAGE_SIZE = 20; // rows per page when the address has none
 const PAGE_SIZE_OPTIONS = [20, 50, 100];
 
-// Same words as the status badge of each row
+// Same words as the status badge of each row (render_email_status)
 const STATUS_OPTIONS = [
   { value: '', label: 'Tất cả' },
   { value: 'sent', label: 'Đã gửi' },
-  { value: 'failed', label: 'Thất bại' },
+  { value: 'failed', label: 'Gửi lỗi' },
   { value: 'pending', label: 'Đang chờ' }
 ];
 
@@ -98,6 +98,15 @@ const recipient_type_label = (recipientType?: string | null) =>
 
 // Email status as a standard badge: sent / failed / anything else is still waiting in the queue
 const email_status_key = (emailStatus: string) => (emailStatus === 'sent' || emailStatus === 'failed' ? emailStatus : 'queued');
+
+// The badge says "Gửi lỗi" for a failed mail (the shared badge says "Thất bại"), like the status filter and the
+// "Email gửi lỗi" tab of "Việc cần xử lý"
+const render_email_status = (emailStatus: string) =>
+  email_status_key(emailStatus) === 'failed' ? (
+    <StatusBadge tone="danger">Gửi lỗi</StatusBadge>
+  ) : (
+    <StatusBadge status={email_status_key(emailStatus)} />
+  );
 
 // Only a failed ticket email of an order can be sent again (the server checks that the order is paid)
 const is_resendable = (log: any) => log?.email_type === 'booking_confirmation' && log?.status === 'failed' && Boolean(log?.booking_id);
@@ -346,7 +355,7 @@ export default function EmailLogsContent() {
         </div>
       </TableCell>
       <TableCell className={ADMIN_COL_CHIP}>
-        <StatusBadge status={email_status_key(log.status)} />
+        {render_email_status(log.status)}
       </TableCell>
       <TableCell className={ADMIN_COL_TEXT}>
         <div className="flex flex-col gap-1">
@@ -495,7 +504,11 @@ export default function EmailLogsContent() {
     <div className="space-y-4">
       <PageHeader
         title="Nhật ký email"
-        description={loading_count_text(isLoading, total, `Tổng cộng ${total} email${scopeNote}`)}
+        description={loading_count_text(
+          isLoading,
+          total,
+          list.isFiltered ? `${total} email khớp bộ lọc${scopeNote}` : `Tổng cộng ${total} email${scopeNote}`
+        )}
         actions={<RefreshButton onClick={fetchData} loading={isLoading} />}
       />
 
@@ -530,7 +543,7 @@ export default function EmailLogsContent() {
         icon={selectedLog ? getTypeIcon(selectedLog.email_type) : <Mail className="h-5 w-5" />}
         title="Chi tiết nhật ký email"
         subtitle={selectedLog?.recipient}
-        titleExtra={selectedLog ? <StatusBadge status={email_status_key(selectedLog.status)} /> : undefined}
+        titleExtra={selectedLog ? render_email_status(selectedLog.status) : undefined}
         footer={<AdminDialogFooter onCancel={() => setIsDetailsOpen(false)} cancelText={ADMIN_TEXT.close} leading={renderResendButton()} />}
       >
         {renderDetailBody()}

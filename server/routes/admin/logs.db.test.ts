@@ -126,25 +126,29 @@ describe('customer list', () => {
     insertRows(raw, 'users', [
       { id: 3, fullname: 'An', phone: '0901', created_at: '2026-01-02', updated_at: '2026-01-02' },
       { id: 4, fullname: 'Binh', phone: '0902', created_at: '2026-01-01', updated_at: '2026-01-01' },
-      { id: 5, fullname: 'Chi', phone: '0903', created_at: '2026-01-03', updated_at: '2026-01-03' }
+      { id: 5, fullname: 'Chi', phone: '0903', created_at: '2026-01-03', updated_at: '2026-01-03' },
+      { id: 6, fullname: 'Dung', phone: '0904', created_at: '2026-01-04', updated_at: '2026-01-04' }
     ]);
     insertRows(raw, 'accounts', [
       { id: 1, user_id: 3, email: 'an@example.com', login_type: 'email', is_active: 1, created_at: '2026-01-02' },
       { id: 2, user_id: 4, email: 'binh@example.com', login_type: 'email', is_active: 1, created_at: '2026-01-01' },
-      { id: 3, user_id: 5, email: 'chi@example.com', login_type: 'email', is_active: 1, created_at: '2026-01-03' }
+      { id: 3, user_id: 5, email: 'chi@example.com', login_type: 'email', is_active: 1, created_at: '2026-01-03' },
+      { id: 4, user_id: 6, email: 'dung@example.com', login_type: 'email', is_active: 1, created_at: '2026-01-04' }
     ]);
     insertRows(raw, 'bookings', [
       { id: 60, user_id: 3, total_price: 100000, payment_status: 'paid', created_at: '2026-02-01' },
-      { id: 61, user_id: 4, total_price: 300000, payment_status: 'paid', created_at: '2026-02-02' }
+      { id: 61, user_id: 4, total_price: 300000, payment_status: 'paid', created_at: '2026-02-02' },
+      // never paid: still an order, as in the "Lượt đặt" column (the filter reads "Có đơn (kể cả chưa thanh toán)")
+      { id: 62, user_id: 6, total_price: 90000, payment_status: 'cancelled', created_at: '2026-02-03' }
     ]);
     const tablesArg = { users: schema.users, accounts: schema.accounts, bookings: schema.bookings };
 
     const bySpent: any = await getUsersImpl(db, tablesArg, { page: 1, pageSize: 20, q: '', sort: 'total_spent', dir: 'desc' });
-    expect(bySpent.items.map((row: any) => row.id)).toEqual([4, 3, 5]);
+    expect(bySpent.items.map((row: any) => row.id).slice(0, 2)).toEqual([4, 3]);
 
     const ordered: any = await getUsersImpl(db, tablesArg, { page: 1, pageSize: 20, q: '', has_bookings: 'yes' });
-    expect(ordered.items.map((row: any) => row.id).sort()).toEqual([3, 4]);
-    expect(ordered.total).toBe(2);
+    expect(ordered.items.map((row: any) => row.id).sort()).toEqual([3, 4, 6]);
+    expect(ordered.total).toBe(3);
 
     const never: any = await getUsersImpl(db, tablesArg, { page: 1, pageSize: 20, q: '', has_bookings: 'no' });
     expect(never.items.map((row: any) => row.id)).toEqual([5]);

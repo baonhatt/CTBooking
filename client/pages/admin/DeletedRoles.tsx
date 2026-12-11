@@ -178,7 +178,11 @@ export default function DeletedRolesPage() {
       <div className="space-y-4">
         <PageHeader
           title="Vai trò đã xóa"
-          description={loading_count_text(isLoading, total, `Tổng cộng ${total} vai trò đã xóa`)}
+          description={loading_count_text(
+            isLoading,
+            total,
+            filterCount > 0 ? `${total} vai trò đã xóa khớp bộ lọc` : `Tổng cộng ${total} vai trò đã xóa`
+          )}
           leading={
             <Button variant="ghost" size="icon" onClick={() => navigate('/roles')} className="rounded-full" title="Quay lại">
               <ArrowLeft className="w-5 h-5" />

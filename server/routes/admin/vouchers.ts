@@ -79,8 +79,9 @@ export function formatVoucherDescription(
 }
 
 /**
- * Status filters of the voucher list ("Tình trạng"): switched on / off, not started yet, expired, quota nearly used up,
- * quota used up, and "usable" (a customer can use it now: switched on, started, not expired, uses left).
+ * Status filters of the voucher list ("Tình trạng"): switched on / off, not started yet, expired, quota nearly used up
+ * (switched-on vouchers only), quota used up, and "usable" (a customer can use it now: switched on, started, not
+ * expired, uses left). Not started / expired / quota used up read the dates and the quota only, on or off.
  */
 export const VOUCHER_STATUS_FILTERS = ['active', 'inactive', 'upcoming', 'expired', 'low_quota', 'out_of_quota', 'usable'];
 
@@ -110,7 +111,11 @@ export function voucherStatusCondition(vouchers: any, status?: string) {
     return sql`(${vouchers.usage_limit} IS NOT NULL AND ${vouchers.used_count} >= ${vouchers.usage_limit})`;
   }
   if (status === 'low_quota') {
-    return sql`(${vouchers.usage_limit} IS NOT NULL AND ${vouchers.usage_limit} > 0 AND ${vouchers.used_count} < ${vouchers.usage_limit} AND ${vouchers.used_count} >= ${vouchers.usage_limit} * ${LOW_QUOTA_SHARE})`;
+    // Only vouchers that are switched on: a voucher turned off is not "about to run out" for customers
+    return and(
+      eq(vouchers.is_active, true),
+      sql`(${vouchers.usage_limit} IS NOT NULL AND ${vouchers.usage_limit} > 0 AND ${vouchers.used_count} < ${vouchers.usage_limit} AND ${vouchers.used_count} >= ${vouchers.usage_limit} * ${LOW_QUOTA_SHARE})`
+    );
   }
   // The on / off switch of the "Trạng thái" column, as a status (it used to be a separate switch above the list)
   if (status === 'active') return eq(vouchers.is_active, true);
@@ -133,6 +138,15 @@ export function buildVoucherOrderBy(vouchers: any, sort_by?: string, sort_dir?: 
   if (!columnName) return [desc(vouchers.created_at), desc(vouchers.id)];
   const direction = sort_dir === 'asc' ? asc : desc;
   return [direction(vouchers[columnName]), desc(vouchers.id)];
+}
+
+/**
+ * The "Phạm vi" filter of both lists. 'whole_order' (Toàn đơn) = the vouchers stored with scope 'all'; 'movie' / 'vr'
+ * = that stored scope; 'all' or blank = no filter (so 'all' cannot pick the "Toàn đơn" vouchers).
+ */
+export function voucherScopeCondition(vouchers: any, scope: string | undefined) {
+  if (!scope || scope === 'all') return null;
+  return eq(vouchers.scope, scope === 'whole_order' ? 'all' : scope);
 }
 
 /** Vouchers of one branch: the ones of every branch and those linked to the branch. */
@@ -205,9 +219,8 @@ export async function listVouchersImpl(
   const conditions = [] as any[];
   conditions.push(isNull(tables.vouchers.deleted_at));
 
-  if (scope && scope !== 'all') {
-    conditions.push(eq(tables.vouchers.scope, scope));
-  }
+  const scopeCondition = voucherScopeCondition(tables.vouchers, scope);
+  if (scopeCondition) conditions.push(scopeCondition);
 
   const activeCondition = voucherActiveCondition(tables.vouchers, is_active);
   if (activeCondition) conditions.push(activeCondition);
@@ -216,7 +229,7 @@ export async function listVouchersImpl(
   if (branchCondition) conditions.push(branchCondition);
 
   if (sale_staff_id === 'none') {
-    // "Voucher chung": no Sale in the description (missing, null or 0, the same as parseVoucherDescription reads it)
+    // "Không gắn NV bán": no Sale in the description (missing, null or 0, the same as parseVoucherDescription reads it)
     conditions.push(
       sql`COALESCE(CASE WHEN json_valid(${tables.vouchers.description}) THEN CAST(json_extract(${tables.vouchers.description}, '$.sale_staff_id') AS INTEGER) END, 0) = 0`
     );
@@ -351,9 +364,8 @@ export async function listDeletedVouchersImpl(
   const { page = 1, pageSize = 10, scope, is_active, branch_id, restrictToBranchIds = null } = options;
   const search = String(options.search || '').trim();
   const conditions = [] as any[];
-  if (scope && scope !== 'all') {
-    conditions.push(eq(vouchers.scope, scope));
-  }
+  const scopeCondition = voucherScopeCondition(vouchers, scope);
+  if (scopeCondition) conditions.push(scopeCondition);
   conditions.push(isNotNull(vouchers.deleted_at));
 
   const activeCondition = voucherActiveCondition(vouchers, is_active);

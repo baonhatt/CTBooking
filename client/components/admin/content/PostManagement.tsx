@@ -89,11 +89,11 @@ const STATUS_OPTIONS = [
   { value: '', label: 'Mọi trạng thái' },
   { value: 'draft', label: 'Bản nháp' },
   { value: 'published', label: 'Đã xuất bản' },
-  { value: 'archived', label: 'Lưu trữ' }
+  { value: 'archived', label: 'Đã lưu trữ' }
 ];
 
 const FEATURED_OPTIONS = [
-  { value: '', label: 'Nổi bật hoặc không' },
+  { value: '', label: 'Mọi bài (nổi bật & thường)' },
   { value: 'yes', label: 'Chỉ bài nổi bật' },
   { value: 'no', label: 'Bài không nổi bật' }
 ];
@@ -230,9 +230,9 @@ export const PostManagement = () => {
     }
   };
 
-  // Post status -> shared badge (archived posts show "Lưu trữ")
+  // Post status -> shared badge (archived posts show "Đã lưu trữ", the same words as the status filter)
   const render_status = (status: string) =>
-    status === 'published' || status === 'draft' ? <StatusBadge status={status} /> : <StatusBadge tone="neutral">Lưu trữ</StatusBadge>;
+    status === 'published' || status === 'draft' ? <StatusBadge status={status} /> : <StatusBadge tone="neutral">Đã lưu trữ</StatusBadge>;
 
   // ROW BUTTONS: always shown; locked with the reason when the staff member may not use them.
   // Archived posts get "Khôi phục" instead of "Lưu trữ". "Xóa vĩnh viễn" is a button of its own with its own question.
@@ -456,7 +456,7 @@ export const PostManagement = () => {
         onOpenChange={(open) => !open && !isBusy && setPostToArchive(null)}
         variant="warning"
         title="Lưu trữ bài viết"
-        description={`Lưu trữ bài viết "${postToArchive?.title ?? ''}"? Bài viết vẫn còn trong hệ thống (mục Lưu trữ) và khôi phục được.`}
+        description={`Lưu trữ bài viết "${postToArchive?.title ?? ''}"? Bài viết vẫn còn trong hệ thống (trạng thái Đã lưu trữ) và khôi phục được.`}
         confirmText="Lưu trữ"
         busy={isBusy}
         onConfirm={confirmArchive}

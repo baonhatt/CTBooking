@@ -706,32 +706,35 @@ export function transaction_api_filters(filters: TransactionListFilters) {
 // ============================================================
 
 const STATUS_OPTIONS = [
-  { value: '', label: 'Mọi trạng thái' },
+  { value: '', label: 'Mọi trạng thái thanh toán' },
   { value: 'pending', label: 'Chờ thanh toán' },
   { value: 'paid', label: 'Đã thanh toán' },
   { value: 'cancelled', label: 'Đã hủy' },
   { value: 'expired', label: 'Hết hạn thanh toán' }
 ];
 
-// Same order as the voucher scopes: movie, then VR. "VR" also lists the combo orders (they hold VR lines).
+// Same order as the voucher scopes: movie, then VR. The three never overlap: a combo order is under "Combo" only
+// (server/routes/admin/payments.ts BOOKING_TYPE_VALUES).
 const TYPE_OPTIONS = [
   { value: '', label: 'Mọi loại đơn' },
-  { value: 'movie', label: 'Vé phim' },
-  { value: 'vr', label: 'VR (cả combo)' },
+  { value: 'movie', label: 'Chỉ vé phim' },
+  { value: 'vr', label: 'Chỉ VR' },
   { value: 'combo', label: 'Combo phim + VR' }
 ];
 
+// "Quá hạn", not "hết hạn": "Hết hạn thanh toán" in the payment status beside it is an order nobody paid in time
 const USE_STATE_OPTIONS = [
   { value: '', label: 'Mọi tình trạng vé' },
   { value: 'unused', label: 'Vé chưa dùng' },
   { value: 'used', label: 'Vé đã dùng' },
-  { value: 'expired', label: 'Vé hết hạn' },
-  { value: 'expiring', label: 'Vé sắp hết hạn' }
+  { value: 'expired', label: 'Vé quá hạn, chưa dùng' },
+  { value: 'expiring', label: 'Vé sắp quá hạn (chưa dùng)' }
 ];
 
+// By the payment date only paid orders have one, so the others drop out of the list
 const DATE_FIELD_OPTIONS = [
-  { value: 'created', label: 'Lọc theo ngày tạo' },
-  { value: 'paid', label: 'Lọc theo ngày thanh toán' }
+  { value: 'created', label: 'Theo ngày tạo đơn' },
+  { value: 'paid', label: 'Theo ngày thanh toán (chỉ đơn đã trả)' }
 ];
 
 /** The filters "Bỏ lọc" clears (sorting is not a filter; the date field only matters with dates) */
@@ -929,7 +932,14 @@ export default function TransactionsContent({ data, totalPages, list, transactio
 
   // ==== FILTERS ====
   const filterCount = active_filter_count(filters);
+  const isFiltered = filterCount > 0;
   const clear_filters = () => setFilters(CLEARED_FILTERS);
+
+  // A ticket state is about the tickets of paid orders (the server lists paid orders only for it, payments.ts
+  // transactionUseStateCondition): picking one puts the payment status on "Đã thanh toán", and picking any other
+  // payment status afterwards drops the ticket state, so the two never ask for an empty list.
+  const set_use_state = (value: string) => setFilters({ use_state: value, status: value ? 'paid' : filters.status });
+  const set_payment_status = (value: string) => setFilters({ status: value, use_state: value === 'paid' ? filters.use_state : '' });
 
   const sortState = { sort: filters.sort || 'created_at', dir: (filters.dir as SortDir) || 'desc' };
   const sort_by = (column: string) => {
@@ -1051,7 +1061,7 @@ export default function TransactionsContent({ data, totalPages, list, transactio
   // Line 1: search, status, ticket state | type, branch. Line 2: which date, from - to. At 1024 the groups wrap whole.
   const renderToolbar = () => (
     <AdminFilterBar
-      summary={loading_count_text(isLoading, transactionsLength, `${transactionsLength} đơn`)}
+      summary={isFiltered ? loading_count_text(isLoading, transactionsLength, `${transactionsLength} kết quả`) : undefined}
       activeCount={filterCount}
       onClear={clear_filters}
       secondRow={
@@ -1075,11 +1085,11 @@ export default function TransactionsContent({ data, totalPages, list, transactio
           placeholder="Mã đặt vé, nội dung CK (CS…), SĐT, email, mã voucher"
           className="sm:w-64"
         />
-        <FilterSelect label="Trạng thái" value={filters.status} onChange={(value) => setFilter('status', value)} options={STATUS_OPTIONS} widthClass="w-44" />
+        <FilterSelect label="Trạng thái thanh toán" value={filters.status} onChange={set_payment_status} options={STATUS_OPTIONS} widthClass="w-44" />
         <FilterSelect
           label="Tình trạng vé"
           value={filters.use_state}
-          onChange={(value) => setFilter('use_state', value)}
+          onChange={set_use_state}
           options={USE_STATE_OPTIONS}
           widthClass="w-48"
         />
@@ -1323,7 +1333,11 @@ export default function TransactionsContent({ data, totalPages, list, transactio
     <div className="space-y-4">
       <PageHeader
         title="Đơn hàng"
-        description={loading_count_text(isLoading, transactionsLength, `${transactionsLength} đơn. Tra cứu, đối soát và xuất Excel.`)}
+        description={loading_count_text(
+          isLoading,
+          transactionsLength,
+          isFiltered ? `${transactionsLength} đơn khớp bộ lọc` : `Tổng cộng ${transactionsLength} đơn`
+        )}
         actions={
           <>
             <RefreshButton onClick={onRefresh} loading={isLoading} />

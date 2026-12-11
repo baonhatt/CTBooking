@@ -213,7 +213,7 @@ const ENTITY_LABELS: Record<string, string> = {
   showtimes: 'Lịch chiếu',
   user: 'Khách hàng',
   branch: 'Chi nhánh',
-  voucher: 'Mã giảm giá',
+  voucher: 'Voucher',
   post: 'Bài viết',
   site_media: 'Tệp media',
   settings: 'Cấu hình hệ thống',
@@ -815,7 +815,7 @@ export default function AuditLogsPage() {
       <div className="space-y-4">
         <PageHeader
           title="Nhật ký hoạt động"
-          description={loading_count_text(logsFirstLoad, total, `Tổng cộng ${total} bản ghi`)}
+          description={loading_count_text(logsFirstLoad, total, hasFilter ? `${total} bản ghi khớp bộ lọc` : `Tổng cộng ${total} bản ghi`)}
           actions={
             <>
               <RefreshButton onClick={() => refetchLogs()} loading={logsLoading} />

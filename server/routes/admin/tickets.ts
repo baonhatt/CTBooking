@@ -290,7 +290,10 @@ export async function listTicketPackagesImpl(
   }
 
   if (hidden_only) {
-    return pageOfHiddenPackages(anyDb, tables.ticket_packages, whereCondition, orderByClause, {
+    // Only packages on sale: a stopped package is hidden everywhere because it is stopped, not for lack of a movie,
+    // so it never counts here whatever "Trạng thái" says
+    const onSale = and(whereCondition, eq(tables.ticket_packages.is_active, true));
+    return pageOfHiddenPackages(anyDb, tables.ticket_packages, onSale, orderByClause, {
       page,
       pageSize,
       branch_id,

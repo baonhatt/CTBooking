@@ -10,10 +10,10 @@ import { DASHBOARD_HINT } from './DashboardCard';
 
 // ============================================================
 // DASHBOARD: THE "HÔM NAY" CARDS (numbers used every day, not tied to the "Kỳ xem")
-//   Doanh thu hôm nay · Đơn hôm nay · Việc cần xử lý · Vé sắp hết hạn
+//   Doanh thu hôm nay · Đơn hôm nay · Việc cần xử lý · Vé sắp quá hạn
 //   The revenue of the month is in the "Doanh thu" chart (Kỳ xem = Tháng), not here.
 //   "Việc cần xử lý" is only shown to staff who may open that page; it opens /action-items.
-//   "Vé sắp hết hạn" opens the orders list filtered on those tickets when the staff member may open it.
+//   "Vé sắp quá hạn" opens the orders list filtered on those tickets when the staff member may open it.
 // ============================================================
 
 /** The action items count as the sidebar alert gets it (null = no right to see them) */
@@ -25,7 +25,7 @@ type TodayCardsProps = {
   /** The staff member may see "Việc cần xử lý": its slot is kept (as a skeleton) while the count loads */
   showActionItems: boolean;
   isLoading: boolean;
-  /** Where "Vé sắp hết hạn" leads, or null when the staff member may not open the orders list */
+  /** Where "Vé sắp quá hạn" leads, or null when the staff member may not open the orders list */
   expiringLink: string | null;
 };
 
@@ -174,7 +174,8 @@ function ExpiringNumbers({ today }: { today: DashboardToday | null }) {
 function ExpiringTicketsCard({ today, isLoading, link }: { today: DashboardToday | null; isLoading: boolean; link: string | null }) {
   // No number of days before the first answer, so the label does not change from the default to the real one
   const days = today ? (today.expiring_soon?.days ?? 3) : null;
-  const label = days === null ? 'Vé sắp hết hạn' : `Vé sắp hết hạn (${days} ngày)`;
+  // Same words as the orders filter it opens ("Vé sắp quá hạn (chưa dùng)"), not "hết hạn" (an unpaid order's state)
+  const label = days === null ? 'Vé sắp quá hạn' : `Vé sắp quá hạn (${days} ngày)`;
   if (!link) {
     return (
       <CardShell label={label} isLoading={isLoading}>

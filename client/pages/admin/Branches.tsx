@@ -119,7 +119,7 @@ const BRANCH_STATUS_OPTIONS = [
 ];
 
 const BRANCH_OPEN_OPTIONS = [
-  { value: '', label: 'Mở & đóng cửa' },
+  { value: '', label: 'Mọi tình trạng mở cửa' },
   { value: 'open', label: 'Đang mở cửa' },
   { value: 'closed', label: 'Đang đóng cửa' }
 ];
@@ -159,6 +159,14 @@ export default function BranchesPage() {
   const statusValue = filters.status === 'active' ? '' : filters.status;
   const filterCount = [filters.q, statusValue, filters.open].filter(Boolean).length;
   const clear_filters = () => setFilters({ q: '', status: '', open: '' });
+  // Header count: the list opens on the active branches, so it says so; "Mọi trạng thái" alone = every branch
+  const onlyStatusChosen = !filters.q && !filters.open;
+  const headerCountText =
+    onlyStatusChosen && statusValue === ''
+      ? `${total} chi nhánh đang hoạt động`
+      : onlyStatusChosen && statusValue === 'all'
+        ? `Tổng cộng ${total} chi nhánh`
+        : `${total} chi nhánh khớp bộ lọc`;
 
   // Click a title: ascending, then descending, then back to the default order (default branch first)
   const sort_by = (column: string) => {
@@ -517,11 +525,7 @@ export default function BranchesPage() {
       <div className="space-y-4">
         <PageHeader
           title="Quản lý chi nhánh"
-          description={loading_count_text(
-            isLoading,
-            total,
-            filterCount > 0 ? `${total} chi nhánh khớp bộ lọc` : `Tổng cộng ${total} chi nhánh`
-          )}
+          description={loading_count_text(isLoading, total, headerCountText)}
           actions={renderPageActions()}
         />
 

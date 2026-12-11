@@ -237,9 +237,20 @@ describe('ticket package list: search, status, movie and order', () => {
   });
 
   // Package 1 (every branch) selects movie 1, shown at branch 1 only: hidden at branch 2.
-  // Package 4 (every branch, turned off) selects movie 3, shown at branch 2 only: hidden at branch 1.
-  // Package 2 sells every movie at branch 1, package 5 selects movie 2 (every branch), package 3 is VR: never hidden.
+  // Package 4 (every branch, turned off in the fixture) selects movie 3, shown at branch 2 only: hidden at branch 1 once
+  // it is on sale (turnPackage4On). Package 2 sells every movie at branch 1, package 5 selects movie 2 (every branch),
+  // package 3 is VR: never hidden.
+  const turnPackage4On = () => raw.prepare('UPDATE ticket_packages SET is_active = 1 WHERE id = 4').run();
+
+  it('hidden_only: a stopped package never counts, whatever the status filter says (stopped, not short of movies)', async () => {
+    expect(ids(await list({ hidden_only: true, status: 'all' }))).toEqual([1]);
+    expect(ids(await list({ hidden_only: true, status: 'active' }))).toEqual([1]);
+    // "Ngừng bán" with it finds nothing (the screen resets the status to "Đang bán" when the filter is picked)
+    expect(ids(await list({ hidden_only: true, status: 'inactive' }))).toEqual([]);
+  });
+
   it('hidden_only: the movie packages customers cannot see at some branch, counted over every page', async () => {
+    turnPackage4On();
     const result = await list({ hidden_only: true });
     expect(ids(result)).toEqual([4, 1]);
     expect(result.total).toBe(2);
@@ -252,15 +263,17 @@ describe('ticket package list: search, status, movie and order', () => {
   });
 
   it('hidden_only with a branch: hidden at that branch; other filters and sorting still apply', async () => {
+    turnPackage4On();
     expect(ids(await list({ hidden_only: true, branch_id: 2 }))).toEqual([1]);
     expect(ids(await list({ hidden_only: true, branch_id: 1 }))).toEqual([4]);
-    expect(ids(await list({ hidden_only: true, status: 'active' }))).toEqual([1]);
+    expect(ids(await list({ hidden_only: true, status: 'active' }))).toEqual([4, 1]);
     expect(ids(await list({ hidden_only: true, type: 'vr' }))).toEqual([]);
     // Package 1 costs 50 000, package 4 costs 70 000
     expect(ids(await list({ hidden_only: true, sort: 'price', dir: 'asc' }))).toEqual([1, 4]);
   });
 
   it('hidden_only for branch staff: only hidden at one of their branches (what their label shows)', async () => {
+    turnPackage4On();
     // Package 1 is hidden at branch 2 only: not counted for the staff of branch 1
     expect(ids(await list({ hidden_only: true, restrictToBranchIds: [1] }))).toEqual([4]);
     expect(ids(await list({ hidden_only: true, restrictToBranchIds: [2] }))).toEqual([1]);
@@ -276,9 +289,10 @@ describe('ticket package list: search, status, movie and order', () => {
     expect(byId.get(2)).toMatchObject({ movie_titles: [], branch_names: ['CN Hà Nội'] });
     expect(byId.get(3)).toMatchObject({ movie_titles: [], branch_names: [] });
 
+    // Package 4 is stopped: not "hidden for lack of a movie", even with every status asked
     const hidden = await exportTicketPackagesImpl(db, tables, { q: '', status: 'all', hidden_only: true });
-    expect(ids(hidden)).toEqual([4, 1]);
-    expect(hidden.total).toBe(2);
+    expect(ids(hidden)).toEqual([1]);
+    expect(hidden.total).toBe(1);
   });
 
   it('deleted packages: found by name or code, spaces ignored', async () => {

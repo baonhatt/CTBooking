@@ -130,7 +130,7 @@ function ticket_form_title(form: any): string {
 // ==== FILTER CHOICES ====
 const TYPE_OPTIONS = [
   { value: '', label: 'Tất cả' },
-  { value: 'movie', label: 'Vé phim', icon: Film },
+  { value: 'movie', label: 'Gói vé phim', icon: Film },
   { value: 'vr', label: 'Gói VR', icon: Gamepad2 }
 ];
 
@@ -141,11 +141,12 @@ const STATUS_OPTIONS = [
   { value: 'all', label: 'Mọi trạng thái' }
 ];
 
-// "Hiển thị": who may buy the package, or where customers can't see it (a movie package with no movie shown at a branch)
+// "Hiển thị": who may buy the package, or where customers can't see it (a movie package on sale with no movie shown at
+// a branch). The select shows no label, so each option says what it means.
 const SHOW_OPTIONS = [
-  { value: '', label: 'Mọi gói' },
-  { value: 'member', label: 'Chỉ thành viên' },
-  { value: 'hidden', label: 'Bị ẩn ở chi nhánh' }
+  { value: '', label: 'Mọi gói (ai cũng mua được & chỉ thành viên)' },
+  { value: 'member', label: 'Gói chỉ cho thành viên' },
+  { value: 'hidden', label: 'Bị ẩn vì chi nhánh thiếu phim' }
 ];
 
 // The first click on the price or the update time shows the largest / newest first
@@ -156,8 +157,18 @@ const SORT_FIRST_DIR: Record<string, SortDir> = {
   updated_at: 'desc'
 };
 
+// The count under the page title. The list opens on "Đang bán" (status ''), which is not counted as a filter, so the
+// plain count says "đang bán": "Tổng cộng" only when every status is shown and nothing else is chosen
+function package_count_text(total: number, filters: { status: string; q: string; type: string; branch: string; movie: string; show: string }, isFiltered: boolean) {
+  const onlyStatus = !filters.q && !filters.type && !filters.branch && !filters.movie && !filters.show;
+  if (onlyStatus && filters.status === 'all') return `Tổng cộng ${total} gói`;
+  if (onlyStatus && filters.status === 'inactive') return `${total} gói ngừng bán`;
+  if (isFiltered) return `${total} gói khớp bộ lọc`;
+  return `${total} gói đang bán`;
+}
+
 // One movie of the "Phim" filter
-type MovieOption = { id: number; title: string };
+type MovieOption = { id: number; title: string; is_active: boolean };
 
 // Every movie (active or not) for the "Phim" filter, loaded once; [] while loading or after a failure
 function use_movie_filter_options() {
@@ -167,7 +178,10 @@ function use_movie_filter_options() {
     let cancelled = false;
     getAllMoviesForPicker({ status: 'all' })
       .then(({ items }) => {
-        if (!cancelled) set_movies((items || []).map((movie) => ({ id: Number(movie.id), title: String(movie.title) })));
+        if (!cancelled)
+          set_movies(
+            (items || []).map((movie: any) => ({ id: Number(movie.id), title: String(movie.title), is_active: movie.is_active !== false && movie.is_active !== 0 }))
+          );
       })
       .catch(() => {
         if (!cancelled) set_movies([]);
@@ -285,7 +299,9 @@ export default function TicketsContent(props: Props) {
   const clear_filters = () => setFilters({ q: '', type: '', branch: '', movie: '', status: '', show: '' });
 
   // A VR package sells no movie and is never hidden for lack of one: choosing "Gói VR" drops those two filters,
-  // and choosing "Bị ẩn ở chi nhánh" leaves "Gói VR"
+  // and choosing the hidden filter leaves "Gói VR".
+  // The hidden filter only counts packages on sale (a stopped package is hidden because it is stopped): picking it puts
+  // "Trạng thái" back on "Đang bán", and picking "Ngừng bán" / "Mọi trạng thái" afterwards drops it.
   const set_type = (value: string) =>
     setFilters({
       type: value,
@@ -293,7 +309,13 @@ export default function TicketsContent(props: Props) {
       show: value === 'vr' && filters.show === 'hidden' ? '' : filters.show
     });
   const set_show = (value: string) =>
-    setFilters({ show: value, type: value === 'hidden' && filters.type === 'vr' ? '' : filters.type });
+    setFilters({
+      show: value,
+      type: value === 'hidden' && filters.type === 'vr' ? '' : filters.type,
+      status: value === 'hidden' ? '' : filters.status
+    });
+  const set_status = (value: string) =>
+    setFilters({ status: value, show: value && filters.show === 'hidden' ? '' : filters.show });
 
   // No column clicked: the order customers see. The first click on a column sorts by it; "Như khách thấy" goes back.
   const sort_by = (column: string) => {
@@ -541,7 +563,8 @@ export default function TicketsContent(props: Props) {
     if (filters.type === 'vr') return null;
     const options = [
       { value: '', label: movieFilter.loading ? 'Đang tải phim…' : 'Mọi phim' },
-      ...movieFilter.movies.map((movie) => ({ value: String(movie.id), label: movie.title }))
+      // A stopped movie still sells nothing to customers: marked, so staff do not take it for one on show
+      ...movieFilter.movies.map((movie) => ({ value: String(movie.id), label: movie.is_active ? movie.title : `${movie.title} (ngừng hoạt động)` }))
     ];
     // A movie from the address that is not in the list (deleted, or still loading) still shows as chosen
     if (filters.movie && !options.some((option) => option.value === filters.movie)) {
@@ -620,7 +643,7 @@ export default function TicketsContent(props: Props) {
         <FilterSelect
           label="Trạng thái"
           value={statusValue}
-          onChange={(value) => setFilter('status', value)}
+          onChange={set_status}
           options={STATUS_OPTIONS}
           widthClass="w-40"
         />
@@ -633,7 +656,7 @@ export default function TicketsContent(props: Props) {
       {/* PAGE HEADER: Làm mới, Xuất bảng giá, Gói đã xóa, Thêm gói */}
       <PageHeader
         title="Gói vé & bảng giá"
-        description={loading_count_text(isLoading, total, isFiltered ? `${total} gói khớp bộ lọc` : `Tổng cộng ${total} gói`)}
+        description={loading_count_text(isLoading, total, package_count_text(total, filters, isFiltered))}
         actions={
           <>
             <RefreshButton onClick={onRefresh} loading={isLoading} />
@@ -680,7 +703,13 @@ export default function TicketsContent(props: Props) {
             ) : data.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={7} className="p-0">
-                  {isFiltered ? (
+                  {isFiltered && filters.show === 'hidden' ? (
+                    <EmptyState
+                      title="Không có gói nào bị ẩn vì thiếu phim"
+                      description="Mọi gói vé phim đang bán đều có ít nhất 1 phim chiếu ở từng chi nhánh bán gói."
+                      action={<ClearFiltersButton onClick={clear_filters} />}
+                    />
+                  ) : isFiltered ? (
                     <EmptyState title="Không có gói vé khớp bộ lọc" action={<ClearFiltersButton onClick={clear_filters} />} />
                   ) : (
                     <EmptyState

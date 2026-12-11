@@ -173,7 +173,7 @@ export default function DashboardContent(props: DashboardContentProps) {
   const { filters, today, metrics, isMetricsLoading, isTodayLoading, isSeriesLoading } = props;
   // The orders list shows the same branch as the dashboard
   const expiringLink = props.canOpenOrders
-    ? `/transactions?use_state=expiring${filters.branch ? `&branch=${filters.branch}` : ''}`
+    ? `/transactions?use_state=expiring&status=paid${filters.branch ? `&branch=${filters.branch}` : ''}`
     : null;
   const isRefreshing = isTodayLoading || props.isShowtimesLoading || isSeriesLoading || isMetricsLoading;
 

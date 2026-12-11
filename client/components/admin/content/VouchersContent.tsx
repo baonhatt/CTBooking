@@ -65,7 +65,7 @@ import { SuffixInput } from '@/components/admin/common/SuffixInput';
 import { IntegerInput } from '@/components/admin/common/IntegerInput';
 import { VnDateTimeInput } from '@/components/admin/common/VnDateTimeInput';
 import { notify } from '@/components/admin/common/notify';
-import { AdminFilterBar, FilterGroup, FilterSearch, FilterSelect } from '@/components/admin/common/AdminFilterBar';
+import { AdminFilterBar, FilterGroup, FilterSearch, FilterSelect, type FilterOption } from '@/components/admin/common/AdminFilterBar';
 import { BranchFilterSelect, type useBranchOptions } from '@/components/admin/common/BranchFilterSelect';
 import { SortableHead, next_sort, type SortDir } from '@/components/admin/common/SortableHead';
 import { RefreshButton } from '@/components/admin/common/RefreshButton';
@@ -134,7 +134,7 @@ export const VOUCHER_FILTER_DEFAULTS = {
     // '' (Đang bật, the list opens on it) / all / usable / inactive / upcoming / expired / low_quota / out_of_quota.
     // 'active' = '' (older links and remembered filters)
     status: '',
-    // '' / movie / vr: vouchers made for that kind only
+    // '' (every scope) / whole_order (Toàn đơn: stored as scope 'all') / movie / vr
     scope: '',
     // Branch id; '' = every branch (every branch of mine for scoped staff)
     branch: '',
@@ -164,21 +164,26 @@ export function voucher_api_filters(filters: VoucherFilters, is_deleted_view: bo
     };
 }
 
-const VOUCHER_STATUS_OPTIONS = [
-    { value: '', label: 'Đang bật' },
-    { value: 'usable', label: 'Khách dùng được' },
-    { value: 'inactive', label: 'Đã tắt' },
-    { value: 'upcoming', label: 'Chưa bắt đầu' },
-    { value: 'expired', label: 'Đã hết hạn' },
-    { value: 'low_quota', label: 'Sắp hết lượt' },
-    { value: 'out_of_quota', label: 'Hết lượt dùng' },
-    { value: 'all', label: 'Mọi trạng thái' }
+// "Show all" first, then two groups: the on / off switch, and what a customer meets. The list opens on '' (Đang bật),
+// so the select passes neutralValue="". "Khách dùng được" and "Sắp hết lượt" count switched-on vouchers only; the
+// date and quota states (Chưa bắt đầu, Đã hết hạn, Hết lượt dùng) list them on or off.
+const VOUCHER_STATUS_OPTIONS: FilterOption[] = [
+    { value: 'all', label: 'Mọi trạng thái' },
+    { value: '', label: 'Đang bật', group: 'Công tắc' },
+    { value: 'inactive', label: 'Đã tắt', group: 'Công tắc' },
+    { value: 'usable', label: 'Khách dùng được', group: 'Với khách' },
+    { value: 'upcoming', label: 'Chưa bắt đầu', group: 'Với khách' },
+    { value: 'expired', label: 'Đã hết hạn', group: 'Với khách' },
+    { value: 'low_quota', label: 'Sắp hết lượt', group: 'Với khách' },
+    { value: 'out_of_quota', label: 'Hết lượt dùng', group: 'Với khách' }
 ];
 
-// Movie first, then VR, like the order types. A voucher for both kinds shows under neither (it is "Toàn đơn").
-const VOUCHER_SCOPE_FILTER_OPTIONS = [
+// Same order as the switch of the form: Toàn đơn, movie, VR. 'whole_order' is its own value because the API reads
+// scope 'all' as "no filter".
+const VOUCHER_SCOPE_FILTER_OPTIONS: FilterOption[] = [
     { value: '', label: 'Mọi phạm vi' },
-    { value: 'movie', label: 'Chỉ phim' },
+    { value: 'whole_order', label: 'Toàn đơn' },
+    { value: 'movie', label: 'Chỉ vé phim' },
     { value: 'vr', label: 'Chỉ VR' }
 ];
 
@@ -1542,11 +1547,23 @@ export default function VouchersContent(props: Props) {
     const statusValue = filters.status === 'active' ? '' : filters.status;
     const filterCount = filterNames.filter((name) => (name === 'status' ? statusValue : filters[name])).length;
     const isFiltered = filterCount > 0;
+    // What the count and the empty list speak of: 'on' = the list as it opens (Đang bật, nothing else), 'all' =
+    // "Mọi trạng thái" and nothing else (every voucher), 'filtered' = anything more
+    // (the deleted list has no status: 'all' or 'filtered')
+    const otherFilterCount = filterNames.filter((name) => name !== 'status' && filters[name]).length;
+    const list_mode = (): 'on' | 'all' | 'filtered' => {
+        if (isDeletedView) return isFiltered ? 'filtered' : 'all';
+        if (otherFilterCount > 0) return 'filtered';
+        if (statusValue === '') return 'on';
+        return statusValue === 'all' ? 'all' : 'filtered';
+    };
+    const listMode = list_mode();
     // "Bỏ lọc": every filter back to "show everything"; the sort order stays
     const clear_filters = () => setFilters({ q: '', status: '', scope: '', branch: '', sale_staff: '' });
     const saleOptions = [
         { value: '', label: 'Mọi nhân viên bán' },
-        { value: 'none', label: 'Voucher chung' },
+        // 'none' = no sales staff credited (the server reads sale_staff_id in the description), not "every branch"
+        { value: 'none', label: 'Không gắn NV bán' },
         ...staffList.map((staff) => ({ value: String(staff.id), label: staff.fullname }))
     ];
     // A staff member chosen in the address while the list loads: "Đang tải..." in the box, not "Mọi nhân viên bán"
@@ -2088,9 +2105,20 @@ export default function VouchersContent(props: Props) {
         </FormSection>
     );
 
-    // Nothing in the list: "Chưa có" only when no filter is on, otherwise "Không có ... khớp bộ lọc" with "Bỏ lọc"
+    // The count under the page title: the list opens on "Đang bật", so it never reads as the total of every voucher
+    const header_count_text = () => {
+        if (isDeletedView) {
+            return listMode === 'filtered' ? `${total} voucher đã xóa khớp bộ lọc` : `${total} voucher đã xóa. Khôi phục để dùng lại.`;
+        }
+        if (listMode === 'on') return `${total} voucher đang bật`;
+        if (listMode === 'all') return `Tổng cộng ${total} voucher`;
+        return `${total} voucher khớp bộ lọc`;
+    };
+
+    // Nothing in the list: "Không có ... khớp bộ lọc" with "Bỏ lọc" when filtered; on the opening list (Đang bật) none is
+    // switched on, which says nothing about the turned-off ones; "Chưa có" only when every voucher is listed
     const renderEmptyState = () => {
-        if (isFiltered) {
+        if (listMode === 'filtered') {
             return (
                 <EmptyState
                     title={isDeletedView ? 'Không có voucher đã xóa khớp bộ lọc' : 'Không có voucher khớp bộ lọc'}
@@ -2100,6 +2128,15 @@ export default function VouchersContent(props: Props) {
             );
         }
         if (isDeletedView) return <EmptyState title="Chưa có voucher nào bị xóa" icon={<Tag className="h-6 w-6" />} />;
+        if (listMode === 'on') {
+            return (
+                <EmptyState
+                    title="Không có voucher nào đang bật"
+                    description='Chọn "Mọi trạng thái" để xem cả voucher đã tắt'
+                    icon={<Tag className="h-6 w-6" />}
+                />
+            );
+        }
         return (
             <EmptyState
                 title="Chưa có voucher nào"
@@ -2114,11 +2151,7 @@ export default function VouchersContent(props: Props) {
             {/* PAGE HEADER: Làm mới, Voucher đã xóa, Thêm voucher (the deleted list: Làm mới, Về danh sách) */}
             <PageHeader
                 title={isDeletedView ? 'Voucher đã xóa' : 'Mã giảm giá (Voucher)'}
-                description={loading_count_text(
-                    isLoading,
-                    total,
-                    isDeletedView ? `${total} voucher đã xóa. Khôi phục để dùng lại.` : `${total} voucher. Tạo, bật tắt và theo dõi lượt dùng.`
-                )}
+                description={loading_count_text(isLoading, total, header_count_text())}
                 actions={
                     <>
                         <RefreshButton onClick={() => void onRefresh()} loading={isLoading} />
@@ -2153,7 +2186,12 @@ export default function VouchersContent(props: Props) {
 
             {/* FILTER BAR: search, status (one select: the old "Chỉ đang hoạt động" switch is its "Đang bật") | scope,
                 branch, sales staff. At 1024 the groups wrap whole. */}
-            <AdminFilterBar summary={loading_count_text(isLoading, total, `${total} voucher`)} activeCount={filterCount} onClear={clear_filters}>
+            {/* The count at the end of the bar only while filtering (the page header says it otherwise), as on Phim / Bài viết */}
+            <AdminFilterBar
+                summary={listMode === 'filtered' ? loading_count_text(isLoading, total, `${total} kết quả`) : undefined}
+                activeCount={filterCount}
+                onClear={clear_filters}
+            >
                 <FilterGroup>
                     <FilterSearch value={filters.q} onSearch={(value) => setFilter('q', value)} placeholder="Mã hoặc tên voucher" className="sm:w-64" />
                     {!isDeletedView && (
@@ -2162,6 +2200,7 @@ export default function VouchersContent(props: Props) {
                             value={statusValue}
                             onChange={(value) => setFilter('status', value)}
                             options={VOUCHER_STATUS_OPTIONS}
+                            neutralValue=""
                             widthClass="w-44"
                         />
                     )}

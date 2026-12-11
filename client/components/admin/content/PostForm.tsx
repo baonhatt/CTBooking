@@ -3,16 +3,16 @@
  *
  * In this file, in order:
  * - CONSTANTS: look of the controls
- * - SMALL PARTS: image drop zone, address line, fold-out row, Google preview
+ * - SMALL PARTS: image drop zone, address line, Google preview
  * - PAGE PARTS: sticky page header, leave confirmation, branch list loader, image upload
- * - THE FORM: left the content (title, address, what the news list shows, text), right "Hiển thị" and the
- *   optional "Google & chia sẻ" card. From 1280px the right column sticks while the content scrolls; below that the
- *   two cards sit side by side under the content.
+ * - THE FORM: left the content (title, address, what the news list shows, text) and under it the optional
+ *   "Google & chia sẻ" card with every field open; right the "Hiển thị" card. From 1280px the right column sticks
+ *   while the page scrolls; below that "Hiển thị" sits between the content and "Google & chia sẻ".
  *
  * The pages keep the loading, the saving and their header buttons; the fields, their order and their errors are here.
  */
 import React, { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import { ArrowLeft, ChevronDown, ChevronUp, Eye, ImagePlus, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Eye, ImagePlus, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -81,6 +81,7 @@ function PostImageDrop({
   id,
   url,
   aspectClass,
+  fill = false,
   hint,
   error,
   changed,
@@ -91,6 +92,9 @@ function PostImageDrop({
   id: string;
   url?: string;
   aspectClass: string;
+  // Grow to the height of the row it sits in (the frame takes what the hint line leaves; aspectClass is then a lowest
+  // height), so it lines up with the fields beside it
+  fill?: boolean;
   hint: string;
   error?: string;
   changed?: boolean;
@@ -108,6 +112,7 @@ function PostImageDrop({
   const frame_class = cn(
     'group relative block w-full overflow-hidden rounded-xl border-2 border-dashed bg-white transition-colors',
     aspectClass,
+    fill && 'flex-1',
     disabled ? 'cursor-default' : 'cursor-pointer',
     isDragging
       ? 'border-blue-500 bg-blue-50'
@@ -134,7 +139,7 @@ function PostImageDrop({
   }
 
   return (
-    <div>
+    <div className={cn(fill && 'flex flex-1 flex-col')}>
       <label
         id={id}
         tabIndex={0}
@@ -262,21 +267,51 @@ function PostSlugLine({
   );
 }
 
-// Row that folds a group of optional fields in or out
-function FoldRow({ title, open, onToggle, children }: { title: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+// How many "Google & chia sẻ" fields hold a value of their own (the others take the title, summary or cover image)
+function share_custom_count(data: PostFormData): number {
+  const own = [
+    data.seo_title,
+    data.meta_description,
+    data.og_image || data.ogImageFile,
+    data.meta_keywords,
+    data.canonical_url,
+    data.schema_type && data.schema_type !== 'Article'
+  ];
+  return own.filter(Boolean).length;
+}
+
+// One line in the sticky "Hiển thị" column that says what "Google & chia sẻ" holds and jumps to it: that card sits under
+// the content, so on a long post it is far down the page, while this line stays in sight (wide screens only, where the
+// column sticks; on narrow ones the card comes right after "Hiển thị")
+// Its line, most urgent first: a wrong share image, then no description at all (Google gets the stock sentence), then
+// what is filled in
+function share_status(data: PostFormData, hasError: boolean): { text: string; className: string } {
+  if (hasError) return { text: 'Ảnh chia sẻ chưa hợp lệ', className: 'font-medium text-red-600' };
+  if (!data.meta_description?.trim() && !data.excerpt?.trim()) {
+    return { text: 'Chưa có mô tả: Google đang dùng câu mẫu', className: 'font-medium text-amber-600' };
+  }
+  const ownCount = share_custom_count(data);
+  if (ownCount > 0) return { text: `Đã ghi riêng ${ownCount} mục`, className: 'text-slate-600' };
+  return { text: 'Đang tự lấy từ tiêu đề, tóm tắt, ảnh đại diện', className: 'text-slate-600' };
+}
+
+function ShareShortcut({ data, hasError, viewOnly, onGo }: { data: PostFormData; hasError: boolean; viewOnly?: boolean; onGo: () => void }) {
+  const status = share_status(data, hasError);
   return (
-    <div className="border-t border-slate-100 pt-2">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="flex w-full items-center justify-between gap-2 rounded-lg py-1.5 text-left text-sm font-medium text-slate-600 hover:text-slate-900"
-      >
-        {title}
-        {open ? <ChevronUp className="h-4 w-4 shrink-0" /> : <ChevronDown className="h-4 w-4 shrink-0" />}
-      </button>
-      {open && <div className="space-y-4 pb-2 pt-2">{children}</div>}
-    </div>
+    <button
+      type="button"
+      onClick={onGo}
+      className="hidden w-full items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-3 text-left transition-colors hover:border-blue-400 hover:bg-blue-50 xl:flex"
+    >
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold text-slate-800">Google & chia sẻ</span>
+        <span className={cn('mt-0.5 block text-xs', status.className)}>{status.text}</span>
+      </span>
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-blue-200 bg-white px-2 py-1 text-xs font-semibold text-blue-700">
+        {viewOnly ? 'Xem' : 'Sửa'}
+        <ArrowDown className="h-3.5 w-3.5" />
+      </span>
+    </button>
   );
 }
 
@@ -462,16 +497,10 @@ export function PostForm({
   isPublished
 }: PostFormProps) {
   const [slugTouched, setSlugTouched] = useState(false);
-  // Fold-outs of the "Google & chia sẻ" card: null = not chosen yet, then they open when they hold values
-  const [customOpenChosen, setCustomOpenChosen] = useState<boolean | null>(null);
-  const [advancedOpenChosen, setAdvancedOpenChosen] = useState<boolean | null>(null);
   const headerHeight = useStickyHeaderHeight(stickyHeaderRef);
+  // The "Google & chia sẻ" card, for the shortcut in the "Hiển thị" column
+  const shareRef = useRef<HTMLDivElement>(null);
   const sideTop = headerHeight + SIDE_STICKY_GAP;
-
-  const hasCustom = Boolean(data.seo_title || data.meta_description || data.og_image || data.ogImageFile);
-  const hasAdvanced = Boolean(data.meta_keywords || data.canonical_url || (data.schema_type && data.schema_type !== 'Article'));
-  const customOpen = customOpenChosen ?? hasCustom;
-  const advancedOpen = advancedOpenChosen ?? hasAdvanced;
 
   // Change fields and clear the errors they had
   const update = (patch: Partial<PostFormData>) => {
@@ -542,7 +571,8 @@ export function PostForm({
       <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4">
         <p className="mb-3 text-xs text-slate-500">Hiện ngoài danh sách tin và khi chia sẻ lên Facebook/Zalo</p>
         <div className="grid gap-5 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,272px)_minmax(0,1fr)]">
-          <FormField label="Ảnh đại diện">
+          {/* flex-col on both fields of the row: their labels then sit the same way, so the two boxes start level */}
+          <FormField label="Ảnh đại diện" className="flex flex-col">
             <PostImageDrop
               id="fmi_post_featured_image"
               url={data.featured_image}
@@ -555,17 +585,25 @@ export function PostForm({
               onClear={() => update({ featured_image: '', imageFile: undefined })}
             />
           </FormField>
-          <FormField label="Tóm tắt" htmlFor="fmi_post_excerpt">
+          {/* As tall as the cover image beside it (the grid row stretches both, the box takes what the label and the
+              line under it leave); one column on narrow screens keeps the lowest height */}
+          <FormField label="Tóm tắt" htmlFor="fmi_post_excerpt" className="flex flex-col">
             <Textarea
               id="fmi_post_excerpt"
               disabled={disabled}
-              className={cn(ADMIN_TEXTAREA, 'min-h-[118px]', changed_class('excerpt'))}
+              className={cn(ADMIN_TEXTAREA, 'min-h-[118px] flex-1 resize-none', changed_class('excerpt'))}
               value={data.excerpt || ''}
               onChange={(event) => update({ excerpt: event.target.value })}
               placeholder="1-2 câu giới thiệu bài viết"
             />
             <div className="flex justify-between gap-2 text-xs text-slate-500">
-              <span>Hiện dưới tiêu đề ngoài trang tin tức.</span>
+              {/* Empty: a nudge, not an error (saving stays allowed). The summary is the Google description when that box
+                  is empty, otherwise every post shares one stock sentence. Kept to one line so the row stays level. */}
+              {excerptLength === 0 && !disabled ? (
+                <span className="font-medium text-amber-600">Nên viết: làm mô tả trên Google</span>
+              ) : (
+                <span>Hiện dưới tiêu đề ngoài trang tin tức.</span>
+              )}
               <CharCount
                 count={excerptLength}
                 max={POST_EXCERPT_ADVISED}
@@ -589,6 +627,12 @@ export function PostForm({
       </FormField>
     </div>
   );
+
+  // The shortcut scrolls the card under the page header and puts the cursor in its first box (not when only viewing)
+  const go_to_share = () => {
+    shareRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!disabled) document.getElementById('fmi_post_seo_title')?.focus({ preventScroll: true });
+  };
 
   // ---- Right: where and when the post shows ----
   const displayCard = (
@@ -648,20 +692,25 @@ export function PostForm({
             onChange={(value) => update({ published_at: vnDatetimeLocalToUTC(value) || undefined })}
           />
         </FormField>
+
+        <ShareShortcut data={data} hasError={Boolean(errors.og_image)} viewOnly={disabled} onGo={go_to_share} />
       </div>
     </FormSection>
   );
 
-  // ---- Right: Google and sharing (optional; empty fields take the title, summary and cover image) ----
+  // ---- Under the content: Google and sharing. Every field shows at once (nothing folded, so none is missed);
+  // all are optional and an empty one takes the title, summary or cover image. Left the texts, right how it looks ----
   const shareCard = (
-    <FormSection title="Google & chia sẻ" action={<span className="text-xs text-slate-400">Không bắt buộc</span>}>
-      <GooglePreview data={data} />
-      <p className="mb-2 mt-2 text-xs leading-relaxed text-slate-500">
-        {hasCustom ? 'Đang dùng phần tùy chỉnh bên dưới; ô để trống vẫn tự lấy từ bài.' : 'Đang tự lấy từ tiêu đề, tóm tắt và ảnh đại diện. Chỉ mở ra khi muốn ghi khác.'}
-      </p>
-
-      <FoldRow title="Tùy chỉnh tiêu đề, mô tả, ảnh chia sẻ" open={customOpen} onToggle={() => setCustomOpenChosen(!customOpen)}>
-        <FormField label="Tiêu đề trên Google" htmlFor="fmi_post_seo_title">
+    <FormSection
+      title="Google & chia sẻ"
+      className="p-5 sm:p-6"
+      action={<span className="text-xs text-slate-400">Không bắt buộc · ô trống tự lấy từ bài</span>}
+    >
+      {/* Rows that line up across the two columns (each field is flex-col, so every label sits the same way):
+          1. Google title | Google preview   2. Google description + keywords | share image (grows to the row)
+          3. canonical address + content type. One column on narrow screens, in that order. */}
+      <div className="grid gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
+        <FormField label="Tiêu đề trên Google" htmlFor="fmi_post_seo_title" className="flex flex-col">
           <Input
             id="fmi_post_seo_title"
             disabled={disabled}
@@ -676,26 +725,47 @@ export function PostForm({
             <CharCount count={seoTitleLength} max={POST_SEO_TITLE_MAX} />
           </div>
         </FormField>
-        <FormField label="Mô tả trên Google" htmlFor="fmi_post_meta_description">
-          <Textarea
-            id="fmi_post_meta_description"
-            disabled={disabled}
-            className={cn(ADMIN_TEXTAREA, changed_class('meta_description'))}
-            value={data.meta_description || ''}
-            onChange={(event) => update({ meta_description: event.target.value })}
-            placeholder={data.excerpt?.slice(0, POST_META_DESCRIPTION_MAX) || 'Để trống = tóm tắt bài viết'}
-            maxLength={POST_META_DESCRIPTION_MAX}
-          />
-          <div className="flex justify-between gap-2 text-xs text-slate-500">
-            <span>Nên 120-160 ký tự. Để trống = tóm tắt</span>
-            <CharCount count={metaLength} max={POST_META_DESCRIPTION_MAX} className={metaLength >= 120 ? 'text-emerald-600' : metaLength > 0 ? 'text-amber-600' : ''} />
-          </div>
+        <FormField label="Xem trước trên Google" className="flex flex-col">
+          <GooglePreview data={data} />
         </FormField>
-        <FormField label="Ảnh khi chia sẻ Facebook/Zalo">
+
+        <div className="flex flex-col gap-4">
+          <FormField label="Mô tả trên Google" htmlFor="fmi_post_meta_description" className="flex flex-col">
+            <Textarea
+              id="fmi_post_meta_description"
+              disabled={disabled}
+              className={cn(ADMIN_TEXTAREA, 'min-h-[88px] resize-none', changed_class('meta_description'))}
+              value={data.meta_description || ''}
+              onChange={(event) => update({ meta_description: event.target.value })}
+              placeholder={data.excerpt?.slice(0, POST_META_DESCRIPTION_MAX) || 'Để trống = tóm tắt bài viết'}
+              maxLength={POST_META_DESCRIPTION_MAX}
+            />
+            <div className="flex justify-between gap-2 text-xs text-slate-500">
+              <span>Nên 120-160 ký tự. Để trống = tóm tắt</span>
+              <CharCount
+                count={metaLength}
+                max={POST_META_DESCRIPTION_MAX}
+                className={metaLength >= 120 ? 'text-emerald-600' : metaLength > 0 ? 'text-amber-600' : ''}
+              />
+            </div>
+          </FormField>
+          <FormField label="Từ khóa" htmlFor="fmi_post_meta_keywords" helper="Cách nhau bằng dấu phẩy." className="flex flex-col">
+            <Input
+              id="fmi_post_meta_keywords"
+              disabled={disabled}
+              className={cn(ADMIN_INPUT, changed_class('meta_keywords'))}
+              value={data.meta_keywords || ''}
+              onChange={(event) => update({ meta_keywords: event.target.value })}
+              placeholder="phim, rạp chiếu, review"
+            />
+          </FormField>
+        </div>
+        <FormField label="Ảnh khi chia sẻ Facebook/Zalo" className="flex flex-col">
           <PostImageDrop
             id="fmi_post_og_image"
             url={data.og_image}
-            aspectClass="aspect-[1.91/1]"
+            aspectClass="min-h-[140px]"
+            fill
             hint="Để trống = ảnh đại diện. Nên 1200×630."
             error={errors.og_image}
             changed={isChanged('og_image')}
@@ -704,47 +774,38 @@ export function PostForm({
             onClear={() => update({ og_image: '', ogImageFile: undefined })}
           />
         </FormField>
-      </FoldRow>
 
-      <FoldRow title="Từ khóa, URL chuẩn, loại nội dung" open={advancedOpen} onToggle={() => setAdvancedOpenChosen(!advancedOpen)}>
-        <FormField label="Từ khóa" htmlFor="fmi_post_meta_keywords" helper="Cách nhau bằng dấu phẩy.">
-          <Input
-            id="fmi_post_meta_keywords"
-            disabled={disabled}
-            className={cn(ADMIN_INPUT, changed_class('meta_keywords'))}
-            value={data.meta_keywords || ''}
-            onChange={(event) => update({ meta_keywords: event.target.value })}
-            placeholder="phim, rạp chiếu, review"
-          />
-        </FormField>
-        <FormField
-          label="URL chuẩn"
-          htmlFor="fmi_post_canonical_url"
-          helper="Thường để trống (dùng địa chỉ của chính bài này). Chỉ điền khi bài đã đăng gốc ở trang khác."
-        >
-          <Input
-            id="fmi_post_canonical_url"
-            disabled={disabled}
-            className={cn(ADMIN_INPUT, changed_class('canonical_url'))}
-            value={data.canonical_url || ''}
-            onChange={(event) => update({ canonical_url: event.target.value })}
-            placeholder={getPublicPostUrl(data.slug) || `${getPublicSiteBaseUrl()}/bai-viet/ten-bai-viet`}
-          />
-        </FormField>
-        <FormField label="Loại nội dung" htmlFor="fmi_post_schema_type">
-          <select
-            id="fmi_post_schema_type"
-            disabled={disabled}
-            className={cn(POST_SELECT_CLASS, changed_class('schema_type'))}
-            value={data.schema_type || 'Article'}
-            onChange={(event) => update({ schema_type: event.target.value })}
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_180px]">
+          <FormField
+            label="URL chuẩn"
+            htmlFor="fmi_post_canonical_url"
+            helper="Thường để trống. Chỉ điền khi bài đã đăng gốc ở trang khác."
+            className="flex flex-col"
           >
-            <option value="Article">Bài viết</option>
-            <option value="NewsArticle">Tin tức</option>
-            <option value="BlogPosting">Bài blog</option>
-          </select>
-        </FormField>
-      </FoldRow>
+            <Input
+              id="fmi_post_canonical_url"
+              disabled={disabled}
+              className={cn(ADMIN_INPUT, changed_class('canonical_url'))}
+              value={data.canonical_url || ''}
+              onChange={(event) => update({ canonical_url: event.target.value })}
+              placeholder={getPublicPostUrl(data.slug) || `${getPublicSiteBaseUrl()}/bai-viet/ten-bai-viet`}
+            />
+          </FormField>
+          <FormField label="Loại nội dung" htmlFor="fmi_post_schema_type" className="flex flex-col">
+            <select
+              id="fmi_post_schema_type"
+              disabled={disabled}
+              className={cn(POST_SELECT_CLASS, changed_class('schema_type'))}
+              value={data.schema_type || 'Article'}
+              onChange={(event) => update({ schema_type: event.target.value })}
+            >
+              <option value="Article">Bài viết</option>
+              <option value="NewsArticle">Tin tức</option>
+              <option value="BlogPosting">Bài blog</option>
+            </select>
+          </FormField>
+        </div>
+      </div>
     </FormSection>
   );
 
@@ -752,9 +813,9 @@ export function PostForm({
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         {contentCard}
-        {/* From 1280px the right column sticks under the page header and scrolls on its own when taller than the screen */}
+        {/* From 1280px the right column sticks under the page header (beside both left cards) and scrolls on its own when taller than the screen */}
         <div
-          className="grid items-start gap-4 md:grid-cols-2 xl:sticky xl:grid-cols-1 xl:overflow-y-auto xl:p-0.5 xl:[max-height:var(--post-side-max-height)] xl:[top:var(--post-side-top)]"
+          className="grid items-start gap-4 xl:sticky xl:row-span-2 xl:overflow-y-auto xl:p-0.5 xl:[max-height:var(--post-side-max-height)] xl:[top:var(--post-side-top)]"
           style={
             {
               '--post-side-top': `${sideTop}px`,
@@ -763,6 +824,9 @@ export function PostForm({
           }
         >
           {displayCard}
+        </div>
+        {/* Under the content on wide screens (column 1), last on narrow ones */}
+        <div id="div_post_share" ref={shareRef} className="xl:col-start-1" style={{ scrollMarginTop: sideTop }}>
           {shareCard}
         </div>
       </div>

@@ -221,7 +221,11 @@ export default function DeletedStaffPage() {
       <div className="space-y-4">
         <PageHeader
           title="Nhân viên đã xóa"
-          description={loading_count_text(isLoading, total, `Tổng cộng ${total} nhân viên đã xóa`)}
+          description={loading_count_text(
+            isLoading,
+            total,
+            filterCount > 0 ? `${total} nhân viên đã xóa khớp bộ lọc` : `Tổng cộng ${total} nhân viên đã xóa`
+          )}
           leading={
             <Button variant="ghost" size="icon" onClick={() => navigate('/staff')} className="rounded-full" title="Quay lại Tài khoản nhân viên">
               <ArrowLeft className="h-5 w-5" />

@@ -8,7 +8,7 @@ import { useListFilters } from '@/components/admin/common/useListFilters';
 import { useBranchOptions } from '@/components/admin/common/BranchFilterSelect';
 
 // The filters of the order list, with their "show everything" value. They live in the address bar, and other screens
-// link here with them: ?q= (customer, voucher, action items), ?use_state=expiring (dashboard "Vé sắp hết hạn").
+// link here with them: ?q= (customer, voucher, action items), ?use_state=expiring&status=paid (dashboard "Vé sắp quá hạn").
 export const TRANSACTION_FILTER_DEFAULTS = {
   // Booking code, transfer text (CS…), phone, email, voucher code
   q: '',
