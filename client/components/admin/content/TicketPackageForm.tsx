@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Film, Gamepad2, Link2, Lock, Pencil, Plus, Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -11,11 +11,19 @@ import { ChipInput, chip_list_of } from '@/components/admin/common/ChipInput';
 import { SuffixInput } from '@/components/admin/common/SuffixInput';
 import { IMAGE_ACCEPT, IMAGE_HINT, image_file_error } from '@/components/admin/common/imageFileRules';
 import { ADMIN_INPUT, ADMIN_TEXTAREA } from '@/components/admin/common/adminTokens';
-import { branch_scope_of } from '@/lib/branch-scope';
-import { getMoviesAdmin } from '@/lib/api/movies';
+import { branch_scope_of, type BranchScope } from '@/lib/branch-scope';
+import { getAllMoviesForPicker, getMoviesAdmin } from '@/lib/api/movies';
 import { getTicketById } from '@/lib/api';
 import type { HiddenAtBranch } from '@/lib/api/tickets';
 import { use_hidden_branches_preview } from './PackageHiddenBranches';
+import {
+  auto_tick_message,
+  branch_change,
+  movie_ids_after_branch_change,
+  scoped_movie_of,
+  type BranchChange,
+  type ScopedMovie
+} from './package-movie-autotick';
 import { notify } from '@/components/admin/common/notify';
 import { cn } from '@/lib/utils';
 
@@ -34,6 +42,8 @@ import { cn } from '@/lib/utils';
  *   PackageDisplaySection  - [order | members only | active]
  *   VrCoverSection         - drop zone of the VR cover (the file is uploaded when the form is saved)
  *   PackageBranchSection   - "Bán ở chi nhánh" with its own "Chọn tất cả" link and the count
+ *   use_branch_movie_cache, use_branch_change_with_movies
+ *                          - with "Chọn phim", ticking a branch ticks its movies (rule in package-movie-autotick.ts)
  *   PackageMovieSection    - movie scope, chips of the chosen movies, search, list grouped by branch, hidden warning
  *   HiddenBranchesLine     - one line "Gói sẽ bị ẩn ở N chi nhánh · Xem"
  *
@@ -83,6 +93,9 @@ type FormProps = {
   branchRequired: boolean;
   isOpen: boolean;
 };
+
+// The right-column sections also share the movies of each branch, read for the automatic tick
+type SectionProps = FormProps & { branchMovies: BranchMovieCache };
 
 function id_list_of(ids: unknown): number[] {
   if (!Array.isArray(ids)) return [];
@@ -159,6 +172,7 @@ export function TicketPackageForm(props: FormProps) {
   // A VR package has its session row on the left and no movie list on the right, so "Hiển thị" moves right:
   // the two columns stay even and the form fits a 1440x900 screen without scrolling
   const isPickingMovies = !isVr && props.editData?.movie_scope !== 'all_at_branch';
+  const branchMovies = use_branch_movie_cache(props.isOpen);
   return (
     <div className={cn('grid grid-cols-1 gap-5 lg:grid-cols-2', isPickingMovies && PICKING_FORM_MIN_HEIGHT_CLASS)}>
       <div className="space-y-4">
@@ -168,8 +182,8 @@ export function TicketPackageForm(props: FormProps) {
       {/* A column of its own height: the movie list takes what is left, down to the bottom of the left column */}
       <div className="flex flex-col gap-4">
         {isVr && <VrCoverSection {...props} />}
-        <PackageBranchSection {...props} />
-        {isVr ? <PackageDisplaySection {...props} /> : <PackageMovieSection {...props} />}
+        <PackageBranchSection {...props} branchMovies={branchMovies} />
+        {isVr ? <PackageDisplaySection {...props} /> : <PackageMovieSection {...props} branchMovies={branchMovies} />}
       </div>
     </div>
   );
@@ -495,14 +509,13 @@ function VrCoverSection({ editData, setEditData, errors, clearError }: FormProps
 }
 
 /** "Bán ở chi nhánh": chosen first, the movie list and the hidden warning depend on it. */
-function PackageBranchSection({ editData, setEditData, errors, clearError, branchOptions, branchRequired }: FormProps) {
+function PackageBranchSection(props: SectionProps) {
+  const { editData, errors, branchOptions, branchRequired } = props;
   const scope = branch_scope_of(editData);
-  const chosenIds = scope.all_branches ? branchOptions.map((branch) => branch.id) : scope.branch_ids;
+  const chosenIds = ticked_branch_ids_of(editData, branchOptions);
   const allTicked = branchOptions.length > 0 && branchOptions.every((branch) => chosenIds.includes(branch.id));
-  const tick_all = () => {
-    setEditData({ ...editData, all_branches: false, branch_ids: allTicked ? [] : branchOptions.map((branch) => branch.id) });
-    clearError('branch_ids');
-  };
+  const set_branches = use_branch_change_with_movies(props);
+  const tick_all = () => set_branches({ all_branches: false, branch_ids: allTicked ? [] : branchOptions.map((branch) => branch.id) });
   return (
     <FormSection
       title={
@@ -535,10 +548,7 @@ function PackageBranchSection({ editData, setEditData, errors, clearError, branc
           allowAll={false}
           columns={2}
           showTickAll={false}
-          onChange={(next) => {
-            setEditData({ ...editData, ...next });
-            clearError('branch_ids');
-          }}
+          onChange={set_branches}
         />
       </div>
       {errors.branch_ids && <p className="mt-2 text-xs font-medium text-red-600">{errors.branch_ids}</p>}
@@ -546,8 +556,135 @@ function PackageBranchSection({ editData, setEditData, errors, clearError, branc
   );
 }
 
+// ==== AUTO TICK OF THE MOVIES OF A BRANCH ====
+
+/** The ticked branches (a package of every branch, from before the rule "no every branch", ticks them all). */
+function ticked_branch_ids_of(editData: any, branchOptions: BranchOption[]): number[] {
+  const scope = branch_scope_of(editData);
+  return scope.all_branches ? branchOptions.map((branch) => branch.id) : scope.branch_ids;
+}
+
+/** Only "Chọn phim" names its movies; "Mọi phim ở chi nhánh" already takes them all and a VR package has none. */
+function auto_tick_applies(editData: any): boolean {
+  return !is_vr_package(editData) && editData?.movie_scope !== 'all_at_branch';
+}
+
+type BranchMovieCache = {
+  /** The movies of these branches, or null while one of them is not loaded */
+  movies_of: (branch_ids: number[]) => Map<number, ScopedMovie[]> | null;
+  /** Loads the branches not loaded yet; false when the server could not be reached */
+  load: (branch_ids: number[]) => Promise<boolean>;
+  /** Title of a loaded movie, for a chip the picker list does not hold (it lists at most MOVIE_PAGE_SIZE movies) */
+  title_of: (movie_id: number) => string | undefined;
+};
+
+/**
+ * The active movies each branch shows, asked from the server per branch (not taken from the picker list: that one is
+ * cut at MOVIE_PAGE_SIZE and follows the search box). Kept while the form is open, read again at the next open.
+ * "Active" is the picker's own filter (status 'active' = is_active): a movie has no separate coming-soon status, a
+ * movie not released yet is active too, so it is ticked like the others.
+ */
+function use_branch_movie_cache(isOpen: boolean): BranchMovieCache {
+  const loadedRef = useRef(new Map<number, ScopedMovie[]>());
+  useEffect(() => {
+    if (isOpen) loadedRef.current = new Map();
+  }, [isOpen]);
+
+  const movies_of = (branch_ids: number[]) => {
+    const loaded = loadedRef.current;
+    return branch_ids.every((id) => loaded.has(id)) ? loaded : null;
+  };
+  const load = async (branch_ids: number[]) => {
+    // The map of this open: a reply that comes after the form was closed and opened again lands in the old one
+    const loaded = loadedRef.current;
+    const missing = branch_ids.filter((id) => !loaded.has(id));
+    try {
+      const lists = await Promise.all(missing.map((id) => getAllMoviesForPicker({ status: 'active', branch_id: id })));
+      lists.forEach((list, index) => loaded.set(missing[index], list.items.map(scoped_movie_of)));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const title_of = (movie_id: number) => {
+    for (const list of loadedRef.current.values()) {
+      const movie = list.find((item) => item.id === movie_id);
+      if (movie) return movie.title;
+    }
+    return undefined;
+  };
+  return { movies_of, load, title_of };
+}
+
+/**
+ * The onChange of "Bán ở chi nhánh": sets the branches and, with "Chọn phim", ticks the movies of a ticked branch and
+ * unticks those of an unticked one (rule and toast in package-movie-autotick.ts). Only a user tick calls it, so opening
+ * a package never changes its movies. The branches change at once (a tick never waits for the server); movies of a
+ * branch not loaded yet follow after the fetch, on top of the latest form data since the user may have changed more.
+ */
+function use_branch_change_with_movies({ editData, setEditData, clearError, branchOptions, isOpen, branchMovies }: SectionProps) {
+  // setEditData takes a whole object: an answer that comes later must build on the data of that moment
+  const latestRef = useRef(editData);
+  latestRef.current = editData;
+  // Counts the opens of the form, so an answer for a package closed meanwhile is dropped
+  const openCountRef = useRef(0);
+  useEffect(() => {
+    if (isOpen) openCountRef.current += 1;
+  }, [isOpen]);
+
+  const commit = (data: any) => {
+    latestRef.current = data;
+    setEditData(data);
+  };
+  const branch_name = (id: number) => branchOptions.find((branch) => branch.id === id)?.name || `chi nhánh #${id}`;
+  const with_movies = (data: any, change: BranchChange, movies_by_branch: Map<number, ScopedMovie[]>) => {
+    const movie_ids = id_list_of(data?.movie_ids);
+    const ticked_branch_ids = ticked_branch_ids_of(data, branchOptions);
+    const result = movie_ids_after_branch_change({ movie_ids, ticked_branch_ids, change, movies_by_branch });
+    return { data: { ...data, movie_ids: result.movie_ids }, message: auto_tick_message(result, change, branch_name) };
+  };
+  const tell = (message: string) => {
+    if (!message) return;
+    notify.success(message);
+    clearError('movie_ids');
+  };
+
+  const apply_after_load = (change: BranchChange, touched: number[], openCount: number) => {
+    const latest = latestRef.current;
+    const loaded = branchMovies.movies_of(touched);
+    if (!loaded || openCount !== openCountRef.current || !auto_tick_applies(latest)) return;
+    // Only the part of this change the user has not undone while the movies were loading
+    const ticked = ticked_branch_ids_of(latest, branchOptions);
+    const still = { added: change.added.filter((id) => ticked.includes(id)), removed: change.removed.filter((id) => !ticked.includes(id)) };
+    const next = with_movies(latest, still, loaded);
+    if (!next.message) return;
+    commit(next.data);
+    tell(next.message);
+  };
+
+  return (scope: BranchScope) => {
+    const nextData = { ...editData, ...scope };
+    clearError('branch_ids');
+    const change = branch_change(ticked_branch_ids_of(editData, branchOptions), ticked_branch_ids_of(nextData, branchOptions));
+    const touched = [...change.added, ...change.removed];
+    if (!auto_tick_applies(nextData) || touched.length === 0) return commit(nextData);
+    const cached = branchMovies.movies_of(touched);
+    if (cached) {
+      const next = with_movies(nextData, change, cached);
+      commit(next.message ? next.data : nextData);
+      return tell(next.message);
+    }
+    commit(nextData);
+    const openCount = openCountRef.current;
+    branchMovies.load(touched).then((ok) => {
+      if (ok) apply_after_load(change, touched, openCount);
+      else notify.error('Không tải được phim của chi nhánh, hãy chọn phim bằng tay');
+    });
+  };
+}
+
 /** "Phim áp dụng": every movie shown at the branch, or the chosen ones (chips on top, then search and list). */
-function PackageMovieSection({ editData, setEditData, errors, clearError, branchOptions, isOpen }: FormProps) {
+function PackageMovieSection({ editData, setEditData, errors, clearError, branchOptions, isOpen, branchMovies }: SectionProps) {
   const scopeOfMovies = editData?.movie_scope === 'all_at_branch' ? 'all_at_branch' : 'selected';
   const selectedIds = id_list_of(editData?.movie_ids);
   const hiddenBranches = use_hidden_branches_preview(editData, isOpen);
@@ -606,6 +743,7 @@ function PackageMovieSection({ editData, setEditData, errors, clearError, branch
             branchOptions={branchOptions}
             isOpen={isOpen}
             selectedIds={selectedIds}
+            branchMovies={branchMovies}
           />
         )}
         {errors.movie_ids && <p className="text-xs font-medium text-red-600">{errors.movie_ids}</p>}
@@ -617,12 +755,12 @@ function PackageMovieSection({ editData, setEditData, errors, clearError, branch
 
 // ==== MOVIE PICKER ====
 
-type PickerProps = Pick<FormProps, 'editData' | 'setEditData' | 'clearError' | 'branchOptions' | 'isOpen'> & {
+type PickerProps = Pick<SectionProps, 'editData' | 'setEditData' | 'clearError' | 'branchOptions' | 'isOpen' | 'branchMovies'> & {
   selectedIds: number[];
 };
 
 /** Chips of the chosen movies, the search box and the list (shown at the chosen branches first, then the others). */
-function MoviePicker({ editData, setEditData, clearError, branchOptions, isOpen, selectedIds }: PickerProps) {
+function MoviePicker({ editData, setEditData, clearError, branchOptions, isOpen, selectedIds, branchMovies }: PickerProps) {
   const [search, setSearch] = useState('');
   const [movies, setMovies] = useState<any[]>([]);
   const [movieTotal, setMovieTotal] = useState(0);
@@ -694,7 +832,7 @@ function MoviePicker({ editData, setEditData, clearError, branchOptions, isOpen,
     <>
       <SelectedMovieChips
         selectedIds={selectedIds}
-        knownMovies={knownMovies}
+        title_of={(movieId) => knownMovies[movieId]?.title || branchMovies.title_of(movieId)}
         showAll={showAllChips}
         setShowAll={setShowAllChips}
         onRemove={(movieId) => toggle_movie(movieId, false)}
@@ -809,14 +947,15 @@ function MovieRow({
 /** The chosen movies as chips, so they are seen without scrolling the list. */
 function SelectedMovieChips({
   selectedIds,
-  knownMovies,
+  title_of,
   showAll,
   setShowAll,
   onRemove,
   onClear
 }: {
   selectedIds: number[];
-  knownMovies: Record<number, any>;
+  // Movies picked by the branch tick may be missing from the picker list
+  title_of: (movieId: number) => string | undefined;
   showAll: boolean;
   setShowAll: (show: boolean) => void;
   onRemove: (movieId: number) => void;
@@ -828,7 +967,7 @@ function SelectedMovieChips({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {shown.map((movieId) => {
-        const title = knownMovies[movieId]?.title || 'Đang tải tên phim...';
+        const title = title_of(movieId) || 'Đang tải tên phim...';
         return (
           <span
             key={movieId}
