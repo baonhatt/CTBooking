@@ -1,4 +1,5 @@
-import { eq, desc, asc, and, inArray, sql, or, isNull, isNotNull, like, count } from 'drizzle-orm';
+import { eq, desc, asc, and, inArray, sql, isNull, isNotNull, count } from 'drizzle-orm';
+import { textSearchCondition } from '../../lib/text-search';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
@@ -408,9 +409,9 @@ export async function listDeletedMoviesImpl(
 
   const conditions = [];
   // Spaces around the search text never hide a movie
-  const searchText = String(search || '').trim();
-  if (searchText) {
-    conditions.push(like(movies.title, `%${searchText}%`));
+  const searchCondition = textSearchCondition([movies.title], search);
+  if (searchCondition) {
+    conditions.push(searchCondition);
   }
   if (branch_id) {
     conditions.push(sqlServesBranch('movie', branch_id));
@@ -526,11 +527,8 @@ export async function listAdminMoviesImpl(
   const restrictToBranchIds = options.restrictToBranchIds ?? null;
 
   const conditions: any[] = [isNull(movies.deleted_at)];
-  const searchText = q.trim().toLowerCase();
-  if (searchText) {
-    const term = `%${searchText}%`;
-    conditions.push(or(sql`lower(${movies.title}) like ${term}`, sql`lower(${movies.description}) like ${term}`));
-  }
+  const searchCondition = textSearchCondition([movies.title, movies.description], q);
+  if (searchCondition) conditions.push(searchCondition);
   if (status === 'active') conditions.push(eq(movies.is_active, true));
   if (status === 'inactive') conditions.push(eq(movies.is_active, false));
   if (branch_id) conditions.push(sqlServesBranch('movie', branch_id));

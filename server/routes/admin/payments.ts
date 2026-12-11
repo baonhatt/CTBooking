@@ -1,4 +1,5 @@
 import { eq, and, or, inArray, desc, asc, count, sql, isNull, isNotNull } from 'drizzle-orm';
+import { textSearchCondition } from '../../lib/text-search';
 import { readVoucherScope } from '../../lib/catalog-scope';
 import { voucherInvoicePackageIds } from '../user/vouchers';
 import { formatDateForDb } from '../../../server/lib/date-utils';
@@ -159,16 +160,20 @@ export async function listTransactionsImpl(
   // Search
   if (searchText) {
     const isNumber = /^\d+$/.test(searchText);
-    const lowerSearchText = searchText.toLowerCase();
 
     // Staff search by email, phone, booking code, pay code or voucher. A number can also be the booking's own id,
     // a phone number or part of a code, so those are all tried together.
-    const textMatches = [
-      sql`LOWER(${tables.bookings.email}) LIKE ${`%${lowerSearchText}%`}`,
-      sql`${tables.bookings.phone} LIKE ${`%${searchText}%`}`,
-      sql`LOWER(${tables.bookings.booking_code}) LIKE ${`%${lowerSearchText}%`}`,
-      sql`LOWER(${tables.bookings.pay_txt_code}) LIKE ${`%${lowerSearchText}%`}`,
-      sql`LOWER(${tables.bookings.voucher_code_snapshot}) LIKE ${`%${lowerSearchText}%`}`
+    const textMatches: any[] = [
+      textSearchCondition(
+        [
+          tables.bookings.email,
+          tables.bookings.phone,
+          tables.bookings.booking_code,
+          tables.bookings.pay_txt_code,
+          tables.bookings.voucher_code_snapshot
+        ],
+        searchText
+      )
     ];
     if (isNumber) textMatches.push(eq(tables.bookings.id, Number(searchText)));
     whereCondition.push(or(...textMatches));

@@ -72,6 +72,17 @@ describe('deleted roles list', () => {
     expect(byDescription.total).toBe(1);
     expect(byName.items.map((role: any) => role.id)).toEqual([2]);
   });
+
+  it('finds a Vietnamese name or description in any letter case', async () => {
+    insertRows(raw, 'roles', [
+      { id: 5, name: 'KẾ TOÁN TRƯỞNG', description: null, is_system: 0, level: 0, created_at: 'x', updated_at: 'x', deleted_at: '2026-03-02' }
+    ]);
+    const found = async (search: string) =>
+      ((await listDeletedRolesImpl(db, tables, { search })) as any).items.map((role: any) => role.id);
+    expect(await found('kế toán')).toEqual([5]);
+    expect(await found('  Kế Toán Trưởng ')).toEqual([5]);
+    expect(await found('CŨ')).toEqual([2]);
+  });
 });
 
 describe('role restore', () => {

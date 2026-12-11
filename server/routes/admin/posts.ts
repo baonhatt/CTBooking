@@ -1,4 +1,5 @@
-import { eq, desc, asc, and, or, like, sql, inArray } from 'drizzle-orm';
+import { eq, desc, asc, and, sql, inArray } from 'drizzle-orm';
+import { textSearchCondition } from '../../lib/text-search';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { sanitizePostHtml } from '../../lib/sanitize-html';
@@ -146,8 +147,9 @@ export async function listPostsImpl(
   const conditions: any[] = [];
 
   // Title and summary: the article HTML matched tag and style text ("span", "color") and made the results unclear
-  if (q) {
-    conditions.push(or(like(tables.posts.title, `%${q}%`), like(tables.posts.excerpt, `%${q}%`)));
+  const searchCondition = textSearchCondition([tables.posts.title, tables.posts.excerpt], q);
+  if (searchCondition) {
+    conditions.push(searchCondition);
   }
 
   if (status && status !== 'all') {

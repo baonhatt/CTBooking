@@ -72,6 +72,13 @@ describe('branch list filters', () => {
   it('the search is trimmed', async () => {
     expect(ids(await list({ includeInactive: true, q: '  cg  ' }))).toEqual([2]);
   });
+
+  it('finds Vietnamese letters in any case; % is a plain letter', async () => {
+    expect(ids(await list({ includeInactive: true, q: 'cầu giấy' }))).toEqual([2]);
+    expect(ids(await list({ includeInactive: true, q: ' ĐN | HẢI ' }))).toEqual([3]);
+    expect(ids(await list({ includeInactive: true, q: 'đn' }))).toEqual([3]);
+    expect(ids(await list({ includeInactive: true, q: '%' }))).toEqual([]);
+  });
 });
 
 describe('deleted branch list', () => {

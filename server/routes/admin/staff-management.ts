@@ -1,4 +1,5 @@
-import { eq, ne, and, or, like, isNull, isNotNull, desc, asc, count, sql, aliasedTable, inArray } from 'drizzle-orm';
+import { eq, ne, and, or, isNull, isNotNull, desc, asc, count, sql, aliasedTable, inArray } from 'drizzle-orm';
+import { textSearchCondition } from '../../lib/text-search';
 import bcrypt from 'bcryptjs';
 import { generateStrongPassword, hashPassword, invalidateStaffPermissionCache } from '../../lib/staff-auth';
 import { canManageStaffTarget, type StaffScope } from '../../lib/branch-guard';
@@ -105,10 +106,11 @@ export async function listStaffImpl(
     conditions.push(and(eq(staffs.isActive, true), isNull(staffs.deletedAt)));
   }
 
-  if (q) {
-    // or() puts the group in brackets. A bare "a OR b" inside and() let a match on email skip the branch
-    // and super-admin limits below.
-    conditions.push(or(like(staffs.email, `%${q}%`), like(staffs.fullname, `%${q}%`), like(staffs.phone, `%${q}%`)));
+  // The helper builds with or(), which puts the group in brackets. A bare "a OR b" inside and() let a match on email
+  // skip the branch and super-admin limits below.
+  const searchCondition = textSearchCondition([staffs.email, staffs.fullname, staffs.phone], q);
+  if (searchCondition) {
+    conditions.push(searchCondition);
   }
 
   if (roleId) {
@@ -861,8 +863,9 @@ export async function listDeletedStaffImpl(
   const search = String(options.search || '').trim();
 
   const conditions = [];
-  if (search) {
-    conditions.push(or(like(staffs.fullname, `%${search}%`), like(staffs.email, `%${search}%`), like(staffs.phone, `%${search}%`)));
+  const searchCondition = textSearchCondition([staffs.fullname, staffs.email, staffs.phone], search);
+  if (searchCondition) {
+    conditions.push(searchCondition);
   }
   conditions.push(isNotNull(staffs.deletedAt));
   if (options.branchId) {

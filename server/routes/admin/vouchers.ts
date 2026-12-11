@@ -1,4 +1,5 @@
-import { eq, desc, asc, or, count, and, isNull, isNotNull, like, sql, sum, inArray } from 'drizzle-orm';
+import { eq, desc, asc, count, and, isNull, isNotNull, sql, sum, inArray } from 'drizzle-orm';
+import { textSearchCondition } from '../../lib/text-search';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
@@ -204,15 +205,9 @@ export async function listVouchersImpl(
   const conditions = [] as any[];
   conditions.push(isNull(tables.vouchers.deleted_at));
 
-  if (q) {
-    const lowerQ = q.toLowerCase();
-    conditions.push(
-      or(
-        sql`LOWER(${tables.vouchers.code}) LIKE ${`%${lowerQ}%`}`,
-        sql`LOWER(${tables.vouchers.name}) LIKE ${`%${lowerQ}%`}`,
-        sql`LOWER(${tables.vouchers.description}) LIKE ${`%${lowerQ}%`}`
-      )
-    );
+  const searchCondition = textSearchCondition([tables.vouchers.code, tables.vouchers.name, tables.vouchers.description], q);
+  if (searchCondition) {
+    conditions.push(searchCondition);
   }
 
   if (scope && scope !== 'all') {
@@ -341,11 +336,9 @@ export async function listDeletedVouchersImpl(
   const { page = 1, pageSize = 10, scope, is_active, branch_id, restrictToBranchIds = null } = options;
   const search = String(options.search || '').trim();
   const conditions = [] as any[];
-  if (search) {
-    const lowerQ = search.toLowerCase();
-    conditions.push(
-      or(sql`LOWER(${vouchers.code}) LIKE ${`%${lowerQ}%`}`, sql`LOWER(${vouchers.name}) LIKE ${`%${lowerQ}%`}`)
-    );
+  const searchCondition = textSearchCondition([vouchers.code, vouchers.name], search);
+  if (searchCondition) {
+    conditions.push(searchCondition);
   }
   if (scope && scope !== 'all') {
     conditions.push(eq(vouchers.scope, scope));

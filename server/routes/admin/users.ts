@@ -1,4 +1,5 @@
-import { eq, or, asc, desc, count, sql, and, inArray } from 'drizzle-orm';
+import { eq, asc, desc, count, sql, and, inArray } from 'drizzle-orm';
+import { textSearchCondition } from '../../lib/text-search';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { withOrderLines } from '../../lib/order-lines';
@@ -34,15 +35,10 @@ export async function getUsersImpl(
     .groupBy(tables.bookings.user_id)
     .as('booking_counts');
   const conditions: any[] = [];
-  if (q) {
-    const lowerQ = q.toLowerCase();
-    conditions.push(
-      or(
-        sql`LOWER(${tables.users.fullname}) LIKE ${`%${lowerQ}%`}`,
-        sql`LOWER(${tables.accounts.email}) LIKE ${`%${lowerQ}%`}`,
-        sql`LOWER(${tables.users.phone}) LIKE ${`%${lowerQ}%`}`
-      )
-    );
+  // The helper trims the text, so spaces pasted around a name or phone never hide the customer
+  const searchCondition = textSearchCondition([tables.users.fullname, tables.accounts.email, tables.users.phone], q);
+  if (searchCondition) {
+    conditions.push(searchCondition);
   }
   // Account status filter: 'active' or 'inactive' (anything else means all)
   if (status === 'active') conditions.push(eq(tables.accounts.is_active, true));

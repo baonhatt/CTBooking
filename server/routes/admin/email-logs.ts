@@ -1,4 +1,5 @@
 import { eq, desc, and, or, sql, count, gte, lte, inArray } from 'drizzle-orm';
+import { textSearchCondition } from '../../lib/text-search';
 import { clampPage } from '../../lib/paging';
 
 /**
@@ -75,18 +76,12 @@ export async function getEmailLogsImpl(
     if (query.from) whereConditions.push(gte(email_logs.created_at, query.from));
     if (query.to) whereConditions.push(lte(email_logs.created_at, query.to));
 
-    const search = String(query.search || '').trim().toLowerCase();
-    if (search) {
-      const pattern = `%${search}%`;
+    const logMatch = textSearchCondition([email_logs.recipient, email_logs.subject], query.search);
+    const codeMatch = textSearchCondition([bookings.booking_code, bookings.pay_txt_code], query.search);
+    if (logMatch && codeMatch) {
       // The order code is matched in a sub-query, so the count below needs no join
-      const orderWithCode = sql`(SELECT ${bookings.id} FROM ${bookings} WHERE LOWER(${bookings.booking_code}) LIKE ${pattern} OR LOWER(${bookings.pay_txt_code}) LIKE ${pattern})`;
-      whereConditions.push(
-        or(
-          sql`LOWER(${email_logs.recipient}) LIKE ${pattern}`,
-          sql`LOWER(${email_logs.subject}) LIKE ${pattern}`,
-          inArray(email_logs.booking_id, orderWithCode)
-        )
-      );
+      const orderWithCode = sql`(SELECT ${bookings.id} FROM ${bookings} WHERE ${codeMatch})`;
+      whereConditions.push(or(logMatch, inArray(email_logs.booking_id, orderWithCode)));
     }
 
     const scope = emailBranchScopeCondition(tables, query.restrictToBranchIds ?? null);

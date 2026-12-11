@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { eq, and, gte, lte, desc, count, or, like, inArray, notInArray, sql } from 'drizzle-orm';
+import { eq, and, gte, lte, desc, count, or, inArray, notInArray, sql } from 'drizzle-orm';
 import { clampPage } from './paging';
+import { textSearchCondition } from './text-search';
 
 // ==================== WHERE THE REQUEST CAME FROM ====================
 
@@ -217,8 +218,6 @@ function auditScopeCondition(tables: any, scope: AuditLogScope) {
 function auditLogsWhere(tables: any, params: AuditLogFilters) {
   const { auditLogs, staff_branches } = tables;
   const { module, action, staffId, branchId, from, to, restrictToBranchIds } = params;
-  // Spaces typed around the words never stop a match
-  const search = String(params.search || '').trim();
 
   // All filters go into one list and are joined with AND. (Calling .where() several times does not add up: each
   // call replaces the one before, so only the last filter used to apply.)
@@ -237,17 +236,12 @@ function auditLogsWhere(tables: any, params: AuditLogFilters) {
   if (from) conditions.push(gte(auditLogs.createdAt, from));
   if (to) conditions.push(lte(auditLogs.createdAt, to));
   // Search across multiple fields
-  if (search) {
-    conditions.push(
-      or(
-        like(auditLogs.staffEmail, `%${search}%`),
-        like(auditLogs.staffFullname, `%${search}%`),
-        like(auditLogs.action, `%${search}%`),
-        like(auditLogs.oldValues, `%${search}%`),
-        like(auditLogs.description, `%${search}%`)
-      )
-    );
-  }
+  // The helper trims, so spaces typed around the words never stop a match
+  const searchCondition = textSearchCondition(
+    [auditLogs.staffEmail, auditLogs.staffFullname, auditLogs.action, auditLogs.oldValues, auditLogs.description],
+    params.search
+  );
+  if (searchCondition) conditions.push(searchCondition);
   const scope = auditScopeCondition(tables, params);
   if (scope) conditions.push(scope);
   return conditions.length > 0 ? and(...conditions) : undefined;

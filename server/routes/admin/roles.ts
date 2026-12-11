@@ -1,4 +1,5 @@
-import { eq, and, or, desc, asc, count, isNull, isNotNull, like, sql, inArray } from 'drizzle-orm';
+import { eq, and, desc, asc, count, isNull, isNotNull, sql, inArray } from 'drizzle-orm';
+import { textSearchCondition } from '../../lib/text-search';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
 import { addRequiredPermissions } from '../../../shared/permission-rules';
@@ -107,8 +108,9 @@ export async function listRolesImpl(
     .from(roles);
   
   const conditions = [isNull(roles.deleted_at)];
-  if (q) {
-    conditions.push(sql`${roles.name} LIKE ${'%' + q + '%'}`);
+  const searchCondition = textSearchCondition([roles.name], q);
+  if (searchCondition) {
+    conditions.push(searchCondition);
   }
   
   if (isSystem !== undefined) {
@@ -157,9 +159,10 @@ export async function listDeletedRolesImpl(
   const search = String(options.search || '').trim();
 
   const conditions = [];
-  if (search) {
-    // The name or the description, as the search box says
-    conditions.push(or(like(roles.name, `%${search}%`), like(roles.description, `%${search}%`)));
+  // The name or the description, as the search box says
+  const searchCondition = textSearchCondition([roles.name, roles.description], search);
+  if (searchCondition) {
+    conditions.push(searchCondition);
   }
   conditions.push(isNotNull(roles.deleted_at));
 

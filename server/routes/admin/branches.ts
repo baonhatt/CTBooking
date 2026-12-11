@@ -1,4 +1,5 @@
-import { eq, desc, asc, count, and, or, sql, isNull, isNotNull, gte, inArray } from 'drizzle-orm';
+import { eq, desc, asc, count, and, sql, isNull, isNotNull, gte, inArray } from 'drizzle-orm';
+import { textSearchCondition } from '../../lib/text-search';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
 import { buildAuditPayload } from '../../lib/audit-utils';
@@ -136,13 +137,8 @@ export async function listBranchesImpl(
   if (onlyOpen || args.open === 'open') whereCondition = and(whereCondition, eq(tables.branches.is_open, true));
   if (args.open === 'closed' && !onlyOpen) whereCondition = and(whereCondition, eq(tables.branches.is_open, false));
 
-  if (q) {
-    const lowerSearch = q.toLowerCase();
-    const searchCondition = or(
-      sql`LOWER(${tables.branches.name}) LIKE ${`%${lowerSearch}%`}`,
-      sql`LOWER(${tables.branches.code}) LIKE ${`%${lowerSearch}%`}`,
-      sql`LOWER(${tables.branches.address}) LIKE ${`%${lowerSearch}%`}`
-    );
+  const searchCondition = textSearchCondition([tables.branches.name, tables.branches.code, tables.branches.address], q);
+  if (searchCondition) {
     whereCondition = whereCondition ? and(whereCondition, searchCondition) : searchCondition;
   }
 
@@ -889,20 +885,13 @@ export async function listDeletedBranchesImpl(
 ) {
   const { branches, staffs } = tables;
   const { page = 1, pageSize = 10, sort, dir } = options;
-  const search = String(options.search || '').trim().toLowerCase();
   const restrictToBranchIds = options.restrictToBranchIds ?? null;
 
   const conditions = [];
   // The page says "Tên, mã hoặc địa chỉ": all three are searched, in any case
-  if (search) {
-    const pattern = `%${search}%`;
-    conditions.push(
-      or(
-        sql`LOWER(${branches.name}) LIKE ${pattern}`,
-        sql`LOWER(${branches.code}) LIKE ${pattern}`,
-        sql`LOWER(${branches.address}) LIKE ${pattern}`
-      )
-    );
+  const searchCondition = textSearchCondition([branches.name, branches.code, branches.address], options.search);
+  if (searchCondition) {
+    conditions.push(searchCondition);
   }
   conditions.push(isNotNull(branches.deleted_at));
   if (restrictToBranchIds) {

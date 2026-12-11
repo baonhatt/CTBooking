@@ -1,4 +1,5 @@
 import { and, count, desc, eq, gte, inArray, like, lt, lte, or, sql } from 'drizzle-orm';
+import { textSearchCondition } from '../../lib/text-search';
 import * as schema from '../../../shared/schema';
 import { formatDateForDb } from '../../lib/date-utils';
 import { logAuditAction } from '../../lib/audit-logger';
@@ -145,9 +146,8 @@ export async function listUnmatchedTransfersImpl(
   const search = String(args.q || '').trim();
   if (search) {
     // Staff look for a phone number, a name or an amount the customer wrote ("120.000" and "120k" are 120000 đ)
-    const pattern = `%${search}%`;
     const amount = parseMoneySearch(search);
-    const matches: any[] = [like(payments.content, pattern), like(payments.bank_ref, pattern)];
+    const matches: any[] = [textSearchCondition([payments.content, payments.bank_ref], search)];
     if (amount !== null) matches.push(eq(payments.amount, amount));
     conditions.push(or(...matches));
   }
@@ -372,10 +372,9 @@ async function branchNames(db: any, ids: number[]): Promise<Map<number, string>>
 
 /** The words of a search, for the order's code, booking code, phone or name */
 function searchCondition(bookings: any, search: string) {
-  const pattern = `%${search}%`;
   const digits = search.replace(/\D/g, '');
-  const codePattern = `%${search.toUpperCase()}%`;
-  const conditions = [like(bookings.pay_txt_code, codePattern), like(bookings.booking_code, codePattern), like(bookings.name, pattern)];
+  const conditions: any[] = [textSearchCondition([bookings.pay_txt_code, bookings.booking_code, bookings.name], search)];
+  // Only the digits for the phone, so "0901 234 567" finds 0901234567
   if (digits.length >= SEARCH_MIN_LENGTH) conditions.push(like(bookings.phone, `%${digits}%`));
   return or(...conditions);
 }
