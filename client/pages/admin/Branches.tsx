@@ -1014,19 +1014,27 @@ function sectionHasValues(section: PullSection, settings: any): boolean {
   );
 }
 
-// The small "Lấy từ chi nhánh mặc định" button shown on the right of a section title
-function PullFromDefaultButton({ busy, onClick }: { busy: boolean; onClick: () => void }) {
+// The small "Lấy từ chi nhánh mặc định" button shown on the right of a section title, with the default branch's name
+// under it so the staff member knows where the data comes from
+function PullFromDefaultButton({ busy, onClick, sourceName }: { busy: boolean; onClick: () => void; sourceName: string }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={busy}
-      title="Lấy dữ liệu mục này từ chi nhánh mặc định, rồi sửa lại trước khi lưu"
-      className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold normal-case tracking-normal text-slate-600 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-wait disabled:opacity-60"
-    >
-      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CopyPlus className="h-3.5 w-3.5" />}
-      <span>Lấy từ chi nhánh mặc định</span>
-    </button>
+    <span className="inline-flex flex-col items-end gap-0.5">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={busy}
+        title="Lấy dữ liệu mục này từ chi nhánh mặc định, rồi sửa lại trước khi lưu"
+        className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold normal-case tracking-normal text-slate-600 transition-colors hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700 disabled:cursor-wait disabled:opacity-60"
+      >
+        {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CopyPlus className="h-3.5 w-3.5" />}
+        <span>Lấy từ chi nhánh mặc định</span>
+      </button>
+      {sourceName && (
+        <span className="max-w-[260px] truncate text-[10px] font-normal normal-case tracking-normal text-slate-400" title={sourceName}>
+          Từ: {sourceName}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -1171,6 +1179,23 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
   const canPullFromDefault = !formData.is_default;
   const [pullingSection, setPullingSection] = useState<PullSection | null>(null);
   const [pullConfirmSection, setPullConfirmSection] = useState<PullSection | null>(null);
+  // Name of the default branch, shown under the pull buttons ('' until known, or when there is none)
+  const [defaultBranchName, setDefaultBranchName] = useState('');
+  useEffect(() => {
+    if (!canPullFromDefault) return;
+    let alive = true;
+    getBranches({ page: 1, pageSize: 100, includeInactive: true })
+      .then(({ items }) => {
+        const defaultBranch = (items || []).find((branch: any) => branch.is_default && branch.id !== data?.id);
+        if (alive) setDefaultBranchName(defaultBranch?.name || '');
+      })
+      .catch(() => {
+        // Only the name under the buttons is missing; pulling still works and says where it came from
+      });
+    return () => {
+      alive = false;
+    };
+  }, [canPullFromDefault, data?.id]);
 
   const pullFromDefault = async (section: PullSection) => {
     setPullingSection(section);
@@ -1213,7 +1238,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
 
   const pullButton = (section: PullSection) =>
     canPullFromDefault && (isSuperAdmin || section === 'footer') ? (
-      <PullFromDefaultButton busy={pullingSection === section} onClick={() => requestPull(section)} />
+      <PullFromDefaultButton busy={pullingSection === section} onClick={() => requestPull(section)} sourceName={defaultBranchName} />
     ) : undefined;
 
   const addExtraInfo = () => {
@@ -1528,7 +1553,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                         ) : (
                           <Upload className="h-3.5 w-3.5" />
                         )}
-                        Tải ảnh lên Cloudinary
+                        Tải ảnh lên
                       </span>
                     </Button>
                   </label>
@@ -1608,7 +1633,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave, branches }: any) {
                       <ImageIcon className="mx-auto mb-2 h-8 w-8 text-slate-300" />
                       <p className="text-xs font-medium text-slate-500">Chưa có ảnh banner nào cho chi nhánh này</p>
                       <p className="mt-0.5 text-[11px] text-slate-400">
-                        Bấm nút "Tải ảnh lên Cloudinary" hoặc dán URL ảnh để thêm vào danh sách
+                        Bấm nút "Tải ảnh lên" hoặc dán URL ảnh để thêm vào danh sách
                       </p>
                     </div>
                   )}

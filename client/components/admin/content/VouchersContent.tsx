@@ -172,7 +172,7 @@ const VOUCHER_STATUS_OPTIONS = [
     { value: 'all', label: 'Mọi trạng thái' }
 ];
 
-// Movie first, then VR, like the order types. A voucher for both kinds shows under neither (it is "Cả phim và VR").
+// Movie first, then VR, like the order types. A voucher for both kinds shows under neither (it is "Toàn đơn").
 const VOUCHER_SCOPE_FILTER_OPTIONS = [
     { value: '', label: 'Mọi phạm vi' },
     { value: 'movie', label: 'Chỉ phim' },
@@ -256,13 +256,13 @@ const UNIT_ROOM_COUNT = 'pr-11';
 // The switch at the top of the form: which orders the voucher discounts
 type VoucherScope = 'all' | 'movie' | 'vr';
 const VOUCHER_SCOPE_OPTIONS: Array<{ value: VoucherScope; label: string; icon: React.ReactNode; activeClass: string }> = [
-    { value: 'all', label: 'Cả phim và VR', icon: <TicketIcon className="h-3.5 w-3.5" />, activeClass: 'bg-white text-indigo-700 shadow-sm' },
+    { value: 'all', label: 'Toàn đơn', icon: <TicketIcon className="h-3.5 w-3.5" />, activeClass: 'bg-white text-indigo-700 shadow-sm' },
     { value: 'movie', label: 'Chỉ phim', icon: <Film className="h-3.5 w-3.5" />, activeClass: 'bg-white text-blue-700 shadow-sm' },
     { value: 'vr', label: 'Chỉ VR', icon: <Gamepad2 className="h-3.5 w-3.5" />, activeClass: 'bg-purple-600 text-white shadow-sm' }
 ];
 // The line under the form title, by scope
 const VOUCHER_SCOPE_SUBTITLE: Record<VoucherScope, string> = {
-    all: 'Cả phim và VR: dùng cho mọi gói phim và VR ở chi nhánh đã chọn',
+    all: 'Toàn đơn: giảm trên cả đơn hàng, gồm vé phim và gói VR, ở chi nhánh đã chọn',
     movie: 'Chỉ phim: chỉ giảm cho các gói phim đã chọn',
     vr: 'Chỉ VR: chỉ giảm cho các gói VR đã chọn'
 };
@@ -507,7 +507,7 @@ function VoucherBranchLine({ voucher, branches }: { voucher: VoucherItem; branch
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Scope of a voucher as shown on its chips
-const SCOPE_TEXT: Record<string, string> = { vr: 'Chỉ VR', movie: 'Chỉ phim', all: 'Cả phim và VR' };
+const SCOPE_TEXT: Record<string, string> = { vr: 'Chỉ VR', movie: 'Chỉ phim', all: 'Toàn đơn' };
 
 // Money as "50.000 đ"; a missing amount reads as 0
 const money_text = (value: number | string | null | undefined): string => formatVnd(Number(value || 0));
@@ -1489,7 +1489,7 @@ export default function VouchersContent(props: Props) {
 
     const form_scope: VoucherScope = VOUCHER_SCOPE_SUBTITLE[editData?.scope as VoucherScope] ? editData.scope : 'all';
 
-    // Next to the dialog title: Cả phim và VR | Chỉ phim | Chỉ VR. Changing it while editing keeps the package choice;
+    // Next to the dialog title: Toàn đơn | Chỉ phim | Chỉ VR. Changing it while editing keeps the package choice;
     // packages that do not fit the new scope are dropped once the list loads.
     const render_scope_switch = () => (
         <div className="-my-1 ml-auto flex items-center gap-2">
@@ -1998,12 +1998,13 @@ export default function VouchersContent(props: Props) {
         );
     };
 
-    // "Cả phim và VR": every package applies, so the card only says so
+    // "Toàn đơn": the voucher takes the whole order (movie tickets and VR packages alike), so the card only says so
     const render_all_packages_note = () => (
         <FormSection title="Gói áp dụng">
             <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                Dùng cho mọi gói phim và gói VR ở chi nhánh đã chọn, gồm cả gói thêm sau này. Muốn giới hạn gói, chọn{' '}
-                <b>Chỉ phim</b> hoặc <b>Chỉ VR</b> ở đầu form.
+                Voucher giảm trên <b>toàn đơn hàng</b>: vé phim và gói VR, kể cả khi khách đặt cả hai trong một đơn. Dùng cho
+                mọi gói ở chi nhánh đã chọn, gồm cả gói thêm sau này. Muốn giới hạn gói, chọn <b>Chỉ phim</b> hoặc{' '}
+                <b>Chỉ VR</b> ở đầu form.
             </p>
         </FormSection>
     );
@@ -2181,7 +2182,7 @@ export default function VouchersContent(props: Props) {
                                                         </Badge>
                                                     ) : v.scope === 'all' ? (
                                                         <Badge variant="outline" className="gap-1 border-indigo-200 bg-indigo-50 text-[11px] font-semibold text-indigo-700">
-                                                            <TicketIcon size={10} /> Cả phim và VR
+                                                            <TicketIcon size={10} /> Toàn đơn
                                                         </Badge>
                                                     ) : (
                                                         <Badge variant="outline" className="gap-1 border-purple-200 bg-purple-50 text-[11px] font-semibold text-purple-700">
@@ -2448,7 +2449,7 @@ export default function VouchersContent(props: Props) {
                             )}
                             {(!selectedVoucher.scope || selectedVoucher.scope === 'all') && (
                                 <Badge variant="outline" className="gap-1 border-indigo-200 bg-indigo-50 text-[11px] font-bold uppercase text-indigo-700">
-                                    <TicketIcon className="h-3 w-3" /> Cả phim và VR
+                                    <TicketIcon className="h-3 w-3" /> Toàn đơn
                                 </Badge>
                             )}
                             <VoucherDetailStatus voucher={selectedVoucher} />

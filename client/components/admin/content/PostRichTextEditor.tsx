@@ -346,7 +346,7 @@ export function PostRichTextEditor({ value, onChange, disabled, stickyHeaderRef 
         />
       </div>
       <p className="mt-2 text-xs text-slate-500">
-        {isUploadingImage ? (isLocal ? 'Đang tải ảnh lên máy chủ (local)...' : 'Đang tải ảnh lên Cloudinary...') : ''}
+        {isUploadingImage ? (isLocal ? 'Đang tải ảnh lên máy chủ (local)...' : 'Đang tải ảnh lên...') : ''}
       </p>
     </div>
   );

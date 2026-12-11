@@ -175,7 +175,7 @@ const FIELD_LABELS: Record<string, string> = {
 /** Code values shown in words (the same code can mean different things in different fields) */
 const VALUE_LABELS: Record<string, Record<string, string>> = {
   type: { movie: 'Phim', vr: 'VR' },
-  scope: { all: 'Cả phim và VR', movie: 'Chỉ phim', vr: 'Chỉ VR' },
+  scope: { all: 'Toàn đơn', movie: 'Chỉ phim', vr: 'Chỉ VR' },
   movie_scope: { selected: 'Phim đã chọn', all_at_branch: 'Mọi phim của chi nhánh' },
   discount_type: { percent: 'Phần trăm', fixed: 'Số tiền cố định' },
   status: { draft: 'Bản nháp', published: 'Đã xuất bản', archived: 'Lưu trữ' },
