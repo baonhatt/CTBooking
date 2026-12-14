@@ -201,6 +201,14 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Preview: backend `b15d52a7`, admin `750a151a`. Live: backend `ae5c3b10`, admin `296ac5bf`, web `678d5850`; `main` / `preview` = `f904cf67`.
 - Quay lại: backend live `c126d1ca`, admin live `a138bdb6`, web live `4a9aa620`.
 
+**Lên preview và live, 14/12 (user: "ok" cho preview, "Đưa lên live"):** `19c26784`, `2f1a74a1`, `c69cb093`; không migration, không ghi DB preview / live.
+- Admin: đơn vãng lai có nhãn "Khách vãng lai" ở danh sách đơn, chi tiết đơn và Soát vé; danh sách hiện tên khách đã nhập (Excel thêm "(khách vãng lai)"); đơn vãng lai không có nút "Xem khách hàng"; Soát vé đếm ngày còn lại làm tròn lên như chi tiết đơn.
+- Web khách: mọi trang theo kiểu trang chủ (kế hoạch: docs/ke-hoach-giao-dien-web-khach-2026-12-11.md); sửa khi review: trả tiền từ trang tài khoản hiện mã vé ở trang thành công, bảng lịch chiếu đóng bằng Esc, chi tiết vé một số lượng mỗi dòng, ô email trống báo "Vui lòng nhập email", mã giảm giá sai báo ngay dưới ô, tên gói VR trên điện thoại bấm được 33 px, thông báo nổi tránh menu liên hệ đang mở.
+- Kiểm: bản sạch tsc qua, 1881 test qua (`middleware.test.ts` thiếu `next` ở worktree deploy); preview và live ở 390: `/`, `/booking`, `/bai-viet`, `/checkout`, `/reset-password`, 404 mở được, không tràn ngang; API live: bảo trì tắt, `/api/branches` 200, API admin 401 khi chưa đăng nhập; bản build admin có biến Cloudinary.
+- Preview: backend `c342bdff`, admin `06095678`. Live: backend `71752926`, admin `b6abbb77`, web `8cb627f9`; `main` / `preview` = `c69cb093`.
+- Quay lại: backend live `ae5c3b10`, admin live `296ac5bf`, web live `678d5850`.
+- Còn: mọi chi nhánh live / preview đang tắt nút Zalo / gọi điện, nên chưa thấy tận mắt thông báo nổi khi menu liên hệ mở; hộp OTP chưa mở thật (2FA tắt). Dữ liệu thử ZZ chỉ ở DB local (`node scripts/seed-review-local.cjs remove` để dọn).
+
 **Dọn dẹp, 08/12:**
 - Đã push docs `3f11dda0` lên `main` / `preview` (chỉ tài liệu).
 - Đã xoá mọi dữ liệu thử ZZ / `zz-*@example.com` trong DB local (bản sao trước khi xoá nằm trong scratchpad của phiên):
