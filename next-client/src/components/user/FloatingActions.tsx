@@ -24,7 +24,9 @@ const SCROLL_TOP_RESTING_OPACITY = 0.8;
 //   section is on screen (its cards have their own "Đặt vé ngay" buttons near the bottom right, which a round button
 //   there would cover), their own corner otherwise;
 // - the number of round buttons shown tells the bar how much room to keep free on its right, and the computer toaster
-//   how high to sit above them.
+//   how high to sit above them;
+// - the number of buttons in the open contact menu (Zalo, hotline) lifts the computer toaster further, so a toast never
+//   covers them (the bar does not need it: on phones the menu opens upwards, above the bar).
 function createStore<T>(initialValue: T) {
   let currentValue = initialValue;
   const listeners = new Set<() => void>();
@@ -49,6 +51,7 @@ export type MobileBookBarState = 'shown' | 'covering' | 'off';
 
 const bookBarStateStore = createStore<MobileBookBarState>('off');
 const buttonCountStore = createStore(0);
+const contactMenuCountStore = createStore(0);
 
 /** Called by the phone booking bar whenever it shows or hides (the bar only exists below the sm breakpoint) */
 export function setMobileBookBarState(state: MobileBookBarState) {
@@ -62,6 +65,11 @@ function useMobileBookBarState(): MobileBookBarState {
 /** How many round buttons (back-to-top, contact; 44px each) are shown right now: 0 off the home page */
 export function useFloatingButtonCount(): number {
   return useSyncExternalStore(buttonCountStore.subscribe, buttonCountStore.get, () => 0);
+}
+
+/** How many buttons the open contact menu shows above the round buttons: 0 while it is closed */
+export function useContactMenuButtonCount(): number {
+  return useSyncExternalStore(contactMenuCountStore.subscribe, contactMenuCountStore.get, () => 0);
 }
 
 export default function FloatingActions() {
@@ -118,6 +126,11 @@ export default function FloatingActions() {
   const floatingButtonCount = isHome && !isCartOpen ? Number(showScrollTop) + Number(showContactGroup) : 0;
   useEffect(() => buttonCountStore.set(floatingButtonCount), [floatingButtonCount]);
   useEffect(() => () => buttonCountStore.set(0), []);
+
+  // The toaster also sits above the open contact menu
+  const contactMenuButtonCount = floatingButtonCount > 0 && showContactGroup && isExpanded ? Number(showZalo) + Number(showPhone) : 0;
+  useEffect(() => contactMenuCountStore.set(contactMenuButtonCount), [contactMenuButtonCount]);
+  useEffect(() => () => contactMenuCountStore.set(0), []);
 
   // Nếu không phải trang chủ hoặc đang mở giỏ hàng thì không render
   if (!isHome || isCartOpen) return null;

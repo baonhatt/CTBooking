@@ -197,6 +197,8 @@ export default function BookingPage() {
   const isBookingSubmittingRef = useRef(false);
   const [formErrors, setFormErrors] = useState<{ [key: string]: string }>({});
   const [voucherCode, setVoucherCode] = useState<string>('');
+  // Why the typed code was refused, shown under the field (as the other fields' errors), not in a toast far from it
+  const [voucherError, setVoucherError] = useState('');
   const [voucherValidating, setVoucherValidating] = useState(false);
   const [appliedVoucher, setAppliedVoucher] = useState<any>(null);
   const [confirmChecked, setConfirmChecked] = useState(false);
@@ -477,12 +479,13 @@ export default function BookingPage() {
   useEffect(() => {
     setAppliedVoucher(null);
     setVoucherCode('');
+    setVoucherError('');
   }, [movieSubtotal, vrSubtotal, activeBranchId]);
 
   const applyVoucher = async () => {
     const code = voucherCode.trim();
     if (!code) {
-      toast.error('Vui lòng nhập mã giảm giá');
+      setVoucherError('Vui lòng nhập mã giảm giá');
       return;
     }
     try {
@@ -503,21 +506,18 @@ export default function BookingPage() {
       });
 
       if (res?.valid) {
+        setVoucherError('');
         setAppliedVoucher(res);
         toast.success('Áp mã thành công', {
           description: `Tiết kiệm ${Number(res.discount_amount || 0).toLocaleString('vi-VN')} ₫`
         });
       } else {
         setAppliedVoucher(null);
-        toast.error('Mã không hợp lệ', {
-          description: res?.message || 'Vui lòng kiểm tra lại mã'
-        });
+        setVoucherError(`Mã không hợp lệ: ${res?.message || 'vui lòng kiểm tra lại mã'}`);
       }
     } catch (err: any) {
       setAppliedVoucher(null);
-      toast.error('Chưa kiểm tra được mã', {
-        description: 'Vui lòng thử lại sau ít phút'
-      });
+      setVoucherError('Chưa kiểm tra được mã, vui lòng thử lại sau ít phút');
     } finally {
       setVoucherValidating(false);
     }
@@ -1285,32 +1285,45 @@ export default function BookingPage() {
                         </Button>
                       </div>
                     ) : (
-                      <div className="flex gap-2">
-                        <Input
-                          id="booking-voucher"
-                          type="text"
-                          autoComplete="off"
-                          autoCapitalize="characters"
-                          placeholder="Nhập mã giảm giá"
-                          value={voucherCode}
-                          onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
-                          onKeyDown={(e) => e.key === 'Enter' && applyVoucher()}
-                          // The mono font only once a code is typed: it breaks the accented capitals of the placeholder
-                          className={cn(
-                            'font-bold uppercase placeholder:font-normal placeholder:normal-case',
-                            voucherCode && 'code-text'
-                          )}
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={applyVoucher}
-                          disabled={voucherValidating || !voucherCode.trim()}
-                          className="h-12 shrink-0 px-5 font-bold text-cyan-300 hover:text-cyan-200"
-                        >
-                          {voucherValidating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                          Áp dụng
-                        </Button>
+                      <div>
+                        <div className="flex gap-2">
+                          <Input
+                            id="booking-voucher"
+                            type="text"
+                            autoComplete="off"
+                            autoCapitalize="characters"
+                            placeholder="Nhập mã giảm giá"
+                            value={voucherCode}
+                            onChange={(e) => {
+                              setVoucherCode(e.target.value.toUpperCase());
+                              if (voucherError) setVoucherError('');
+                            }}
+                            onKeyDown={(e) => e.key === 'Enter' && applyVoucher()}
+                            aria-invalid={voucherError ? true : undefined}
+                            aria-describedby={voucherError ? 'booking-voucher-error' : undefined}
+                            // The mono font only once a code is typed: it breaks the accented capitals of the placeholder
+                            className={cn(
+                              'font-bold uppercase placeholder:font-normal placeholder:normal-case',
+                              voucherCode && 'code-text',
+                              voucherError && FIELD_INVALID
+                            )}
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={applyVoucher}
+                            disabled={voucherValidating || !voucherCode.trim()}
+                            className="h-12 shrink-0 px-5 font-bold text-cyan-300 hover:text-cyan-200"
+                          >
+                            {voucherValidating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                            Áp dụng
+                          </Button>
+                        </div>
+                        {voucherError && (
+                          <p id="booking-voucher-error" role="alert" className={FIELD_ERROR_ORANGE}>
+                            {voucherError}
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>

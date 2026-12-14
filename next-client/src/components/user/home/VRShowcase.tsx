@@ -295,9 +295,11 @@ export default function VRShowcase({
                       )}
                     </p>
 
-                    <h3 className="line-clamp-2 text-[15px] font-bold leading-snug text-white transition-colors group-hover:text-purple-200 sm:text-base">
-                      <button type="button" onClick={() => openDetailModal(pkg)} className="cursor-pointer text-left">
-                        {displayName(pkg.name)}
+                    {/* The button is a block 12 px taller than the text, its margin taking the extra back: a phone tap target
+                        of 32 px or more without moving the card; the two-line clamp sits on the text inside it */}
+                    <h3 className="text-[15px] font-bold leading-snug text-white transition-colors group-hover:text-purple-200 sm:text-base">
+                      <button type="button" onClick={() => openDetailModal(pkg)} className="-my-1.5 block w-full cursor-pointer py-1.5 text-left">
+                        <span className="line-clamp-2">{displayName(pkg.name)}</span>
                       </button>
                     </h3>
 

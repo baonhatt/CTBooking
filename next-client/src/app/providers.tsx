@@ -8,7 +8,7 @@ import { checkCustomerSession, clearCustomerProfile, hasStoredProfile, removeLeg
 import { MaintenanceGate } from '@/components/MaintenanceGate';
 import { AlertTriangle, Check, Info, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useFloatingButtonCount } from '@/components/user/FloatingActions';
+import { useContactMenuButtonCount, useFloatingButtonCount } from '@/components/user/FloatingActions';
 
 // ==== TOASTS ====
 // One look for every toast (approved 11/12): a solid dark panel, white title, slate description; the type's colour is
@@ -91,7 +91,8 @@ const TOAST_CLASS_NAMES = {
 
 function SiteToaster() {
   const isPhone = useIsPhone();
-  const desktopBottom = desktopToastBottom(useFloatingButtonCount());
+  // The open contact menu's buttons stack on top of the round ones, so the toast goes above them too
+  const desktopBottom = desktopToastBottom(useFloatingButtonCount() + useContactMenuButtonCount());
   return (
     <Toaster
       position={isPhone ? 'top-center' : 'bottom-right'}
