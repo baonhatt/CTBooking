@@ -2,6 +2,7 @@
 
 import { Check, ChevronDown, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { HEADER_PILL } from '@/components/user/header/AccountAvatar';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -33,28 +34,34 @@ export default function BranchSelector({ branches, selectedBranch, disabled, onC
         title={selectedBranch.name}
         aria-label={`Chi nhánh: ${selectedBranch.name}`}
         className={cn(
-          'group relative flex items-center gap-1 sm:gap-2 min-h-8 py-1 sm:py-0 sm:h-9 px-2.5 sm:px-3.5 rounded-2xl sm:rounded-full text-xs font-semibold before:absolute before:-inset-1.5 before:content-[""] text-slate-200 hover:text-white transition-all duration-300 bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 hover:border-cyan-400/50 backdrop-blur-md outline-none focus:outline-none select-none',
-          disabled ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+          HEADER_PILL,
+          // min-w-0: the header lets this pill (and only this one) give up width, so a long name is cut short
+          // instead of pushing the cart, account and menu buttons past the edge
+          'group h-8 min-w-0 gap-1 px-2.5 outline-none sm:h-10 sm:gap-2 sm:px-3.5',
+          disabled ? 'cursor-not-allowed opacity-60 active:scale-100' : 'cursor-pointer'
         )}
       >
-        <MapPin className="w-3.5 h-3.5 text-cyan-400 group-hover:scale-110 transition-transform shrink-0" />
-        {/* Phones: up to two small lines, so "AEON MALL Bình Dương Canary" is not cut to "AEON MALL Bìn...". Below 360px
-            only the pin and the arrow (the name is in the tooltip and the list): with the name the header did not fit */}
-        <span className="hidden min-[360px]:line-clamp-2 max-w-[108px] whitespace-normal break-words text-left text-[11px] leading-tight min-[380px]:max-w-[118px] sm:line-clamp-1 sm:max-w-[180px] sm:text-xs">
+        <MapPin className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
+        {/* One line, cut with "..." (the full name is in the tooltip, the aria label and the list): two lines made the
+            56px phone header taller. Narrower from 640 to 767px, where the cart and login pills already show their
+            words. Below 360px only the pin and the arrow: with the name the header did not fit */}
+        <span className="hidden min-w-0 max-w-[118px] truncate text-left text-[11px] leading-tight min-[360px]:block sm:max-w-[120px] sm:text-xs md:max-w-[180px] lg:text-[13px]">
           {shortBranchName(selectedBranch.name)}
         </span>
-        <ChevronDown className="w-3 h-3 text-slate-400 group-hover:text-white transition-transform duration-200 group-data-[state=open]:rotate-180 shrink-0" />
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-200 group-hover:text-white group-data-[state=open]:rotate-180" />
       </DropdownMenuTrigger>
+      {/* The same navy panel as the account menu: a small heading, then one 44px row per branch */}
       <DropdownMenuContent
         side="bottom"
         align="end"
-        className="bg-[#0b1226] backdrop-blur-2xl border border-white/20 p-1.5 min-w-[260px] max-w-[calc(100vw-2rem)] shadow-[0_20px_50px_rgba(0,0,0,0.6)] animate-in fade-in-0 zoom-in-95 rounded-2xl z-[100]"
+        sideOffset={8}
+        className="z-[100] min-w-[260px] max-w-[calc(100vw-2rem)] rounded-2xl border border-white/10 bg-cs-card-end p-1.5 text-white shadow-[0_20px_50px_rgba(0,0,0,0.55)]"
       >
-        <div className="px-3 py-2 text-xs uppercase font-bold text-cyan-400/80 tracking-widest border-b border-white/5 mb-1 flex items-center justify-between">
+        <div className="mb-1 flex items-center justify-between border-b border-white/[0.06] px-3 pb-2.5 pt-2 text-xs font-bold uppercase tracking-[0.12em] text-cyan-300">
           <span>Chọn Chi Nhánh</span>
-          <MapPin className="w-3 h-3 text-cyan-400/60" />
+          <MapPin className="h-3.5 w-3.5 text-cyan-300/70" />
         </div>
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           {branches.map((branch) => {
             const isSelected = branch.id === selectedBranch.id;
             return (
@@ -62,17 +69,17 @@ export default function BranchSelector({ branches, selectedBranch, disabled, onC
                 key={branch.id}
                 onClick={() => onChange(branch.id)}
                 className={cn(
-                  'flex items-center justify-between px-3 py-2.5 rounded-xl cursor-pointer text-xs font-semibold transition-all duration-200 outline-none',
+                  'flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-[13px] font-semibold outline-none transition-colors duration-150',
                   isSelected
-                    ? 'bg-gradient-to-r from-cyan-500/20 to-blue-500/10 text-cyan-300 border border-cyan-500/30'
-                    : 'text-slate-100 hover:text-white focus:bg-white/10 focus:text-white border border-transparent'
+                    ? 'border-cyan-300/30 bg-cyan-300/10 text-cyan-200 focus:bg-cyan-300/15 focus:text-cyan-100'
+                    : 'border-transparent text-slate-200 focus:bg-white/[0.06] focus:text-white'
                 )}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <MapPin className={cn('w-3.5 h-3.5 shrink-0', isSelected ? 'text-cyan-400' : 'text-slate-300')} />
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <MapPin className={cn('h-3.5 w-3.5 shrink-0', isSelected ? 'text-cyan-300' : 'text-slate-400')} />
                   <span className="whitespace-normal leading-snug">{branch.name}</span>
                 </div>
-                {isSelected && <Check className="w-4 h-4 text-cyan-400 shrink-0 ml-2" />}
+                {isSelected && <Check className="ml-2 h-4 w-4 shrink-0 text-cyan-300" />}
               </DropdownMenuItem>
             );
           })}

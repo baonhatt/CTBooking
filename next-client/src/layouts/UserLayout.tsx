@@ -13,7 +13,9 @@ interface UserLayoutProps {
 // Server Component – Header/Footer are "use client", but this wrapper can stay server
 export default function UserLayout({ children, className, hideFooter = false }: UserLayoutProps) {
     return (
-        <div className={cn('min-h-screen bg-gradient-dark w-full max-w-full overflow-x-clip', className)}>
+        // One navy background for every page (design "Mẫu 1", 11/12). The old bg-gradient-dark grew bright blue towards
+        // the bottom and showed through wherever a page left its background open.
+        <div className={cn('min-h-screen bg-cs-navy w-full max-w-full overflow-x-clip', className)}>
             <Header />
             <main className="relative">{children}</main>
             <FloatingActions />

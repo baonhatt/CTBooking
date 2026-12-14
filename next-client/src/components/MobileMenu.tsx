@@ -1,15 +1,10 @@
-import { Button } from '@/components/ui/button';
-import { MapPin, Menu, Phone, ShoppingCart, X } from 'lucide-react';
+import { Check, ChevronRight, LogOut, MapPin, Menu, Phone, ShoppingCart, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { branchHotline } from '@/lib/branch-hotline';
 import { Sheet, SheetContent, SheetTrigger, SheetClose, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { ACCOUNT_LINKS, useOpenAccountPart } from '@/hooks/useAccountLinks';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem
-} from '@/components/ui/dropdown-menu';
+import AccountAvatar, { HEADER_PILL } from '@/components/user/header/AccountAvatar';
+import { HOME_BUTTON_FILM, HOME_BUTTON_QUIET } from '@/components/user/ui-kit';
 
 interface MobileMenuProps {
   navItems: Array<{ label: string; target: string }>;
@@ -27,6 +22,23 @@ interface MobileMenuProps {
   totalCartCount?: number;
   onOpenCart?: () => void;
 }
+
+/*
+ * The ☰ menu of phones and tablets (below xl): a full-height navy panel from the right. In order: a top bar (logo,
+ * close), then the scrolling part (the links, the cart, the account links, the branch list, the hotline), then a footer
+ * that always shows the account action (Đăng nhập / Đăng ký, or Đăng xuất) within the thumb's reach.
+ */
+
+// ==== CLASSES ====
+/** A group of rows: one flat navy card with thin lines between the rows */
+const MENU_GROUP = 'overflow-hidden rounded-2xl border border-white/10 bg-cs-flat divide-y divide-white/[0.06]';
+/** One large tap row (52px) */
+const MENU_ROW =
+  'flex min-h-[52px] w-full items-center justify-between gap-3 px-4 text-left text-base font-semibold text-slate-100 transition-colors duration-150 hover:bg-white/[0.05] active:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-60';
+/** The small capital heading above a group */
+const MENU_HEADING = 'mb-2 flex items-center gap-1.5 px-1 text-xs font-bold uppercase tracking-[0.12em] text-slate-400';
+/** The arrow at the end of a link row */
+const ROW_ARROW = 'h-4 w-4 shrink-0 text-slate-500';
 
 export function MobileMenu({
   navItems,
@@ -48,165 +60,147 @@ export function MobileMenu({
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button
-          variant="default"
-          aria-label="Mở menu điều hướng"
-          className="relative before:absolute before:-inset-1.5 before:content-[''] bg-white/10 backdrop-blur-md border-white/20 text-white h-8 w-8 sm:h-9 sm:w-9 p-0 rounded-full hover:bg-white/20 touch-manipulation select-none active:scale-95 transition-transform flex items-center justify-center"
-        >
+        <button type="button" aria-label="Mở menu điều hướng" className={cn(HEADER_PILL, 'h-8 w-8 p-0 sm:h-10 sm:w-10')}>
           <Menu className="h-4 w-4 sm:h-5 sm:w-5" />
-        </Button>
+        </button>
       </SheetTrigger>
 
       <SheetContent
-        side="top"
-        className="w-full h-[100dvh] bg-[#050915] border-none text-white p-0 [&>button]:hidden z-[60] touch-manipulation"
+        side="right"
+        className="z-[60] flex h-[100dvh] w-full flex-col gap-0 border-l border-white/10 bg-cs-navy p-0 text-white touch-manipulation sm:max-w-[420px] [&>button]:hidden"
       >
         <SheetTitle className="sr-only">Menu di động</SheetTitle>
         <SheetDescription className="sr-only">Điều hướng nhanh các mục trong Cinesphere</SheetDescription>
-        <div className="flex flex-col h-full p-6 sm:p-8">
-          {/* Header panel */}
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center gap-3" onClick={() => onNavigate('/')}>
-              <img
-                src="/icon.svg"
-                alt="Cinesphere"
-                className="h-14 w-14 cursor-pointer drop-shadow-[0_0_20px_rgba(59,130,246,0.5)]"
-              />
-            </div>
 
-            <SheetClose className="rounded-full p-2 border border-white/20 hover:bg-white/10 hover:border-white transition-all duration-300">
-              <X className="h-8 w-8 text-white" />
-              <span className="sr-only">Đóng</span>
-            </SheetClose>
+        {/* Top bar: the same height as the site header on a phone */}
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-4">
+          <div className="flex items-center gap-3" onClick={() => onNavigate('/')}>
+            <img src="/icon.svg" alt="Cinesphere" className="h-9 w-9 cursor-pointer" />
           </div>
 
+          <SheetClose className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-200 transition-colors hover:bg-white/[0.1] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/40">
+            <X className="h-5 w-5" />
+            <span className="sr-only">Đóng</span>
+          </SheetClose>
+        </div>
 
-
-          {/* Navigation items */}
-          <nav className="flex flex-col gap-2 flex-1 overflow-y-auto">
+        <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-4 py-5">
+          {/* Navigation items, then the cart with its count */}
+          <nav className={MENU_GROUP}>
             {navItems.map((item) => (
               <SheetClose key={item.target} asChild>
-                <button
-                  className="text-left font-medium text-lg tracking-wide transition-colors duration-300 py-3 border-b border-white/5 text-white hover:text-cyan-300"
-                  onClick={() => scrollToSection(item.target)}
-                >
+                <button type="button" className={MENU_ROW} onClick={() => scrollToSection(item.target)}>
                   {item.label}
+                  <ChevronRight className={ROW_ARROW} />
                 </button>
               </SheetClose>
             ))}
 
-            {/* The cart sits with the other links now: same look, an icon, and the count */}
             <SheetClose asChild>
-              <button
-                className="flex items-center justify-between font-medium text-lg tracking-wide transition-colors duration-300 py-3 border-b border-white/5 text-white hover:text-cyan-300"
-                onClick={onOpenCart}
-              >
-                <span className="flex items-center gap-2">
-                  <ShoppingCart className="h-5 w-5 text-cyan-400" />
+              <button type="button" className={MENU_ROW} onClick={onOpenCart}>
+                <span className="flex items-center gap-2.5">
+                  <ShoppingCart className="h-5 w-5 text-cyan-300" />
                   Giỏ hàng
                 </span>
                 {totalCartCount > 0 && (
-                  <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-cyan-500 text-black">
+                  <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-cyan-300 px-2 text-xs font-bold text-cs-navy">
                     {totalCartCount}
                   </span>
                 )}
               </button>
             </SheetClose>
-
-            {/* Signed in: the two parts of the account page; "Đăng xuất" stays at the bottom */}
-            {userName &&
-              ACCOUNT_LINKS.map((link, index) => (
-                <SheetClose asChild key={link.hash}>
-                  <button
-                    className="text-left transition-colors duration-300 py-3 border-b border-white/5 text-white hover:text-cyan-300"
-                    onClick={() => openAccountPart(link.hash)}
-                  >
-                    <span className="flex items-center gap-2 font-medium text-lg tracking-wide">
-                      <link.icon className="h-5 w-5 text-cyan-400" />
-                      {link.label}
-                    </span>
-                    {index === 0 && <span className="block text-sm text-slate-400 truncate">{userName}</span>}
-                  </button>
-                </SheetClose>
-              ))}
-
-            {/* Branch and hotline: what a customer reaches for most */}
-            <div className="py-4 space-y-3">
-              {branches.length > 1 && (
-                <div className="space-y-2">
-                  <p className="flex items-center gap-1.5 text-xs uppercase tracking-widest font-bold text-slate-400">
-                    <MapPin className="h-3.5 w-3.5 text-cyan-400" /> Chi nhánh
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {branches.map((branch: any) => {
-                      const isSelected = selectedBranch?.id === branch.id;
-                      return (
-                        <SheetClose asChild key={branch.id}>
-                          <button
-                            type="button"
-                            disabled={isBookingFlow}
-                            onClick={() => selectBranch(branch.id)}
-                            className={cn(
-                              'min-h-[44px] px-4 rounded-full border text-sm font-semibold transition-colors disabled:opacity-60',
-                              isSelected
-                                ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200'
-                                : 'bg-white/5 border-white/15 text-slate-200 hover:bg-white/10'
-                            )}
-                          >
-                            {branch.name}
-                          </button>
-                        </SheetClose>
-                      );
-                    })}
-                  </div>
-                  {isBookingFlow && (
-                    <p className="text-xs text-slate-400">Đang đặt vé nên chưa đổi được chi nhánh.</p>
-                  )}
-                </div>
-              )}
-              <a
-                href={`tel:${branchHotline(selectedBranch).replace(/[^0-9+]/g, '')}`}
-                className="inline-flex items-center gap-2 min-h-[44px] text-base font-semibold text-cyan-300 hover:text-cyan-200"
-              >
-                <Phone className="h-4 w-4" />
-                Hotline {branchHotline(selectedBranch)}
-              </a>
-            </div>
           </nav>
 
-          {/* Account section at bottom */}
-          <div className="mt-auto pt-8">
-            {userName ? (
-              <SheetClose asChild>
-                <Button
-                  className="w-full h-12 text-base font-semibold rounded-full bg-red-600 hover:bg-red-700 text-white shadow-lg"
-                  onClick={onLogout}
-                >
-                  Đăng xuất
-                </Button>
-              </SheetClose>
-            ) : (
-              <div className="grid gap-3">
-                <SheetClose asChild>
-                  <Button
-                    className="w-full h-12 text-base font-semibold rounded-full bg-blue-600 hover:bg-blue-700 text-white shadow-lg"
-                    onClick={onLogin}
-                  >
-                    Đăng nhập
-                  </Button>
-                </SheetClose>
-                <SheetClose asChild>
-                  <Button
-                    variant="outline"
-                    className="w-full h-12 text-base font-semibold rounded-full bg-white border-white text-black hover:bg-gray-100 hover:text-black"
-                    onClick={onRegister}
-                  >
-                    Đăng ký
-                  </Button>
-                </SheetClose>
+          {/* Signed in: who it is, then the two parts of the account page; "Đăng xuất" is in the footer */}
+          {userName && (
+            <section>
+              <div className="mb-2 flex items-center gap-3 px-1">
+                <AccountAvatar userName={userName} size="sm" />
+                <span className="truncate text-[15px] font-semibold text-white">{userName}</span>
               </div>
-            )}
-          </div>
+              <div className={MENU_GROUP}>
+                {ACCOUNT_LINKS.map((link) => (
+                  <SheetClose asChild key={link.hash}>
+                    <button type="button" className={MENU_ROW} onClick={() => openAccountPart(link.hash)}>
+                      <span className="flex items-center gap-2.5">
+                        <link.icon className="h-5 w-5 text-cyan-300" />
+                        {link.label}
+                      </span>
+                      <ChevronRight className={ROW_ARROW} />
+                    </button>
+                  </SheetClose>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Branch and hotline: what a customer reaches for most */}
+          {branches.length > 1 && (
+            <section>
+              <p className={MENU_HEADING}>
+                <MapPin className="h-3.5 w-3.5 text-cyan-300" /> Chi nhánh
+              </p>
+              <div className={MENU_GROUP}>
+                {branches.map((branch: any) => {
+                  const isSelected = selectedBranch?.id === branch.id;
+                  return (
+                    <SheetClose asChild key={branch.id}>
+                      <button
+                        type="button"
+                        disabled={isBookingFlow}
+                        aria-pressed={isSelected}
+                        onClick={() => selectBranch(branch.id)}
+                        className={cn(MENU_ROW, 'py-2.5 text-[15px]', isSelected && 'bg-cyan-300/10 text-cyan-200')}
+                      >
+                        <span className="leading-snug">{branch.name}</span>
+                        {isSelected && <Check className="h-5 w-5 shrink-0 text-cyan-300" />}
+                      </button>
+                    </SheetClose>
+                  );
+                })}
+              </div>
+              {isBookingFlow && (
+                <p className="mt-2 px-1 text-xs text-slate-400">Đang đặt vé nên chưa đổi được chi nhánh.</p>
+              )}
+            </section>
+          )}
+
+          <a
+            href={`tel:${branchHotline(selectedBranch).replace(/[^0-9+]/g, '')}`}
+            className="flex min-h-[52px] items-center gap-2.5 rounded-2xl border border-white/10 bg-cs-flat px-4 text-base font-semibold text-cyan-300 transition-colors hover:bg-white/[0.05] hover:text-cyan-200"
+          >
+            <Phone className="h-4 w-4" />
+            Hotline {branchHotline(selectedBranch)}
+          </a>
+        </div>
+
+        {/* Account action: always in view at the bottom, above the phone's home bar */}
+        <div className="shrink-0 border-t border-white/10 bg-cs-deep px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
+          {userName ? (
+            <SheetClose asChild>
+              <button
+                type="button"
+                className={cn(HOME_BUTTON_QUIET, 'h-12 w-full border-red-400/30 text-base text-red-300 hover:bg-red-500/10')}
+                onClick={onLogout}
+              >
+                <LogOut className="h-4 w-4" />
+                Đăng xuất
+              </button>
+            </SheetClose>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <SheetClose asChild>
+                <button type="button" className={cn(HOME_BUTTON_FILM, 'h-12 text-base')} onClick={onLogin}>
+                  Đăng nhập
+                </button>
+              </SheetClose>
+              <SheetClose asChild>
+                <button type="button" className={cn(HOME_BUTTON_QUIET, 'h-12 text-base')} onClick={onRegister}>
+                  Đăng ký
+                </button>
+              </SheetClose>
+            </div>
+          )}
         </div>
       </SheetContent>
     </Sheet>

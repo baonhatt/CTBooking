@@ -8,8 +8,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import UserLayout from '@/layouts/UserLayout';
 import ProtectedRoute from '@/components/ProtectedRoute';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Lock, Mars, ShieldCheck, User, Venus } from 'lucide-react';
+import { Lock, Mars, ReceiptText, ShieldCheck, User, UserCircle, Venus } from 'lucide-react';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Input } from '@/components/ui/input';
 import PhoneInput from '@/components/PhoneInput';
@@ -44,7 +43,18 @@ import {
 } from '@/components/ui/pagination';
 import { type OrderItem, orderItemsOf } from '@/lib/order-items';
 import OrderCard, { ORDER_FILTERS, type OrderFilterKey, orderFilterOf, orderStateOf } from '@/components/user/account/OrderCard';
-import { PAGE_TOP } from '@/lib/page-layout';
+import {
+    FIELD_ERROR,
+    FIELD_LABEL,
+    HOME_CARD,
+    HOME_CARD_FLAT,
+    HOME_CONTAINER,
+    PAGE_BOTTOM,
+    PAGE_TITLE,
+    PAGE_TOP
+} from '@/components/user/ui-kit';
+import { useOpenAccountPart } from '@/hooks/useAccountLinks';
+import { nameInitial } from '@/components/user/header/AccountAvatar';
 
 export interface UserTransactionItem {
     booking_id: number;
@@ -84,8 +94,31 @@ export interface UserTransactionItem {
 /** The title of each part of the account page (the account menu uses the same names) */
 const SECTION_TITLES: Record<'history' | 'info', string> = { history: 'Đơn hàng của tôi', info: 'Thông tin cá nhân' };
 
+// ==== LOOK OF THIS PAGE (on top of src/components/user/ui-kit.ts) ====
+/** A field with an error: the red of FIELD_ERROR on its frame */
+const FIELD_INVALID = 'border-red-400/70 focus-visible:border-red-400/70 focus-visible:ring-red-400/25';
+/** The heading line of a group of fields ("Thông tin chung", "Tài khoản & Bảo mật") */
+const FORM_GROUP_HEAD = 'flex items-center gap-2 border-b border-white/10 pb-2.5';
+const FORM_GROUP_TITLE = 'text-xs font-bold uppercase tracking-[0.12em] text-slate-200';
+/** The state filters above the order list: 44 px pills, the chosen one in cyan */
+const FILTER_CHIP =
+    'inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/40';
+const FILTER_CHIP_ON = 'border-cyan-300/50 bg-cyan-300/15 text-white';
+const FILTER_CHIP_OFF = 'border-white/15 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08] hover:text-white';
+/** The page switch of the side card (PC) */
+const SIDE_LINK =
+    'flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/40';
+const SIDE_LINK_ON = 'bg-cyan-300/10 text-white';
+const SIDE_LINK_OFF = 'text-slate-300 hover:bg-white/[0.06] hover:text-white';
+/** The pages under the order list (components/ui/pagination keeps its own look; only these classes change it here) */
+const PAGER_STEP = 'h-11 rounded-xl';
+const PAGER_ON = 'cursor-pointer text-slate-300 hover:bg-white/[0.08] hover:text-white';
+const PAGER_OFF = 'pointer-events-none text-slate-500 opacity-50';
+const PAGER_CURRENT = 'h-11 w-11 rounded-xl border-cyan-300/50 bg-cyan-300/15 text-white hover:bg-cyan-300/20 hover:text-white';
+
 export default function Account() {
     const router = useRouter();
+    const openAccountPart = useOpenAccountPart();
     const [profile, setProfile] = useState<{
         name: string;
         phone: string;
@@ -167,7 +200,13 @@ export default function Account() {
 
             localStorage.setItem('qrPaymentEndTime', String(deadlineMs));
             localStorage.setItem('qrPaymentData', JSON.stringify({
+                // booking_id as well: the success page asks the server for the ticket code with it
                 bookingId: t.booking_id,
+                booking_id: t.booking_id,
+                // Who receives the ticket, shown on the success page (this order was placed with the account)
+                name: profile.name || '',
+                email: profile.email || '',
+                phone: profile.phone || '',
                 orderId: t.pay_txt_code,
                 pay_txt_code: t.pay_txt_code,
                 order_token: t.order_token,
@@ -360,8 +399,8 @@ export default function Account() {
         }
     };
 
-    // One part per address (C19): the account menu links to each, so the page has no tab bar. The title, the breadcrumb
-    // and the browser tab name the part shown.
+    // One part per address (C19): the account menu and the page's own switch link to each by its hash. The title, the
+    // breadcrumb and the browser tab name the part shown.
     const sectionTitle = SECTION_TITLES[tab];
     useEffect(() => {
         document.title = `${sectionTitle} | Cinesphere`;
@@ -482,325 +521,359 @@ export default function Account() {
         }
     };
 
-    return (
-        <ProtectedRoute>
-            <UserLayout className="bg-gradient-to-br from-[#050915] via-[#0b1226] to-[#0e1b3d]" hideFooter>
-                <div className="relative min-h-screen">
-                    <div className="absolute inset-0 pointer-events-none z-0">
-                        <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(59,130,246,0.35),transparent_30%),radial-gradient(circle_at_80%_30%,rgba(236,72,153,0.25),transparent_35%),radial-gradient(circle_at_50%_70%,rgba(34,211,238,0.3),transparent_30%)]" />
-                        <div
-                            className="absolute inset-0"
-                            style={{
-                                backgroundColor: `rgba(0,0,0,${Number(process.env.NEXT_PUBLIC_BACKDROP_DARK_BASE ?? 0.5)})`
+    // The two parts of the page, and the switch between them (side card on a wide screen, segmented bar on a phone). A
+    // switch sets the address hash (useOpenAccountPart), which readHash above turns into the tab, the same way the
+    // account menu opens each part.
+    const sectionLinks = [
+        { tab: 'history' as const, hash: '#transaction', icon: ReceiptText },
+        { tab: 'info' as const, hash: '#profile', icon: UserCircle }
+    ];
+
+    const renderInfoSection = () => (
+        <div className={`${HOME_CARD} space-y-6 p-4 sm:p-6`}>
+          {/* The two sections stack up to lg, then stand side by side (one field per row) so the form and its
+              save button fit a 768px-high laptop screen */}
+          <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
+            {/* Section 1: general details (the page title already says "Thông tin cá nhân") */}
+            <div className="space-y-4">
+                <div className={FORM_GROUP_HEAD}>
+                    <User size={16} className="text-cyan-300" />
+                    <h2 className={FORM_GROUP_TITLE}>Thông tin chung</h2>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-x-6 gap-y-4">
+                    <div>
+                        <Label htmlFor="profile-name" className={FIELD_LABEL}>Họ và tên</Label>
+                        <Input
+                            id="profile-name" autoComplete="name" className={nameError ? FIELD_INVALID : undefined}
+                            value={profile.name}
+                            aria-invalid={!!nameError}
+                            aria-describedby={nameError ? 'profile-name-error' : undefined}
+                            onChange={(e) => {
+                                setNameError('');
+                                setProfile((p) => ({
+                                    ...p,
+                                    name: e.target.value
+                                }));
+                            }}
+                            placeholder="Nhập họ và tên"
+                        />
+                        {nameError && (
+                            <p id="profile-name-error" className={FIELD_ERROR}>
+                                {nameError}
+                            </p>
+                        )}
+                    </div>
+
+                    <div>
+                        <Label className={FIELD_LABEL}>Ngày sinh</Label>
+                        <DobSelect
+                            value={profile.dob || ''}
+                            onChange={(dob) => setProfile((p) => ({ ...p, dob }))}
+                        />
+                    </div>
+
+                    <div>
+                        <Label className={FIELD_LABEL}>Giới tính</Label>
+                        <div className="flex gap-3">
+                            {['male', 'female'].map((gender) => (
+                                <button
+                                    type="button" key={gender}
+                                    aria-pressed={profile.gender === gender}
+                                    onClick={() => setProfile((p) => ({ ...p, gender }))}
+                                    className={`flex-1 h-12 rounded-xl border transition-colors flex items-center justify-center gap-2 text-[15px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/40 ${profile.gender === gender
+                                            ? 'border-cyan-300/60 bg-cyan-300/10 text-cyan-200'
+                                            : 'border-white/15 bg-cs-field text-slate-300 hover:border-white/30 hover:text-white'
+                                        }`}
+                                >
+                                    {gender === 'male' ? <Mars size={16} /> : <Venus size={16} />}
+                                    {gender === 'male' ? 'Nam' : 'Nữ'}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Section 2: Liên hệ & Bảo mật */}
+            <div className="space-y-4">
+                <div className={FORM_GROUP_HEAD}>
+                    <ShieldCheck size={16} className="text-cyan-300" />
+                    <h2 className={FORM_GROUP_TITLE}>Tài khoản & Bảo mật</h2>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-x-6 gap-y-4">
+                    <div>
+                        <Label className={FIELD_LABEL}>Email (dùng để đăng nhập, không đổi được)</Label>
+                        <div className="relative">
+                            {/* Read-only: a quieter field than the ones the customer can change */}
+                            <Input
+                                className="bg-white/[0.04] border-white/10 text-slate-400 cursor-not-allowed pr-11"
+                                value={profile.email}
+                                readOnly
+                            />
+                            <Lock size={14} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500" />
+                        </div>
+                    </div>
+
+                    <div>
+                        <Label htmlFor="profile-phone" className={FIELD_LABEL}>Số điện thoại</Label>
+                        <PhoneInput
+                            id="profile-phone"
+                            className={phoneError ? FIELD_INVALID : undefined}
+                            aria-invalid={!!phoneError}
+                            aria-describedby={phoneError ? 'profile-phone-error' : undefined}
+                            value={profile.phone}
+                            onValueChange={(digits) => {
+                                setProfile((p) => ({ ...p, phone: digits }));
+                                if (phoneError) setPhoneError('');
                             }}
                         />
-                        <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/25 to-transparent" />
-                        <div className="absolute inset-0 neon-noise opacity-25" />
-                    </div>
-                    <div className={`relative z-10 ${tab === 'history' ? 'max-w-5xl' : 'max-w-3xl lg:max-w-5xl'} mx-auto px-3 sm:px-4 pb-16 ${PAGE_TOP} w-full overflow-x-hidden`}>
-                        <div className="flex items-center gap-2 text-sm text-gray-300 mb-2">
-                            <Link href="/" className="inline-flex items-center min-h-[44px] text-blue-300 hover:text-blue-200">
-                                Trang chủ
-                            </Link>
-                            <span className="text-gray-400">›</span>
-                            <span className="text-white font-medium">{sectionTitle}</span>
-                        </div>
-                        <Card className="w-full bg-[rgba(11,29,58,0.85)] border border-white/10 text-white shadow-2xl overflow-hidden">
-                            <CardHeader className="pt-5 pb-2 px-3 sm:px-6">
-                                <CardTitle className="text-xl sm:text-2xl text-blue-400">{sectionTitle}</CardTitle>
-                            </CardHeader>
-                            <CardContent className="px-3 sm:px-6 py-4">
-                                {/* The part of the address (#profile or the orders); no tab bar: the account menu switches */}
-                                <Tabs value={tab} className="w-full">
-                                    <TabsContent value="info" className="mt-0 outline-none">
-                                        <div className="space-y-6 bg-[#1e2536]/50 p-4 sm:p-6 rounded-2xl border border-white/5">
-                                          {/* The two sections stack up to lg, then stand side by side (one field per row) so the form and its
-                                              save button fit a 768px-high laptop screen */}
-                                          <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
-                                            {/* Section 1: general details (the page title already says "Thông tin cá nhân") */}
-                                            <div className="space-y-4">
-                                                <div className="flex items-center gap-2 pb-2 border-b border-white/5">
-                                                    <User size={16} className="text-blue-400" />
-                                                    <h2 className="text-sm font-bold text-white uppercase tracking-wider">Thông tin chung</h2>
-                                                </div>
-
-                                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-x-6 gap-y-4">
-                                                    <div className="space-y-2">
-                                                        <Label htmlFor="profile-name" className="text-xs font-semibold text-gray-400 ml-1">Họ và tên</Label>
-                                                        <Input
-                                                            id="profile-name" autoComplete="name" className="h-11 bg-[#0e1730] border-white/[0.2] text-white focus:border-blue-500/50 transition-all"
-                                                            value={profile.name}
-                                                            aria-invalid={!!nameError}
-                                                            aria-describedby={nameError ? 'profile-name-error' : undefined}
-                                                            onChange={(e) => {
-                                                                setNameError('');
-                                                                setProfile((p) => ({
-                                                                    ...p,
-                                                                    name: e.target.value
-                                                                }));
-                                                            }}
-                                                            placeholder="Nhập họ và tên"
-                                                        />
-                                                        {nameError && (
-                                                            <p id="profile-name-error" className="ml-1 text-xs text-red-400">
-                                                                {nameError}
-                                                            </p>
-                                                        )}
-                                                    </div>
-
-                                                    <div className="space-y-2">
-                                                        <Label className="text-xs font-semibold text-gray-400 ml-1">Ngày sinh</Label>
-                                                        <DobSelect
-                                                            value={profile.dob || ''}
-                                                            onChange={(dob) => setProfile((p) => ({ ...p, dob }))}
-                                                        />
-                                                    </div>
-
-                                                    <div className="space-y-2">
-                                                        <Label className="text-xs font-semibold text-gray-400 ml-1">Giới tính</Label>
-                                                        <div className="flex gap-4">
-                                                            {['male', 'female'].map((gender) => (
-                                                                <button
-                                                                    type="button" key={gender}
-                                                                    onClick={() => setProfile((p) => ({ ...p, gender }))}
-                                                                    className={`flex-1 h-11 rounded-md border transition-all flex items-center justify-center gap-2 text-sm ${profile.gender === gender
-                                                                            ? 'bg-blue-600/20 border-blue-500 text-blue-300'
-                                                                            : 'bg-[#0e1730] border-white/[0.2] text-gray-400 hover:border-white/20'
-                                                                        }`}
-                                                                >
-                                                                    {gender === 'male' ? <Mars size={16} /> : <Venus size={16} />}
-                                                                    {gender === 'male' ? 'Nam' : 'Nữ'}
-                                                                </button>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            {/* Section 2: Liên hệ & Bảo mật */}
-                                            <div className="space-y-4">
-                                                <div className="flex items-center gap-2 pb-2 border-b border-white/5">
-                                                    <ShieldCheck size={16} className="text-blue-400" />
-                                                    <h2 className="text-sm font-bold text-white uppercase tracking-wider">Tài khoản & Bảo mật</h2>
-                                                </div>
-
-                                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-x-6 gap-y-4">
-                                                    <div className="space-y-2 group">
-                                                        <Label className="text-xs font-semibold text-gray-400 ml-1">Email (dùng để đăng nhập, không đổi được)</Label>
-                                                        <div className="relative">
-                                                            <Input
-                                                                className="h-11 bg-white/5 border-white/5 text-gray-500 cursor-not-allowed pr-10"
-                                                                value={profile.email}
-                                                                readOnly
-                                                            />
-                                                            <Lock size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-600" />
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="space-y-2">
-                                                        <Label htmlFor="profile-phone" className="text-xs font-semibold text-gray-400 ml-1">Số điện thoại</Label>
-                                                        <PhoneInput
-                                                            id="profile-phone"
-                                                            className={`h-11 bg-[#0e1730] border-white/[0.2] text-white ${phoneError ? 'border-red-400/60' : ''}`}
-                                                            aria-invalid={!!phoneError}
-                                                            aria-describedby={phoneError ? 'profile-phone-error' : undefined}
-                                                            value={profile.phone}
-                                                            onValueChange={(digits) => {
-                                                                setProfile((p) => ({ ...p, phone: digits }));
-                                                                if (phoneError) setPhoneError('');
-                                                            }}
-                                                        />
-                                                        {phoneError && (
-                                                            <p id="profile-phone-error" className="ml-1 text-xs text-red-400">
-                                                                {phoneError}
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                </div>
-
-                                                <div className="flex items-center justify-between gap-3 rounded-xl bg-white/5 border border-white/10 py-2 pl-4 pr-2">
-                                                    <p className="text-sm font-semibold text-white">Mật khẩu</p>
-                                                    <Button
-                                                        type="button"
-                                                        variant="outline"
-                                                        onClick={() => setIsPwdOpen(true)}
-                                                        className="h-11 border-white/20 bg-transparent text-white hover:bg-white/10"
-                                                    >
-                                                        <Lock size={14} className="mr-2" />
-                                                        Đổi mật khẩu
-                                                    </Button>
-                                                </div>
-                                            </div>
-                                          </div>
-
-                                            <div className="flex justify-end pt-4 border-t border-white/5">
-                                                <Button
-                                                    onClick={handleSaveProfile}
-                                                    disabled={isSavingProfile}
-                                                    className="bg-blue-600 hover:bg-blue-500 text-white px-10 h-11 rounded-xl font-bold shadow-lg shadow-blue-900/20 transition-all active:scale-95"
-                                                >
-                                                    {isSavingProfile ? 'Đang lưu...' : 'Lưu thay đổi'}
-                                                </Button>
-                                            </div>
-                                        </div>
-                                    </TabsContent>
-
-                                    <TabsContent value="history" className="mt-0 outline-none">
-                                        {isLoadingTx ? (
-                                            <div className="flex items-center gap-3 text-sm text-gray-200 bg-white/5 border border-white/10 rounded-xl px-4 py-8 justify-center">
-                                                <div className="w-5 h-5 border-2 border-blue-400 border-t-transparent rounded-full animate-spin" />
-                                                Đang tải đơn hàng...
-                                            </div>
-                                                                                ) : txError ? (
-                                            <div className="text-center py-10 px-4 bg-rose-500/5 border border-rose-500/20 rounded-2xl space-y-4">
-                                                <div className="text-sm text-rose-200">Không tải được danh sách đơn hàng. Vui lòng kiểm tra kết nối mạng rồi bấm &quot;Thử lại&quot;.</div>
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    className="h-11 border-white/20 bg-transparent text-white hover:bg-white/10"
-                                                    onClick={() => setReloadKey((value) => value + 1)}
-                                                >
-                                                    Thử lại
-                                                </Button>
-                                            </div>
-                                        ) : limitedTransactions.length === 0 ? (
-                                            <div className="text-center py-12 px-4 bg-white/5 border border-white/5 rounded-2xl space-y-4">
-                                                <div className="text-sm text-gray-300">Bạn chưa có đơn hàng nào.</div>
-                                                <Button asChild className="h-11 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl">
-                                                    <Link href="/#promotions">Đặt vé ngay</Link>
-                                                </Button>
-                                                <div className="text-xs text-gray-400">
-                                                    Vé đã mua bằng email này, kể cả khi chưa đăng nhập, sẽ hiện ở đây.
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <div className="space-y-4">
-                                                {/* Filter by state: only the states this customer's orders have, each with its count ("Tất cả N"
-                                                    is the number of orders). One scrolling row on phones. The rule of the automatic
-                                                    confirmation is on the card of a waiting order (OrderCard). */}
-                                                <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible" role="group" aria-label="Lọc đơn theo trạng thái">
-                                                    {ORDER_FILTERS.filter(
-                                                        (option) => option.key === 'all' || option.key === orderFilter || filterCounts[option.key] > 0
-                                                    ).map((option) => (
-                                                        <button
-                                                            key={option.key}
-                                                            type="button"
-                                                            aria-pressed={orderFilter === option.key}
-                                                            onClick={() => setOrderFilter(option.key)}
-                                                            className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-colors ${
-                                                                orderFilter === option.key
-                                                                    ? 'border-blue-500 bg-blue-600 text-white'
-                                                                    : 'border-white/15 bg-white/5 text-gray-300 hover:bg-white/10 hover:text-white'
-                                                            }`}
-                                                        >
-                                                            {option.label}
-                                                            <span className="tabular-nums opacity-70">{option.key === 'all' ? limitedTransactions.length : filterCounts[option.key]}</span>
-                                                        </button>
-                                                    ))}
-                                                    <span className="hidden sm:block ml-auto text-xs text-gray-400">
-                                                        Gồm cả vé mua bằng email này khi chưa đăng nhập
-                                                    </span>
-                                                </div>
-
-                                                {groups.length === 0 ? (
-                                                    <p className="rounded-xl border border-white/5 bg-white/5 px-4 py-8 text-center text-sm text-gray-300">
-                                                        Không có đơn nào ở mục này.
-                                                    </p>
-                                                ) : null}
-                                                {groups.map((g, idx) => (
-                                                    <div key={idx} className="space-y-3">
-                                                        {/* Month label */}
-                                                        <div className="flex items-center gap-3">
-                                                            <span className="text-xs font-bold uppercase tracking-widest text-blue-300">{g.month}</span>
-                                                            <div className="h-px flex-1 bg-white/10" />
-                                                        </div>
-                                                        <div className="grid gap-3">
-                                                            {g.items.map((t: any) => {
-                                                                const secondsLeft = t.payment_status === 'pending' ? secondsLeftToPay(t) : null;
-                                                                return (
-                                                                    <OrderCard
-                                                                        key={t.booking_id}
-                                                                        order={t}
-                                                                        state={orderStateOf(t, secondsLeft)}
-                                                                        secondsLeft={secondsLeft}
-                                                                        onCopy={handleCopy}
-                                                                        onPay={() => handleContinuePayment(t)}
-                                                                        onCancel={() => setCancelTarget(t)}
-                                                                        onOpen={() => {
-                                                                            setSelectedTx(t);
-                                                                            setIsDetailOpen(true);
-                                                                        }}
-                                                                    />
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    </div>
-                                                ))}
-
-                                                {totalPages > 1 && (
-                                                    <div className="mt-8">
-                                                        <Pagination>
-                                                            <PaginationContent>
-                                                                <PaginationItem>
-                                                                    <PaginationPrevious
-                                                                        onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                                                                        className={
-                                                                            currentPage === 1
-                                                                                ? 'pointer-events-none opacity-50 text-gray-500'
-                                                                                : 'cursor-pointer text-gray-400 hover:text-white hover:bg-white/10'
-                                                                        }
-                                                                    />
-                                                                </PaginationItem>
-
-                                                                {Array.from({ length: totalPages }).map((_, i) => (
-                                                                    <PaginationItem key={i}>
-                                                                        <PaginationLink
-                                                                            isActive={currentPage === i + 1}
-                                                                            onClick={() => setCurrentPage(i + 1)}
-                                                                            className={
-                                                                                currentPage === i + 1
-                                                                                    ? 'bg-blue-600 border-blue-500 text-white hover:bg-blue-500 hover:text-white hover:border-blue-400'
-                                                                                    : 'cursor-pointer text-gray-400 hover:text-white hover:bg-white/10 border-transparent'
-                                                                            }
-                                                                        >
-                                                                            {i + 1}
-                                                                        </PaginationLink>
-                                                                    </PaginationItem>
-                                                                ))}
-
-                                                                <PaginationItem>
-                                                                    <PaginationNext
-                                                                        onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                                                                        className={
-                                                                            currentPage === totalPages
-                                                                                ? 'pointer-events-none opacity-50 text-gray-500'
-                                                                                : 'cursor-pointer text-gray-400 hover:text-white hover:bg-white/10'
-                                                                        }
-                                                                    />
-                                                                </PaginationItem>
-                                                            </PaginationContent>
-                                                        </Pagination>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        )}
-                                    </TabsContent>
-                                </Tabs>
-                            </CardContent>
-                        </Card>
+                        {phoneError && (
+                            <p id="profile-phone-error" className={FIELD_ERROR}>
+                                {phoneError}
+                            </p>
+                        )}
                     </div>
                 </div>
 
-                                <AlertDialog
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-cs-flat py-2 pl-4 pr-2">
+                    <p className="text-sm font-semibold text-white">Mật khẩu</p>
+                    <Button type="button" variant="outline" onClick={() => setIsPwdOpen(true)}>
+                        <Lock size={14} />
+                        Đổi mật khẩu
+                    </Button>
+                </div>
+            </div>
+          </div>
+
+            <div className="flex justify-end pt-4 border-t border-white/10">
+                <Button onClick={handleSaveProfile} disabled={isSavingProfile} className="h-12 w-full px-10 text-[15px] sm:w-auto">
+                    {isSavingProfile ? 'Đang lưu...' : 'Lưu thay đổi'}
+                </Button>
+            </div>
+        </div>
+    );
+
+    const renderPagination = () => (
+        <div className="mt-8">
+            <Pagination>
+                <PaginationContent className="flex-wrap justify-center">
+                    <PaginationItem>
+                        <PaginationPrevious
+                            onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                            className={currentPage === 1 ? `${PAGER_STEP} ${PAGER_OFF}` : `${PAGER_STEP} ${PAGER_ON}`}
+                        />
+                    </PaginationItem>
+
+                    {Array.from({ length: totalPages }).map((_, i) => (
+                        <PaginationItem key={i}>
+                            <PaginationLink
+                                isActive={currentPage === i + 1}
+                                onClick={() => setCurrentPage(i + 1)}
+                                className={currentPage === i + 1 ? PAGER_CURRENT : `${PAGER_ON} border-transparent`}
+                            >
+                                {i + 1}
+                            </PaginationLink>
+                        </PaginationItem>
+                    ))}
+
+                    <PaginationItem>
+                        <PaginationNext
+                            onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                            className={currentPage === totalPages ? `${PAGER_STEP} ${PAGER_OFF}` : `${PAGER_STEP} ${PAGER_ON}`}
+                        />
+                    </PaginationItem>
+                </PaginationContent>
+            </Pagination>
+        </div>
+    );
+
+    const renderHistorySection = () =>
+        isLoadingTx ? (
+            <div className={`${HOME_CARD_FLAT} flex items-center justify-center gap-3 px-4 py-10 text-sm text-slate-200`}>
+                <div className="w-5 h-5 border-2 border-cyan-300 border-t-transparent rounded-full animate-spin" />
+                Đang tải đơn hàng...
+            </div>
+        ) : txError ? (
+            <div className="text-center py-10 px-4 bg-red-500/[0.06] border border-red-400/25 rounded-[20px] space-y-4">
+                <div className="text-sm text-red-200">Không tải được danh sách đơn hàng. Vui lòng kiểm tra kết nối mạng rồi bấm &quot;Thử lại&quot;.</div>
+                <Button type="button" variant="outline" onClick={() => setReloadKey((value) => value + 1)}>
+                    Thử lại
+                </Button>
+            </div>
+        ) : limitedTransactions.length === 0 ? (
+            <div className={`${HOME_CARD} text-center py-12 px-4 space-y-4`}>
+                <div className="text-sm text-slate-300">Bạn chưa có đơn hàng nào.</div>
+                <Button asChild className="px-6">
+                    <Link href="/#promotions">Đặt vé ngay</Link>
+                </Button>
+                <div className="text-xs text-slate-400">
+                    Vé đã mua bằng email này, kể cả khi chưa đăng nhập, sẽ hiện ở đây.
+                </div>
+            </div>
+        ) : (
+            <div className="space-y-5">
+                {/* Filter by state: only the states this customer's orders have, each with its count ("Tất cả N"
+                    is the number of orders). One scrolling row on phones. The rule of the automatic
+                    confirmation is on the card of a waiting order (OrderCard). */}
+                <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible" role="group" aria-label="Lọc đơn theo trạng thái">
+                    {ORDER_FILTERS.filter(
+                        (option) => option.key === 'all' || option.key === orderFilter || filterCounts[option.key] > 0
+                    ).map((option) => (
+                        <button
+                            key={option.key}
+                            type="button"
+                            aria-pressed={orderFilter === option.key}
+                            onClick={() => setOrderFilter(option.key)}
+                            className={`${FILTER_CHIP} ${orderFilter === option.key ? FILTER_CHIP_ON : FILTER_CHIP_OFF}`}
+                        >
+                            {option.label}
+                            <span className="tabular-nums opacity-70">{option.key === 'all' ? limitedTransactions.length : filterCounts[option.key]}</span>
+                        </button>
+                    ))}
+                    <span className="hidden sm:block ml-auto text-xs text-slate-400">
+                        Gồm cả vé mua bằng email này khi chưa đăng nhập
+                    </span>
+                </div>
+
+                {groups.length === 0 ? (
+                    <p className={`${HOME_CARD_FLAT} px-4 py-8 text-center text-sm text-slate-300`}>
+                        Không có đơn nào ở mục này.
+                    </p>
+                ) : null}
+                {groups.map((g, idx) => (
+                    <div key={idx} className="space-y-3">
+                        {/* Month label */}
+                        <div className="flex items-center gap-3">
+                            <span className="text-xs font-bold uppercase tracking-[0.12em] text-cyan-300">{g.month}</span>
+                            <div className="h-px flex-1 bg-white/10" />
+                        </div>
+                        <div className="grid gap-3">
+                            {g.items.map((t: any) => {
+                                const secondsLeft = t.payment_status === 'pending' ? secondsLeftToPay(t) : null;
+                                return (
+                                    <OrderCard
+                                        key={t.booking_id}
+                                        order={t}
+                                        state={orderStateOf(t, secondsLeft)}
+                                        secondsLeft={secondsLeft}
+                                        onCopy={handleCopy}
+                                        onPay={() => handleContinuePayment(t)}
+                                        onCancel={() => setCancelTarget(t)}
+                                        onOpen={() => {
+                                            setSelectedTx(t);
+                                            setIsDetailOpen(true);
+                                        }}
+                                    />
+                                );
+                            })}
+                        </div>
+                    </div>
+                ))}
+
+                {totalPages > 1 && renderPagination()}
+            </div>
+        );
+
+    // PC (lg+): the customer and the switch in a card on the left; it stays in view while the orders scroll
+    const renderSideCard = () => (
+        <aside className={`${HOME_CARD} hidden p-5 lg:sticky lg:top-[108px] lg:block`}>
+            <div className="flex items-center gap-3 border-b border-white/10 pb-5">
+                <span
+                    className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-cyan-300/15 font-display text-xl font-bold text-cyan-200 ring-1 ring-cyan-300/30"
+                    aria-hidden="true"
+                >
+                    {nameInitial(profile.name)}
+                </span>
+                <div className="min-w-0">
+                    <p className="truncate font-display text-base font-bold text-white">{profile.name}</p>
+                    <p className="truncate text-sm text-slate-400">{profile.email}</p>
+                </div>
+            </div>
+            <nav className="mt-4 space-y-1" aria-label="Tài khoản">
+                {sectionLinks.map((link) => (
+                    <button
+                        key={link.tab}
+                        type="button"
+                        aria-current={tab === link.tab ? 'page' : undefined}
+                        onClick={() => openAccountPart(link.hash)}
+                        className={`${SIDE_LINK} ${tab === link.tab ? SIDE_LINK_ON : SIDE_LINK_OFF}`}
+                    >
+                        <link.icon size={18} className={tab === link.tab ? 'text-cyan-300' : 'text-slate-400'} />
+                        {SECTION_TITLES[link.tab]}
+                    </button>
+                ))}
+                {/* The password has no part of its own: it opens the same dialog as the button in "Thông tin cá nhân" */}
+                <button type="button" onClick={() => setIsPwdOpen(true)} className={`${SIDE_LINK} ${SIDE_LINK_OFF}`}>
+                    <Lock size={18} className="text-slate-400" />
+                    Đổi mật khẩu
+                </button>
+            </nav>
+        </aside>
+    );
+
+    // Phone and tablet: the switch as a segmented bar above the content
+    const renderSegmentBar = () => (
+        <nav className="mb-5 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-cs-deep/70 p-1 lg:hidden" aria-label="Tài khoản">
+            {sectionLinks.map((link) => (
+                <button
+                    key={link.tab}
+                    type="button"
+                    aria-current={tab === link.tab ? 'page' : undefined}
+                    onClick={() => openAccountPart(link.hash)}
+                    className={`flex h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/40 ${
+                        tab === link.tab ? 'bg-cs-card text-white shadow-[0_1px_0_rgba(255,255,255,0.06)_inset]' : 'text-slate-400 hover:text-white'
+                    }`}
+                >
+                    <link.icon size={16} className={`shrink-0 ${tab === link.tab ? 'text-cyan-300' : ''}`} />
+                    <span className="truncate">{SECTION_TITLES[link.tab]}</span>
+                </button>
+            ))}
+        </nav>
+    );
+
+    return (
+        <ProtectedRoute>
+            <UserLayout hideFooter>
+                <div className={`${HOME_CONTAINER} ${PAGE_TOP} ${PAGE_BOTTOM}`}>
+                    <div className="flex items-center gap-2 text-sm text-slate-300 mb-2">
+                        <Link href="/" className="inline-flex items-center min-h-[44px] text-cyan-300 hover:text-cyan-200">
+                            Trang chủ
+                        </Link>
+                        <span className="text-slate-500">›</span>
+                        <span className="text-white font-medium">{sectionTitle}</span>
+                    </div>
+
+                    <div className="lg:grid lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start lg:gap-8">
+                        {renderSideCard()}
+
+                        <div className="min-w-0">
+                            {renderSegmentBar()}
+                            <h1 className={`${PAGE_TITLE} mb-5 sm:mb-6`}>{sectionTitle}</h1>
+                            {/* The part of the address (#profile or the orders); the switch above and the account menu change it */}
+                            <Tabs value={tab} className="w-full">
+                                <TabsContent value="info" className="mt-0 outline-none">
+                                    {renderInfoSection()}
+                                </TabsContent>
+                                <TabsContent value="history" className="mt-0 outline-none">
+                                    {renderHistorySection()}
+                                </TabsContent>
+                            </Tabs>
+                        </div>
+                    </div>
+                </div>
+
+                <AlertDialog
                     open={Boolean(cancelTarget)}
                     onOpenChange={(open) => {
                         if (!open && !isCancelling) setCancelTarget(null);
                     }}
                 >
-                    <AlertDialogContent className="bg-[#0e1730] border-white/[0.2] text-white max-w-[400px]">
+                    <AlertDialogContent className="max-w-[400px]">
                         <AlertDialogHeader>
-                            <AlertDialogTitle className="text-xl font-bold text-white text-center">Hủy đơn này?</AlertDialogTitle>
-                            <AlertDialogDescription className="text-gray-300 text-center">
+                            <AlertDialogTitle className="text-center">Hủy đơn này?</AlertDialogTitle>
+                            <AlertDialogDescription className="text-center">
                                 Đơn đang chờ thanh toán sẽ bị hủy và bạn cần đặt lại.
                                 <span className="block mt-2 text-amber-300">
                                     Nếu bạn vừa chuyển khoản, hãy chọn &quot;Giữ đơn&quot; và chờ xác nhận.
@@ -808,10 +881,7 @@ export default function Account() {
                             </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
-                            <AlertDialogCancel
-                                disabled={isCancelling}
-                                className="h-11 bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white"
-                            >
+                            <AlertDialogCancel disabled={isCancelling}>
                                 Giữ đơn
                             </AlertDialogCancel>
                             <AlertDialogAction
@@ -820,7 +890,7 @@ export default function Account() {
                                     event.preventDefault();
                                     handleCancelOrder();
                                 }}
-                                className="h-11 bg-red-600 hover:bg-red-700 text-white"
+                                className="bg-red-600 hover:bg-red-500"
                             >
                                 {isCancelling ? 'Đang hủy...' : 'Hủy đơn'}
                             </AlertDialogAction>

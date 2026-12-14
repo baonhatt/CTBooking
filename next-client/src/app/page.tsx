@@ -117,8 +117,10 @@ export default async function Home({ searchParams }: { searchParams: { branch_id
 
   return (
     <UserLayout>
-      {/* UserLayout already has the page's <main>; a second <main> inside it is not valid HTML */}
-      <div>
+      {/* UserLayout already has the page's <main>; a second <main> inside it is not valid HTML. The home page sits on
+          one deep navy background (design "Mẫu 1", 11/12; navy like the logo rather than near black) instead of the layout's blue gradient, which grew bright
+          towards the bottom; the VR band and the cards bring their own colour */}
+      <div className="bg-[#0B1430]">
         <ClearStorageOnMount />
         <MobileBookBar />
         <HeroSection initialMovies={activeMovies} heroMedia={heroMedia} initialBranchId={effectiveBranchId} />

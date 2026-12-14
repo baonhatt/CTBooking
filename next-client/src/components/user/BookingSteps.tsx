@@ -16,10 +16,13 @@ interface BookingStepsProps {
   onCartClick?: () => void;
 }
 
-/** The progress line at the top of /booking, /qr-payment and /checkout. */
+/**
+ * The progress line at the top of /booking, /qr-payment and /checkout: a numbered circle per step joined by thin lines.
+ * The current step is cyan with a soft ring, done steps are green with a check, the rest are outlined.
+ */
 export default function BookingSteps({ current, onCartClick }: BookingStepsProps) {
   return (
-    <ol className="flex items-center gap-1.5 md:gap-3 py-2" aria-label="Các bước đặt vé">
+    <ol className="flex items-center gap-1.5 md:gap-3" aria-label="Các bước đặt vé">
       {BOOKING_STEP_LABELS.map((label, index) => {
         const isDone = index < current;
         const isCurrent = index === current;
@@ -28,18 +31,18 @@ export default function BookingSteps({ current, onCartClick }: BookingStepsProps
           <>
             <span
               className={cn(
-                'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-colors',
+                'flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-display text-[13px] font-bold transition-colors',
                 isDone && 'bg-emerald-500 text-white',
-                isCurrent && 'bg-cyan-500 text-[#050915]',
-                !isDone && !isCurrent && 'bg-white/10 text-slate-400'
+                isCurrent && 'bg-cyan-300 text-cs-navy ring-4 ring-cyan-300/20',
+                !isDone && !isCurrent && 'border border-white/15 text-slate-400'
               )}
             >
-              {isDone ? <Check className="h-3.5 w-3.5" /> : index + 1}
+              {isDone ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" /> : index + 1}
             </span>
             <span
               className={cn(
-                'whitespace-nowrap text-xs font-semibold md:text-sm',
-                isCurrent ? 'text-white' : isDone ? 'text-slate-300' : 'text-slate-500',
+                'whitespace-nowrap text-[13px] md:text-sm',
+                isCurrent ? 'font-bold text-white' : isDone ? 'font-semibold text-slate-300' : 'font-medium text-slate-400',
                 // On a narrow phone only the current step keeps its name (all four names need about 440px)
                 !isCurrent && 'hidden min-[480px]:inline'
               )}
@@ -51,16 +54,23 @@ export default function BookingSteps({ current, onCartClick }: BookingStepsProps
         return (
           // Each step is as wide as its circle and name, and the free width goes to the lines between them, so a
           // name never runs into the next step's circle (equal-width steps were too narrow for "Thanh toán" on a phone)
-          <li key={label} className="flex flex-auto items-center gap-1.5 md:gap-2" aria-current={isCurrent ? 'step' : undefined}>
+          <li key={label} className="flex flex-auto items-center gap-1.5 md:gap-3" aria-current={isCurrent ? 'step' : undefined}>
             {isCartStep ? (
-              <button type="button" onClick={onCartClick} className="flex min-h-[44px] items-center gap-1.5 md:gap-2 hover:opacity-80">
+              <button
+                type="button"
+                onClick={onCartClick}
+                className="-mx-2 flex min-h-[44px] items-center gap-2 rounded-lg px-2 transition-colors hover:bg-white/[0.05]"
+              >
                 {marker}
               </button>
             ) : (
-              <span className="flex items-center gap-1.5 md:gap-2">{marker}</span>
+              <span className="flex min-h-[44px] items-center gap-2">{marker}</span>
             )}
             {index < BOOKING_STEP_LABELS.length - 1 && (
-              <span className={cn('h-px min-w-[8px] flex-1 transition-colors', isDone ? 'bg-emerald-500/60' : 'bg-white/15')} />
+              <span
+                aria-hidden="true"
+                className={cn('h-0.5 min-w-[8px] flex-1 rounded-full transition-colors', isDone ? 'bg-emerald-500/60' : 'bg-white/10')}
+              />
             )}
           </li>
         );

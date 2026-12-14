@@ -5,6 +5,8 @@ import { Ticket } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCart } from '@/store/cartStore';
 import { scrollToElementId } from '@/lib/scroll';
+import { HOME_BUTTON_FILM } from '@/components/user/ui-kit';
+import { setMobileBookBarState, useFloatingButtonCount, type MobileBookBarState } from '@/components/user/FloatingActions';
 
 // The section the button leads to; the films section is used when the branch has no ticket packages
 const TARGET_IDS = ['promotions', 'films'];
@@ -30,10 +32,15 @@ function watchSections(ids: string[], onChange: (isVisible: boolean) => void): (
   return () => observer.disconnect();
 }
 
+// The bar tells the floating buttons (FloatingActions) where to go through setMobileBookBarState, and reads how many
+// of them are shown to keep exactly their room free on its right.
+// Room kept free on the bar's right for 0, 1 or 2 round buttons: 16px edge + 44px per button + 8px gap each
+const BAR_RIGHT_PADDING = ['pr-4', 'pr-[4.25rem]', 'pr-[7.5rem]'];
+
 /**
  * On a phone, a "Đặt vé ngay" button stays at the bottom of the home page once the top of the page is behind the
  * customer. It hides while the hero (which has the same button) or the ticket section itself is on screen, and while the
- * cart is open. It leaves the right side free for the floating contact buttons.
+ * cart is open. Its right end is kept free for the floating back-to-top and contact buttons shown in the same row.
  */
 export default function MobileBookBar() {
   const { isOpen: isCartOpen } = useCart();
@@ -48,6 +55,12 @@ export default function MobileBookBar() {
   }, []);
 
   const isShown = !isHeroVisible && !isTargetVisible && !isCartOpen;
+  const barState: MobileBookBarState = isShown ? 'shown' : isTargetVisible && !isCartOpen ? 'covering' : 'off';
+  const floatingButtonCount = useFloatingButtonCount();
+
+  useEffect(() => setMobileBookBarState(barState), [barState]);
+  // Leaving the home page takes the bar away, so the floating buttons go back to their own place
+  useEffect(() => () => setMobileBookBarState('off'), []);
 
   const handleClick = () => {
     const targetId = findTargetId();
@@ -57,8 +70,11 @@ export default function MobileBookBar() {
   return (
     <div
       className={cn(
-        'fixed bottom-4 left-4 right-[5.5rem] z-[40] transition-all duration-300 sm:hidden',
-        isShown ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-6 opacity-0'
+        // A navy panel across the bottom with a thin line on top; its right end is the floating buttons' room, as wide as
+        // the buttons actually shown (none: the "Đặt vé ngay" button takes the whole width)
+        'fixed inset-x-0 bottom-0 z-[40] border-t border-white/10 bg-cs-navy pb-[calc(0.625rem+env(safe-area-inset-bottom))] pl-4 pt-2.5 shadow-[0_-8px_24px_rgba(0,0,0,0.35)] transition-[transform,opacity,padding] duration-300 sm:hidden',
+        BAR_RIGHT_PADDING[Math.min(floatingButtonCount, BAR_RIGHT_PADDING.length - 1)],
+        isShown ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-full opacity-0'
       )}
       aria-hidden={!isShown}
     >
@@ -66,7 +82,7 @@ export default function MobileBookBar() {
         type="button"
         tabIndex={isShown ? 0 : -1}
         onClick={handleClick}
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-cyan-500 via-blue-600 to-fuchsia-500 text-sm font-bold text-white shadow-[0_8px_28px_rgba(37,99,235,0.45)] active:scale-95"
+        className={cn(HOME_BUTTON_FILM, 'h-12 w-full text-sm')}
       >
         <Ticket className="h-4 w-4" />
         Đặt vé ngay

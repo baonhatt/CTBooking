@@ -1,12 +1,217 @@
 'use client';
 
-import { motion, AnimatePresence } from 'framer-motion';
-import { Play, Pause, ChevronLeft, ChevronRight, Sparkles, Monitor, Zap, Camera } from 'lucide-react';
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { Play, Pause } from 'lucide-react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { optimizeCloudinaryVideoUrl, getCloudinaryThumbnail } from '@/lib/utils';
-import useEmblaCarousel from 'embla-carousel-react';
-import type { EmblaCarouselType } from 'embla-carousel';
+import { HOME_CONTAINER, HOME_EYEBROW, HOME_TITLE } from '@/components/user/ui-kit';
 
+/*
+ * The Cinesphere technology section (#technology): one big box with the intro on the left, the four reasons on the
+ * right and the videos in a grid under both. A video shows its thumbnail until it is clicked, then plays in place;
+ * only one video plays at a time and a video that leaves the screen pauses.
+ *
+ * In this file, in order: texts, video tile, section.
+ */
+
+// ==== TEXTS ====
+const SECTION_ID = 'tech-section';
+/** Fired when a video starts, so every other video on the page pauses */
+const VIDEO_PLAY_EVENT = 'cinesphere-video-play';
+/** Name of the main video for screen readers when the admin gave none (nothing is written on the tile then) */
+const MAIN_VIDEO_TITLE = 'Cinesphere Technology Experience';
+const VIDEOS_ID = 'technology-videos';
+
+const REASONS = [
+  {
+    title: 'Đắm chìm không giới hạn',
+    text: 'Màn hình đa diện bao quanh tái tạo những khung cảnh vĩ đại, từ vũ trụ bao la đến những thành phố tương lai.'
+  },
+  {
+    title: 'Siêu định dạng 8K+',
+    text: 'Thước phim CG siêu phân giải, chân thực đến khó tin, không cần đeo thiết bị hỗ trợ.'
+  },
+  {
+    title: 'Xuyên không trong chớp mắt',
+    text: 'Chỉ một cái chạm, bối cảnh thay đổi tức thì, từ rừng nguyên sinh đến những thiên hà xa xôi.'
+  },
+  {
+    title: 'Thánh địa check-in nghệ thuật',
+    text: 'Studio hoàn hảo để có những thước phim TikTok và bức ảnh nghệ thuật đậm phong cách riêng.'
+  }
+];
+
+// ==== VIDEO TILE ====
+type VideoTileProps = {
+  /** Id sent with the play event (tech-section-main, tech-section-carousel-N) */
+  playId: string;
+  src: string;
+  thumbnail: string;
+  /** For screen readers and the picture's alt text */
+  title: string;
+  /** Text written on the tile: only a title the admin gave, never a made-up one ("Video giới thiệu số 1") */
+  caption?: string;
+  description?: string;
+  isMain?: boolean;
+  /** Size and place in the grid */
+  className: string;
+};
+
+function VideoTile({ playId, src, thumbnail, title, caption, description, isMain = false, className }: VideoTileProps) {
+  const tileRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [hasStarted, setHasStarted] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [isBuffering, setIsBuffering] = useState(false);
+
+  // Another video started: pause this one
+  useEffect(() => {
+    const handleOtherPlay = (event: Event) => {
+      const otherId = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (!otherId || otherId === playId) return;
+      if (videoRef.current && !videoRef.current.paused) videoRef.current.pause();
+    };
+    window.addEventListener(VIDEO_PLAY_EVENT, handleOtherPlay);
+    return () => window.removeEventListener(VIDEO_PLAY_EVENT, handleOtherPlay);
+  }, [playId]);
+
+  // Scrolled off the screen: pause
+  useEffect(() => {
+    const tile = tileRef.current;
+    if (!tile) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting && videoRef.current && !videoRef.current.paused) videoRef.current.pause();
+        });
+      },
+      { threshold: 0 }
+    );
+    observer.observe(tile);
+    return () => observer.disconnect();
+  }, []);
+
+  const announcePlay = () => {
+    window.dispatchEvent(new CustomEvent(VIDEO_PLAY_EVENT, { detail: { id: playId } }));
+  };
+
+  const togglePlay = () => {
+    if (!hasStarted) {
+      // The video mounts with autoPlay only now, after the click
+      setHasStarted(true);
+      setIsPlaying(true);
+      announcePlay();
+      return;
+    }
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      video.play().catch(() => {});
+      announcePlay();
+    } else {
+      video.pause();
+    }
+  };
+
+  const playSize = isMain ? 'h-[68px] w-[68px]' : 'h-11 w-11';
+  const playIconSize = isMain ? 'h-6 w-6' : 'h-4 w-4';
+  const playIcon = (
+    <span
+      className={`inline-flex items-center justify-center rounded-full border border-white/35 bg-black/35 transition-colors group-hover:bg-black/55 ${playSize}`}
+    >
+      <Play className={`${playIconSize} ml-0.5 text-white`} fill="white" aria-hidden="true" />
+    </span>
+  );
+
+  return (
+    <div
+      ref={tileRef}
+      className={`group relative overflow-hidden border border-sky-300/20 bg-[#18264F] ${
+        isMain ? 'rounded-[20px]' : 'rounded-[14px]'
+      } ${className}`}
+    >
+      {hasStarted ? (
+        <div className="absolute inset-0 bg-black">
+          {src ? (
+            <video
+              ref={videoRef}
+              src={src}
+              className="h-full w-full object-cover"
+              playsInline
+              preload={isMain ? 'auto' : 'metadata'}
+              loop
+              autoPlay
+              onWaiting={() => setIsBuffering(true)}
+              onPlaying={() => setIsBuffering(false)}
+              onCanPlay={() => setIsBuffering(false)}
+              onLoadedData={() => setIsBuffering(false)}
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
+            />
+          ) : (
+            <div className="flex h-full w-full items-center justify-center bg-slate-900/40">
+              <p className="font-medium italic text-slate-300">Sẽ sớm cập nhật</p>
+            </div>
+          )}
+          {isBuffering && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/50">
+              <div className="h-12 w-12 animate-spin rounded-full border-4 border-cyan-500/20 border-t-cyan-500" />
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={togglePlay}
+            aria-label={isPlaying ? 'Pause' : 'Play'}
+            className="absolute inset-0 z-20 flex items-center justify-center"
+          >
+            {!isPlaying && playIcon}
+            {isMain && isPlaying && !isBuffering && (
+              <span className="absolute right-4 top-4 inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-black/60">
+                <Pause className="h-5 w-5 text-white" aria-hidden="true" />
+              </span>
+            )}
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={togglePlay}
+          aria-label={`Phát video: ${title}`}
+          className="absolute inset-0 flex h-full w-full items-center justify-center"
+        >
+          <img
+            src={thumbnail || '/placeholder-video.jpg'}
+            alt={title}
+            className="absolute inset-0 h-full w-full object-cover opacity-80 transition-opacity group-hover:opacity-100"
+            loading="lazy"
+          />
+          <span className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
+          <span className="relative">{playIcon}</span>
+          {isMain && (
+            <span className="absolute left-3.5 top-3 rounded-md bg-black/45 px-2 py-1 text-[11px] font-bold tracking-[0.12em] text-white">
+              VIDEO
+            </span>
+          )}
+        </button>
+      )}
+      {!(hasStarted && isPlaying) && (caption || description) && (
+        <div
+          className={`pointer-events-none absolute bottom-0 left-0 right-0 z-30 text-left ${
+            isMain ? 'px-3.5 pb-3' : 'px-2.5 pb-2'
+          }`}
+        >
+          <p className={`line-clamp-1 text-white ${isMain ? 'text-[13px] font-bold sm:text-sm' : 'text-xs font-semibold'}`}>
+            {caption}
+          </p>
+          {description && (
+            <p className="mt-0.5 hidden text-xs text-slate-200 lg:line-clamp-1">{description}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==== SECTION ====
 export default function TechnologyBanner({
   initialMainItem = null,
   initialListItems = []
@@ -14,567 +219,148 @@ export default function TechnologyBanner({
   initialMainItem?: any;
   initialListItems?: any[];
 }) {
-  const mainVideoUrl = initialMainItem?.url;
-  const mainVisual = useMemo(
+  const mainVideoUrl: string | undefined = initialMainItem?.url;
+  const mainVideo = useMemo(
     () => ({
-      type: 'video' as const,
-      src: mainVideoUrl ? optimizeCloudinaryVideoUrl(mainVideoUrl, 720, 'auto:low') : '',
-      thumbnail: mainVideoUrl ? getCloudinaryThumbnail(mainVideoUrl, 480) : ''
+      src: mainVideoUrl ? optimizeCloudinaryVideoUrl(mainVideoUrl, 720, 'auto:low') || '' : '',
+      thumbnail: mainVideoUrl ? getCloudinaryThumbnail(mainVideoUrl, 720) || '' : ''
     }),
     [mainVideoUrl]
   );
 
-  const videoPreviewsMerged = useMemo(() => {
-    return initialListItems.map((it: any) => ({
-      src: optimizeCloudinaryVideoUrl(it.url as string, 480),
-      thumbnail: getCloudinaryThumbnail(it.url as string, 300),
-      title: it.title || '',
-      description: it.description || ''
-    }));
+  const listVideos = useMemo(() => {
+    return initialListItems.map((item: any, itemIndex: number) => {
+      const src = optimizeCloudinaryVideoUrl(item.url as string, 480) || '';
+      const rawThumbnail = getCloudinaryThumbnail(item.url as string, 300) || '';
+      const isVideoThumbnail = /\.(mp4|webm|mov|ogg)$/i.test(rawThumbnail) || rawThumbnail.includes('/video/upload/');
+      return {
+        src,
+        thumbnail: isVideoThumbnail
+          ? getCloudinaryThumbnail(src || rawThumbnail, 360) || ''
+          : rawThumbnail || getCloudinaryThumbnail(src, 360) || '',
+        title: item.title || `Video giới thiệu số ${itemIndex + 1}`,
+        caption: item.title || '',
+        description: item.description || ''
+      };
+    });
   }, [initialListItems]);
 
-  const [hasMainVideoStarted, setHasMainVideoStarted] = useState(false);
   // Phone: the intro shows 3 lines until "Xem thêm" is pressed (a bigger screen always shows all of it)
   const [isIntroOpen, setIsIntroOpen] = useState(false);
-  const videoRefs = useRef<HTMLVideoElement[]>([]);
-  const carouselItemRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const mainVideoRef = useRef<HTMLVideoElement | null>(null);
-  const mainVideoContainerRef = useRef<HTMLDivElement | null>(null);
-  const [isMainVideoPlaying, setIsMainVideoPlaying] = useState(false);
-  const [playingArr, setPlayingArr] = useState<boolean[]>([]);
 
-  useEffect(() => {
-    const n = videoPreviewsMerged.length;
-    setPlayingArr(Array(n).fill(false));
-    carouselItemRefs.current = Array(n).fill(null);
-  }, [videoPreviewsMerged.length]);
+  const hasMain = Boolean(initialMainItem);
+  const listCount = listVideos.length;
+  const hasVideos = hasMain || listCount > 0;
 
-  const [isVideoBuffering, setIsVideoBuffering] = useState(false);
-  const [canScrollPrev, setCanScrollPrev] = useState(false);
-  const [canScrollNext, setCanScrollNext] = useState(false);
-  const SECTION_ID = 'tech-section';
-
-  const [emblaRef, emblaApi] = useEmblaCarousel(
-    {
-      align: 'start',
-      dragFree: false,
-      containScroll: 'trimSnaps',
-      slidesToScroll: 1,
-      breakpoints: {
-        '(min-width: 640px)': { slidesToScroll: 1 },
-        '(min-width: 1024px)': { slidesToScroll: 2 },
-        '(min-width: 1280px)': { slidesToScroll: 3 }
-      }
-    },
-    []
-  );
-
-  const onSelect = useCallback((emblaApi: EmblaCarouselType) => {
-    if (!emblaApi) return;
-    setCanScrollPrev(emblaApi.canScrollPrev());
-    setCanScrollNext(emblaApi.canScrollNext());
-  }, []);
-
-  useEffect(() => {
-    if (!emblaApi) return;
-    onSelect(emblaApi);
-    emblaApi.on('reInit', onSelect);
-    emblaApi.on('select', onSelect);
-    return () => {
-      emblaApi.off('select', onSelect);
-    };
-  }, [emblaApi, onSelect]);
-
-  const scrollPrev = useCallback(() => emblaApi?.scrollPrev(), [emblaApi]);
-  const scrollNext = useCallback(() => emblaApi?.scrollNext(), [emblaApi]);
-
-  useEffect(() => {
-    if (!emblaApi) return;
-    const slidesInView = emblaApi.slidesInView();
-    videoRefs.current.forEach((el, i) => {
-      if (!el) return;
-      if (!slidesInView.includes(i)) {
-        el.pause();
-        setPlayingArr((prev) => {
-          const arr = [...prev];
-          arr[i] = false;
-          return arr;
-        });
-      }
-    });
-  }, [emblaApi]);
-
-  useEffect(() => {
-    const handleGlobalPlay = (e: any) => {
-      const playId = e.detail?.id;
-      if (!playId) return;
-
-      const mainId = `${SECTION_ID}-main`;
-      if (playId !== mainId) {
-        if (mainVideoRef.current && !mainVideoRef.current.paused) {
-          mainVideoRef.current.pause();
-          setIsMainVideoPlaying(false);
-        }
-      }
-
-      videoRefs.current.forEach((v, idx) => {
-        const carouselId = `${SECTION_ID}-carousel-${idx}`;
-        if (playId !== carouselId) {
-          if (v && !v.paused) {
-            v.pause();
-            setPlayingArr((prev) => {
-              const arr = [...prev];
-              arr[idx] = false;
-              return arr;
-            });
-          }
-        }
-      });
-    };
-    window.addEventListener('cinesphere-video-play', handleGlobalPlay);
-    return () => window.removeEventListener('cinesphere-video-play', handleGlobalPlay);
-  }, []);
-
-  const notifyGlobalPlay = useCallback((subId?: string) => {
-    const id = subId ? `${SECTION_ID}-${subId}` : SECTION_ID;
-    window.dispatchEvent(
-      new CustomEvent('cinesphere-video-play', {
-        detail: { id }
-      })
-    );
-  }, []);
-
-  useEffect(() => {
-    const currentObservers: IntersectionObserver[] = [];
-    carouselItemRefs.current.forEach((el, i) => {
-      if (!el) return;
-      const observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (!entry.isIntersecting) {
-              const video = videoRefs.current[i];
-              if (video && !video.paused) {
-                video.pause();
-                setPlayingArr((prev) => {
-                  const arr = [...prev];
-                  arr[i] = false;
-                  return arr;
-                });
-              }
-            }
-          });
-        },
-        { threshold: 0 }
-      );
-      observer.observe(el);
-      currentObservers.push(observer);
-    });
-    return () => {
-      currentObservers.forEach((obs) => obs.disconnect());
-    };
-  }, [videoPreviewsMerged.length]);
-
-  useEffect(() => {
-    if (!mainVideoContainerRef.current) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) {
-            if (mainVideoRef.current && !mainVideoRef.current.paused) {
-              mainVideoRef.current.pause();
-              setIsMainVideoPlaying(false);
-            }
-          }
-        });
-      },
-      { threshold: 0 }
-    );
-    observer.observe(mainVideoContainerRef.current);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const el = mainVideoRef.current;
-    if (el && el.readyState >= 1) {
-      el.currentTime = 0.5;
-    }
-  }, [mainVisual.src]);
-
-  const toggleMainVideo = () => {
-    if (!hasMainVideoStarted) {
-      setHasMainVideoStarted(true);
-      setIsMainVideoPlaying(true);
-      notifyGlobalPlay('main');
-      return;
-    }
-    const el = mainVideoRef.current;
-    if (el) {
-      if (el.paused) {
-        el.play().catch(() => {});
-        notifyGlobalPlay('main');
-      } else {
-        el.pause();
-      }
-    }
-  };
-
-  const togglePlay = (i: number) => {
-    if (!playingArr[i]) {
-      setPlayingArr((prev) => {
-        const arr = [...prev];
-        arr[i] = true;
-        return arr;
-      });
-      notifyGlobalPlay(`carousel-${i}`);
-    } else {
-      const el = videoRefs.current[i];
-      if (el) {
-        if (el.paused) {
-          el.play().catch(() => {});
-          notifyGlobalPlay(`carousel-${i}`);
-        } else el.pause();
-      }
-    }
-  };
+  // Grid by what there is: main 2x2 next to 3+ videos, main beside a column of 1-2 videos, main alone full width
+  let gridClass = 'grid-cols-2 lg:grid-cols-4';
+  let mainClass = 'col-span-2 aspect-video lg:row-span-2 lg:aspect-auto';
+  if (hasMain && listCount === 0) {
+    gridClass = 'grid-cols-1';
+    mainClass = 'aspect-video lg:aspect-[21/9]';
+  } else if (hasMain && listCount === 1) {
+    gridClass = 'grid-cols-2 lg:grid-cols-[2fr_1fr]';
+    mainClass = 'col-span-2 aspect-video lg:col-span-1';
+  } else if (hasMain && listCount === 2) {
+    gridClass = 'grid-cols-2 lg:grid-cols-[2fr_1fr]';
+    mainClass = 'col-span-2 aspect-video lg:col-span-1 lg:row-span-2 lg:aspect-auto';
+  }
 
   return (
-    <section
-      id="technology"
-      className="relative py-12 sm:py-20 bg-gradient-to-b from-[#060915] via-[#080d21] to-[#050915] border-t border-white/[0.06] overflow-hidden"
-    >
-      <div className="absolute inset-0 neon-noise opacity-50 pointer-events-none" />
-      <div className="absolute -left-10 top-16 w-[550px] h-[550px] rounded-full bg-[radial-gradient(circle,_rgba(6,182,212,0.18)_0%,_transparent_70%)] pointer-events-none" />
-      <div className="absolute right-0 bottom-10 w-[550px] h-[550px] rounded-full bg-[radial-gradient(circle,_rgba(147,51,234,0.18)_0%,_transparent_70%)] pointer-events-none" />
-
-      <div className="container mx-auto px-4 relative z-10">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '0px 0px 200px 0px' }}
-          transition={{ duration: 0.3 }}
-          className="mb-8 sm:mb-12 max-w-3xl space-y-3"
-        >
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-300 text-xs font-bold uppercase tracking-widest backdrop-blur-md shadow-[0_0_20px_rgba(59,130,246,0.2)]">
-            <Sparkles className="w-4 h-4 text-blue-400" />
-            <span>CINESPHERE EXPERIENCE</span>
-          </div>
-          <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-tight">
-            <span className="bg-gradient-to-r from-cyan-300 to-blue-400 bg-clip-text text-transparent">
-              Chạm tới vô cực
-            </span>{' '}
-            <span className="bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">
-              cùng vũ trụ đa chiều 8K
-            </span>
-          </h2>
+    <section id="technology" className={`${HOME_CONTAINER} py-12 sm:py-20`}>
+      <div
+        className="flex flex-wrap gap-9 rounded-[28px] border border-white/10 p-6 sm:p-14"
+        style={{
+          background: 'radial-gradient(60% 90% at 100% 0%, rgba(37,99,235,0.35), transparent 70%), #142250'
+        }}
+      >
+        <div className="flex min-w-0 flex-[1_1_320px] flex-col items-start">
+          <p className={`${HOME_EYEBROW} text-cyan-300`}>CINESPHERE EXPERIENCE</p>
+          <h2 className={HOME_TITLE}>Chạm tới vô cực cùng vũ trụ đa chiều 8K</h2>
           <p
-            className={`text-slate-300 text-sm sm:text-base leading-relaxed sm:line-clamp-none ${
+            className={`mt-4 text-[15px] leading-[1.7] text-[#A5B0C8] sm:line-clamp-none ${
               isIntroOpen ? '' : 'line-clamp-3'
             }`}
           >
             Chào mừng bạn đến với huyễn cảnh không gian, nơi những giới hạn về vật lý bị xóa nhòa để nhường chỗ cho
-            những trải nghiệm thị giác đỉnh cao. Không đơn thuần là một phòng chiếu phim, đây là "cánh cửa thần kỳ" đưa
-            bạn bước vào những chiều không gian mà thực tại chưa bao giờ chạm tới.
+            những trải nghiệm thị giác đỉnh cao. Không đơn thuần là một phòng chiếu phim, đây là &quot;cánh cửa thần
+            kỳ&quot; đưa bạn bước vào những chiều không gian mà thực tại chưa bao giờ chạm tới.
           </p>
           {!isIntroOpen && (
             <button
               type="button"
               onClick={() => setIsIntroOpen(true)}
-              className="sm:hidden min-h-[44px] text-sm font-semibold text-cyan-300 hover:text-cyan-200"
+              className="mt-1 min-h-[44px] text-[15px] font-semibold text-cyan-300 hover:text-cyan-200 sm:hidden"
             >
-              Xem thêm
+              Xem thêm →
             </button>
           )}
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '0px 0px 200px 0px' }}
-          transition={{ duration: 0.3 }}
-          className="max-w-6xl mx-auto mb-8 sm:mb-12"
-        >
-          <div className="flex flex-col md:flex-row items-start md:items-center gap-8">
-            <div className="w-full md:basis-5/12 lg:basis-5/12 xl:max-w-[480px]">
-              <div
-                ref={mainVideoContainerRef}
-                className="relative w-full aspect-[4/5] sm:aspect-[9/13] rounded-3xl overflow-hidden border border-white/10 bg-slate-900 shadow-2xl group cursor-pointer"
-                onClick={!hasMainVideoStarted ? toggleMainVideo : undefined}
-              >
-                <AnimatePresence>
-                  {!hasMainVideoStarted ? (
-                    <motion.div
-                      key="main-placeholder"
-                      initial={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="absolute inset-0 z-10"
-                    >
-                      <img
-                        src={mainVisual.thumbnail || '/placeholder-video.jpg'}
-                        alt="Cinesphere Technology Experience"
-                        width={480}
-                        height={693}
-                        className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                        loading="lazy"
-                      />
-                      <div className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/10 transition-colors">
-                        <div className="w-24 h-24 rounded-full bg-white/10 backdrop-blur-md flex items-center justify-center border-2 border-white/30 shadow-2xl group-hover:scale-110 transition-transform">
-                          <Play className="h-12 w-12 text-white ml-2" fill="white" />
-                        </div>
-                      </div>
-                    </motion.div>
-                  ) : (
-                    <motion.div
-                      key="main-video"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      className="absolute inset-0 z-0 bg-black flex items-center justify-center"
-                    >
-                      <AnimatePresence>
-                        {isVideoBuffering && (
-                          <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            className="absolute inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[2px]"
-                          >
-                            <div className="w-14 h-14 border-4 border-cyan-500/20 border-t-cyan-500 rounded-full animate-spin" />
-                          </motion.div>
-                        )}
-                      </AnimatePresence>
-                      {mainVisual.src ? (
-                        <video
-                          ref={mainVideoRef}
-                          src={mainVisual.src}
-                          className="w-full h-full object-cover"
-                          playsInline
-                          preload="auto"
-                          loop
-                          autoPlay
-                          onWaiting={() => setIsVideoBuffering(true)}
-                          onPlaying={() => setIsVideoBuffering(false)}
-                          onCanPlay={() => setIsVideoBuffering(false)}
-                          onLoadedData={() => setIsVideoBuffering(false)}
-                          onPlay={() => setIsMainVideoPlaying(true)}
-                          onPause={() => setIsMainVideoPlaying(false)}
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-slate-900/40 flex items-center justify-center">
-                          <p className="text-gray-500 font-medium italic">Sẽ sớm cập nhật</p>
-                        </div>
-                      )}
-                      <div
-                        className="absolute inset-0 z-10"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleMainVideo();
-                        }}
-                      >
-                        <button
-                          className="absolute inset-0 flex items-center justify-center"
-                          aria-label={isMainVideoPlaying ? 'Pause' : 'Play'}
-                        >
-                          {!isMainVideoPlaying && (
-                            <motion.div
-                              initial={{ opacity: 0, scale: 0.5 }}
-                              animate={{ opacity: 1, scale: 1 }}
-                              className="w-20 h-20 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center border border-white/20"
-                            >
-                              <Play className="h-10 w-10 text-white ml-1.5" fill="white" />
-                            </motion.div>
-                          )}
-                        </button>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-                {isMainVideoPlaying && !isVideoBuffering && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleMainVideo();
-                    }}
-                    className="absolute top-6 right-6 w-12 h-12 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center border border-white/30 hover:bg-black/80 z-20"
-                  >
-                    <Pause className="h-6 w-6 text-white" />
-                  </button>
-                )}
-              </div>
-            </div>
-            <div className="w-full md:basis-7/12 lg:basis-7/12 space-y-6">
-              <h3 className="text-2xl md:text-3xl font-bold text-white">Vì sao bạn không thể bỏ lỡ?</h3>
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-1 sm:gap-0 sm:space-y-4">
-                {[
-                  {
-                    icon: Monitor,
-                    title: 'Đắm chìm không giới hạn',
-                    text: 'Màn hình đa diện bao quanh tái tạo những khung cảnh vĩ đại, từ vũ trụ bao la đến những thành phố tương lai.'
-                  },
-                  {
-                    icon: Sparkles,
-                    title: 'Siêu định dạng 8K+',
-                    text: 'Thước phim CG siêu phân giải, chân thực đến khó tin, không cần đeo thiết bị hỗ trợ.'
-                  },
-                  {
-                    icon: Zap,
-                    title: 'Xuyên không trong chớp mắt',
-                    text: 'Chỉ một cái chạm, bối cảnh thay đổi tức thì, từ rừng nguyên sinh đến những thiên hà xa xôi.'
-                  },
-                  {
-                    icon: Camera,
-                    title: 'Thánh địa check-in nghệ thuật',
-                    text: 'Studio hoàn hảo để có những thước phim TikTok và bức ảnh nghệ thuật đậm phong cách riêng.'
-                  }
-                ].map(({ icon: Icon, title, text }) => (
-                  <li
-                    key={title}
-                    className="flex flex-col items-start gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-3 sm:flex-row sm:gap-3 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0"
-                  >
-                    <span className="shrink-0 w-11 h-11 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center">
-                      <Icon className="w-5 h-5 text-cyan-300" />
-                    </span>
-                    <div>
-                      <p className="text-white font-semibold text-sm sm:text-base leading-snug">{title}</p>
-                      <p className="hidden sm:block text-sm text-gray-300 leading-relaxed">{text}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '0px 0px 200px 0px' }}
-          transition={{ duration: 0.3 }}
-        >
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6 md:mb-11">
-            <h3 className="text-2xl md:text-3xl font-bold text-white">
+          {hasVideos && (
+            <a
+              href={`#${VIDEOS_ID}`}
+              className="mt-4 inline-flex min-h-[48px] items-center rounded-xl bg-[#E6ECF5] px-[22px] text-[15px] font-bold text-[#060A18] transition-colors hover:bg-white"
+            >
               Khám phá không gian Cinesphere
-            </h3>
-            {videoPreviewsMerged.length > 1 && (
-              <div className="hidden md:flex items-center justify-center gap-3">
-                <button
-                  onClick={scrollPrev}
-                  disabled={!canScrollPrev}
-                  className="rounded-full w-10 h-10 bg-black/60 backdrop-blur-md border border-white/20 flex items-center justify-center hover:bg-black/80 hover:border-cyan-400 disabled:opacity-50 transition-all"
-                >
-                  <ChevronLeft className="h-5 w-5 text-white" />
-                </button>
-                <button
-                  onClick={scrollNext}
-                  disabled={!canScrollNext}
-                  className="rounded-full w-10 h-10 bg-black/60 backdrop-blur-md border border-white/20 flex items-center justify-center hover:bg-black/80 hover:border-cyan-400 disabled:opacity-50 transition-all"
-                >
-                  <ChevronRight className="h-5 w-5 text-white" />
-                </button>
-              </div>
-            )}
-          </div>
+            </a>
+          )}
+        </div>
 
-          <div className="relative">
-            <div ref={emblaRef} className="overflow-hidden rounded-2xl">
-              <div className="flex gap-3 md:gap-4">
-                {videoPreviewsMerged.length === 0 ? (
-                  <div className="w-full min-w-[300px] py-16 flex flex-col items-center justify-center bg-white/5 rounded-2xl border border-dashed border-white/10">
-                    <p className="text-gray-500 italic">Thư viện video đang được cập nhật</p>
-                  </div>
-                ) : (
-                  videoPreviewsMerged.map((item, gi) => (
-                    <div
-                      key={`${item.title}-${gi}`}
-                      ref={(el) => {
-                        if (el) carouselItemRefs.current[gi] = el;
-                      }}
-                      className="flex-[0_0_auto] w-[180px] sm:w-[220px] md:w-[260px] lg:w-[300px]"
-                    >
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.95 }}
-                        whileInView={{ opacity: 1, scale: 1 }}
-                        viewport={{ once: true, margin: '0px 0px 200px 0px' }}
-                        transition={{ duration: 0.3 }}
-                        className="relative w-full aspect-[10/16] rounded-2xl overflow-hidden border border-white/10 bg-black/20 group cursor-pointer shadow-lg"
-                      >
-                        <AnimatePresence>
-                          {!playingArr[gi] ? (
-                            <motion.div
-                              key="thumbnail"
-                              initial={{ opacity: 1 }}
-                              exit={{ opacity: 0 }}
-                              className="absolute inset-0 z-10"
-                              onClick={() => togglePlay(gi)}
-                            >
-                              <img
-                                src={
-                                  item.thumbnail?.match(/\.(mp4|webm|mov|ogg)$/i) || item.thumbnail?.includes('/video/upload/')
-                                    ? getCloudinaryThumbnail(item.src || item.thumbnail, 360)
-                                    : item.thumbnail || getCloudinaryThumbnail(item.src, 360)
-                                }
-                                alt={item.title || `Video giới thiệu số ${gi + 1}`}
-                                className="w-full h-full object-cover opacity-70 group-hover:opacity-100 transition-all duration-500 group-hover:scale-105"
-                                loading="lazy"
-                              />
-                              <div className="absolute inset-0 flex items-center justify-center">
-                                <div className="w-14 h-14 rounded-full bg-white/10 backdrop-blur-md flex items-center justify-center border-2 border-white/30 shadow-2xl group-hover:scale-110 transition-all duration-300">
-                                  <Play className="h-7 w-7 text-white ml-1" fill="white" />
-                                </div>
-                              </div>
-                            </motion.div>
-                          ) : (
-                            <motion.div
-                              key="video"
-                              initial={{ opacity: 0 }}
-                              animate={{ opacity: 1 }}
-                              className="absolute inset-0 z-0 bg-black"
-                            >
-                              <video
-                                ref={(el) => {
-                                  if (el) videoRefs.current[gi] = el;
-                                }}
-                                src={item.src}
-                                className="w-full h-full object-cover"
-                                playsInline
-                                preload="metadata"
-                                loop
-                                autoPlay
-                                onPlay={() => {
-                                  const a = [...playingArr];
-                                  a[gi] = true;
-                                  setPlayingArr(a);
-                                }}
-                                onPause={() => {
-                                  const a = [...playingArr];
-                                  a[gi] = false;
-                                  setPlayingArr(a);
-                                }}
-                              />
-                              <div
-                                className="absolute inset-0 z-10"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  togglePlay(gi);
-                                }}
-                              />
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                        {(item.title || item.description) && (
-                          <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/90 via-black/40 to-transparent z-20 pointer-events-none transition-transform duration-300">
-                            {item.title && <h4 className="text-white font-semibold text-sm md:text-base line-clamp-1">{item.title}</h4>}
-                            {item.description && (
-                              <p className="text-gray-300 text-xs mt-1 line-clamp-2 hidden sm:block delay-100">{item.description}</p>
-                            )}
-                          </div>
-                        )}
-                      </motion.div>
-                    </div>
-                  ))
-                )}
-              </div>
+        <div className="min-w-0 flex-[1_1_420px]">
+          <h3 className="mb-3.5 text-lg font-bold text-white">Vì sao bạn không thể bỏ lỡ?</h3>
+          <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-2.5 sm:gap-3.5">
+            {REASONS.map((reason, reasonIndex) => (
+              <li
+                key={reason.title}
+                className="flex gap-3 rounded-[18px] border border-white/[0.07] bg-white/[0.04] px-3.5 py-3 sm:block sm:p-[18px]"
+              >
+                {/* Phones: the number on the left of a tight row; from sm: the number on top of a card. Same text */}
+                <p className="w-6 shrink-0 font-display text-sm font-bold leading-6 text-cyan-300 sm:w-auto sm:leading-normal">
+                  {String(reasonIndex + 1).padStart(2, '0')}
+                </p>
+                <div className="min-w-0">
+                  <p className="text-[15px] font-bold leading-6 text-white sm:mt-1.5 sm:text-base sm:leading-snug">
+                    {reason.title}
+                  </p>
+                  <p className="mt-0.5 text-[13px] leading-[1.55] text-slate-400 sm:mt-1.5 sm:leading-[1.6]">{reason.text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div id={VIDEOS_ID} className="min-w-0 flex-[1_1_100%] scroll-mt-24">
+          {hasVideos ? (
+            <div className={`grid gap-3 ${gridClass}`}>
+              {hasMain && (
+                <VideoTile
+                  playId={`${SECTION_ID}-main`}
+                  src={mainVideo.src}
+                  thumbnail={mainVideo.thumbnail}
+                  title={initialMainItem?.title || MAIN_VIDEO_TITLE}
+                  caption={initialMainItem?.title || ''}
+                  isMain
+                  className={mainClass}
+                />
+              )}
+              {listVideos.map((video, videoIndex) => (
+                <VideoTile
+                  key={`${video.src}-${videoIndex}`}
+                  playId={`${SECTION_ID}-carousel-${videoIndex}`}
+                  src={video.src}
+                  thumbnail={video.thumbnail}
+                  title={video.title}
+                  caption={video.caption}
+                  description={video.description}
+                  className="aspect-video"
+                />
+              ))}
             </div>
-          </div>
-        </motion.div>
+          ) : (
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/5 py-16">
+              <p className="italic text-slate-300">Thư viện video đang được cập nhật</p>
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

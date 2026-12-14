@@ -42,23 +42,25 @@ export function AuthAside({
   showBenefits?: boolean;
 }) {
   return (
-    <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#050915] p-8 md:flex">
-      <img src="/images/1.webp" alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-40" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#050915] via-[#0b1226]/75 to-cyan-900/30" />
-      <div className="absolute -left-16 -top-16 h-56 w-56 rounded-full bg-cyan-500/20 blur-3xl" />
+    // Navy family of the site: the deep band colour, the picture kept faint under a navy fade and one soft cyan glow at
+    // the top as a plain CSS gradient (no blur, light on weak phones)
+    <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-white/10 bg-cs-deep p-8 md:flex">
+      <img src="/images/1.webp" alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-25" />
+      <div className="absolute inset-0 bg-gradient-to-t from-cs-deep via-cs-deep/80 to-cs-navy/40" />
+      <div className="absolute inset-0 bg-[radial-gradient(70%_50%_at_0%_0%,rgba(34,211,238,0.14),transparent_70%)]" />
 
-      <img src="/logo.svg" alt="Cinesphere" className="relative h-10 w-auto self-start drop-shadow-[0_0_16px_rgba(59,130,246,0.5)]" />
+      <img src="/logo.svg" alt="Cinesphere" className="relative h-10 w-auto self-start" />
 
       <div className="relative space-y-5">
         <div className="space-y-2">
-          <h2 className="text-2xl font-bold leading-tight text-white">{asideTitle}</h2>
-          <p className="text-sm leading-relaxed text-gray-300">{asideText}</p>
+          <h2 className="font-display text-2xl font-bold leading-tight tracking-[-0.01em] text-white">{asideTitle}</h2>
+          <p className="text-sm leading-relaxed text-slate-300">{asideText}</p>
         </div>
         {showBenefits && (
           <ul className="space-y-3">
             {ACCOUNT_BENEFITS.map((benefit) => (
-              <li key={benefit.text} className="flex items-center gap-3 text-sm text-gray-200">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-cyan-300">
+              <li key={benefit.text} className="flex items-center gap-3 text-sm text-slate-200">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.08] text-cyan-300">
                   <benefit.icon className="h-4 w-4" />
                 </span>
                 {benefit.text}
@@ -89,7 +91,8 @@ export function AuthDialogShell({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          'gap-0 overflow-hidden border border-cyan-500/30 bg-[#0b1226] p-0 text-white shadow-[0_0_60px_rgba(59,130,246,0.25)] sm:max-w-[820px]',
+          // The dialog's own navy panel, border and shadow show; only the padding moves into the columns
+          'gap-0 overflow-hidden p-0 sm:max-w-[820px]',
           layerClass,
           AUTH_DIALOG_CLASS
         )}
@@ -97,17 +100,15 @@ export function AuthDialogShell({
         <div className="grid max-h-[inherit] overflow-y-auto md:grid-cols-[5fr_6fr]">
           <AuthAside asideTitle={asideTitle} asideText={asideText} showBenefits={showBenefits} />
 
-          <div className="relative bg-gradient-to-br from-[#0b1226] via-[#0e1b3d] to-[#080d1f] px-5 pb-6 pt-3 sm:px-8 sm:py-8">
+          <div className="relative px-5 pb-6 pt-3 sm:px-8 sm:py-8">
             {/* Grip of the bottom sheet on a phone */}
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20 sm:hidden" aria-hidden="true" />
 
             <div className="mb-5 flex flex-col items-center gap-3 md:items-start">
               <img src="/icon.svg" alt="" aria-hidden="true" className="h-12 w-12 md:hidden" />
               <div className="space-y-1 text-center md:text-left">
-                <DialogTitle className="bg-gradient-to-r from-cyan-300 via-blue-400 to-indigo-300 bg-clip-text text-xl font-bold text-transparent sm:text-2xl">
-                  {title}
-                </DialogTitle>
-                <DialogDescription className="text-sm text-gray-300">{description}</DialogDescription>
+                <DialogTitle className="text-xl sm:text-2xl">{title}</DialogTitle>
+                <DialogDescription>{description}</DialogDescription>
               </div>
             </div>
 

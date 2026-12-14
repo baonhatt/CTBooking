@@ -1,5 +1,2 @@
-import PageLoading from '@/components/PageLoading';
-
-export default function PostDetailLoading() {
-  return <PageLoading />;
-}
+// The same loading screen as the news list
+export { default } from '../loading';

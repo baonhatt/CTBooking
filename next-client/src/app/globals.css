@@ -58,23 +58,6 @@
 }
 
 @layer utilities {
-        .bg-gradient-dark {
-                background: linear-gradient(135deg, #0e1b3d 0%, #123066 50%, #1e5dd8 100%);
-        }
-
-        .neon-border {
-                border: 1px solid rgba(59, 130, 246, 0.35);
-                box-shadow:
-                        0 0 0 1px rgba(255, 255, 255, 0.04),
-                        0 10px 30px rgba(59, 130, 246, 0.18);
-        }
-
-        .glass-tile {
-                box-shadow: 0 10px 40px rgba(15, 23, 42, 0.45);
-                backdrop-filter: blur(10px);
-                will-change: transform, opacity;
-        }
-
         .scrollbar-hide {
                 scrollbar-width: none;
                 -ms-overflow-style: none;

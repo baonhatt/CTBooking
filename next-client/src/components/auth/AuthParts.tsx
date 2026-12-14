@@ -34,7 +34,8 @@ export function AuthSubmitButton({
       type={type}
       onClick={onClick}
       disabled={isLoading || disabled}
-      className="h-11 w-full rounded-lg bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 font-semibold text-white shadow-[0_8px_24px_rgba(37,99,235,0.35)] transition-all hover:from-cyan-400 hover:via-blue-500 hover:to-indigo-500 hover:shadow-[0_8px_30px_rgba(34,211,238,0.35)] active:scale-[0.99]"
+      // The default Button (the site's cyan → blue main action), 48 px like the fields above it
+      className="h-12 w-full text-[15px]"
     >
       {isLoading ? (
         <span className="flex items-center justify-center gap-2">
@@ -56,10 +57,11 @@ export function AuthAlert({ children, tone = 'error' }: { children: ReactNode; t
     <div
       role="alert"
       className={cn(
-        'rounded-lg border px-3 py-2 text-sm',
+        'rounded-xl border px-3.5 py-2.5 text-[13px] font-medium leading-relaxed',
+        // Error in the red of FIELD_ERROR (ui-kit); a warning in amber
         tone === 'error'
-          ? 'border-rose-500/30 bg-rose-500/10 text-rose-200'
-          : 'border-yellow-500/30 bg-yellow-500/10 text-yellow-200'
+          ? 'border-red-400/30 bg-red-500/10 text-red-300'
+          : 'border-amber-400/30 bg-amber-400/10 text-amber-200'
       )}
     >
       {children}
@@ -87,12 +89,12 @@ export function TurnstileBox({ containerRef, hasToken, loadFailed, skipped }: Tu
         <div ref={containerRef} />
       </div>
       {loadFailed ? (
-        <p role="alert" className="text-center text-xs text-yellow-300">
+        <p role="alert" className="text-center text-xs text-amber-300">
           Không tải được bước kiểm tra bảo mật. Vui lòng kiểm tra kết nối mạng, tắt trình chặn quảng cáo rồi tải lại trang.
         </p>
       ) : (
-        <p className="flex items-center justify-center gap-1.5 text-xs text-gray-400">
-          <ShieldCheck className={cn('h-3.5 w-3.5', hasToken ? 'text-emerald-400' : 'text-gray-500')} />
+        <p className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
+          <ShieldCheck className={cn('h-3.5 w-3.5', hasToken ? 'text-emerald-400' : 'text-slate-500')} />
           {hasToken ? 'Đã xác minh bảo mật' : 'Đang kiểm tra bảo mật... Nếu thấy ô xác minh ở trên, hãy bấm vào ô đó.'}
         </p>
       )}
@@ -117,7 +119,7 @@ export function PasswordChecklist({ password }: { password: string }) {
       {rules.map((rule) => (
         <li
           key={rule.label}
-          className={cn('flex items-center gap-1.5 text-xs transition-colors', rule.isMet ? 'text-emerald-400' : 'text-gray-400')}
+          className={cn('flex items-center gap-1.5 text-xs transition-colors', rule.isMet ? 'text-emerald-400' : 'text-slate-400')}
         >
           {rule.isMet ? <Check className="h-3.5 w-3.5" /> : <Circle className="h-3 w-3" />}
           {rule.label}
@@ -142,13 +144,13 @@ export function AuthStepper({ steps, current }: { steps: string[]; current: numb
               className={cn(
                 'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-colors',
                 isDone && 'bg-emerald-500 text-white',
-                isCurrent && 'bg-cyan-500 text-[#050915]',
-                !isDone && !isCurrent && 'bg-white/10 text-gray-400'
+                isCurrent && 'bg-cyan-400 text-cs-deep',
+                !isDone && !isCurrent && 'bg-white/10 text-slate-400'
               )}
             >
               {isDone ? <Check className="h-3.5 w-3.5" /> : index + 1}
             </span>
-            <span className={cn('text-xs font-medium', isCurrent ? 'text-white' : 'text-gray-400')}>{stepLabel}</span>
+            <span className={cn('text-xs font-medium', isCurrent ? 'text-white' : 'text-slate-400')}>{stepLabel}</span>
             {index < steps.length - 1 && (
               <span className={cn('h-px flex-1 transition-colors', isDone ? 'bg-emerald-500/60' : 'bg-white/15')} />
             )}

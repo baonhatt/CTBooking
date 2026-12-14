@@ -1,4 +1,4 @@
-import { Inter, Roboto_Mono } from 'next/font/google';
+import { Inter, Roboto_Mono, Space_Grotesk } from 'next/font/google';
 
 /*
  * The one font of the customer site (C24). next/font serves Inter under an internal name ("__Inter_…"), so the name
@@ -24,5 +24,16 @@ export const codeFont = Roboto_Mono({
   variable: '--font-code'
 });
 
-/** Both font variables, for the <html> element */
-export const fontVariables = `${inter.variable} ${codeFont.variable}`;
+/*
+ * Headings of the home page (section titles, prices): a wider geometric face over the Inter body text, through the
+ * `font-display` class (tailwind.config.ts). Has Vietnamese.
+ */
+export const displayFont = Space_Grotesk({
+  subsets: ['latin', 'vietnamese'],
+  weight: ['500', '700'],
+  display: 'swap',
+  variable: '--font-display'
+});
+
+/** All font variables, for the <html> element */
+export const fontVariables = `${inter.variable} ${codeFont.variable} ${displayFont.variable}`;

@@ -8,7 +8,8 @@ import PostsSearchClient from '@/app/bai-viet/PostsSearchClient';
 import PostsListClient, { POSTS_PAGE_SIZE } from '@/app/bai-viet/PostsListClient';
 
 import { siteConfig } from '@/config/site';
-import { PAGE_TOP } from '@/lib/page-layout';
+import { cn } from '@/lib/utils';
+import { HOME_CONTAINER, HOME_EYEBROW, PAGE_BOTTOM, PAGE_TITLE, PAGE_TOP } from '@/components/user/ui-kit';
 
 const SITE_URL = siteConfig.domain;
 
@@ -73,28 +74,24 @@ export default async function PostsPage() {
   };
 
   return (
-    <UserLayout className="bg-[#050915]">
-      <main className={`${PAGE_TOP} pb-12 md:pb-24 bg-[#050915] min-h-screen`}>
+    <UserLayout>
+      <div className={cn(PAGE_TOP, PAGE_BOTTOM)}>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(listSchema) }} />
-        <section className="container mt-6 mx-auto px-4 md:px-6 lg:px-8">
-          {/* Header + Search */}
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between border-b border-white/10 pb-6 mb-10">
+        <div className={HOME_CONTAINER}>
+          {/* Header + Search: the title on the left, the search on the right from lg (under the title before) */}
+          <header className="mb-8 flex flex-col gap-6 sm:mb-10 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <p className="text-[#7BB1FF] text-xs md:text-sm font-bold uppercase tracking-[0.15em] mb-2">
-                Biên tập Cinesphere
-              </p>
-              <h1 className="text-3xl md:text-4xl lg:text-5xl font-extrabold text-white tracking-tight">
-                Tin tức nổi bật
-              </h1>
+              <p className={cn(HOME_EYEBROW, 'text-cyan-300')}>Biên tập Cinesphere</p>
+              <h1 className={cn(PAGE_TITLE, 'mt-2.5')}>Tin tức nổi bật</h1>
             </div>
             {/* Search: tách "use client" riêng để giữ phần còn lại là Server */}
             <PostsSearchClient />
-          </div>
-        </section>
+          </header>
 
-        {/* The list: server-rendered first page, then the visitor's branch with "Xem thêm" */}
-        <PostsListClient initialPosts={posts} initialTotal={total} />
-      </main>
+          {/* The list: server-rendered first page, then the visitor's branch with "Xem thêm" */}
+          <PostsListClient initialPosts={posts} initialTotal={total} />
+        </div>
+      </div>
     </UserLayout>
   );
 }

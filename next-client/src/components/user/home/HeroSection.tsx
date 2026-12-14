@@ -1,43 +1,39 @@
 'use client';
 
-import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
-import { LazyMotion, domAnimation, m, AnimatePresence, useMotionValue, useSpring, useTransform } from 'framer-motion';
-import {
-  Play,
-  Sparkles,
-  Waves,
-  Clock,
-  Star,
-  Ticket,
-  Gamepad2,
-  ChevronLeft,
-  ChevronRight,
-  Image as ImageIcon,
-  MapPin,
-  Eye
-} from 'lucide-react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useMemo, useState, useEffect, useRef } from 'react';
+import { LazyMotion, domAnimation, m, AnimatePresence } from 'framer-motion';
+import { Play, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
-} from '@/components/ui/alert-dialog';
-import { Checkbox } from '@/components/ui/checkbox';
 import { useQuery } from '@tanstack/react-query';
 import { movieStore } from '@/store/movieStore';
 import { getMovieById, getActiveMoviesToday } from '@/lib/api/movies';
 import { getVRPackages } from '@/lib/api/vr-packages';
-import { optimizeCloudinaryUrl, optimizeCloudinaryVideoUrl, getCloudinaryThumbnail } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
+import { optimizeCloudinaryUrl, optimizeCloudinaryVideoUrl, getCloudinaryThumbnail, cn } from '@/lib/utils';
 import { useBranch } from '@/hooks/useBranch';
 import useImageAspect from '@/hooks/useImageAspect';
-import { setCookie } from '@/lib/cookies';
+import { HOME_BUTTON_FILM, HOME_CONTAINER } from '@/components/user/ui-kit';
+import { scrollToElementId } from '@/lib/scroll';
+
+// ==== HERO LOOK (design "Mẫu 1 – Vũ trụ tối") ====
+/** Section background: blue and purple glows on deep navy (plain CSS gradients, no blur) */
+const HERO_BACKGROUND =
+  'radial-gradient(60% 80% at 78% 30%, rgba(37,99,235,0.45), transparent 70%), ' +
+  'radial-gradient(40% 60% at 95% 85%, rgba(168,85,247,0.35), transparent 70%)';
+/** Room above the text: the fixed header (56 / 68 / 84 px) plus 36 / 56 / 64 px */
+const HERO_TOP = 'pt-[92px] sm:pt-[124px] lg:pt-[148px]';
+/** "Đặt vé ngay" and "Trải nghiệm VR" in the hero: taller than the shared buttons */
+const HERO_BUTTON_SIZE = 'h-[52px] flex-1 whitespace-nowrap rounded-[14px] px-4 text-base sm:flex-none sm:px-[26px]';
+/** "Trải nghiệm VR": purple tinted outline (local: the shared HOME_BUTTON_VR is a filled gradient) */
+const HERO_BUTTON_VR =
+  'inline-flex cursor-pointer items-center justify-center gap-2 border border-purple-300/45 bg-purple-500/[0.18] ' +
+  'font-semibold text-purple-50 transition-colors hover:bg-purple-500/30';
+
+const HERO_FEATURES = [
+  { title: 'Âm thanh đa tầng', desc: 'Định vị 360° bao quanh không gian' },
+  { title: 'Hiệu ứng vũ trụ', desc: 'Hào quang, photon, tinh vân huyền ảo' },
+  { title: 'Độ phân giải 8K', desc: 'Màn hình đa chiều siêu nét đỉnh cao' }
+];
 
 export default function HeroSection({
   initialMovies = [],
@@ -48,50 +44,16 @@ export default function HeroSection({
   heroMedia?: any;
   initialBranchId?: number;
 }) {
-  const pointerX = useMotionValue(0);
-  const pointerY = useMotionValue(0);
-  const springConfig = { damping: 20, stiffness: 50 };
-  const springX = useSpring(pointerX, springConfig);
-  const springY = useSpring(pointerY, springConfig);
-  const blobX = useTransform(springX, (val) => val * -0.5);
-  const blobY = useTransform(springY, (val) => val * -0.5);
-  const cardX = useTransform(springX, (val) => val * 0.08);
-  const cardY = useTransform(springY, (val) => val * 0.08);
-  const rectRef = useRef<DOMRect | null>(null);
-
-  const onMouseEnter = (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-    rectRef.current = e.currentTarget.getBoundingClientRect();
-  };
-
-  const lastMoveTime = useRef(0);
-  const THROTTLE_MS = 16;
-  const onMove = (e: React.MouseEvent<HTMLDivElement, MouseEvent>) => {
-    const now = Date.now();
-    if (now - lastMoveTime.current < THROTTLE_MS) return;
-    lastMoveTime.current = now;
-    if (!rectRef.current) {
-      rectRef.current = e.currentTarget.getBoundingClientRect();
-    }
-    const { clientX, clientY } = e;
-    const rect = rectRef.current;
-    const x = ((clientX - rect.left) / rect.width - 0.5) * 20;
-    const y = ((clientY - rect.top) / rect.height - 0.5) * 20;
-    pointerX.set(x);
-    pointerY.set(y);
-  };
-
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [selectedMovieId, setSelectedMovieId] = useState<number | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [storeUpdateTrigger, setStoreUpdateTrigger] = useState(0);
-  const [showBranchConfirmDialog, setShowBranchConfirmDialog] = useState(false);
   const SECTION_ID = 'hero-main';
-  const { selectedBranch, dontShowConfirm, toggleDontShowConfirm } = useBranch();
+  const { selectedBranch } = useBranch();
 
   // Prefetch booking page để tránh lag khi user bấm đặt vé
   useEffect(() => {
@@ -112,10 +74,14 @@ export default function HeroSection({
     () => optimizeCloudinaryVideoUrl(heroMedia?.url, isDesktopHero ? 720 : 480, 'auto:low'),
     [heroMedia, isDesktopHero]
   );
-  const heroVideoThumbnail = useMemo(
-    () => getCloudinaryThumbnail(heroMedia?.url, isDesktopHero ? 448 : 360),
-    [heroMedia, isDesktopHero]
-  );
+  // The thumbnail fills the right-hand panel (about 560 px wide on PC, up to 700 px on tablets). One width for every
+  // screen, so the picture is not fetched twice when the desktop check flips after the first render.
+  const heroVideoThumbnail = useMemo(() => getCloudinaryThumbnail(heroMedia?.url, 960), [heroMedia]);
+  // A video that is not on Cloudinary has no still picture: the panel then shows its gradient only
+  const [isThumbnailBroken, setIsThumbnailBroken] = useState(false);
+  useEffect(() => {
+    setIsThumbnailBroken(false);
+  }, [heroVideoThumbnail]);
 
   const isInitialBranch = !selectedBranch?.id || selectedBranch?.id === initialBranchId;
   const { data: movies = isInitialBranch ? initialMovies : [] } = useQuery({
@@ -154,6 +120,7 @@ export default function HeroSection({
   }, [selectedBranch]);
 
   const activeBanners = branchBanners;
+  const hasBanners = branchBanners.length > 0;
 
   // Ảnh nền hero: poster phim mới nhất (theo ngày phát hành, rồi theo id) của chi nhánh đang chọn.
   // Chỉ dùng khi chi nhánh chưa có banner.
@@ -212,8 +179,8 @@ export default function HeroSection({
   };
 
   const handleBannerClick = () => {
-    const bookingSection = document.getElementById('promotions') || document.getElementById('films');
-    bookingSection?.scrollIntoView({ behavior: 'smooth' });
+    // Below the fixed header, like the menu; the films when the branch has no packages
+    if (!scrollToElementId('promotions')) scrollToElementId('films');
   };
 
   const movieDetails = useMemo(() => {
@@ -252,364 +219,259 @@ export default function HeroSection({
     <LazyMotion features={domAnimation} strict>
       <section
         id="hero"
-        className="relative overflow-hidden bg-gradient-to-b from-[#030712] via-[#070b1e] to-[#050915] text-white"
-        onMouseMove={isDesktopHero ? onMove : undefined}
+        className="relative overflow-hidden bg-[#0B1430] text-white"
+        style={{ backgroundImage: HERO_BACKGROUND }}
       >
-        {/* Cyber Ambient Background Glows - Ultra-fast CSS Radial Gradients (0% GPU blur overhead) */}
-        <div className="absolute -left-32 -top-10 w-[650px] h-[650px] rounded-full bg-[radial-gradient(circle,_rgba(6,182,212,0.22)_0%,_transparent_70%)] pointer-events-none" />
-        <m.div
-          className="absolute -right-32 top-20 w-[600px] h-[600px] rounded-full bg-[radial-gradient(circle,_rgba(217,70,239,0.2)_0%,_transparent_70%)] pointer-events-none"
-          style={{ x: blobX, y: blobY, translateZ: 0 }}
-        />
-
-        {/* Nền ảnh phim mới nhất: ảnh tĩnh, không blur, phủ gradient tối để chữ vẫn dễ đọc */}
+        {/* Nền ảnh phim mới nhất (chỉ khi chi nhánh chưa có banner): ảnh tĩnh, mờ, dưới lớp gradient tối để chữ dễ đọc */}
         {branchBanners.length === 0 && latestMovieCover && (
-          <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+          <div className="pointer-events-none absolute inset-0" aria-hidden="true">
             <img
               src={optimizeCloudinaryUrl(latestMovieCover, isDesktopHero ? 1280 : 640, 'auto:low') || latestMovieCover}
               alt=""
-              className="w-full h-full object-cover object-[center_30%] opacity-70"
+              className="h-full w-full object-cover object-[center_30%] opacity-50"
               loading="eager"
               decoding="async"
             />
-            <div className="absolute inset-0 bg-gradient-to-b from-[#050915]/50 via-[#050915]/45 to-[#050915]" />
-            <div className="absolute inset-0 bg-gradient-to-r from-[#050915]/80 via-[#050915]/25 to-transparent hidden lg:block" />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#0B1430]/50 via-[#0B1430]/40 to-[#0B1430]" />
+            <div className="absolute inset-0 hidden bg-gradient-to-r from-[#0B1430]/90 via-[#0B1430]/35 to-transparent lg:block" />
+            {/* The glows again, above the picture, so the section keeps its colour */}
+            <div className="absolute inset-0" style={{ backgroundImage: HERO_BACKGROUND, opacity: 0.45 }} />
           </div>
         )}
 
-        {/* ================= TOP SECTION: WIDESCREEN BANNER CAROUSEL (Chỉ hiện khi chi nhánh có banner) ================= */}
-        {branchBanners.length > 0 && (
-          <div className="container mx-auto px-4 sm:px-6 pt-24 sm:pt-28 pb-4">
-            <div
-              className="relative w-full rounded-2xl sm:rounded-3xl overflow-hidden border border-white/20 bg-slate-950 shadow-[0_15px_50px_rgba(0,0,0,0.8)] group cursor-pointer [aspect-ratio:var(--banner-ratio-phone)] sm:min-h-[240px] sm:[aspect-ratio:var(--banner-ratio-wide)]"
-              style={
-                // From 640px the banner is cropped 10% in height for a wider strip. On phones it is small and its text
-                // sits near the edges, so it is shown whole, at its own shape. CSS picks the ratio, so the server and
-                // the first paint already use the right one (no jump after loading).
-                {
-                  '--banner-ratio-phone': `${activeBannerAspect ? 1 / activeBannerAspect : 16 / 9}`,
-                  '--banner-ratio-wide': `${activeBannerAspect ? 1 / activeBannerAspect / 0.9 : 16 / (9 * 0.9)}`
-                } as React.CSSProperties
-              }
-              onClick={handleBannerClick}
-              onMouseEnter={() => setIsCarouselHovered(true)}
-              onMouseLeave={() => setIsCarouselHovered(false)}
-            >
-              {/* Active Slide Banner Image with Smooth Animation */}
-              <AnimatePresence initial={false} custom={slideDirection} mode="popLayout">
-                <m.div
-                  key={currentBannerIndex}
-                  custom={slideDirection}
-                  variants={slideVariants}
-                  initial="enter"
-                  animate="center"
-                  exit="exit"
-                  drag="x"
-                  dragConstraints={{ left: 0, right: 0 }}
-                  dragElastic={1}
-                  onDragEnd={(e, { offset, velocity }) => {
-                    const swipe = Math.abs(offset.x) * velocity.x;
-                    if (swipe < -10000) {
-                      handleNextBanner();
-                    } else if (swipe > 10000) {
-                      handlePrevBanner();
-                    }
-                  }}
-                  className="absolute inset-0 w-full h-full flex items-center justify-center bg-slate-950"
-                >
-                  {/* Main Banner Image: Spans 100% full width from edge to edge */}
-                  <img
-                    src={
-                      optimizeCloudinaryUrl(
-                        activeBanners[currentBannerIndex],
-                        isDesktopHero ? 1600 : 768,
-                        'auto:good'
-                      ) || activeBanners[currentBannerIndex]
-                    }
-                    alt={`Cinesphere Banner ${currentBannerIndex + 1}`}
-                    className="w-full min-w-full h-full object-cover object-center transition-transform duration-700 group-hover:scale-[1.03]"
-                    loading="eager"
-                    fetchPriority="high"
-                  />
-                  {/* Subtle dark gradient overlay at top & bottom edges of banner for badge legibility */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent sm:from-black/80 sm:to-black/40 pointer-events-none z-10" />
-                </m.div>
-              </AnimatePresence>
-
-              {/* Top Badges Overlay */}
-              <div className="absolute top-3.5 sm:top-5 left-4 sm:left-6 right-4 sm:right-6 hidden sm:flex items-center justify-between z-20 pointer-events-none">
-                <div className="flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 shadow-md">
-                  <MapPin className="w-3.5 h-3.5 text-cyan-400 animate-bounce" />
-                  <span className="text-xs sm:text-sm font-bold text-white tracking-wide">
-                    {selectedBranch?.name || 'Cinesphere'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 px-3 sm:px-4 py-1.5 rounded-full bg-cyan-950/85 backdrop-blur-md border border-cyan-500/50 shadow-md">
-                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_10px_rgba(34,211,238,0.9)]" />
-                  <span className="text-xs sm:text-xs font-black uppercase tracking-wider text-cyan-300">
-                    ✨ ƯU ĐÃI CHI NHÁNH
-                  </span>
-                </div>
-              </div>
-
-              {/* Side Navigation Arrows (2 Bên Cạnh Banner) */}
-              {activeBanners.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={handlePrevBanner}
-                    aria-label="Banner trước"
-                    className="hidden sm:flex absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 z-30 p-2.5 sm:p-3.5 rounded-full bg-black/50 hover:bg-black/90 backdrop-blur-md border border-white/20 hover:border-cyan-400 text-white transition-all duration-300 hover:scale-110 active:scale-95 shadow-2xl items-center justify-center cursor-pointer group"
-                  >
-                    <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6 group-hover:-translate-x-0.5 transition-transform" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleNextBanner}
-                    aria-label="Banner tiếp theo"
-                    className="hidden sm:flex absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 z-30 p-2.5 sm:p-3.5 rounded-full bg-black/50 hover:bg-black/90 backdrop-blur-md border border-white/20 hover:border-cyan-400 text-white transition-all duration-300 hover:scale-110 active:scale-95 shadow-2xl items-center justify-center cursor-pointer group"
-                  >
-                    <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6 group-hover:translate-x-0.5 transition-transform" />
-                  </button>
-                </>
-              )}
-
-              {/* Bottom Slide Indicator Overlay */}
-              {activeBanners.length > 1 && (
-                <div className="absolute bottom-3 sm:bottom-4 right-4 sm:right-6 z-20 pointer-events-auto">
-                  <div className="flex items-center gap-1.5 bg-black/70 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/20 shadow-lg">
-                    {activeBanners.map((_, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSlideDirection(idx > currentBannerIndex ? 1 : -1);
-                          setCurrentBannerIndex(idx);
-                        }}
-                        aria-label={`Chuyển đến banner ${idx + 1}`}
-                        className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
-                          idx === currentBannerIndex
-                            ? 'w-5 bg-gradient-to-r from-cyan-400 to-blue-500 shadow-[0_0_8px_rgba(6,182,212,0.8)]'
-                            : 'w-1.5 bg-white/30 hover:bg-white/60'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ================= BOTTOM SECTION: HERO SECTION CONTENT (TYPOGRAPHY, CTA & FEATURES) ================= */}
+        {/* ==== HERO CONTENT: text and video, then the three features ==== */}
         <div
-          className={`container mx-auto px-4 sm:px-6 py-6 sm:py-12 pb-8 sm:pb-18 relative z-10 ${
-            branchBanners.length === 0 ? 'pt-24 sm:pt-32' : ''
-          }`}
+          className={cn(
+            HOME_CONTAINER,
+            'relative z-10 pb-8 sm:pb-14',
+            HERO_TOP
+          )}
         >
-          <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-            {/* Left Column: Brand, Slogan, Description & CTA Action Buttons */}
-            <m.div
-              initial={false}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.8, ease: 'easeOut' }}
-              className="lg:col-span-7 space-y-4 sm:space-y-6"
-            >
-              <div className="space-y-3">
-                <m.h1
-                  initial={false}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.2 }}
-                  className="text-4xl sm:text-6xl lg:text-7xl font-black leading-none tracking-tight flex flex-col gap-1.5"
-                >
-                  <span className="bg-gradient-to-r from-cyan-300 via-blue-400 to-fuchsia-400 bg-clip-text text-transparent drop-shadow-[0_10px_40px_rgba(56,189,248,0.5)] py-1">
-                    CINESPHERE
-                  </span>
-                  <span className="text-white text-xl sm:text-3xl lg:text-4xl font-bold tracking-tight">
-                    Huyễn cảnh không gian
-                  </span>
-                </m.h1>
+          <div
+            className={cn(
+              'grid items-center gap-8 lg:gap-10',
+              (hasBanners || heroMedia?.url) && 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]'
+            )}
+          >
+            {/* Left: brand, title, lead, actions */}
+            <div className="flex max-w-[620px] flex-col gap-5">
+              <p className="font-display text-sm font-bold tracking-[0.3em] text-sky-300">CINESPHERE</p>
+              <h1 className="font-display text-[46px] font-bold leading-none tracking-[-0.03em] text-white sm:text-[64px] lg:text-[76px]">
+                Huyễn cảnh không gian
+              </h1>
+              <p className="text-base leading-[1.65] text-[#B4C0D4] sm:text-lg">
+                Từ một không gian nhỏ, mở ra cả thế giới vô biên. Mỗi suất chiếu là một hành trình nhập vai với độ phân
+                giải 8K và âm thanh đa tầng bao quanh.
+              </p>
 
-                <m.p
-                  initial={false}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.3 }}
-                  className="text-sm sm:text-lg text-gray-200 leading-relaxed max-w-2xl font-normal"
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  className={cn(HOME_BUTTON_FILM, HERO_BUTTON_SIZE)}
+                  onClick={() => scrollToElementId('promotions')}
                 >
-                  Từ một không gian nhỏ, mở ra cả thế giới vô biên. Mỗi suất chiếu là một hành trình nhập vai với độ phân
-                  giải 8K và âm thanh đa tầng bao quanh.
-                </m.p>
-              </div>
+                  Đặt vé ngay
+                </button>
 
-              {/* Action Buttons: two main choices, the rest as quiet links */}
-              <m.div
-                initial={false}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4 }}
-                className="space-y-1 pt-1"
-              >
-                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3 sm:gap-4">
-                  <Button
-                    className="w-full sm:w-auto group rounded-xl px-2 sm:px-8 h-12 sm:h-14 text-sm sm:text-base font-bold bg-gradient-to-r from-cyan-500 via-blue-600 to-fuchsia-500 hover:from-fuchsia-500 hover:via-cyan-400 hover:to-blue-600 text-white shadow-[0_0_20px_rgba(6,182,212,0.3)] sm:shadow-[0_0_30px_rgba(6,182,212,0.4)] transition-all duration-300 hover:shadow-[0_0_40px_rgba(236,72,153,0.6)] hover:scale-[1.02] active:scale-95 cursor-pointer flex justify-center items-center"
-                    onClick={() => {
-                      const bookingSection = document.getElementById('promotions');
-                      bookingSection?.scrollIntoView({ behavior: 'smooth' });
-                    }}
+                {hasVRPackages && (
+                  <button
+                    type="button"
+                    className={cn(HERO_BUTTON_VR, HERO_BUTTON_SIZE)}
+                    onClick={() => scrollToElementId('vr')}
                   >
-                    <span className="flex items-center gap-2 whitespace-nowrap">
-                      <Ticket className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
-                      Đặt vé ngay
-                    </span>
-                  </Button>
+                    Trải nghiệm VR
+                  </button>
+                )}
 
-                  {hasVRPackages && (
-                    <Button
-                      className="w-full sm:w-auto group rounded-xl px-2 sm:px-8 h-12 sm:h-14 text-sm sm:text-base font-bold bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-pink-600 hover:via-purple-600 hover:to-fuchsia-600 text-white shadow-[0_0_20px_rgba(168,85,247,0.3)] sm:shadow-[0_0_30px_rgba(168,85,247,0.4)] transition-all duration-300 hover:scale-[1.02] active:scale-95 cursor-pointer flex justify-center items-center"
-                      onClick={() => {
-                        const vrSection = document.getElementById('vr');
-                        vrSection?.scrollIntoView({ behavior: 'smooth' });
-                      }}
-                    >
-                      <span className="flex items-center gap-2 whitespace-nowrap">
-                        <Gamepad2 className="h-4 w-4 sm:h-5 sm:w-5 shrink-0" />
-                        Trải nghiệm VR
-                      </span>
-                    </Button>
-                  )}
+                {/* "Xem video 8K" only where the video picture on the right is not shown: on phones (the picture is left
+                    out there) and when the branch's banners take the right side. Next to the picture it would open the
+                    same video twice. On phones it takes its own line, so the two buttons above keep one line each */}
+                {heroMedia?.url && (
+                  <button
+                    type="button"
+                    className={cn(
+                      'inline-flex h-[52px] basis-full cursor-pointer items-center gap-2.5 text-[15px] font-semibold text-slate-100 transition-colors hover:text-white sm:basis-auto',
+                      !hasBanners && 'sm:hidden'
+                    )}
+                    onClick={() => setIsVideoModalOpen(true)}
+                  >
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/30">
+                      <Play className="ml-0.5 h-3 w-3 fill-white text-white" aria-hidden="true" />
+                    </span>
+                    Xem video 8K
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Right: the branch's banners when it has some (its offers come first; the video stays one click away
+                through "Xem video 8K"), otherwise the hero video as a still picture that plays in the dialog on click
+                (never autoplays). On phones the video picture is left out: "Xem video 8K" just above opens the same
+                video, and the films come a screen sooner */}
+            {hasBanners && (
+              <div
+                className="group relative max-h-[460px] w-full cursor-pointer overflow-hidden rounded-[24px] border border-sky-300/20 bg-slate-950 shadow-[0_24px_60px_rgba(0,0,0,0.45)] [aspect-ratio:var(--banner-ratio)]"
+                style={
+                  // The banner is shown whole, at its own shape (its text often sits near the edges); a very tall
+                  // one stops at 460 px. CSS gets the ratio, so the first paint already has the right height.
+                  { '--banner-ratio': `${activeBannerAspect ? 1 / activeBannerAspect : 16 / 9}` } as React.CSSProperties
+                }
+                onClick={handleBannerClick}
+                onMouseEnter={() => setIsCarouselHovered(true)}
+                onMouseLeave={() => setIsCarouselHovered(false)}
+              >
+                {/* Active slide, swipeable */}
+                <AnimatePresence initial={false} custom={slideDirection} mode="popLayout">
+                  <m.div
+                    key={currentBannerIndex}
+                    custom={slideDirection}
+                    variants={slideVariants}
+                    initial="enter"
+                    animate="center"
+                    exit="exit"
+                    drag="x"
+                    dragConstraints={{ left: 0, right: 0 }}
+                    dragElastic={1}
+                    onDragEnd={(e, { offset, velocity }) => {
+                      const swipe = Math.abs(offset.x) * velocity.x;
+                      if (swipe < -10000) {
+                        handleNextBanner();
+                      } else if (swipe > 10000) {
+                        handlePrevBanner();
+                      }
+                    }}
+                    className="absolute inset-0 flex h-full w-full items-center justify-center bg-slate-950"
+                  >
+                    <img
+                      src={
+                        optimizeCloudinaryUrl(
+                          activeBanners[currentBannerIndex],
+                          isDesktopHero ? 1600 : 768,
+                          'auto:good'
+                        ) || activeBanners[currentBannerIndex]
+                      }
+                      alt={`Cinesphere Banner ${currentBannerIndex + 1}`}
+                      className="h-full w-full min-w-full object-cover object-center"
+                      loading="eager"
+                      fetchPriority="high"
+                    />
+                    {/* Dark edges so the badges stay readable */}
+                    <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-black/35 via-transparent to-transparent sm:from-black/70 sm:to-black/35" />
+                  </m.div>
+                </AnimatePresence>
+
+                {/* One badge: the banner shows the branch's offers. The branch name is already in the header. */}
+                <div className="pointer-events-none absolute left-4 top-3.5 z-20 hidden items-center gap-2 whitespace-nowrap rounded-full border border-sky-300/40 bg-[#06263a]/90 px-3 py-1.5 sm:left-5 sm:top-4 sm:flex">
+                  <span className="h-2 w-2 rounded-full bg-sky-300" />
+                  <span className="text-xs font-black uppercase tracking-wider text-sky-200">✨ ƯU ĐÃI CHI NHÁNH</span>
                 </div>
 
-                {/* One secondary link only: the schedule is already in the header menu. The video stays, it is the only
-                    way to open the hero video. */}
-                <div className="flex flex-wrap items-center gap-x-6">
-                  {heroMedia?.url && (
+                {/* Side arrows */}
+                {activeBanners.length > 1 && (
+                  <>
                     <button
                       type="button"
-                      className="inline-flex items-center gap-2 min-h-[44px] text-sm font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer"
-                      onClick={() => setIsVideoModalOpen(true)}
+                      onClick={handlePrevBanner}
+                      aria-label="Banner trước"
+                      className="absolute left-3 top-1/2 z-30 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-black/60 text-white transition-colors hover:border-sky-300 hover:bg-black/85 sm:left-5 sm:flex sm:h-12 sm:w-12"
                     >
-                      <Play className="h-4 w-4 text-cyan-400 shrink-0" />
-                      Xem video 8K
+                      <ChevronLeft className="h-5 w-5 sm:h-6 sm:w-6" />
                     </button>
-                  )}
-                </div>
-              </m.div>
-            </m.div>
 
-            {/* Right Column: 3 Sci-Fi Feature Glass Tiles */}
-            <m.div
-              initial={false}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.8, delay: 0.2, ease: 'easeOut' }}
-              className="lg:col-span-5 hidden sm:grid sm:grid-cols-3 lg:grid-cols-1 gap-4"
-            >
-              {[
-                {
-                  icon: Waves,
-                  title: 'Âm thanh đa tầng',
-                  desc: 'Định vị 360° bao quanh không gian',
-                  color: 'from-cyan-400 to-blue-500'
-                },
-                {
-                  icon: Sparkles,
-                  title: 'Hiệu ứng vũ trụ',
-                  desc: 'Hào quang, photon, tinh vân huyền ảo',
-                  color: 'from-fuchsia-500 to-purple-600'
-                },
-                {
-                  icon: Play,
-                  title: 'Độ phân giải 8K',
-                  desc: 'Màn hình đa chiều siêu nét đỉnh cao',
-                  color: 'from-blue-400 to-cyan-500'
-                }
-              ].map(({ icon: Icon, title, desc, color }, idx) => (
-                <m.div
-                  key={title}
-                  initial={false}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.3 + idx * 0.1, duration: 0.45 }}
-                  whileHover={{ scale: 1.03, x: 4 }}
-                  className="rounded-2xl p-4 sm:p-5 border border-white/[0.24] bg-[#1a2744] hover:border-cyan-400/50 hover:bg-[#223156] transition-all duration-300 cursor-default shadow-lg flex items-center gap-4"
-                  style={{ x: cardX, y: cardY, translateZ: 0 }}
-                >
-                  <div
-                    className={`w-12 h-12 rounded-xl bg-gradient-to-br ${color} flex items-center justify-center shadow-md shrink-0`}
-                  >
-                    <Icon className="h-6 w-6 text-white" />
+                    <button
+                      type="button"
+                      onClick={handleNextBanner}
+                      aria-label="Banner tiếp theo"
+                      className="absolute right-3 top-1/2 z-30 hidden h-11 w-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-black/60 text-white transition-colors hover:border-sky-300 hover:bg-black/85 sm:right-5 sm:flex sm:h-12 sm:w-12"
+                    >
+                      <ChevronRight className="h-5 w-5 sm:h-6 sm:w-6" />
+                    </button>
+                  </>
+                )}
+
+                {/* Slide dots */}
+                {activeBanners.length > 1 && (
+                  <div className="pointer-events-auto absolute bottom-3 right-4 z-20 sm:bottom-4 sm:right-6">
+                    <div className="flex items-center gap-1.5 rounded-full border border-white/20 bg-black/70 px-3 py-1.5">
+                      {activeBanners.map((_, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSlideDirection(idx > currentBannerIndex ? 1 : -1);
+                            setCurrentBannerIndex(idx);
+                          }}
+                          aria-label={`Chuyển đến banner ${idx + 1}`}
+                          className={`h-1.5 cursor-pointer rounded-full transition-[width,background-color] duration-300 ${
+                            idx === currentBannerIndex
+                              ? 'w-5 bg-gradient-to-r from-cyan-400 to-blue-500'
+                              : 'w-1.5 bg-white/30 hover:bg-white/60'
+                          }`}
+                        />
+                      ))}
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-bold text-white text-base mb-0.5">{title}</p>
-                    <p className="text-xs sm:text-sm text-gray-300 font-normal">{desc}</p>
-                  </div>
-                </m.div>
-              ))}
-            </m.div>
+                )}
+              </div>
+            )}
+            {!hasBanners && heroMedia?.url && (
+              <button
+                type="button"
+                aria-label="Xem video 8K"
+                onClick={() => setIsVideoModalOpen(true)}
+                className="group relative hidden aspect-video w-full cursor-pointer items-center sm:flex justify-center overflow-hidden rounded-[24px] border border-sky-300/20 bg-[radial-gradient(circle_at_35%_35%,#38BDF8_0%,#1D4ED8_30%,#0B1030_70%)] shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
+              >
+                {heroVideoThumbnail && !isThumbnailBroken && (
+                  <img
+                    src={heroVideoThumbnail}
+                    alt=""
+                    className="absolute inset-0 h-full w-full object-cover"
+                    decoding="async"
+                    onError={() => setIsThumbnailBroken(true)}
+                  />
+                )}
+                <span className="absolute inset-0 bg-black/20 transition-colors group-hover:bg-black/10" />
+                <span className="absolute left-3.5 top-3 rounded-md bg-black/55 px-2 py-1 text-[11px] font-bold tracking-[0.12em] text-white">
+                  VIDEO
+                </span>
+                <span className="relative inline-flex h-[72px] w-[72px] items-center justify-center rounded-full border border-white/35 bg-white/[0.12] transition-colors group-hover:bg-white/20">
+                  <Play className="ml-1 h-6 w-6 fill-white text-white" aria-hidden="true" />
+                </span>
+              </button>
+            )}
+          </div>
+
+          {/* The three features: one strip of joined cells, the 1 px gaps draw the lines. All their text stays on
+              phones too, in tighter cells, so the films come sooner */}
+          <div className="mt-6 grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-px overflow-hidden rounded-[20px] border border-white/[0.08] bg-white/[0.08] sm:mt-14 lg:mt-16">
+            {HERO_FEATURES.map(({ title, desc }) => (
+              <div key={title} className="bg-[#111C40]/90 px-4 py-3 sm:px-[22px] sm:py-5">
+                <p className="text-[15px] font-bold text-white sm:text-base">{title}</p>
+                <p className="mt-0.5 text-[13px] text-slate-400 sm:mt-1 sm:text-sm">{desc}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Video Preview Dialog */}
+      {/* Video Preview Dialog: the shared navy dialog, the video in a black 16:9 box under the title; the title keeps
+          room on the right for the close button. A darker backdrop (black/90) than other dialogs, like a cinema */}
       {heroMedia?.url && (
         <Dialog open={isVideoModalOpen} onOpenChange={setIsVideoModalOpen}>
-          <DialogContent className="max-w-4xl bg-slate-950/95 border-white/10 text-white p-2 sm:p-4 rounded-2xl overflow-hidden">
-            <DialogHeader className="p-2 pb-0">
-              <DialogTitle className="text-lg font-bold text-white flex items-center gap-2">
-                <Play className="w-4 h-4 text-cyan-400" /> Video giới thiệu Cinesphere 8K
+          <DialogContent overlayClassName="bg-black/90" className="w-[calc(100%-1.5rem)] max-w-4xl gap-0 p-4 sm:p-6">
+            <DialogHeader className="pr-12 text-left">
+              <DialogTitle className="flex items-center gap-2 text-lg sm:text-xl">
+                <Play className="h-4 w-4 shrink-0 fill-cyan-300 text-cyan-300" aria-hidden="true" /> Video giới thiệu Cinesphere 8K
               </DialogTitle>
-              <DialogDescription className="text-xs text-slate-400">
-                Không gian điện ảnh siêu thực & thế giới thực tế ảo nhập vai
-              </DialogDescription>
+              <DialogDescription>Không gian điện ảnh siêu thực & thế giới thực tế ảo nhập vai</DialogDescription>
             </DialogHeader>
-            <div className="aspect-video w-full rounded-xl overflow-hidden bg-black mt-3 border border-white/10">
-              <video src={heroVideoSrc} controls autoPlay className="w-full h-full object-contain" />
+            <div className="mt-4 aspect-video w-full overflow-hidden rounded-xl border border-white/10 bg-black">
+              <video src={heroVideoSrc} controls autoPlay className="h-full w-full object-contain" />
             </div>
           </DialogContent>
         </Dialog>
       )}
-
-      {/* Branch confirmation dialog */}
-      <AlertDialog open={showBranchConfirmDialog} onOpenChange={setShowBranchConfirmDialog}>
-        <AlertDialogContent className="bg-[#0f172a] border-white/10 text-white">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-xl font-bold text-white">Xác nhận chi nhánh</AlertDialogTitle>
-            <AlertDialogDescription className="text-gray-300">
-              Bạn đang đặt vé tại chi nhánh <span className="font-bold text-blue-400">{selectedBranch?.name}</span>.
-              <br />
-              <br />
-              Nếu muốn đổi chi nhánh, hãy chọn lại chi nhánh ở đầu trang trước khi đặt vé.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="flex-col items-stretch gap-2">
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="dont-show-branch-confirm-hero"
-                checked={dontShowConfirm}
-                onCheckedChange={(checked) => toggleDontShowConfirm(checked as boolean)}
-              />
-              <label htmlFor="dont-show-branch-confirm-hero" className="text-sm text-gray-300 cursor-pointer">
-                Không nhắc lại lần sau
-              </label>
-            </div>
-            <div className="flex gap-2 mt-2">
-              <AlertDialogCancel className="bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white flex-1">
-                Hủy bỏ
-              </AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  setShowBranchConfirmDialog(false);
-                  const params = new URLSearchParams(searchParams.toString());
-                  router.push(`/booking${params.toString() ? `?${params.toString()}` : ''}`);
-                }}
-                className="bg-blue-600 hover:bg-blue-700 text-white flex-1"
-              >
-                Tiếp tục
-              </AlertDialogAction>
-            </div>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </LazyMotion>
   );
 }

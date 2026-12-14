@@ -2,12 +2,8 @@
 
 import { useMemo, useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
-import { optimizeCloudinaryUrl } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Badge } from '@/components/ui/badge';
+import { cn, optimizeCloudinaryUrl } from '@/lib/utils';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import {
   Gamepad2,
   Clock,
@@ -17,11 +13,38 @@ import {
   Sparkles,
   ShieldAlert,
   Award,
-  ChevronRight,
   Plus,
   Minus,
   CheckCircle2
 } from 'lucide-react';
+import {
+  HOME_BUTTON_QUIET,
+  HOME_BUTTON_VR,
+  HOME_CARD_FLAT,
+  HOME_CONTAINER,
+  HOME_EYEBROW,
+  HOME_LEAD,
+  HOME_PRICE,
+  HOME_SECTION_Y,
+  HOME_TITLE,
+  displayName
+} from '@/components/user/ui-kit';
+
+/**
+ * "Đặt vé ngay" on a VR card: a purple outline that fills on hover. Seven filled pink buttons in one band were too loud;
+ * the outline keeps the colour of VR while the price stays the first thing the eye meets.
+ */
+const VR_BOOK_BUTTON =
+  'inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-purple-400/60 bg-purple-500/10 font-bold text-purple-100 transition-colors hover:border-transparent hover:bg-gradient-to-r hover:from-purple-500 hover:to-pink-500 hover:text-white';
+// ==== PACKAGE POPUP LOOK ====
+/** The genre above the package name: one purple chip */
+const VR_GENRE_CHIP =
+  'inline-flex max-w-full rounded-full bg-purple-500/15 px-3 py-1 text-xs font-bold uppercase tracking-[0.08em] text-purple-200 ring-1 ring-inset ring-purple-400/30';
+/** A small heading inside the popup ("Mô tả trải nghiệm", "Quyền lợi đi kèm") */
+const VR_POPUP_HEADING = 'flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] text-purple-300';
+/** - and + of the number of plays: 44 px to tap */
+const VR_QTY_BUTTON =
+  'flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] text-white transition-colors hover:bg-white/[0.1] disabled:cursor-not-allowed disabled:opacity-35';
 import { useBranch } from '@/hooks/useBranch';
 import { useQuery } from '@tanstack/react-query';
 import { getVRPackages } from '@/lib/api/vr-packages';
@@ -54,6 +77,42 @@ function playersLabel(pkg: any): string {
   if (fewest > 0) return fewest === most ? `${fewest} người` : `${fewest}-${most} người`;
   const fromName = String(pkg.name || '').match(/(\d+)\s*NGƯỜI/i);
   return fromName ? `${fromName[1]} người` : '';
+}
+
+/** Length, players and equipment of a package in the popup; `stacked`: one under another (PC, under the picture) */
+function VrSpecs({ pkg, stacked, className }: { pkg: any; stacked?: boolean; className?: string }) {
+  const specs = [
+    { key: 'duration', label: 'Thời lượng', Icon: Clock, value: `${pkg.duration_min || 30} phút` },
+    {
+      key: 'players',
+      label: 'Số người chơi',
+      Icon: Users,
+      value:
+        pkg.min_players === pkg.max_players
+          ? `${pkg.min_players || 1} người`
+          : `${pkg.min_players || 1}-${pkg.max_players || 1} người`
+    },
+    { key: 'device', label: 'Thiết bị', Icon: Award, value: 'Haptic 9D' }
+  ];
+  return (
+    <dl
+      className={cn(
+        'rounded-2xl border border-purple-400/20 bg-purple-500/[0.07]',
+        stacked ? 'divide-y divide-white/[0.06]' : 'grid grid-cols-3 divide-x divide-white/[0.06]',
+        className
+      )}
+    >
+      {specs.map(({ key, label, Icon, value }) => (
+        <div key={key} className={stacked ? 'flex items-center justify-between gap-3 px-4 py-3' : 'px-1.5 py-3 text-center'}>
+          <dt className="text-[11px] font-bold uppercase tracking-[0.06em] text-slate-400">{label}</dt>
+          <dd className={cn('flex items-center gap-1.5 text-sm font-bold text-white', !stacked && 'mt-1 justify-center')}>
+            <Icon className="h-3.5 w-3.5 shrink-0 text-purple-300" aria-hidden="true" />
+            {value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 }
 
 export default function VRShowcase({
@@ -163,341 +222,288 @@ export default function VRShowcase({
   return (
     <section
       id="vr"
-      className="relative py-14 sm:py-20 bg-gradient-to-b from-[#050915] via-[#0c0821] to-[#050915] border-t border-white/[0.06] overflow-hidden"
+      className="border-y border-white/[0.07] bg-[#16123F] bg-[radial-gradient(50%_70%_at_10%_20%,rgba(168,85,247,0.30),transparent_70%)]"
     >
-      {/* Background neon glows & ambient lighting - Zero-overhead CSS Radial Gradients */}
-      <div className="absolute inset-0 neon-noise pointer-events-none opacity-60" />
-      <div className="absolute left-1/4 top-10 w-[600px] h-[600px] rounded-full bg-[radial-gradient(circle,_rgba(147,51,234,0.18)_0%,_transparent_70%)] pointer-events-none" />
-      <div className="absolute right-10 bottom-10 w-[550px] h-[550px] rounded-full bg-[radial-gradient(circle,_rgba(192,38,211,0.16)_0%,_transparent_70%)] pointer-events-none" />
-      <div className="absolute -left-20 bottom-1/3 w-[450px] h-[450px] rounded-full bg-[radial-gradient(circle,_rgba(6,182,212,0.15)_0%,_transparent_70%)] pointer-events-none" />
-
-      <div className="container mx-auto px-4 relative z-10">
+      <div className={cn(HOME_CONTAINER, HOME_SECTION_Y)}>
         {/* Section Header */}
-        <div className="max-w-3xl mb-6 sm:mb-12 space-y-2 sm:space-y-3">
-          <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-full bg-purple-500/15 border border-purple-500/30 text-purple-300 text-xs sm:text-xs font-bold uppercase tracking-widest backdrop-blur-md shadow-[0_0_20px_rgba(168,85,247,0.2)]">
-            <Gamepad2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-purple-400 animate-pulse" />
-            <span>Thực Tế Ảo 8K / 9D Siêu Thực</span>
-          </div>
+        <p className={cn(HOME_EYEBROW, 'text-purple-400')}>Thực Tế Ảo 8K / 9D Siêu Thực</p>
+        <h2 className={HOME_TITLE}>
+          Khám phá <span className="text-fuchsia-400">đa vũ trụ VR</span> đỉnh cao
+        </h2>
+        <p className={HOME_LEAD}>
+          Đắm chìm trong các tựa game và phim nhập vai tương tác 360°. Trang bị kính thực tế ảo Ultra HD, áo rung xúc giác
+          (Haptic Vest) cảm nhận va chạm sống động.
+        </p>
 
-          <h2 className="text-2xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-tight">
-            Khám phá{' '}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-fuchsia-400 to-pink-400">
-              đa vũ trụ VR
-            </span>{' '}
-            đỉnh cao
-          </h2>
-
-          <p className="text-slate-300 text-xs sm:text-base leading-relaxed max-w-2xl">
-            Đắm chìm trong các tựa game và phim nhập vai tương tác 360°. Trang bị kính thực tế ảo Ultra HD, áo rung xúc giác
-            (Haptic Vest) cảm nhận va chạm sống động.
-          </p>
-        </div>
-
-        {/* VR Package Grid (2 columns on mobile, 3 on desktop) */
-        filteredPackages.length > 0 && (
-          <div className="flex flex-wrap gap-2.5 sm:gap-6">
+        {/* VR packages. Phone: one column of short rows (image left) so 7 packages stay a short scroll; from sm: cards */}
+        {filteredPackages.length > 0 && (
+          <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(270px,1fr))]">
             {filteredPackages.map((pkg: any) => {
               const imageUrl = pkg.cover_image ? resolveImageUrl(pkg.cover_image) : VR_PLACEHOLDER_IMAGE;
               const players = playersLabel(pkg);
 
               return (
-                <Card
+                <article
                   key={pkg.id}
-                  className="bg-slate-900/80 border border-white/10 backdrop-blur-md overflow-hidden hover:border-purple-500/50 hover:shadow-[0_0_35px_rgba(168,85,247,0.25)] transition-all duration-300 group flex flex-col rounded-xl sm:rounded-2xl w-[calc(50%-0.3125rem)] sm:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)] xl:w-[calc(25%-1.125rem)]"
+                  className={cn(HOME_CARD_FLAT, 'group flex flex-col overflow-hidden transition-colors hover:border-purple-400/40')}
                 >
-                  {/* Package Cover Image Header */}
-                  <button
-                    type="button"
-                    onClick={() => openDetailModal(pkg)}
-                    aria-label={`Xem chi tiết ${pkg.name}`}
-                    className="relative aspect-[4/5] w-full overflow-hidden bg-slate-950 flex items-center justify-center cursor-pointer"
-                  >
-                    <>
-                        <div
-                          className="absolute inset-0 bg-cover bg-center opacity-40 blur-xl scale-110 pointer-events-none transition-transform duration-500 group-hover:scale-125"
-                          style={{ backgroundImage: `url(${optimizeCloudinaryUrl(imageUrl, 600)})` }}
-                        />
-                        <img
-                          src={optimizeCloudinaryUrl(imageUrl, 600)}
-                          alt={pkg.name}
-                          className="relative w-full h-full object-contain group-hover:scale-105 transition-transform duration-500 drop-shadow-2xl"
-                          loading="lazy"
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).src =
-                              'https://images.unsplash.com/photo-1593508512255-86ab42a8e620?auto=format&fit=crop&w=800&q=80';
-                          }}
-                        />
-                    </>
-
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/20 to-transparent pointer-events-none" />
-
-                    {/* Genre Tag */}
+                  {/* Package image: a 130 px band on top from sm, opens the details. Phones show no image: at that size
+                      the dark arcade photos read as black boxes, and the text row is easier to scan */}
+                  <div className="relative hidden h-[130px] w-full shrink-0 bg-slate-950 sm:block">
+                    <button
+                      type="button"
+                      onClick={() => openDetailModal(pkg)}
+                      aria-label={`Xem chi tiết ${pkg.name}`}
+                      className="absolute inset-0 h-full w-full cursor-pointer overflow-hidden"
+                    >
+                      <img
+                        src={optimizeCloudinaryUrl(imageUrl, 600)}
+                        alt={pkg.name}
+                        className="h-full w-full object-cover transition-opacity group-hover:opacity-90"
+                        loading="lazy"
+                        onError={(e) => {
+                          const img = e.target as HTMLImageElement;
+                          if (img.src !== VR_PLACEHOLDER_IMAGE) img.src = VR_PLACEHOLDER_IMAGE;
+                        }}
+                      />
+                    </button>
                     {pkg.vr_genre && (
-                      <span className="absolute top-2 left-2 sm:top-3 sm:left-3 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full bg-purple-600/90 text-white text-xs sm:text-xs font-extrabold uppercase tracking-wider shadow-md border border-purple-400/30 backdrop-blur-md">
+                      <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-full bg-purple-600/90 px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider text-white">
                         {pkg.vr_genre}
                       </span>
                     )}
+                  </div>
 
-                    {/* Duration badge */}
-                    <span className="absolute bottom-2 right-2 sm:bottom-3 sm:right-3 flex items-center gap-1 text-xs sm:text-xs text-purple-200 font-bold bg-slate-950/85 backdrop-blur-md py-0.5 px-1.5 sm:py-1 sm:px-2.5 rounded sm:rounded-lg border border-purple-500/30 shadow-md">
-                      <Clock className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-purple-400" /> {pkg.duration_min || 30}p
-                    </span>
+                  {/* Body: genre (phone), length and people, name, description and two features (from sm, as before),
+                      then price, cart and booking */}
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5 px-4 py-3.5 sm:gap-2.5 sm:px-[18px] sm:py-4">
+                    <p className="flex flex-wrap gap-x-1.5 text-xs font-semibold text-violet-300">
+                      {pkg.vr_genre && (
+                        <>
+                          <span className="uppercase tracking-wider sm:hidden">{pkg.vr_genre}</span>
+                          <span aria-hidden="true" className="sm:hidden">
+                            ·
+                          </span>
+                        </>
+                      )}
+                      <span>{pkg.duration_min || 30}p</span>
+                      {players && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{players}</span>
+                        </>
+                      )}
+                    </p>
 
-                    {/* Player badge: from the admin's numbers, else from the name; hidden when neither says it */}
-                    {players && (
-                      <span className="absolute bottom-2 left-2 sm:bottom-3 sm:left-3 flex items-center gap-1 text-xs text-slate-300 font-medium bg-slate-950/80 backdrop-blur-md py-0.5 px-1.5 sm:py-1 sm:px-2 rounded sm:rounded-lg border border-white/10">
-                        <Users className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-cyan-400" /> {players}
-                      </span>
+                    <h3 className="line-clamp-2 text-[15px] font-bold leading-snug text-white transition-colors group-hover:text-purple-200 sm:text-base">
+                      <button type="button" onClick={() => openDetailModal(pkg)} className="cursor-pointer text-left">
+                        {displayName(pkg.name)}
+                      </button>
+                    </h3>
+
+                    {/* Two lines are kept for the description even when empty, so cards in a row line up (as before) */}
+                    <p className="hidden min-h-[2.5rem] text-xs leading-relaxed text-slate-400 sm:line-clamp-2">
+                      {pkg.description || ''}
+                    </p>
+                    {Array.isArray(pkg.features) && pkg.features.length > 0 && (
+                      <ul className="hidden space-y-1 sm:block">
+                        {pkg.features.slice(0, 2).map((feature: string, featureIndex: number) => (
+                          <li key={featureIndex} className="flex items-center gap-2 text-xs text-slate-300">
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-purple-400" aria-hidden="true" />
+                            <span className="line-clamp-1">{feature}</span>
+                          </li>
+                        ))}
+                      </ul>
                     )}
-                  </button>
 
-                  {/* Body Content */}
-                  <div className="p-3 sm:p-5 flex-1 flex flex-col justify-between space-y-2.5 sm:space-y-4">
-                    <div className="space-y-1.5 sm:space-y-3">
-                      <h3 className="font-extrabold text-white text-sm sm:text-base tracking-tight line-clamp-2 min-h-[2.5rem] sm:min-h-[3rem] group-hover:text-purple-300 transition-colors">
-                        <button type="button" onClick={() => openDetailModal(pkg)} className="text-left cursor-pointer">
-                          {pkg.name}
-                        </button>
-                      </h3>
-
-                      {/* Two lines are kept for the description even when empty, so cards in a row stay the same height */}
-                      <p className="text-slate-400 text-xs leading-relaxed line-clamp-2 min-h-[2rem] hidden sm:block">
-                        {pkg.description || ''}
-                      </p>
-
-                      {/* Feature Highlights (Desktop only to save mobile space) */}
-                      <div className="space-y-1 pt-1 hidden sm:block">
-                        {Array.isArray(pkg.features) && pkg.features.length > 0 ? (
-                          pkg.features.slice(0, 2).map((feat: string, idx: number) => (
-                            <div key={idx} className="flex items-center gap-2 text-xs text-slate-300">
-                              <CheckCircle2 className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-                              <span className="line-clamp-1">{feat}</span>
-                            </div>
-                          ))
-                        ) : null}
-                      </div>
-                    </div>
-
-                    {/* Price & Action Buttons */}
-                    <div className="pt-2 sm:pt-4 border-t border-white/10 space-y-2 sm:space-y-3">
-                      {/* Phone: the label above the price (the card is too narrow for both on one line) */}
-                      <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-2">
-                        <span className="text-xs font-bold text-slate-400 uppercase tracking-wider whitespace-nowrap">
+                    <div className="mt-auto flex flex-wrap items-end justify-between gap-2.5 pt-1.5">
+                      <div className="min-w-0">
+                        <span className="block text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">
                           Giá 1 lượt
                         </span>
-                        <span className="text-base sm:text-2xl font-black whitespace-nowrap text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-pink-300 to-white">
+                        <span className={cn(HOME_PRICE, 'block whitespace-nowrap text-lg leading-tight sm:text-[22px]')}>
                           {formatMoney(Number(pkg.price || 0))}
                         </span>
                       </div>
-
-                      {/* Same pair as the movie package cards: cart icon + book (details open from the image or the name) */}
-                      <div className="flex items-center gap-1.5 sm:gap-2">
-                        <Button
+                      <div className="flex shrink-0 gap-2">
+                        <button
                           type="button"
-                          variant="outline"
-                          size="sm"
                           onClick={() => handleAddToCart(pkg, 1)}
-                          className="h-11 w-11 px-0 shrink-0 bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 border-purple-500/20 rounded-lg sm:rounded-xl transition-all"
                           title="Thêm vào giỏ hàng"
                           aria-label={`Thêm ${pkg.name} vào giỏ hàng`}
+                          className={cn(HOME_BUTTON_QUIET, 'w-11 px-0 text-purple-200 hover:text-white')}
                         >
-                          <ShoppingCart className="w-4 h-4" />
-                        </Button>
-                        <Button
+                          <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <button
                           type="button"
-                          size="sm"
                           onClick={() => handleBookNow(pkg, 1)}
-                          className="flex-1 min-w-0 px-1.5 min-[360px]:px-2 sm:px-3 bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-pink-600 hover:to-purple-600 text-white text-[11px] min-[360px]:text-xs sm:text-sm font-bold rounded-lg sm:rounded-xl h-11 shadow-[0_0_15px_rgba(168,85,247,0.3)] hover:scale-[1.02] active:scale-95 transition-all"
+                          className={cn(VR_BOOK_BUTTON, 'whitespace-nowrap px-3.5 text-sm')}
                         >
-                          {/* No icon on a phone: icon + text did not fit next to the cart button; below 360px a smaller text */}
-                          <Zap className="hidden sm:block w-4 h-4 mr-1.5" />
                           Đặt vé ngay
-                        </Button>
+                        </button>
                       </div>
                     </div>
                   </div>
-                </Card>
+                </article>
               );
             })}
           </div>
         )}
       </div>
 
-      {/* Package Detail Modal */}
+      {/* ==== PACKAGE DETAIL POPUP ====
+          Same build as the film popup: picture left (with the package's facts under it) and the text on the right from
+          md; on phones the picture on top, at most a third of the screen. The body scrolls; the number of plays and the
+          two buttons stay in the bar below. */}
       <Dialog open={!!selectedDetailPkg} onOpenChange={(open) => !open && setSelectedDetailPkg(null)}>
-        <DialogContent className="max-w-2xl bg-slate-950/95 border border-purple-500/30 text-white rounded-2xl p-0 overflow-hidden backdrop-blur-2xl shadow-[0_0_50px_rgba(168,85,247,0.3)] max-h-[90dvh] flex flex-col">
+        <DialogContent
+          aria-describedby={undefined}
+          className="flex max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 md:max-h-[90dvh]"
+        >
           {selectedDetailPkg && (
             <>
-              {/* Modal Image Header */}
-              <div className="relative aspect-video w-full bg-slate-900 overflow-hidden shrink-0">
-                {selectedDetailPkg.cover_image ? (
-                  <>
-                    <div
-                      className="absolute inset-0 bg-cover bg-center opacity-40 blur-2xl scale-110 pointer-events-none"
-                      style={{ backgroundImage: `url(${resolveImageUrl(selectedDetailPkg.cover_image)})` }}
-                    />
-                    <img
-                      src={resolveImageUrl(selectedDetailPkg.cover_image)}
-                      alt={selectedDetailPkg.name}
-                      className="relative w-full h-full object-contain drop-shadow-2xl"
-                    />
-                  </>
-                ) : (
-                  <div className="w-full h-full bg-gradient-to-br from-purple-950 via-slate-900 to-fuchsia-950 flex flex-col items-center justify-center gap-2">
-                    <Gamepad2 className="w-12 h-12 text-purple-400" />
-                    <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Cinesphere VR</span>
-                  </div>
-                )}
-
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent" />
-
-                <div className="absolute bottom-4 left-6 right-6 flex items-end justify-between">
-                  <div className="space-y-1">
-                    {selectedDetailPkg.vr_genre && (
-                      <span className="px-3 py-1 rounded-full bg-purple-600 text-white text-xs font-extrabold uppercase tracking-widest border border-purple-400/40">
-                        {selectedDetailPkg.vr_genre}
-                      </span>
-                    )}
-                    <h2 className="text-2xl sm:text-3xl font-black text-white">{selectedDetailPkg.name}</h2>
+              <div className="min-h-0 flex-1 overflow-y-auto p-5 pt-6 sm:p-7">
+                <div className="grid gap-5 md:grid-cols-[280px_minmax(0,1fr)] md:gap-7">
+                  {/* Picture, then (PC) the facts under it */}
+                  <div className="space-y-4 md:sticky md:top-0 md:self-start">
+                    <div className="relative mx-auto aspect-video max-h-[32dvh] w-full overflow-hidden rounded-2xl border border-white/10 bg-slate-950 md:aspect-[4/3] md:max-h-none">
+                      {selectedDetailPkg.cover_image ? (
+                        <img
+                          src={resolveImageUrl(selectedDetailPkg.cover_image)}
+                          alt={selectedDetailPkg.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#1E1850]">
+                          <Gamepad2 className="h-12 w-12 text-purple-400" aria-hidden="true" />
+                          <span className="text-xs font-bold uppercase tracking-widest text-slate-400">Cinesphere VR</span>
+                        </div>
+                      )}
+                    </div>
+                    <VrSpecs pkg={selectedDetailPkg} stacked className="hidden md:block" />
                   </div>
 
-                  <div className="text-right">
-                    <span className="text-xs text-slate-400 block font-medium">Giá 1 lượt</span>
-                    <span className="text-2xl sm:text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-300 to-pink-300">
-                      {formatMoney(Number(selectedDetailPkg.price || 0))}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Modal Scrollable Body */}
-              <div className="p-6 overflow-y-auto space-y-6 flex-1 custom-scrollbar">
-                {/* Key Specs Row */}
-                <div className="grid grid-cols-3 gap-3 p-3.5 rounded-xl bg-purple-950/30 border border-purple-500/20 text-center">
-                  <div>
-                    <span className="text-xs uppercase font-bold text-slate-400 block">Thời lượng</span>
-                    <span className="text-sm font-bold text-purple-300 flex items-center justify-center gap-1 mt-0.5">
-                      <Clock className="w-3.5 h-3.5 text-purple-400" /> {selectedDetailPkg.duration_min || 30} phút
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-xs uppercase font-bold text-slate-400 block">Số người chơi</span>
-                    <span className="text-sm font-bold text-cyan-300 flex items-center justify-center gap-1 mt-0.5">
-                      <Users className="w-3.5 h-3.5 text-cyan-400" />{' '}
-                      {selectedDetailPkg.min_players === selectedDetailPkg.max_players
-                        ? `${selectedDetailPkg.min_players || 1} người`
-                        : `${selectedDetailPkg.min_players || 1}-${selectedDetailPkg.max_players || 1} người`}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-xs uppercase font-bold text-slate-400 block">Thiết bị</span>
-                    <span className="text-sm font-bold text-fuchsia-300 flex items-center justify-center gap-1 mt-0.5">
-                      <Award className="w-3.5 h-3.5 text-fuchsia-400" /> Haptic 9D
-                    </span>
-                  </div>
-                </div>
-
-                {/* Description: only what the admin wrote */}
-                {selectedDetailPkg.description && (
-                  <div className="space-y-2">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-purple-400 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5" /> Mô tả trải nghiệm
-                    </h4>
-                    <p className="text-sm text-slate-300 leading-relaxed">{selectedDetailPkg.description}</p>
-                  </div>
-                )}
-
-                {/* Package Highlights */}
-                <div className="space-y-2">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-purple-400 flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5" /> Quyền lợi đi kèm
-                  </h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {(Array.isArray(selectedDetailPkg.features) && selectedDetailPkg.features.length > 0
-                      ? selectedDetailPkg.features
-                      : packageHighlights
-                    ).map((feat: string, idx: number) => (
-                      <div
-                        key={idx}
-                        className="flex items-start gap-2 text-xs text-slate-300 bg-white/[0.03] p-2.5 rounded-lg border border-white/5"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                        <span>{feat}</span>
+                  {/* Genre, name, price, (phone) the facts, description, what is included, safety */}
+                  <div className="min-w-0 space-y-5">
+                    <div className="space-y-3 md:pr-12">
+                      {selectedDetailPkg.vr_genre && (
+                        <span className={VR_GENRE_CHIP}>{selectedDetailPkg.vr_genre}</span>
+                      )}
+                      <DialogTitle className="text-2xl leading-tight sm:text-[28px]">
+                        {displayName(selectedDetailPkg.name)}
+                      </DialogTitle>
+                      <div>
+                        <span className="block text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">Giá 1 lượt</span>
+                        <span className={cn(HOME_PRICE, 'block text-[28px] leading-tight')}>
+                          {formatMoney(Number(selectedDetailPkg.price || 0))}
+                        </span>
                       </div>
-                    ))}
-                  </div>
-                </div>
+                    </div>
 
-                {/* Safety Guidelines */}
-                <div className="space-y-2 p-4 rounded-xl bg-amber-500/10 border border-amber-500/20">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                    <ShieldAlert className="w-3.5 h-3.5" /> Lưu ý an toàn sức khỏe
-                  </h4>
-                  <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside">
-                    {safetyGuidelines.map((guide, idx) => (
-                      <li key={idx}>{guide}</li>
-                    ))}
-                  </ul>
+                    <VrSpecs pkg={selectedDetailPkg} className="md:hidden" />
+
+                    {/* Description: only what the admin wrote */}
+                    {selectedDetailPkg.description && (
+                      <div className="border-t border-white/10 pt-4">
+                        <h4 className={VR_POPUP_HEADING}>
+                          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" /> Mô tả trải nghiệm
+                        </h4>
+                        <p className="mt-2 text-[15px] leading-relaxed text-slate-300">{selectedDetailPkg.description}</p>
+                      </div>
+                    )}
+
+                    {/* Package Highlights */}
+                    <div className="border-t border-white/10 pt-4">
+                      <h4 className={VR_POPUP_HEADING}>
+                        <Zap className="h-3.5 w-3.5" aria-hidden="true" /> Quyền lợi đi kèm
+                      </h4>
+                      <ul className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {(Array.isArray(selectedDetailPkg.features) && selectedDetailPkg.features.length > 0
+                          ? selectedDetailPkg.features
+                          : packageHighlights
+                        ).map((feat: string, idx: number) => (
+                          <li key={idx} className="flex items-start gap-2 text-sm leading-snug text-slate-300">
+                            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-purple-400" aria-hidden="true" />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {/* Safety Guidelines */}
+                    <div className="rounded-2xl border border-amber-400/20 bg-amber-400/[0.07] p-4">
+                      <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.1em] text-amber-400">
+                        <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" /> Lưu ý an toàn sức khỏe
+                      </h4>
+                      <ul className="mt-2 list-inside list-disc space-y-1.5 text-[13px] leading-relaxed text-slate-300">
+                        {safetyGuidelines.map((guide, idx) => (
+                          <li key={idx}>{guide}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Modal Footer with Quantity and Actions */}
-              <div className="p-4 sm:p-6 bg-slate-900/90 border-t border-white/10 shrink-0 flex flex-col sm:flex-row items-center justify-between gap-4">
+              {/* Number of plays and the two actions */}
+              <div className="flex shrink-0 flex-col gap-3 border-t border-white/10 bg-cs-card-end px-5 py-4 sm:px-7 md:flex-row md:items-center md:justify-between">
                 <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-slate-300">Số lượt chơi:</span>
-                  <div className="flex items-center gap-2 bg-slate-950 border border-white/20 rounded-xl p-1">
+                  <span className="text-sm font-semibold text-slate-300">Số lượt chơi:</span>
+                  <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => setModalQty(Math.max(1, modalQty - 1))}
                       disabled={modalQty <= 1}
-                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 transition-colors"
+                      aria-label="Giảm số lượt chơi"
+                      className={VR_QTY_BUTTON}
                     >
-                      <Minus className="w-3.5 h-3.5" />
+                      <Minus className="h-4 w-4" aria-hidden="true" />
                     </button>
-                    <span className="w-8 text-center font-extrabold text-sm text-purple-300">{modalQty}</span>
+                    <span className="w-9 text-center font-display text-lg font-bold tabular-nums text-white" aria-live="polite">
+                      {modalQty}
+                    </span>
                     <button
                       type="button"
                       onClick={() => setModalQty(modalQty + 1)}
-                      className="w-7 h-7 flex items-center justify-center rounded-lg bg-white/10 hover:bg-white/20 transition-colors"
+                      aria-label="Tăng số lượt chơi"
+                      className={VR_QTY_BUTTON}
                     >
-                      <Plus className="w-3.5 h-3.5" />
+                      <Plus className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
-                  <span className="text-xs text-slate-400">
+                  <span className="ml-auto text-sm text-slate-400 md:ml-0">
                     ={' '}
-                    <span className="font-bold text-white">
+                    <span className={cn(HOME_PRICE, 'text-base')}>
                       {formatMoney(Number(selectedDetailPkg.price || 0) * modalQty)}
                     </span>
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2.5 w-full sm:w-auto">
-                  <Button
+                <div className="flex w-full gap-2.5 md:w-auto">
+                  <button
                     type="button"
-                    variant="outline"
                     onClick={() => {
                       handleAddToCart(selectedDetailPkg, modalQty);
                       setSelectedDetailPkg(null);
                     }}
-                    className="flex-1 sm:flex-initial bg-white/[0.05] hover:bg-white/[0.12] text-slate-200 border-white/20 text-xs font-bold rounded-xl h-11 px-4"
+                    className={cn(HOME_BUTTON_QUIET, 'h-12 flex-1 whitespace-nowrap px-3.5 text-sm md:flex-initial')}
                   >
-                    <ShoppingCart className="w-4 h-4 mr-1.5 text-purple-400" />
+                    <ShoppingCart className="h-4 w-4 text-purple-300" aria-hidden="true" />
                     Thêm vào giỏ hàng
-                  </Button>
+                  </button>
 
-                  <Button
+                  <button
                     type="button"
                     onClick={() => {
                       handleBookNow(selectedDetailPkg, modalQty);
                       setSelectedDetailPkg(null);
                     }}
-                    className="flex-1 sm:flex-initial bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-600 hover:from-pink-600 hover:to-purple-600 text-white text-xs font-bold rounded-xl h-11 px-6 shadow-[0_0_25px_rgba(168,85,247,0.4)]"
+                    className={cn(HOME_BUTTON_VR, 'h-12 flex-1 whitespace-nowrap px-5 text-sm md:flex-initial')}
                   >
-                    <Zap className="w-4 h-4 mr-1.5" />
+                    <Zap className="h-4 w-4" aria-hidden="true" />
                     Đặt vé ngay
-                  </Button>
+                  </button>
                 </div>
               </div>
             </>

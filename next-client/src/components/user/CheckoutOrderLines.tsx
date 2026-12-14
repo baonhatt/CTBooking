@@ -30,9 +30,9 @@ function LinePrice({ line }: { line: OrderItem }) {
   return (
     <span className="flex items-baseline justify-end gap-1.5 whitespace-nowrap tabular-nums">
       {isOrderItemDiscounted(line) && (
-        <span className="text-xs text-slate-500 line-through">{formatMoney(orderItemGross(line))} ₫</span>
+        <span className="text-xs text-slate-400 line-through">{formatMoney(orderItemGross(line))} ₫</span>
       )}
-      <span className="font-bold text-white">{formatMoney(orderItemTotal(line))} ₫</span>
+      <span className="font-display font-bold text-white">{formatMoney(orderItemTotal(line))} ₫</span>
     </span>
   );
 }
@@ -43,7 +43,7 @@ function TitleWithDuration({ title, durationMin }: { title: string; durationMin:
   return (
     <span className="min-w-0 break-words">
       {title}
-      {duration ? <span className="ml-1.5 text-slate-500 whitespace-nowrap">{duration}</span> : null}
+      {duration ? <span className="ml-1.5 text-slate-400 whitespace-nowrap">{duration}</span> : null}
     </span>
   );
 }
@@ -73,7 +73,7 @@ function OrderLine({ line }: { line: OrderItem }) {
       <span className="min-w-0 font-bold text-white break-words">
         {orderItemName(line)} × {line.quantity}
         {isVrLine && formatDurationMinutes(line.duration_min) ? (
-          <span className="ml-1.5 text-[13px] font-normal text-slate-500 whitespace-nowrap">
+          <span className="ml-1.5 text-[13px] font-normal text-slate-400 whitespace-nowrap">
             {formatDurationMinutes(line.duration_min)}
           </span>
         ) : null}
@@ -84,14 +84,14 @@ function OrderLine({ line }: { line: OrderItem }) {
   );
 }
 
-/** Movie packages first, then VR packages. */
+/** Movie packages first, then VR packages; a thin line between two packages so each reads as one block. */
 export function CheckoutOrderLines({ items }: { items: OrderItem[] }) {
   const lines = [...movieLinesOf(items), ...vrLinesOf(items)];
   if (lines.length === 0) {
     return <p className="text-sm italic text-slate-400">Không có chi tiết gói</p>;
   }
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 divide-y divide-white/[0.06] [&>*+*]:pt-3">
       {lines.map((line, lineIndex) => (
         <OrderLine key={line.id ?? lineIndex} line={line} />
       ))}

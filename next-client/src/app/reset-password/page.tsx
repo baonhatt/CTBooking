@@ -12,6 +12,7 @@ import { AuthField } from '@/components/AuthField';
 import { AuthAside } from '@/components/auth/AuthDialogShell';
 import { AuthAlert, AuthSubmitButton, PasswordChecklist } from '@/components/auth/AuthParts';
 import { PASSWORD_PATTERN, PASSWORD_RULE_TEXT } from '@/components/constants';
+import { PAGE_BOTTOM, PAGE_TOP } from '@/components/user/ui-kit';
 
 // After the password is saved, the page waits this long (so the message can be read) and opens the login dialog
 const REDIRECT_DELAY_MS = 3000;
@@ -19,17 +20,18 @@ const REDIRECT_DELAY_MS = 3000;
 // What the page is showing: checking the link, a link that no longer works, the form, or the "password changed" message
 type PageStep = 'checking' | 'invalid' | 'form' | 'done';
 
-// The card all four steps sit in: the brand panel on the left from md up, the step on the right
+// The card all four steps sit in, drawn like the sign-in dialogs (AuthDialogShell): the brand panel on the left from md
+// up, the step on the right, on the dialog's navy panel
 function ResetCard({ children }: { children: ReactNode }) {
   return (
-    <UserLayout className="bg-[#050915]" hideFooter>
-      <section className="flex min-h-screen items-center justify-center px-4 pb-10 pt-28">
-        <div className="grid w-full max-w-3xl overflow-hidden rounded-2xl border border-white/[0.22] bg-[#1a2744] shadow-[0_0_60px_rgba(59,130,246,0.25)] md:grid-cols-[5fr_6fr]">
+    <UserLayout hideFooter>
+      <section className={`flex min-h-screen items-center justify-center px-4 ${PAGE_TOP} ${PAGE_BOTTOM}`}>
+        <div className="grid w-full max-w-[820px] overflow-hidden rounded-2xl border border-white/10 bg-cs-card-end shadow-[0_24px_60px_rgba(0,0,0,0.55)] md:grid-cols-[5fr_6fr]">
           <AuthAside
             asideTitle="Đặt lại mật khẩu"
             asideText="Chọn một mật khẩu mới cho tài khoản Cinesphere của bạn. Liên kết trong email chỉ dùng được một lần."
           />
-          <div className="bg-[#1a2744] px-5 py-8 sm:px-8">{children}</div>
+          <div className="px-5 py-8 sm:px-8">{children}</div>
         </div>
       </section>
     </UserLayout>
@@ -39,8 +41,8 @@ function ResetCard({ children }: { children: ReactNode }) {
 // A round icon above a short message ("checking", "link expired", "done")
 function StatusIcon({ tone, children }: { tone: 'info' | 'warning' | 'success'; children: ReactNode }) {
   const toneClass = {
-    info: 'bg-cyan-500/15 text-cyan-300',
-    warning: 'bg-amber-500/15 text-amber-300',
+    info: 'bg-cyan-400/15 text-cyan-300',
+    warning: 'bg-amber-400/15 text-amber-300',
     success: 'bg-emerald-500/15 text-emerald-400'
   }[tone];
   return (
@@ -137,7 +139,7 @@ export default function ConfirmToken() {
           <StatusIcon tone="info">
             <Loader2 className="h-7 w-7 animate-spin" />
           </StatusIcon>
-          <p className="text-sm text-gray-300">Đang kiểm tra liên kết...</p>
+          <p className="text-sm text-slate-300">Đang kiểm tra liên kết...</p>
         </div>
       </ResetCard>
     );
@@ -151,20 +153,17 @@ export default function ConfirmToken() {
           <StatusIcon tone="warning">
             <Link2Off className="h-7 w-7" />
           </StatusIcon>
-          <h1 className="text-xl font-bold text-white">Liên kết không còn hiệu lực</h1>
-          <p className="text-sm leading-relaxed text-gray-300">
+          <h1 className="font-display text-xl font-bold tracking-[-0.01em] text-white">Liên kết không còn hiệu lực</h1>
+          <p className="text-sm leading-relaxed text-slate-300">
             Liên kết đặt lại mật khẩu này đã được dùng hoặc đã hết hạn. Bấm nút bên dưới để nhận liên kết mới.
           </p>
           <div className="flex flex-col gap-2 pt-2">
-            <Button
-              className="h-11 rounded-lg bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 font-semibold text-white hover:from-cyan-400 hover:to-indigo-500"
-              onClick={() => router.push('/?forgot=1')}
-            >
+            <Button className="h-12 text-[15px]" onClick={() => router.push('/?forgot=1')}>
               Gửi lại email đặt lại mật khẩu
             </Button>
             <Button
               variant="outline"
-              className="h-11 rounded-lg border-white/20 bg-transparent text-gray-200 hover:bg-white/10 hover:text-white"
+              className="h-12 text-[15px]"
               onClick={() => router.push('/')}
             >
               Về trang chủ
@@ -182,12 +181,12 @@ export default function ConfirmToken() {
           <StatusIcon tone="success">
             <CheckCircle2 className="h-7 w-7" />
           </StatusIcon>
-          <h1 className="text-xl font-bold text-white">Đã đổi mật khẩu</h1>
-          <p className="text-sm leading-relaxed text-gray-300">
+          <h1 className="font-display text-xl font-bold tracking-[-0.01em] text-white">Đã đổi mật khẩu</h1>
+          <p className="text-sm leading-relaxed text-slate-300">
             Mật khẩu của bạn đã được cập nhật. Đang chuyển tới trang đăng nhập. Bạn hãy dùng mật khẩu mới.
           </p>
           <Button
-            className="h-11 w-full rounded-lg bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 font-semibold text-white hover:from-cyan-400 hover:to-indigo-500"
+            className="h-12 w-full text-[15px]"
             onClick={() => router.push('/?login=1')}
           >
             Đăng nhập ngay
@@ -201,10 +200,8 @@ export default function ConfirmToken() {
     <ResetCard>
       <form className="space-y-4" onSubmit={handleResetPassSubmit} noValidate>
         <div className="space-y-1 text-center md:text-left">
-          <h1 className="bg-gradient-to-r from-cyan-300 via-blue-400 to-indigo-300 bg-clip-text text-2xl font-bold text-transparent">
-            Đặt lại mật khẩu
-          </h1>
-          <p className="text-sm text-gray-300">
+          <h1 className="font-display text-2xl font-bold leading-tight tracking-[-0.01em] text-white">Đặt lại mật khẩu</h1>
+          <p className="text-sm text-slate-300">
             {maskedEmail ? (
               <>
                 Nhập mật khẩu mới cho tài khoản <strong className="break-all text-white">{maskedEmail}</strong>.

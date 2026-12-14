@@ -2,9 +2,15 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
 import { Share2, Link2, Clock3 } from 'lucide-react';
 import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
+import { HOME_BUTTON_QUIET, HOME_CARD } from '@/components/user/ui-kit';
+
+/** A box of the sidebar: the site's card */
+const SIDEBAR_BOX = cn(HOME_CARD, 'p-5');
+/** The small capital heading of a box ("Chia sẻ", "Đã xem gần đây") */
+const SIDEBAR_HEADING = 'flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-cyan-300';
 
 type RecentViewedPost = {
   id: number;
@@ -70,27 +76,28 @@ export default function PostSidebar({ postId, postTitle, postUrl }: PostSidebarP
   };
 
   return (
-    <aside className="lg:col-span-4 space-y-4 xl:sticky xl:top-24 h-fit">
+    // Beside the article from lg, staying in view while the article scrolls (the header is 84 px there); under it before
+    <aside className="h-fit space-y-4 lg:sticky lg:top-[108px]">
       {/* Share */}
-      <div className="rounded-2xl neon-border bg-white/5 p-4 md:p-5">
-        <p className="text-cyan-300 text-xs font-black uppercase tracking-[0.2em] flex items-center gap-2">
-          <Share2 className="w-3.5 h-3.5" /> Chia sẻ
+      <div className={SIDEBAR_BOX}>
+        <p className={SIDEBAR_HEADING}>
+          <Share2 className="h-3.5 w-3.5" /> Chia sẻ
         </p>
-        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            className="w-full border-cyan-300/40 bg-transparent text-cyan-300 hover:bg-cyan-400/10 hover:text-cyan-200"
+        {/* One button a line on phones and in the narrow sidebar, two side by side when the sidebar is full width */}
+        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
+          <button
+            type="button"
+            className={cn(HOME_BUTTON_QUIET, 'w-full text-sm text-cyan-300 hover:text-cyan-200')}
             onClick={copyLink}
           >
-            <Link2 className="w-3.5 h-3.5 mr-1.5" />
+            <Link2 className="h-4 w-4" />
             {copied ? 'Đã sao chép' : 'Sao chép liên kết'}
-          </Button>
+          </button>
           <a
             href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(postUrl)}`}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center justify-center rounded-md border border-white/20 px-3 text-sm text-white hover:bg-white/10 h-9 w-full"
+            className={cn(HOME_BUTTON_QUIET, 'w-full text-sm')}
           >
             Facebook
           </a>
@@ -99,17 +106,17 @@ export default function PostSidebar({ postId, postTitle, postUrl }: PostSidebarP
 
       {/* Recently viewed: other posts read before on this device; hidden until there is one */}
       {recentPosts.length > 0 && (
-        <div className="rounded-2xl neon-border bg-white/5 p-4 md:p-5">
-          <p className="text-cyan-300 text-xs font-black uppercase tracking-[0.2em] flex items-center gap-2">
-            <Clock3 className="w-3.5 h-3.5" /> Đã xem gần đây
+        <div className={SIDEBAR_BOX}>
+          <p className={SIDEBAR_HEADING}>
+            <Clock3 className="h-3.5 w-3.5" /> Đã xem gần đây
           </p>
-          <div className="mt-3 space-y-3">
+          <div className="mt-3 divide-y divide-white/[0.07]">
             {recentPosts.map((item) => (
-              <Link key={item.id} href={`/bai-viet/${item.id}`} className="block group">
-                <p className="text-slate-200 text-sm group-hover:text-cyan-300 transition-colors line-clamp-2">
+              <Link key={item.id} href={`/bai-viet/${item.id}`} className="group block py-2.5 first:pt-1 last:pb-0">
+                <p className="line-clamp-2 text-sm font-medium text-slate-200 transition-colors group-hover:text-cyan-300">
                   {item.title}
                 </p>
-                <p className="text-slate-500 text-xs mt-1">{timeAgo(item.viewed_at)}</p>
+                <p className="mt-1 text-xs text-slate-400">{timeAgo(item.viewed_at)}</p>
               </Link>
             ))}
           </div>

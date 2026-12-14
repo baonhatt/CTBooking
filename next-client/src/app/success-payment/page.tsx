@@ -27,15 +27,19 @@ export default function SuccessPayment() {
   }, []);
 
   return (
-    <UserLayout className="bg-[#050915] border-none" hideFooter>
-      <section className="min-h-screen flex items-center justify-center px-4 pt-28 pb-10">
-        <div className="text-center space-y-4">
-          <div className="w-12 h-12 border-4 border-blue-400 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-white text-lg">Đang chuyển tới kết quả thanh toán...</p>
+    <UserLayout hideFooter>
+      <section className="flex min-h-screen items-center justify-center px-4 pb-10 pt-28">
+        <div className="space-y-4 text-center">
+          {/* The site's small loading ring (the same on /vr-booking and the loading screens) */}
+          <div className="relative mx-auto h-10 w-10" aria-hidden="true">
+            <div className="absolute inset-0 rounded-full border-2 border-cyan-400/20" />
+            <div className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-cyan-400" />
+          </div>
+          <p className="text-lg text-white">Đang chuyển tới kết quả thanh toán...</p>
           {showLink && (
             <p className="text-sm text-slate-300">
               Nếu trang chưa tự chuyển,{' '}
-              <Link href={target} className="text-blue-400 underline">
+              <Link href={target} className="inline-flex min-h-[44px] items-center text-cyan-300 underline hover:text-cyan-200">
                 bấm vào đây
               </Link>
               .

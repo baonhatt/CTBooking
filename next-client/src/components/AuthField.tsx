@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Eye, EyeOff, type LucideIcon } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
+import { FIELD_ERROR, FIELD_LABEL } from '@/components/user/ui-kit';
 
 interface AuthFieldProps {
   id: string;
@@ -25,8 +26,9 @@ interface AuthFieldProps {
 }
 
 /**
- * One labelled field of the login, register and password dialogs: a 44px input, a label tied to it (a tap on the
- * label focuses the field), the right autofill hints, an error or hint line, and for passwords a 44px show/hide button.
+ * One labelled field of the login, register and password dialogs: the site's 48 px input (components/ui/input), a label
+ * tied to it (a tap on the label focuses the field), the right autofill hints, an error or hint line, and for passwords
+ * a 48 px show/hide button.
  */
 export function AuthField({
   id,
@@ -51,11 +53,11 @@ export function AuthField({
 
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-gray-200">
+      <label htmlFor={id} className={FIELD_LABEL}>
         {label}
       </label>
       <div className="relative">
-        {Icon && <Icon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" aria-hidden="true" />}
+        {Icon && <Icon className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />}
         <Input
           id={id}
           name={name || id}
@@ -73,16 +75,15 @@ export function AuthField({
           aria-invalid={error ? true : undefined}
           aria-describedby={messageId}
           className={cn(
-            'h-11 bg-white/[0.07] border-white/20 text-white placeholder:text-gray-400 focus-visible:ring-cyan-400 focus-visible:ring-offset-1 rounded-lg',
-            Icon && 'pl-10',
+            Icon && 'pl-11',
             isPassword && 'pr-12',
-            error && 'border-yellow-500 focus-visible:ring-yellow-500'
+            error && 'border-red-400/70 focus-visible:border-red-400/70 focus-visible:ring-red-400/25'
           )}
         />
         {isPassword && (
           <button
             type="button"
-            className="absolute right-0 top-0 h-11 w-11 flex items-center justify-center text-gray-400 hover:text-white"
+            className="absolute right-0 top-0 flex h-12 w-12 items-center justify-center rounded-r-xl text-slate-400 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/50"
             onClick={() => setShowPassword((current) => !current)}
             aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'}
             aria-pressed={showPassword}
@@ -92,11 +93,11 @@ export function AuthField({
         )}
       </div>
       {error ? (
-        <div id={`${id}-error`} role="alert" className="mt-1 rounded-md bg-yellow-500/10 px-3 py-2 text-xs text-yellow-300">
+        <p id={`${id}-error`} role="alert" className={FIELD_ERROR}>
           {error}
-        </div>
+        </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="mt-1 text-xs text-gray-400">
+        <p id={`${id}-hint`} className="mt-1.5 text-xs text-slate-400">
           {hint}
         </p>
       ) : null}

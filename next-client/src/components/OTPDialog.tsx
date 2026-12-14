@@ -313,10 +313,10 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
       <form onSubmit={handleSubmit} className="space-y-5">
         {/* Timer */}
         <div className="text-center md:text-left">
-          <div className={cn('text-2xl font-bold tabular-nums', timeLeft <= 60 ? 'text-red-400' : 'text-cyan-400')}>
+          <div className={cn('font-display text-2xl font-bold tabular-nums', timeLeft <= 60 ? 'text-red-300' : 'text-cyan-300')}>
             {formatTime(timeLeft)}
           </div>
-          <div className="mt-1 text-xs text-gray-400">
+          <div className="mt-1 text-xs text-slate-400">
             {timeLeft === 0
               ? 'Mã OTP đã hết hạn. Bấm "Gửi lại OTP" để nhận mã mới.'
               : timeLeft <= 60
@@ -325,8 +325,10 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
           </div>
         </div>
 
-        {/* OTP Input */}
-        <div className="flex justify-center gap-1.5 sm:gap-2 md:justify-start">
+        {/* OTP Input: boxes 48 px tall and at most 48 px wide; they share the row (flex-1, min-w-0) so a 320 px phone
+            still fits six (about 43 px each, the gap shrinks to 4 px) and the 8-digit code the admin may set, never
+            pushing the form sideways */}
+        <div className="flex w-full justify-center gap-1 min-[360px]:gap-1.5 sm:gap-2 md:justify-start">
           {otp.map((digit, index) => (
             <Input
               key={index}
@@ -341,9 +343,9 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
               onKeyDown={(e) => handleKeyDown(index, e)}
               onPaste={handlePaste}
               className={cn(
-                'h-14 w-11 rounded-lg border-white/20 bg-white/[0.07] px-0 text-center text-2xl font-bold text-white focus-visible:ring-cyan-400 focus-visible:ring-offset-1 sm:w-12',
-                digit && 'border-cyan-400/60',
-                error && 'border-red-500 focus-visible:ring-red-500'
+                'h-12 w-auto min-w-0 max-w-12 flex-1 px-0 text-center font-display text-2xl font-bold md:text-2xl',
+                digit && 'border-cyan-300/60',
+                error && 'border-red-400/70 focus-visible:border-red-400/70 focus-visible:ring-red-400/25'
               )}
               disabled={isLoading || timeLeft === 0}
               autoComplete="one-time-code"
@@ -368,7 +370,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
             variant="link"
             onClick={handleResend}
             disabled={!canResend || isResending}
-            className={cn(AUTH_LINK_BUTTON_CLASS, !canResend && 'cursor-not-allowed text-gray-500')}
+            className={cn(AUTH_LINK_BUTTON_CLASS, !canResend && 'cursor-not-allowed text-slate-500')}
           >
             {isResending ? (
               <span className="flex items-center gap-2">
@@ -386,7 +388,7 @@ export function OTPDialog({ isOpen, onOpenChange, otpChallenge, email, onSuccess
             type="button"
             variant="ghost"
             onClick={() => onOpenChange(false)}
-            className="h-11 text-sm text-gray-400 hover:bg-transparent hover:text-white"
+            className="h-11 text-sm text-slate-400 hover:bg-transparent hover:text-white"
           >
             Hủy bỏ
           </Button>

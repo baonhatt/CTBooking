@@ -15,11 +15,13 @@ import {
   orderItemTotal,
   vrLinesOf
 } from '@/lib/order-items';
+import { displayName } from '@/components/user/ui-kit';
 
 /*
  * The lines of an order (packages, their movies, each line's share of the voucher) and the totals under them, as the
  * payment page and the result page show them. Everything is read from the stored lines of the order (`items`), never
- * from the voucher's current scope.
+ * from the voucher's current scope. The look is the booking page's (design "Mẫu 1"): film packages in amber, VR in
+ * purple, prices in the display font.
  *
  * In this file, in order:
  *   LINE PARTS   - the discount badge and the amount of one line
@@ -39,7 +41,7 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 
 function DiscountedBadge() {
   return (
-    <span className="inline-block ml-2 px-1.5 py-[2px] align-middle text-xs font-black text-rose-400 bg-rose-400/10 border border-rose-400/20 rounded">
+    <span className="ml-2 inline-block rounded-md border border-emerald-400/25 bg-emerald-400/10 px-1.5 py-[2px] align-middle text-[11px] font-bold tracking-wide text-emerald-300">
       ĐƯỢC GIẢM
     </span>
   );
@@ -50,7 +52,7 @@ function LineAmount({ line, className }: { line: OrderItem; className: string })
   return (
     <span className="flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
       {isOrderItemDiscounted(line) && (
-        <span className="text-xs text-gray-500 line-through">{formatMoney(orderItemGross(line))} ₫</span>
+        <span className="text-xs text-slate-400 line-through">{formatMoney(orderItemGross(line))} ₫</span>
       )}
       <span className={className}>{formatMoney(orderItemTotal(line))} ₫</span>
     </span>
@@ -61,11 +63,11 @@ function LineAmount({ line, className }: { line: OrderItem; className: string })
 function MovieEntry({ movie }: { movie: OrderItemMovie }) {
   return (
     <span className="flex items-start gap-1.5 min-w-0">
-      <Film className="w-3 h-3 mt-[2px] shrink-0 text-slate-500" />
+      <Film className="mt-[2px] h-3 w-3 shrink-0 text-amber-400/80" aria-hidden="true" />
       <span className="min-w-0 break-words">
         {movie.title}
         {formatDurationMinutes(movie.duration_min) ? (
-          <span className="ml-1.5 text-slate-500 whitespace-nowrap">({formatDurationMinutes(movie.duration_min)})</span>
+          <span className="ml-1.5 whitespace-nowrap text-slate-400">({formatDurationMinutes(movie.duration_min)})</span>
         ) : null}
       </span>
     </span>
@@ -151,21 +153,21 @@ function MovieLines({ lines }: { lines: OrderItem[] }) {
   // A movie package may hold several tickets (a group package), so the count is of packages, not tickets
   const packageCount = lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
   return (
-    <div className="space-y-3 rounded-xl bg-white/[0.03] border border-white/5 p-3">
-      <div className="flex justify-between items-center text-xs text-gray-400 font-bold uppercase tracking-wider">
+    <div className="space-y-3 rounded-2xl border border-white/10 bg-cs-flat p-3.5">
+      <div className="flex items-center justify-between text-xs font-bold uppercase tracking-[0.12em] text-amber-400">
         <span>Gói vé phim</span>
         <span>{packageCount} gói</span>
       </div>
       {lines.map((line, lineIndex) => (
         <div key={line.id ?? lineIndex} className="space-y-1">
-          <div className="flex justify-between items-center gap-3 text-sm">
-            <span className="text-gray-200 font-medium max-w-[60%]">
-              {orderItemName(line)}
+          <div className="flex items-center justify-between gap-3 text-sm">
+            <span className="max-w-[60%] font-semibold text-white">
+              {displayName(orderItemName(line))}
               {isOrderItemDiscounted(line) ? <DiscountedBadge /> : null}
             </span>
             <div className="flex items-center gap-3 text-right">
-              <span className="text-xs text-gray-500">x{line.quantity}</span>
-              <LineAmount line={line} className="font-bold text-white" />
+              <span className="text-xs text-slate-400">× {line.quantity}</span>
+              <LineAmount line={line} className="font-display font-bold text-white" />
             </div>
           </div>
           <LineMovies line={line} />
@@ -179,25 +181,25 @@ function VrLines({ lines }: { lines: OrderItem[] }) {
   // The turns bought (a line of 2 turns counts 2), as the booking page's summary counts them
   const turnCount = lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
   return (
-    <div className="space-y-2 rounded-xl bg-purple-500/10 border border-purple-500/20 p-3">
-      <div className="flex justify-between items-center text-xs text-purple-300 font-bold uppercase tracking-wider">
+    <div className="space-y-2 rounded-2xl border border-purple-400/25 bg-cs-vr p-3.5">
+      <div className="flex items-center justify-between text-xs font-bold uppercase tracking-[0.12em] text-purple-300">
         <span className="flex items-center gap-1">
-          <Gamepad2 className="w-3 h-3" /> Gói VR
+          <Gamepad2 className="h-3.5 w-3.5" aria-hidden="true" /> Gói VR
         </span>
         <span>{turnCount} lượt</span>
       </div>
       {lines.map((line, lineIndex) => (
-        <div key={line.id ?? lineIndex} className="flex justify-between items-center gap-3 text-sm">
-          <span className="text-purple-100 font-medium max-w-[60%]">
-            {orderItemName(line)}
+        <div key={line.id ?? lineIndex} className="flex items-center justify-between gap-3 text-sm">
+          <span className="max-w-[60%] font-semibold text-white">
+            {displayName(orderItemName(line))}
             {formatDurationMinutes(line.duration_min) ? (
-              <span className="ml-1 text-xs text-gray-400">({formatDurationMinutes(line.duration_min)})</span>
+              <span className="ml-1 text-xs font-normal text-slate-400">({formatDurationMinutes(line.duration_min)})</span>
             ) : null}
             {isOrderItemDiscounted(line) ? <DiscountedBadge /> : null}
           </span>
           <div className="flex items-center gap-3">
-            <span className="text-xs text-gray-500">x{line.quantity}</span>
-            <LineAmount line={line} className="text-purple-300 font-bold" />
+            <span className="text-xs text-slate-400">× {line.quantity}</span>
+            <LineAmount line={line} className="font-display font-bold text-purple-200" />
           </div>
         </div>
       ))}
@@ -225,8 +227,8 @@ export function OrderLinesList({ items }: { items: OrderItem[] }) {
 function SubtotalRow({ label, amount }: { label: string; amount: number }) {
   return (
     <div className="flex justify-between items-center text-[13px]">
-      <span className="text-gray-400 font-medium">{label}</span>
-      <span className="text-gray-200 font-bold tabular-nums">{formatMoney(amount)} ₫</span>
+      <span className="font-medium text-slate-400">{label}</span>
+      <span className="font-bold tabular-nums text-slate-100">{formatMoney(amount)} ₫</span>
     </div>
   );
 }
@@ -260,26 +262,26 @@ export function OrderTotals({
         {discountAmount > 0 && (
           <div className="flex justify-between items-start text-[13px] pt-1">
             <div className="flex flex-col">
-              <span className="text-gray-400 font-medium">
+              <span className="font-medium text-slate-400">
                 {discountLabel}
                 {voucherCode ? ` (${voucherCode})` : ''}
               </span>
               {voucherDescription && (
-                <span className="text-xs text-emerald-400/90 whitespace-pre-line leading-relaxed max-w-[200px] mt-1">
+                <span className="text-xs text-emerald-300/90 whitespace-pre-line leading-relaxed max-w-[200px] mt-1">
                   {voucherDescription}
                 </span>
               )}
             </div>
-            <span className="text-rose-400 font-bold tabular-nums whitespace-nowrap mt-0.5">
+            <span className="mt-0.5 whitespace-nowrap font-bold tabular-nums text-emerald-300">
               - {formatMoney(discountAmount)} ₫
             </span>
           </div>
         )}
       </div>
 
-      <div className="flex justify-between items-center pt-3 border-t border-white/5 border-dashed">
-        <span className="text-gray-300 font-black uppercase tracking-widest text-sm">Tổng thanh toán:</span>
-        <span className="text-emerald-400 font-black text-2xl tracking-tighter tabular-nums drop-shadow-sm">
+      <div className="flex items-center justify-between gap-3 border-t border-dashed border-white/10 pt-3">
+        <span className="text-sm font-bold uppercase tracking-[0.1em] text-slate-300">Tổng thanh toán:</span>
+        <span className="whitespace-nowrap font-display text-[26px] font-bold leading-none tabular-nums text-white">
           {formatMoney(total)} <span className="text-lg">₫</span>
         </span>
       </div>

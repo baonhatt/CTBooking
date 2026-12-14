@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { ShoppingCart, UserRound } from 'lucide-react';
 import { HEADER_PILL } from '@/components/user/header/AccountAvatar';
+import { HOME_BUTTON_FILM, HOME_BUTTON_QUIET } from '@/components/user/ui-kit';
 import { scrollToElementId } from '@/lib/scroll';
 import { useHeaderEvents } from '@/hooks/useHeaderEvents';
 import BranchSelector from '@/components/user/header/BranchSelector';
@@ -270,15 +271,16 @@ export default function Header({
     return (
         <header
             className={cn(
-                'fixed top-0 left-0 right-0 z-50 transition-all duration-300',
-                forceDark
-                    ? 'bg-[#050915]/95 backdrop-blur-xl border-b border-white/10 shadow-[0_10px_30px_rgba(0,0,0,0.5)]'
-                    : isScrolled
-                        ? 'bg-[#050915]/90 backdrop-blur-xl border-b border-white/10 shadow-[0_10px_30px_rgba(0,0,0,0.5)]'
-                        : 'bg-gradient-to-b from-black/90 via-black/60 to-transparent border-b border-white/5'
+                // One navy bar on every page (design "Mẫu 1"): the only element of the site with a backdrop blur, and a
+                // light one. Its height (56 / 68 / 84 px on phone / sm / lg, set by the logo and the vertical padding)
+                // is what PAGE_TOP and the scroll padding below count on: do not change it
+                'fixed top-0 left-0 right-0 z-50 border-b border-white/10 backdrop-blur-md transition-shadow duration-300',
+                forceDark ? 'bg-cs-navy/95' : 'bg-cs-navy/90',
+                (forceDark || isScrolled) && 'shadow-[0_8px_24px_rgba(0,0,0,0.35)]'
             )}
         >
-            <div className="container mx-auto px-3 min-[360px]:px-4 sm:px-6 lg:px-8 py-3 sm:py-3.5 flex items-center justify-between gap-2 sm:gap-4">
+            {/* As wide as the page content from lg (1280px, 32px sides), so the logo lines up with the titles */}
+            <div className="mx-auto w-full max-w-[1280px] px-3 min-[360px]:px-4 sm:px-6 lg:px-8 py-3 sm:py-3.5 flex items-center justify-between gap-2 sm:gap-4">
                 {/* Logo */}
                 <div className="flex items-center gap-2 sm:gap-3 animate-fade-in shrink-0">
                     <img
@@ -286,14 +288,14 @@ export default function Header({
                         src="/logo.svg"
                         width={72}
                         height={72}
-                        className="cursor-pointer h-8 sm:h-10 md:h-12 lg:h-14 w-auto drop-shadow-[0_0_20px_rgba(59,130,246,0.5)] transition-transform duration-300 hover:scale-105"
+                        className="cursor-pointer h-8 sm:h-10 md:h-12 lg:h-14 w-auto drop-shadow-[0_0_12px_rgba(59,130,246,0.35)] transition-opacity duration-200 hover:opacity-90"
                         alt="Cinesphere logo"
                     />
                 </div>
 
                 {/* Desktop Main Navigation: from xl only. Its six labels need about 610px on one line, more than is
                     left beside the logo and the right-hand pills at 1024px, so below xl they live in the ☰ menu */}
-                <nav className="hidden xl:flex items-center gap-6 2xl:gap-8 animate-fade-in delay-150">
+                <nav className="hidden xl:flex items-center gap-5 2xl:gap-7 animate-fade-in delay-150">
                     {navItems.map((item: { label: string; target: string }) => {
                         const isItemActive =
                             item.target === 'posts'
@@ -318,8 +320,9 @@ export default function Header({
                     })}
                 </nav>
 
-                {/* Right Actions / Utilities Cluster */}
-                <div className="flex items-center gap-2 min-[360px]:gap-2.5 sm:gap-3.5 animate-fade-in delay-200 shrink-0">
+                {/* Right Actions / Utilities Cluster. Below xl it may shrink (min-w-0): the branch pill is then the one
+                    part that narrows, so the buttons never run past the right edge; from xl it keeps its width */}
+                <div className="flex min-w-0 items-center justify-end gap-2 min-[360px]:gap-2.5 sm:gap-3.5 animate-fade-in delay-200 xl:shrink-0">
                     {/* Branch Selector Chip */}
                     {selectedBranch && branches.length > 1 && (
                         <BranchSelector
@@ -335,18 +338,18 @@ export default function Header({
                         type="button"
                         onClick={openCart}
                         aria-label="Giỏ hàng"
-                        className="relative flex items-center justify-center gap-1.5 text-slate-200 hover:text-white transition-all duration-200 font-semibold text-xs h-8 sm:h-9 before:absolute before:-inset-1.5 before:content-[''] px-2.5 sm:px-3.5 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/15 hover:border-cyan-400/50 hover:shadow-[0_0_15px_rgba(6,182,212,0.25)] touch-manipulation select-none active:scale-95 group"
+                        className={cn(HEADER_PILL, 'h-8 px-2.5 sm:h-10 sm:px-3.5')}
                     >
-                        <ShoppingCart className="w-4 h-4 text-cyan-400 group-hover:scale-110 transition-transform" />
+                        <ShoppingCart className="h-4 w-4 text-cyan-300" />
                         <span className="hidden sm:inline">Giỏ hàng</span>
                         {mounted && totalItemsCount > 0 && (
-                            <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-gradient-to-r from-cyan-400 to-blue-500 px-1 text-xs font-black text-black shadow-md">
+                            <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-cyan-300 px-1 text-[11px] font-bold leading-none text-cs-navy">
                                 {totalItemsCount}
                             </span>
                         )}
                     </button>
 
-                    {/* Phone: the same 32px glass pill as the cart. Signed in = the given name's initial, opening the
+                    {/* Phone: the same 32px navy pill as the cart. Signed in = the given name's initial, opening the
                         account menu (Đơn hàng của tôi, Thông tin cá nhân, Đăng xuất); signed out = a person icon
                         ("Đăng nhập" written out on wider phones). */}
                     {isLoggedIn ? (
@@ -364,9 +367,9 @@ export default function Header({
                             type="button"
                             onClick={openLogin}
                             aria-label="Đăng nhập"
-                            className={`sm:hidden h-8 min-w-8 px-2 before:absolute before:-inset-1.5 before:content-[''] ${HEADER_PILL}`}
+                            className={cn(HEADER_PILL, 'sm:hidden h-8 min-w-8 px-2')}
                         >
-                            <UserRound className="h-4 w-4 text-cyan-400" />
+                            <UserRound className="h-4 w-4 text-cyan-300" />
                             <span className="hidden min-[420px]:inline">Đăng nhập</span>
                         </button>
                     )}
@@ -384,11 +387,11 @@ export default function Header({
                     ) : (
                         <button
                             type="button"
-                            className={`hidden sm:inline-flex h-9 px-3.5 group ${HEADER_PILL}`}
+                            className={cn(HEADER_PILL, 'hidden sm:inline-flex h-10 px-3.5')}
                             onClick={openLogin}
                         >
-                            {/* Same glass pill as the cart: the page's main action stays "Đặt vé ngay", not this button */}
-                            <UserRound className="h-4 w-4 text-cyan-400 transition-transform group-hover:scale-110" />
+                            {/* Same navy pill as the cart: the page's main action stays "Đặt vé ngay", not this button */}
+                            <UserRound className="h-4 w-4 text-cyan-300" />
                             Đăng nhập
                         </button>
                     )}
@@ -470,20 +473,20 @@ export default function Header({
             )}
 
             <AlertDialog open={showBranchConfirm} onOpenChange={setShowBranchConfirm}>
-                <AlertDialogContent className="bg-slate-900 border-slate-800 text-white">
+                <AlertDialogContent className="rounded-2xl border-white/10 bg-cs-card-end text-white sm:rounded-2xl">
                     <AlertDialogHeader>
-                        <AlertDialogTitle className="text-xl font-bold">Đổi chi nhánh?</AlertDialogTitle>
-                        <AlertDialogDescription className="text-slate-400">
+                        <AlertDialogTitle className="font-display text-xl font-bold">Đổi chi nhánh?</AlertDialogTitle>
+                        <AlertDialogDescription className="text-slate-300">
                             Bạn sẽ rời trang đặt vé hiện tại và quay về trang chủ.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel className="bg-slate-800 border-slate-700 text-white hover:bg-slate-700 hover:text-white">
+                        <AlertDialogCancel className={cn(HOME_BUTTON_QUIET, 'h-auto hover:text-white')}>
                             Hủy bỏ
                         </AlertDialogCancel>
                         <AlertDialogAction
                             onClick={confirmBranchChange}
-                            className="bg-cyan-600 hover:bg-cyan-700 text-white border-none"
+                            className={cn(HOME_BUTTON_FILM, 'h-auto border-none')}
                         >
                             Đổi chi nhánh
                         </AlertDialogAction>

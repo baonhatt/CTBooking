@@ -18,7 +18,7 @@ import { voucherScopeLabel } from '@shared/booking-invoice';
 import { discountKindOfItems, orderItemsOf } from '@/lib/order-items';
 import { CheckoutOrderLines } from '@/components/user/CheckoutOrderLines';
 import { DEFAULT_HOTLINE, openingHoursText, readBranchHotline, telHref } from '@/lib/branch-hotline';
-import { PAGE_TOP } from '@/lib/page-layout';
+import { HOME_CARD, PAGE_BOTTOM, PAGE_TOP } from '@/components/user/ui-kit';
 
 /*
  * The payment result page (/success-payment only redirects here). It shows the order this browser saved and asks the
@@ -27,9 +27,10 @@ import { PAGE_TOP } from '@/lib/page-layout';
  * In this file, in order:
  *   CONSTANTS  - how long a saved order is kept, when "processing" counts as slow
  *   HELPERS    - money and time text
- *   PARTS      - the status banner, a titled card, a label/value row
- *   PAGE       - reading the order, confirming the payment, the branch details, then the layout:
- *                banner on top; on lg two columns (code card with the branch | order, receiver, way back);
+ *   PARTS      - the status card, a titled card, a label/value row
+ *   PAGE       - reading the order, confirming the payment, the branch details, then the layout (design "Mẫu 1"):
+ *                the steps; the status card (icon and title in the state's colour, then the booking code or what
+ *                happens next, then the branch); below it on lg two columns (order | receiver and the way back),
  *                on a phone one column in that same order
  */
 
@@ -67,48 +68,87 @@ function formatDate(value: unknown): string {
 
 // ==================== PARTS ====================
 
-type BannerTone = 'success' | 'late' | 'error' | 'processing';
+type StatusTone = 'success' | 'late' | 'error' | 'processing';
 
-const BANNER_TONES: Record<BannerTone, { box: string; dot: string; text: string }> = {
-        success: { box: 'border-emerald-500/40 from-emerald-500/20 to-emerald-500/5', dot: 'bg-emerald-500', text: 'text-emerald-200' },
-        late: { box: 'border-amber-500/40 from-amber-500/20 to-amber-500/5', dot: 'bg-amber-500', text: 'text-amber-200' },
-        error: { box: 'border-rose-500/40 from-rose-500/20 to-rose-500/5', dot: 'bg-rose-500', text: 'text-rose-200' },
-        processing: { box: 'border-slate-400/30 from-slate-400/15 to-slate-400/5', dot: 'bg-slate-500', text: 'text-slate-300' }
+/*
+ * The colours of each state: paid = emerald, waiting for the server = cyan, money arrived late = amber, failed = red.
+ * The glow is a plain gradient at the top of the card (no blur), so it costs nothing on a weak phone.
+ */
+const STATUS_TONES: Record<StatusTone, { icon: string; glow: string; text: string }> = {
+        success: {
+                icon: 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300',
+                glow: 'bg-[radial-gradient(60%_70%_at_50%_0%,rgba(16,185,129,0.18),transparent_70%)]',
+                text: 'text-emerald-100'
+        },
+        late: {
+                icon: 'border-amber-400/40 bg-amber-500/15 text-amber-300',
+                glow: 'bg-[radial-gradient(60%_70%_at_50%_0%,rgba(245,158,11,0.16),transparent_70%)]',
+                text: 'text-amber-100'
+        },
+        error: {
+                icon: 'border-red-400/40 bg-red-500/15 text-red-300',
+                glow: 'bg-[radial-gradient(60%_70%_at_50%_0%,rgba(239,68,68,0.16),transparent_70%)]',
+                text: 'text-red-100'
+        },
+        processing: {
+                icon: 'border-cyan-300/40 bg-cyan-500/15 text-cyan-300',
+                glow: 'bg-[radial-gradient(60%_70%_at_50%_0%,rgba(34,211,238,0.14),transparent_70%)]',
+                text: 'text-slate-300'
+        }
 };
 
-/** The full-width status line at the top of the page */
-function StatusBanner({ tone, title, children }: { tone: BannerTone; title: string; children?: ReactNode }) {
-        const colors = BANNER_TONES[tone];
+function StatusIcon({ tone }: { tone: StatusTone }) {
+        if (tone === 'success') return <Check className="h-7 w-7" />;
+        if (tone === 'late') return <Clock className="h-6 w-6" />;
+        if (tone === 'error') return <X className="h-7 w-7" />;
+        return <Loader2 className="h-6 w-6 animate-spin" />;
+}
+
+/**
+ * The card at the top of the page: icon and title in the state's colour, the line under the title, then the state's
+ * own part (the booking code, or what happens next) and, under a dashed line, the branch.
+ */
+function StatusCard({
+        tone,
+        title,
+        lead,
+        children,
+        footer
+}: {
+        tone: StatusTone;
+        title: string;
+        lead?: ReactNode;
+        children: ReactNode;
+        footer: ReactNode;
+}) {
+        const colors = STATUS_TONES[tone];
         return (
-                <div className={`flex items-center gap-3 sm:gap-4 rounded-2xl border bg-gradient-to-r px-4 py-3 sm:px-5 sm:py-4 ${colors.box}`}>
-                        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white ${colors.dot}`}>
-                                {tone === 'success' ? (
-                                        <Check className="h-6 w-6" />
-                                ) : tone === 'late' ? (
-                                        <Clock className="h-5 w-5" />
-                                ) : tone === 'error' ? (
-                                        <X className="h-6 w-6" />
-                                ) : (
-                                        <Loader2 className="h-5 w-5 animate-spin" />
-                                )}
-                        </span>
-                        <div className="min-w-0">
-                                <h1 className="text-lg sm:text-xl font-bold text-white">{title}</h1>
-                                {children ? <p className={`mt-0.5 text-[13px] leading-relaxed ${colors.text}`}>{children}</p> : null}
+                <section className={`${HOME_CARD} relative overflow-hidden`}>
+                        <div className={`pointer-events-none absolute inset-0 ${colors.glow}`} aria-hidden="true" />
+                        <div className="relative px-4 pb-6 pt-6 text-center sm:px-8 sm:pt-8">
+                                <span className={`mx-auto flex h-14 w-14 items-center justify-center rounded-full border ${colors.icon}`}>
+                                        <StatusIcon tone={tone} />
+                                </span>
+                                <h1 className="mt-3 font-display text-2xl font-bold leading-tight tracking-[-0.02em] text-white sm:text-[30px]">
+                                        {title}
+                                </h1>
+                                {lead ? <p className={`mx-auto mt-1.5 max-w-[560px] text-sm leading-relaxed ${colors.text}`}>{lead}</p> : null}
+                                <div className="mx-auto mt-5 max-w-[560px]">{children}</div>
                         </div>
-                </div>
+                        <div className="relative border-t border-dashed border-white/15 px-4 py-4 sm:px-8">
+                                <div className="mx-auto max-w-[560px]">{footer}</div>
+                        </div>
+                </section>
         );
 }
 
-const CARD_CLASS = 'bg-[#1a2744] border border-white/[0.22] rounded-2xl overflow-hidden shadow-2xl';
-
-/** A card with a sentence-case title and the blue bar, as on /booking */
+/** A card with a sentence-case title after a short cyan bar */
 function TitledCard({ title, children }: { title: string; children: ReactNode }) {
         return (
-                <section className={CARD_CLASS}>
-                        <div className="bg-white/[0.06] border-b border-white/[0.14] py-3 px-4 sm:py-4 sm:px-5">
-                                <h2 className="flex items-center gap-2.5 text-base sm:text-lg font-bold text-white">
-                                        <span className="w-1.5 h-6 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full" />
+                <section className={`${HOME_CARD} overflow-hidden`}>
+                        <div className="border-b border-white/10 px-4 py-3 sm:px-5 sm:py-4">
+                                <h2 className="flex items-center gap-2.5 font-display text-base font-bold text-white sm:text-lg">
+                                        <span className="h-6 w-1.5 shrink-0 rounded-full bg-gradient-to-b from-cyan-400 to-blue-500" />
                                         <span>{title}</span>
                                 </h2>
                         </div>
@@ -136,7 +176,7 @@ function EmailText({ email }: { email: string }) {
 /** One label/value row (branch, receiver) */
 function InfoRow({ label, children }: { label: string; children: ReactNode }) {
         return (
-                <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-2 text-sm">
+                <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-2 text-left text-sm">
                         <span className="text-slate-400">{label}</span>
                         <div className="min-w-0 font-semibold text-white">{children}</div>
                 </div>
@@ -343,20 +383,20 @@ export default function Checkout() {
 
         if (noOrder) {
                 return (
-                        <UserLayout className="bg-[#050915] border-none" hideFooter>
-                                <section className="min-h-screen flex items-center justify-center pt-28 md:pt-32 pb-10 px-4">
-                                        <div className="w-full max-w-md text-center space-y-4 bg-[#1a2744] border border-white/[0.22] rounded-2xl p-6">
-                                                <h1 className="text-xl font-bold text-white">Không tìm thấy đơn gần đây</h1>
+                        <UserLayout hideFooter>
+                                <section className={`flex min-h-screen items-center justify-center px-4 ${PAGE_TOP} ${PAGE_BOTTOM}`}>
+                                        <div className={`${HOME_CARD} w-full max-w-md space-y-4 p-6 text-center sm:p-8`}>
+                                                <h1 className="font-display text-xl font-bold text-white sm:text-2xl">Không tìm thấy đơn gần đây</h1>
                                                 <p className="text-sm text-slate-300 leading-relaxed">
                                                         Thiết bị này không còn lưu đơn vừa đặt. Nếu đơn đã thanh toán, mã đặt vé đã được gửi tới email bạn dùng khi đặt vé;
                                                         nếu có đăng nhập, bạn cũng xem lại được ở mục Tài khoản. Cần hỗ trợ, vui lòng gọi hotline{' '}
                                                         <b className="text-white whitespace-nowrap">{hotline}</b>.
                                                 </p>
                                                 <div className="flex flex-col gap-2 pt-2">
-                                                        <Button className="h-11 bg-blue-600 hover:bg-blue-700 text-white" onClick={() => router.push('/account')}>
+                                                        <Button className="font-bold" onClick={() => router.push('/account')}>
                                                                 Xem trong Tài khoản
                                                         </Button>
-                                                        <Button variant="outline" className="h-11" onClick={() => router.push('/')}>
+                                                        <Button variant="outline" onClick={() => router.push('/')}>
                                                                 Về trang chủ
                                                         </Button>
                                                 </div>
@@ -366,9 +406,17 @@ export default function Checkout() {
                 );
         }
 
-        // ---- STATUS BANNER ----
-        const banner = isSuccess ? (
-                <StatusBanner tone="success" title="Thanh toán thành công">
+        // ---- STATUS CARD, TOP: the state, its title and the line under it ----
+        const statusTone: StatusTone = isSuccess ? 'success' : isLate ? 'late' : isError ? 'error' : 'processing';
+        const statusTitle = isSuccess
+                ? 'Thanh toán thành công'
+                : isLate
+                        ? 'Đã nhận tiền – chờ xác nhận'
+                        : isError
+                                ? 'Thanh toán thất bại'
+                                : 'Đang xác nhận thanh toán...';
+        const statusLead = isSuccess ? (
+                <>
                         Mã đặt vé đã gửi tới{' '}
                         {order?.email ? (
                                 <b className="inline-block max-w-full font-semibold text-white">
@@ -378,33 +426,27 @@ export default function Checkout() {
                                 'email của bạn'
                         )}{' '}
                         — xem cả thư rác nếu chưa thấy.
-                </StatusBanner>
-        ) : isLate ? (
-                <StatusBanner tone="late" title="Đã nhận tiền – chờ xác nhận" />
-        ) : isError ? (
-                <StatusBanner tone="error" title="Thanh toán thất bại" />
-        ) : (
-                <StatusBanner tone="processing" title="Đang xác nhận thanh toán...">
-                        Vui lòng giữ trang này mở.
-                </StatusBanner>
+                </>
+        ) : isLate || isError ? null : (
+                'Vui lòng giữ trang này mở.'
         );
 
-        // ---- LEFT CARD, TOP: the code (paid) or what happens next (other states) ----
+        // ---- STATUS CARD, MIDDLE: the code (paid) or what happens next (other states) ----
         const codePart = (
-                <div className="text-center space-y-3">
+                <div className="space-y-3">
                         <p className="text-[13px] font-bold text-emerald-300 uppercase tracking-widest">Mã đặt vé</p>
                         {bookingCode ? (
                                 <>
-                                        <p className="rounded-xl border-2 border-dashed border-emerald-400/50 bg-emerald-500/5 px-2 py-4 text-3xl md:text-4xl code-text text-white break-all select-all">
+                                        <p className="rounded-2xl border-2 border-dashed border-emerald-400/50 bg-emerald-500/[0.06] px-2 py-4 text-[32px] leading-tight sm:text-[44px] code-text text-white break-all select-all">
                                                 {bookingCode}
                                         </p>
                                         <Button
                                                 type="button"
                                                 variant="outline"
                                                 onClick={copyBookingCode}
-                                                className="h-11 px-5 border-emerald-500/40 text-emerald-200 hover:bg-emerald-500/10"
+                                                className="h-11 px-5 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/10 hover:text-emerald-100"
                                         >
-                                                <Copy className="w-4 h-4 mr-2" />
+                                                <Copy />
                                                 Sao chép mã
                                         </Button>
                                         <p className="text-[13px] text-slate-300 leading-relaxed text-balance">
@@ -460,7 +502,7 @@ export default function Checkout() {
                         </p>
                         <p className="text-slate-300">
                                 Cần hỗ trợ ngay, vui lòng gọi hotline <b className="text-white whitespace-nowrap">{hotline}</b>
-                                {order?.pay_txt_code ? <> và cung cấp nội dung chuyển khoản <b className="text-white">{order.pay_txt_code}</b></> : null}.
+                                {order?.pay_txt_code ? <> và cung cấp nội dung chuyển khoản <b className="code-text text-white">{order.pay_txt_code}</b></> : null}.
                         </p>
                 </div>
         );
@@ -471,15 +513,15 @@ export default function Checkout() {
                         <p className="text-slate-300">
                                 Nếu bạn đã chuyển khoản, vui lòng liên hệ hotline <b className="text-white whitespace-nowrap">{hotline}</b> và
                                 cung cấp số tiền cùng nội dung chuyển khoản
-                                {order?.pay_txt_code ? <> (<b className="text-white">{order.pay_txt_code}</b>)</> : null}.
+                                {order?.pay_txt_code ? <> (<b className="code-text text-white">{order.pay_txt_code}</b>)</> : null}.
                         </p>
-                        <Button type="button" variant="outline" onClick={() => router.push('/booking')} className="h-11 px-5">
+                        <Button type="button" onClick={() => router.push('/booking')} className="h-11 px-5 font-bold">
                                 Đặt vé lại
                         </Button>
                 </div>
         );
 
-        // ---- LEFT CARD, BOTTOM: where to go ----
+        // ---- STATUS CARD, BOTTOM: where to go ----
         const branchPart = (
                 <div className="space-y-3">
                         {(order?.branch_name || branchAddress) && (
@@ -494,14 +536,15 @@ export default function Checkout() {
                                 </InfoRow>
                         )}
                         <InfoRow label="Hotline">
-                                <a href={telHref(hotline)} className="whitespace-nowrap hover:text-blue-300">
+                                {/* A taller tap area on phones (the padding is taken back by the negative margin: the row keeps its height) */}
+                                <a href={telHref(hotline)} className="-my-2 inline-block whitespace-nowrap py-2 text-cyan-300 hover:text-cyan-200">
                                         {hotline}
                                 </a>
                         </InfoRow>
                 </div>
         );
 
-        // ---- RIGHT: total of the order ----
+        // ---- ORDER: total of the order ----
         const paymentNote = [Number(order?.amount || 0) > 0 ? 'Chuyển khoản VietQR' : '', paidTimeText].filter(Boolean);
         const totalPart = (
                 <div className="mt-4 border-t border-white/10 pt-3 space-y-2">
@@ -530,7 +573,7 @@ export default function Checkout() {
                                 <div className="min-w-0">
                                         <p className="whitespace-nowrap font-bold text-slate-300">Tổng thanh toán</p>
                                         {isSuccess && paymentNote.length > 0 && (
-                                                <p className="text-xs text-slate-500">
+                                                <p className="text-xs text-slate-400">
                                                         {paymentNote.length > 1 ? (
                                                                 <>
                                                                         {paymentNote[0]} · <span className="whitespace-nowrap">{paymentNote[1]}</span>
@@ -541,75 +584,65 @@ export default function Checkout() {
                                                 </p>
                                         )}
                                 </div>
-                                <span className="whitespace-nowrap text-2xl md:text-[26px] font-bold text-white tabular-nums">
+                                <span className="whitespace-nowrap font-display text-2xl md:text-[26px] font-bold text-white tabular-nums">
                                         {order ? (
                                                 <>
                                                         {formatMoney(order.amount)}
                                                         <span className="ml-0.5 text-[0.85em] font-medium">₫</span>
                                                 </>
                                         ) : (
-                                                <span className="text-slate-500">---</span>
+                                                <span className="text-slate-400">---</span>
                                         )}
                                 </span>
                         </div>
                 </div>
         );
 
-        // ---- RIGHT: the way back to the ticket ----
+        // ---- ACTIONS: the way back to the ticket ----
         const accountPart = hasAccount ? (
-                <div className="rounded-2xl border border-blue-500/40 bg-blue-500/10 p-4">
+                <div className="rounded-2xl border border-cyan-300/25 bg-cyan-500/[0.06] p-4">
                         <p className="mb-3 text-[13px] text-slate-300 leading-relaxed">Vé đã lưu trong tài khoản của bạn.</p>
-                        <Button className="h-11 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold" onClick={() => router.push('/account')}>
+                        <Button className="w-full font-bold" onClick={() => router.push('/account')}>
                                 Xem vé của tôi
                         </Button>
                 </div>
         ) : (
-                <div className="rounded-2xl border border-blue-500/40 bg-blue-500/10 p-4">
+                <div className="rounded-2xl border border-cyan-300/25 bg-cyan-500/[0.06] p-4">
                         <p className="mb-3 text-[13px] text-slate-300 leading-relaxed">
                                 Tạo tài khoản bằng email này để xem lại vé bất cứ lúc nào.
                         </p>
-                        <Button className="h-11 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold" onClick={() => router.push('/?register=1')}>
+                        <Button className="w-full font-bold" onClick={() => router.push('/?register=1')}>
                                 Tạo tài khoản
                         </Button>
                 </div>
         );
 
         return (
-                <UserLayout className="bg-[#050915] border-none" hideFooter>
-                        <section className={`relative min-h-screen ${PAGE_TOP} pb-12 overflow-hidden`}>
-                                {/* Soft background glow, kept inside the page width (no horizontal overflow on a phone) */}
-                                <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-                                        <div className="absolute top-0 left-0 w-[40%] h-[40%] bg-blue-600/10 blur-[120px] rounded-full" />
-                                        <div className="absolute bottom-0 right-0 w-[40%] h-[40%] bg-purple-600/10 blur-[120px] rounded-full" />
-                                </div>
-
+                <UserLayout hideFooter>
+                        <section className={`relative min-h-screen ${PAGE_TOP} ${PAGE_BOTTOM}`}>
                                 <motion.div
                                         initial={{ opacity: 0, y: 8 }}
                                         animate={{ opacity: 1, y: 0 }}
                                         transition={{ duration: 0.4 }}
-                                        className="relative z-10 mx-auto w-full max-w-[1000px] px-4 space-y-4 lg:space-y-5"
+                                        className="mx-auto w-full max-w-[1040px] px-4 sm:px-8 space-y-4 lg:space-y-5"
                                 >
                                         {/* A paid order finishes every step; an order still waiting or refused stays on the payment step */}
                                         <BookingSteps current={isSuccess ? BOOKING_STEP_LABELS.length : BOOKING_STEP.payment} />
 
-                                        {banner}
+                                        {/* The state first, with the booking code big; the branch under it (what to bring, and where) */}
+                                        <StatusCard tone={statusTone} title={statusTitle} lead={statusLead} footer={branchPart}>
+                                                {isSuccess ? codePart : isLate ? latePart : isError ? failedPart : processingPart}
+                                        </StatusCard>
 
-                                        <div className="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] gap-4 lg:gap-5 lg:items-start">
-                                                {/* Left: what to bring to the counter, and where */}
-                                                <section className={CARD_CLASS}>
-                                                        <div className="p-4 sm:p-5">
-                                                                {isSuccess ? codePart : isLate ? latePart : isError ? failedPart : processingPart}
-                                                        </div>
-                                                        <div className="border-t border-dashed border-white/15 p-4 sm:px-5">{branchPart}</div>
-                                                </section>
+                                        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-5 lg:items-start">
+                                                {/* Left: the order */}
+                                                <TitledCard title="Chi tiết đơn">
+                                                        <CheckoutOrderLines items={orderLines} />
+                                                        {totalPart}
+                                                </TitledCard>
 
-                                                {/* Right: the order, who receives the ticket, the way back */}
+                                                {/* Right: who receives the ticket, then the way back */}
                                                 <div className="min-w-0 space-y-4 lg:space-y-5">
-                                                        <TitledCard title="Chi tiết đơn">
-                                                                <CheckoutOrderLines items={orderLines} />
-                                                                {totalPart}
-                                                        </TitledCard>
-
                                                         <TitledCard title="Người nhận vé">
                                                                 <div className="space-y-2">
                                                                         <InfoRow label="Họ tên">{order?.name || '---'}</InfoRow>
@@ -622,12 +655,12 @@ export default function Checkout() {
 
                                                         {isSuccess && accountPart}
 
-                                                        <Button variant="outline" className="h-11 w-full font-semibold" onClick={() => router.push('/')}>
+                                                        <Button variant="outline" className="w-full font-semibold" onClick={() => router.push('/')}>
                                                                 Về trang chủ
                                                         </Button>
 
                                                         {isSuccess && (
-                                                                <p className="text-center text-xs text-slate-500">
+                                                                <p className="text-center text-xs text-slate-400">
                                                                         Vé đã thanh toán không hủy được và không hoàn tiền.
                                                                 </p>
                                                         )}

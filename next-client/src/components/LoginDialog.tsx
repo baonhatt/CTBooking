@@ -83,7 +83,8 @@ export function LoginDialog({
 
     // Validate email
     if (!EMAIL_PATTERN.test(email)) {
-      setEmailError('Email không hợp lệ');
+      // An empty field asks for the email, as the other fields do; a typed one that is wrong says so
+      setEmailError(email.trim() ? 'Email không hợp lệ' : 'Vui lòng nhập email');
       return;
     }
 
@@ -185,8 +186,8 @@ export function LoginDialog({
             disabled={isLoading}
           />
 
-          <div className="-mt-2 flex justify-end">
-            <Button variant="link" className={`${AUTH_LINK_BUTTON_CLASS} h-9 px-0`} type="button" onClick={onForgetPassword}>
+          <div className="-mt-3 flex justify-end">
+            <Button variant="link" className={`${AUTH_LINK_BUTTON_CLASS} px-1`} type="button" onClick={onForgetPassword}>
               Quên mật khẩu?
             </Button>
           </div>
@@ -202,9 +203,9 @@ export function LoginDialog({
             disabled={!turnstile.token}
           />
 
-          <div className="flex items-center justify-center gap-1 border-t border-white/10 pt-3 text-sm text-gray-300">
+          <div className="flex items-center justify-center gap-1 border-t border-white/10 pt-2 text-sm text-slate-300">
             Bạn chưa có tài khoản?
-            <Button variant="link" className={`${AUTH_LINK_BUTTON_CLASS} h-9 px-1 font-semibold`} type="button" onClick={onRegister}>
+            <Button variant="link" className={`${AUTH_LINK_BUTTON_CLASS} px-1 font-semibold`} type="button" onClick={onRegister}>
               Đăng ký
             </Button>
           </div>

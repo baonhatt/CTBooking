@@ -41,7 +41,8 @@ export function ForgetPasswordDialog({ isOpen, onOpenChange, onBackToLogin, auth
 
     // Validate email
     if (!EMAIL_PATTERN.test(email)) {
-      setEmailError('Email không hợp lệ');
+      // An empty field asks for the email, as the other fields do; a typed one that is wrong says so
+      setEmailError(email.trim() ? 'Email không hợp lệ' : 'Vui lòng nhập email');
       return;
     }
 
@@ -118,7 +119,7 @@ export function ForgetPasswordDialog({ isOpen, onOpenChange, onBackToLogin, auth
             disabled={!turnstile.token}
           />
 
-          <div className="flex justify-center border-t border-white/10 pt-3">
+          <div className="flex justify-center border-t border-white/10 pt-2">
             <Button variant="link" className={AUTH_LINK_BUTTON_CLASS} type="button" onClick={onBackToLogin}>
               Quay lại đăng nhập
             </Button>
@@ -131,7 +132,7 @@ export function ForgetPasswordDialog({ isOpen, onOpenChange, onBackToLogin, auth
           </div>
           <div className="space-y-1">
             <p className="font-semibold text-white">Hãy kiểm tra email của bạn</p>
-            <p className="text-sm leading-relaxed text-gray-300">
+            <p className="text-sm leading-relaxed text-slate-300">
               Nếu <strong className="break-all text-white">{sentEmail}</strong> đã đăng ký tài khoản, bạn sẽ nhận được email có liên kết đặt lại mật khẩu (xem cả thư rác). Liên kết dùng được trong 60 phút.
             </p>
           </div>

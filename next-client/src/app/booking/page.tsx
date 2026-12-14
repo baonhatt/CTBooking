@@ -7,7 +7,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import PhoneInput from '@/components/PhoneInput';
 import { isValidVnPhone, phone_digits, PHONE_INVALID_MESSAGE } from '@shared/phone';
@@ -36,7 +35,7 @@ import {
   validateVRBooking,
   createVRBooking
 } from '@/lib/api';
-import { optimizeCloudinaryUrl } from '@/lib/utils';
+import { cn, optimizeCloudinaryUrl } from '@/lib/utils';
 import UserLayout from '@/layouts/UserLayout';
 import BookingSteps, { BOOKING_STEP } from '@/components/user/BookingSteps';
 import { formatDurationClock } from '@shared/duration';
@@ -69,7 +68,43 @@ import { suggestEmailFix } from '@shared/email-hint';
 import { useAuthState } from '@/hooks/useAuthState';
 import { getPublicSchedule } from '@/lib/api/schedule';
 import { useCart, cartStore } from '@/store/cartStore';
-import { PAGE_TOP } from '@/lib/page-layout';
+import {
+  FIELD_LABEL,
+  HOME_BUTTON_FILM,
+  HOME_BUTTON_QUIET,
+  HOME_CARD,
+  HOME_CARD_FLAT,
+  HOME_CONTAINER,
+  HOME_GLOW_FILMS,
+  PAGE_BOTTOM,
+  PAGE_LEAD,
+  PAGE_TITLE,
+  PAGE_TOP,
+  displayName
+} from '@/components/user/ui-kit';
+
+// ==== LOOK OF THIS PAGE (on top of components/user/ui-kit.ts) ====
+/** A card's title (h2), with room for a count chip or an icon next to it */
+const CARD_HEADING = 'flex items-center gap-2.5 font-display text-lg font-bold leading-tight text-white';
+/** The line under a field that says what is wrong: orange, as the toast tells the customer ("chữ màu cam") */
+const FIELD_ERROR_ORANGE = 'mt-1.5 text-[13px] font-medium text-orange-300';
+/** The frame of a field with an error, in the same orange */
+const FIELD_INVALID = 'border-orange-400/60 focus-visible:border-orange-300/80 focus-visible:ring-orange-300/25';
+/**
+ * One selected package. One row (picture and text, then quantity, price, remove) where the card is wide: from sm on a
+ * phone or tablet, and from xl next to the summary; stacked between lg and xl, where the left column is only ~550 px.
+ */
+const PACKAGE_ROW =
+  'flex flex-col gap-3 rounded-2xl p-3.5 sm:flex-row sm:items-center sm:gap-4 sm:p-4 lg:flex-col lg:items-stretch xl:flex-row xl:items-center';
+/** The quantity / price / remove part of a package row: its own line with a rule above it when the row is stacked */
+const PACKAGE_ROW_CONTROLS =
+  'flex items-center justify-between gap-3 border-t border-white/[0.07] pt-3 sm:shrink-0 sm:border-t-0 sm:pt-0 lg:border-t lg:pt-3 xl:border-t-0 xl:pt-0';
+/** A - / + button of the quantity stepper: 44 px on every screen */
+const QUANTITY_BUTTON =
+  'flex h-11 w-11 items-center justify-center transition-colors hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent';
+/** The summary sticks below the 84 px header on PC, only on a screen tall enough to show all of it */
+const SUMMARY_STICKY =
+  '[@media(min-width:1024px)_and_(min-height:740px)]:sticky [@media(min-width:1024px)_and_(min-height:740px)]:top-[108px]';
 
 // Days a paid booking code stays valid when the branch sets none (server/lib/ticket-expiry.ts DEFAULT_TICKET_EXPIRY_DAYS)
 const DEFAULT_TICKET_EXPIRY_DAYS = 10;
@@ -764,252 +799,226 @@ export default function BookingPage() {
   // An empty cart shows only the empty block with its two buttons: no step bar, no "0 dịch vụ", no "edit cart" button
   const hasSelectedItems = selectedItems.length > 0;
 
+  // Cart items of another branch: told above the order (or in the empty-cart card), with a button to remove them
+  const otherBranchWarning =
+    otherBranchItems.length > 0 ? (
+      <div className="flex flex-col gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-left sm:flex-row sm:items-center sm:p-4">
+        <AlertTriangle className="h-5 w-5 shrink-0 text-amber-400" aria-hidden="true" />
+        <p className="flex-1 text-[13px] leading-relaxed text-amber-100 sm:text-sm">
+          Giỏ hàng có {otherBranchItems.length} gói chọn ở chi nhánh khác (
+          {otherBranchItems.map((item) => item.name).join(', ')}). Các gói này không được tính vào đơn tại{' '}
+          <b>{selectedBranch?.name}</b>.
+        </p>
+        <button
+          type="button"
+          onClick={removeOtherBranchItems}
+          className={cn(HOME_BUTTON_QUIET, 'shrink-0 border-amber-400/40 text-sm text-amber-200 hover:bg-amber-400/15')}
+        >
+          Xóa khỏi giỏ
+        </button>
+      </div>
+    ) : null;
+
   return (
     <UserLayout>
-      <div className="min-h-screen bg-[#050915] relative overflow-x-clip text-slate-100 selection:bg-cyan-500/30">
-        {/* Ambient Background Lights */}
-        <div className="absolute inset-0 pointer-events-none overflow-hidden">
-          <div className="hidden sm:block absolute top-10 left-1/4 w-96 h-96 bg-blue-600/10 rounded-full blur-[140px]" />
-          <div className="hidden sm:block absolute top-[500px] right-10 w-96 h-96 bg-purple-600/15 rounded-full blur-[160px]" />
-          <div className="hidden sm:block absolute top-[1200px] right-1/3 w-80 h-80 bg-cyan-500/10 rounded-full blur-[130px]" />
-          <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/80" />
-          <div className="absolute inset-0 neon-noise opacity-20" />
-        </div>
+      <div className="relative text-slate-100 selection:bg-cyan-500/30">
+        {/* One soft cyan glow at the top, as the home sections have (a plain gradient, no blur: free on weak phones) */}
+        <div aria-hidden="true" className={cn('pointer-events-none absolute inset-x-0 top-0 h-[480px]', HOME_GLOW_FILMS)} />
 
-        <div className={`relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${PAGE_TOP} pb-44 lg:pb-20`}>
+        {/* Phone: room under the content for the fixed pay bar; without packages there is no bar */}
+        <div className={cn('relative', HOME_CONTAINER, PAGE_TOP, hasSelectedItems ? 'pb-44 lg:pb-24' : PAGE_BOTTOM)}>
           {/* Where the customer is in the purchase; the first step opens the cart */}
           {hasSelectedItems && (
-            <div className="pb-4">
+            <div className="mb-3 sm:mb-4">
               <BookingSteps current={BOOKING_STEP.details} onCartClick={openCart} />
             </div>
           )}
 
-          {/* TITLE BAR: title, branch line and "edit cart" on one row on desktop; stacked on phone
-              (md: the title takes its own row, the branch line and the button share the next one) */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-5 sm:mb-6 pb-4 sm:pb-5 border-b border-white/10">
-            <h1 className="w-full lg:w-auto shrink-0 text-xl sm:text-3xl font-black text-white tracking-wide">
-              Xác nhận đơn hàng
-            </h1>
-            <p className="flex-1 min-w-0 text-xs sm:text-sm text-slate-400 leading-relaxed">
-              Chi nhánh{' '}
-              <span className="text-cyan-300 font-semibold">{selectedBranch?.name || 'Cinesphere Mega Mall'}</span>
-              {selectedBranch?.address ? ` · ${selectedBranch.address}` : ''}
-              {branchHours ? ` · Mở cửa ${branchHours.opensAt} – ${branchHours.closesAt}` : ''}
-            </p>
+          {/* TITLE BAR: title with the branch line under it; "edit cart" on the right from md */}
+          <div className="mb-6 flex items-end justify-between gap-6 border-b border-white/10 pb-5 sm:mb-8 sm:pb-6">
+            <div className="min-w-0">
+              <h1 className={PAGE_TITLE}>Xác nhận đơn hàng</h1>
+              <p className={cn(PAGE_LEAD, 'max-w-[760px] text-sm sm:text-[15px]')}>
+                Chi nhánh{' '}
+                <span className="font-semibold text-cyan-300">{selectedBranch?.name || 'Cinesphere Mega Mall'}</span>
+                {selectedBranch?.address ? ` · ${selectedBranch.address}` : ''}
+                {branchHours ? ` · Mở cửa ${branchHours.opensAt} – ${branchHours.closesAt}` : ''}
+              </p>
+            </div>
             {hasSelectedItems && (
-              <Button
-                variant="outline"
-                onClick={openCart}
-                className="hidden md:flex ml-auto shrink-0 h-11 text-xs px-5 border-white/15 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white rounded-xl font-bold items-center justify-center gap-2 transition-all"
-              >
-                <ShoppingCart className="w-4 h-4 text-cyan-400" />
+              <button type="button" onClick={openCart} className={cn(HOME_BUTTON_QUIET, 'hidden shrink-0 text-sm md:inline-flex')}>
+                <ShoppingCart className="h-4 w-4 text-cyan-300" aria-hidden="true" />
                 <span>Chỉnh sửa giỏ hàng</span>
-              </Button>
+              </button>
             )}
           </div>
 
           {isLoadingPage ? (
-            <Card className="bg-[#1a2744] border border-white/[0.22] text-white p-8 text-center rounded-2xl">
-              <div className="flex flex-col items-center justify-center gap-3">
-                <div className="w-8 h-8 border-3 border-cyan-400 border-t-transparent rounded-full animate-spin" />
-                <p className="text-sm font-semibold text-slate-300">Đang tải đơn hàng...</p>
+            <div className={cn(HOME_CARD, 'flex flex-col items-center justify-center gap-3 p-10 text-center')}>
+              <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-cyan-300 border-t-transparent" />
+              <p className="text-sm font-semibold text-slate-300">Đang tải đơn hàng...</p>
+            </div>
+          ) : !hasSelectedItems ? (
+            /* EMPTY CART: one centred card with the two ways forward */
+            <div className={cn(HOME_CARD, 'mx-auto max-w-[560px] space-y-6 p-6 text-center sm:p-10')}>
+              {otherBranchWarning}
+              <div>
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-slate-400">
+                  <ShoppingCart className="h-8 w-8" aria-hidden="true" />
+                </div>
+                <h2 className="mt-5 font-display text-xl font-bold text-white">Giỏ hàng của bạn đang trống</h2>
+                <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-slate-400">
+                  Vui lòng chọn gói vé phim 8K hoặc gói trải nghiệm VR từ trang chủ để tiếp tục đặt vé.
+                </p>
               </div>
-            </Card>
+              <div className="flex flex-col justify-center gap-3 sm:flex-row">
+                <button type="button" onClick={() => router.push('/')} className={cn(HOME_BUTTON_FILM, 'px-6 text-sm')}>
+                  Khám phá gói vé
+                </button>
+                <button type="button" onClick={openCart} className={cn(HOME_BUTTON_QUIET, 'px-6 text-sm')}>
+                  Mở giỏ hàng
+                </button>
+              </div>
+            </div>
           ) : (
-            <div className="flex flex-col lg:grid lg:grid-cols-12 gap-6 lg:gap-8 lg:items-start">
-              {/* ================= LEFT COLUMN: SELECTED ITEMS & MOVIES (7 cols) ================= */}
-              <div className="contents lg:block lg:col-span-7 lg:space-y-6">
-                {/* 1. ORDER ITEMS LIST CARD */}
-                <Card className="order-1 lg:order-none bg-[#1a2744] border border-white/[0.22] rounded-2xl overflow-hidden shadow-2xl">
-                  <CardHeader className="bg-white/[0.06] border-b border-white/[0.14] py-3 px-4 sm:py-4 sm:px-6">
-                    <div className="text-base sm:text-lg font-bold text-white flex items-center justify-between">
-                      <h2 className="flex items-center gap-2.5 text-base sm:text-lg font-bold text-white">
-                        <span className="w-1.5 h-6 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full" />
-                        <span>Gói đã chọn</span>
-                        {hasSelectedItems && (
-                          <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300">
-                            {selectedItems.length} gói
-                          </span>
-                        )}
-                      </h2>
-                    </div>
-                  </CardHeader>
+            /* PC: the order and the form on the left, the summary with the pay button on the right (sticky).
+               Phone: one column in the same order (packages, details, voucher, summary, notes); the pay button
+               lives in the fixed bar at the bottom. */
+            <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8 xl:grid-cols-[minmax(0,1fr)_420px]">
+              {/* ================= LEFT COLUMN: PACKAGES, CUSTOMER DETAILS, VOUCHER ================= */}
+              <div className="min-w-0 space-y-6 lg:col-start-1 lg:row-start-1">
+                {/* 1. SELECTED PACKAGES */}
+                <section className={cn(HOME_CARD, 'p-4 sm:p-6')} aria-labelledby="booking-packages-title">
+                  <h2 id="booking-packages-title" className={CARD_HEADING}>
+                    <span>Gói đã chọn</span>
+                    <span className="rounded-full bg-cyan-300/10 px-2.5 py-0.5 font-sans text-xs font-bold text-cyan-300">
+                      {selectedItems.length} gói
+                    </span>
+                  </h2>
 
-                  <CardContent className="p-4 sm:p-6 space-y-4">
-                    {otherBranchItems.length > 0 && (
-                      <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3">
-                        <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
-                        <p className="text-xs sm:text-sm text-amber-100 flex-1">
-                          Giỏ hàng có {otherBranchItems.length} gói chọn ở chi nhánh khác (
-                          {otherBranchItems.map((item) => item.name).join(', ')}). Các gói này không được tính vào đơn tại{' '}
-                          <b>{selectedBranch?.name}</b>.
-                        </p>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={removeOtherBranchItems}
-                          className="h-10 shrink-0 border-amber-500/40 bg-transparent hover:bg-amber-500/15 text-amber-200 text-xs font-bold rounded-xl"
-                        >
-                          Xóa khỏi giỏ
-                        </Button>
-                      </div>
-                    )}
-                    {selectedItems.length === 0 ? (
-                      <div className="py-12 px-4 text-center space-y-4 bg-white/[0.02] border border-dashed border-white/10 rounded-2xl">
-                        <div className="p-4 w-16 h-16 mx-auto rounded-2xl bg-white/5 border border-white/10 text-slate-400 flex items-center justify-center">
-                          <ShoppingCart className="w-8 h-8 opacity-60" />
-                        </div>
-                        <div>
-                          <h4 className="font-bold text-white text-base">Giỏ hàng của bạn đang trống</h4>
-                          <p className="text-xs text-slate-400 max-w-sm mx-auto mt-1">
-                            Vui lòng chọn gói vé phim 8K hoặc gói trải nghiệm VR từ trang chủ để tiếp tục đặt vé.
-                          </p>
-                        </div>
-                        <div className="flex items-center justify-center gap-3 pt-2">
-                          <Button
-                            onClick={() => router.push('/')}
-                            className="bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-bold text-xs h-10 px-5 rounded-xl"
-                          >
-                            Khám phá gói vé
-                          </Button>
-                          <Button
-                            variant="outline"
-                            onClick={openCart}
-                            className="border-white/15 bg-white/5 hover:bg-white/10 text-slate-200 text-xs h-10 px-5 rounded-xl font-bold"
-                          >
-                            Mở giỏ hàng
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-white/10 space-y-4">
-                        {selectedItems.map((item) => {
-                          const lineTotal = item.price * item.quantity;
-                          const isMovie = item.type === 'movie';
+                  <div className="mt-4 space-y-3">
+                    {otherBranchWarning}
+                    <ul className="space-y-3">
+                      {selectedItems.map((item) => {
+                        const lineTotal = item.price * item.quantity;
+                        const isMovie = item.type === 'movie';
 
-                          return (
-                            <div
-                              key={item.id}
-                              className="pt-4 first:pt-0 flex flex-col sm:flex-row gap-3 sm:gap-4 items-start sm:items-center justify-between"
-                            >
-                              {/* Item Left: Image & Details */}
-                              <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                                <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 relative bg-slate-950 border border-white/10 flex items-center justify-center shadow-md">
-                                  {item.cover_image ? (
-                                    <img
-                                      src={optimizeCloudinaryUrl(item.cover_image, 160)}
-                                      alt={item.name}
-                                      className="w-full h-full object-cover"
-                                      onError={(e) => {
-                                        (e.target as HTMLImageElement).src =
-                                          'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=400&q=80';
-                                      }}
-                                    />
-                                  ) : (
-                                    <div
-                                      className={`w-full h-full flex items-center justify-center ${
-                                        isMovie
-                                          ? 'bg-gradient-to-br from-blue-900/60 to-cyan-900/60 text-cyan-400'
-                                          : 'bg-gradient-to-br from-purple-900/60 to-pink-900/60 text-purple-400'
-                                      }`}
-                                    >
-                                      {isMovie ? <Film className="w-7 h-7" /> : <Gamepad2 className="w-7 h-7" />}
-                                    </div>
-                                  )}
-                                  {item.duration_min && (
-                                    <span className="absolute bottom-1 right-1 bg-black/80 backdrop-blur-xs text-xs font-bold text-white px-1 py-0.2 rounded">
-                                      {formatDurationClock(item.duration_min)}
-                                    </span>
-                                  )}
-                                </div>
-
-                                <div className="min-w-0 space-y-1">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <h4 className="font-extrabold text-white text-sm sm:text-base leading-snug">
-                                      {item.name}
-                                    </h4>
-                                    <span
-                                      className={`text-xs font-bold px-2 py-0.5 rounded-full border ${
-                                        isMovie
-                                          ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
-                                          : 'bg-purple-500/15 border-purple-500/30 text-purple-300'
-                                      }`}
-                                    >
-                                      {isMovie ? 'Áp dụng cho mọi suất chiếu' : item.vr_genre || 'Gói VR'}
-                                    </span>
+                        return (
+                          <li key={item.id} className={cn(HOME_CARD_FLAT, PACKAGE_ROW)}>
+                            {/* Picture, kind, name, unit price and features */}
+                            <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                              <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-cs-deep">
+                                {item.cover_image ? (
+                                  <img
+                                    src={optimizeCloudinaryUrl(item.cover_image, 160)}
+                                    alt={item.name}
+                                    className="h-full w-full object-cover"
+                                    onError={(e) => {
+                                      (e.target as HTMLImageElement).src =
+                                        'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=400&q=80';
+                                    }}
+                                  />
+                                ) : (
+                                  <div
+                                    className={cn(
+                                      'flex h-full w-full items-center justify-center',
+                                      isMovie ? 'bg-amber-400/10 text-amber-300' : 'bg-purple-500/15 text-purple-300'
+                                    )}
+                                  >
+                                    {isMovie ? <Film className="h-7 w-7" /> : <Gamepad2 className="h-7 w-7" />}
                                   </div>
-                                  <p className="text-xs text-slate-400 flex items-center gap-2">
-                                    <span>
-                                      Đơn giá: <Money amount={item.price} />
-                                    </span>
-                                  </p>
-                                  {featuresOfItem(item).length > 0 && (
-                                    <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
-                                      {featuresOfItem(item).slice(0, 3).map((feature, featureIndex) => (
-                                        <li key={featureIndex} className="flex items-center gap-1 text-xs text-slate-300">
-                                          <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0" />
-                                          <span>{feature}</span>
-                                        </li>
-                                      ))}
-                                    </ul>
-                                  )}
-                                </div>
+                                )}
+                                {item.duration_min && (
+                                  <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 text-[11px] font-bold text-white">
+                                    {formatDurationClock(item.duration_min)}
+                                  </span>
+                                )}
                               </div>
 
-                              {/* Item Right: Quantity & Line Price */}
-                              <div className="flex items-center justify-between sm:justify-end gap-5 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-white/5">
-                                {/* Quantity Controls */}
-                                <div className="flex items-center gap-1 bg-white/5 border border-white/10 rounded-xl p-1 shadow-inner">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (directBookingItem) {
-                                        const newQty = Math.max(1, directBookingItem.quantity - 1);
-                                        const updated = { ...directBookingItem, quantity: newQty };
-                                        setDirectBookingItem(updated);
-                                        try {
-                                          sessionStorage.setItem('directBookingItem', JSON.stringify(updated));
-                                        } catch {}
-                                      } else {
-                                        updateQuantity(item.id, item.quantity - 1);
-                                      }
-                                    }}
-                                    className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white flex items-center justify-center transition-colors disabled:opacity-30"
-                                    disabled={item.quantity <= 1}
-                                    title="Giảm số lượng"
-                                  >
-                                    <Minus className="w-3.5 h-3.5" />
-                                  </button>
-                                  <span className="w-8 text-center text-xs font-black text-white">{item.quantity}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      if (directBookingItem) {
-                                        const newQty = directBookingItem.quantity + 1;
-                                        const updated = { ...directBookingItem, quantity: newQty };
-                                        setDirectBookingItem(updated);
-                                        try {
-                                          sessionStorage.setItem('directBookingItem', JSON.stringify(updated));
-                                        } catch {}
-                                      } else {
-                                        updateQuantity(item.id, item.quantity + 1);
-                                      }
-                                    }}
-                                    className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 flex items-center justify-center transition-colors shadow-xs"
-                                    title="Tăng số lượng"
-                                  >
-                                    <Plus className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
+                              <div className="min-w-0 space-y-1.5">
+                                <span
+                                  className={cn(
+                                    'inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                                    isMovie ? 'bg-amber-400/10 text-amber-300' : 'bg-purple-500/15 text-purple-200'
+                                  )}
+                                >
+                                  {isMovie ? 'Áp dụng cho mọi suất chiếu' : item.vr_genre || 'Gói VR'}
+                                </span>
+                                <h3 className="font-display text-base font-bold leading-snug text-white sm:text-[17px]">
+                                  {displayName(item.name)}
+                                </h3>
+                                <p className="text-[13px] text-slate-400">
+                                  Đơn giá: <Money amount={item.price} />
+                                </p>
+                                {featuresOfItem(item).length > 0 && (
+                                  <ul className="flex flex-wrap gap-x-3 gap-y-0.5">
+                                    {featuresOfItem(item).slice(0, 3).map((feature, featureIndex) => (
+                                      <li key={featureIndex} className="flex items-center gap-1 text-[13px] text-slate-300">
+                                        <CheckCircle2
+                                          className={cn('h-3.5 w-3.5 shrink-0', isMovie ? 'text-amber-400' : 'text-purple-400')}
+                                          aria-hidden="true"
+                                        />
+                                        <span>{feature}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            </div>
 
-                                {/* Total Line Money */}
-                                <div className="text-right min-w-[100px]">
-                                  <p className="text-sm sm:text-base font-black text-white">
-                                    <Money amount={lineTotal} />
-                                  </p>
-                                </div>
+                            {/* Quantity, line price and remove */}
+                            <div className={PACKAGE_ROW_CONTROLS}>
+                              <div className="flex items-center rounded-xl border border-white/[0.14] bg-white/[0.03]">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (directBookingItem) {
+                                      const newQty = Math.max(1, directBookingItem.quantity - 1);
+                                      const updated = { ...directBookingItem, quantity: newQty };
+                                      setDirectBookingItem(updated);
+                                      try {
+                                        sessionStorage.setItem('directBookingItem', JSON.stringify(updated));
+                                      } catch {}
+                                    } else {
+                                      updateQuantity(item.id, item.quantity - 1);
+                                    }
+                                  }}
+                                  className={cn(QUANTITY_BUTTON, 'rounded-l-xl text-slate-200')}
+                                  disabled={item.quantity <= 1}
+                                  title="Giảm số lượng"
+                                  aria-label="Giảm số lượng"
+                                >
+                                  <Minus className="h-4 w-4" />
+                                </button>
+                                <span className="w-9 text-center font-display text-sm font-bold tabular-nums text-white">
+                                  {item.quantity}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (directBookingItem) {
+                                      const newQty = directBookingItem.quantity + 1;
+                                      const updated = { ...directBookingItem, quantity: newQty };
+                                      setDirectBookingItem(updated);
+                                      try {
+                                        sessionStorage.setItem('directBookingItem', JSON.stringify(updated));
+                                      } catch {}
+                                    } else {
+                                      updateQuantity(item.id, item.quantity + 1);
+                                    }
+                                  }}
+                                  className={cn(QUANTITY_BUTTON, 'rounded-r-xl text-cyan-300')}
+                                  title="Tăng số lượng"
+                                  aria-label="Tăng số lượng"
+                                >
+                                  <Plus className="h-4 w-4" />
+                                </button>
+                              </div>
 
-                                {/* Trash Button */}
+                              <div className="flex items-center gap-1">
+                                <p className="min-w-[96px] text-right font-display text-base font-bold text-white sm:text-lg">
+                                  <Money amount={lineTotal} />
+                                </p>
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1022,121 +1031,117 @@ export default function BookingPage() {
                                       removeItem(item.id);
                                     }
                                   }}
-                                  className="w-11 h-11 shrink-0 flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
+                                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
                                   title="Xóa gói này"
                                   aria-label="Xóa gói này"
                                 >
-                                  <Trash2 className="w-4 h-4" />
+                                  <Trash2 className="h-4 w-4" />
                                 </button>
                               </div>
                             </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
 
-                    {/* MOVIES OF THE PACKAGE(S): a compact strip on every screen (a few small overlapping posters, the
-                        count and a toggle; 3 posters and an icon-only toggle on phone so the line never wraps).
-                        The toggle opens the full row of posters and the link to the full schedule. */}
-                    {movieItems.length > 0 && availableMovies.length > 0 && (
-                      <div className="pt-3 border-t border-white/10 space-y-3">
-                        <button
-                          type="button"
-                          onClick={() => setIsMoviesOpen(!isMoviesOpen)}
-                          aria-expanded={isMoviesOpen}
-                          aria-controls="booking-package-movies"
-                          className="group w-full min-h-[44px] flex items-center justify-between gap-3 text-left"
-                        >
-                          <span className="flex items-center gap-3 min-w-0">
-                            <span className="flex -space-x-2 shrink-0">
-                              {availableMovies.slice(0, 6).map((m: any, movieIndex: number) => (
-                                <img
-                                  key={m.id}
-                                  src={optimizeCloudinaryUrl(m.cover_image, 80)}
-                                  alt=""
-                                  loading="lazy"
-                                  className={`w-8 h-11 rounded-md object-cover border-2 border-[#1a2744] bg-slate-950 ${
-                                    movieIndex >= 3 ? 'hidden sm:block' : ''
-                                  }`}
-                                />
-                              ))}
-                            </span>
-                            <span className="text-sm font-bold text-white truncate">
-                              Phim trong gói <span className="text-cyan-300 font-semibold">· {availableMovies.length} phim</span>
-                            </span>
-                          </span>
-                          <span className="flex items-center gap-1 shrink-0 text-xs font-medium text-slate-300 group-hover:text-cyan-300 transition-colors">
-                            <span className="hidden sm:inline">{isMoviesOpen ? 'Thu gọn' : 'Xem danh sách'}</span>
-                            <ChevronDown
-                              aria-hidden="true"
-                              className={`w-5 h-5 text-cyan-300 transition-transform duration-300 ${isMoviesOpen ? 'rotate-180' : ''}`}
-                            />
-                          </span>
-                        </button>
-                        <div id="booking-package-movies" className={isMoviesOpen ? 'space-y-2' : 'hidden'}>
-                          <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
-                            {availableMovies.map((m: any) => (
-                              <div key={m.id} className="w-[84px] sm:w-24 shrink-0 snap-start space-y-1.5">
-                                <div className="aspect-[2/3] rounded-lg overflow-hidden border border-white/[0.22] bg-slate-950">
-                                  <img
-                                    src={optimizeCloudinaryUrl(m.cover_image, 200)}
-                                    alt={m.title}
-                                    loading="lazy"
-                                    className="w-full h-full object-cover"
-                                    onError={(e) => {
-                                      (e.target as HTMLImageElement).src =
-                                        'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=400&q=80';
-                                    }}
-                                  />
-                                </div>
-                                <p className="text-xs font-semibold text-slate-200 leading-tight line-clamp-2">{m.title}</p>
-                              </div>
+                  {/* MOVIES OF THE PACKAGE(S): a compact strip on every screen (a few small overlapping posters, the
+                      count and a toggle; 3 posters and an icon-only toggle on phone so the line never wraps).
+                      The toggle opens the full row of posters and the link to the full schedule. */}
+                  {movieItems.length > 0 && availableMovies.length > 0 && (
+                    <div className="mt-4 space-y-3 border-t border-white/10 pt-3">
+                      <button
+                        type="button"
+                        onClick={() => setIsMoviesOpen(!isMoviesOpen)}
+                        aria-expanded={isMoviesOpen}
+                        aria-controls="booking-package-movies"
+                        className="group flex min-h-[44px] w-full items-center justify-between gap-3 text-left"
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span className="flex shrink-0 -space-x-2">
+                            {availableMovies.slice(0, 6).map((m: any, movieIndex: number) => (
+                              <img
+                                key={m.id}
+                                src={optimizeCloudinaryUrl(m.cover_image, 80)}
+                                alt=""
+                                loading="lazy"
+                                className={cn(
+                                  'h-11 w-8 rounded-md border-2 border-cs-card-end bg-cs-deep object-cover',
+                                  movieIndex >= 3 && 'hidden sm:block'
+                                )}
+                              />
                             ))}
-                          </div>
-                          {/* Opening hours come from the showtimes, so a branch without showtimes has no schedule to show */}
-                          {branchHours && (
-                            <button
-                              type="button"
-                              onClick={() => window.dispatchEvent(new CustomEvent('open-movie-schedule'))}
-                              className="min-h-[44px] text-xs text-slate-300 hover:text-cyan-300 transition-colors font-medium"
-                            >
-                              Xem lịch chiếu đầy đủ &rarr;
-                            </button>
-                          )}
+                          </span>
+                          <span className="truncate text-sm font-bold text-white">
+                            Phim trong gói <span className="font-semibold text-cyan-300">· {availableMovies.length} phim</span>
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-slate-300 transition-colors group-hover:text-cyan-300">
+                          <span className="hidden sm:inline">{isMoviesOpen ? 'Thu gọn' : 'Xem danh sách'}</span>
+                          <ChevronDown
+                            aria-hidden="true"
+                            className={cn('h-5 w-5 text-cyan-300 transition-transform duration-300', isMoviesOpen && 'rotate-180')}
+                          />
+                        </span>
+                      </button>
+                      <div id="booking-package-movies" className={isMoviesOpen ? 'space-y-2' : 'hidden'}>
+                        <div className="flex snap-x gap-3 overflow-x-auto pb-2">
+                          {availableMovies.map((m: any) => (
+                            <div key={m.id} className="w-[84px] shrink-0 snap-start space-y-1.5 sm:w-24">
+                              <div className="aspect-[2/3] overflow-hidden rounded-lg border border-white/10 bg-cs-deep">
+                                <img
+                                  src={optimizeCloudinaryUrl(m.cover_image, 200)}
+                                  alt={m.title}
+                                  loading="lazy"
+                                  className="h-full w-full object-cover"
+                                  onError={(e) => {
+                                    (e.target as HTMLImageElement).src =
+                                      'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=400&q=80';
+                                  }}
+                                />
+                              </div>
+                              <p className="line-clamp-2 text-xs font-semibold leading-tight text-slate-200">{m.title}</p>
+                            </div>
+                          ))}
                         </div>
+                        {/* Opening hours come from the showtimes, so a branch without showtimes has no schedule to show */}
+                        {branchHours && (
+                          <button
+                            type="button"
+                            onClick={() => window.dispatchEvent(new CustomEvent('open-movie-schedule'))}
+                            className="min-h-[44px] text-xs font-medium text-slate-300 transition-colors hover:text-cyan-300"
+                          >
+                            Xem lịch chiếu đầy đủ &rarr;
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </CardContent>
-                </Card>
+                    </div>
+                  )}
+                </section>
 
-                {/* 2. CUSTOMER INFO CARD (left column on desktop: the form is the main task) */}
-                {selectedItems.length > 0 && (
-                <>
-                <Card className="order-2 lg:order-none bg-[#1a2744] border border-white/[0.22] rounded-2xl overflow-hidden shadow-2xl">
-                  <CardHeader className="bg-white/[0.06] border-b border-white/[0.14] py-3 px-4 sm:py-4 sm:px-5">
-                    <CardTitle className="text-base font-bold text-white flex items-center gap-2.5">
-                      <span className="w-1.5 h-6 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full" />
-                      <span>Thông tin nhận vé</span>
-                    </CardTitle>
-                  </CardHeader>
+                {/* 2. CUSTOMER DETAILS (the main task of the page) */}
+                <section className={cn(HOME_CARD, 'p-4 sm:p-6')} aria-labelledby="booking-details-title">
+                  <h2 id="booking-details-title" className={CARD_HEADING}>
+                    Thông tin nhận vé
+                  </h2>
 
-                  <CardContent className="p-4 sm:p-5 space-y-4">
+                  <div className="mt-4 space-y-4">
                     {authChecked && !userName && (
-                      <div className="rounded-xl bg-cyan-500/10 border border-cyan-500/20 px-3 py-1 text-xs text-slate-300 flex items-center justify-between gap-3">
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-cyan-300/20 bg-cyan-300/[0.06] py-0.5 pl-3 pr-1 text-[13px] text-slate-300">
                         <span>Có tài khoản? Đăng nhập để tự điền thông tin và xem lại vé.</span>
                         <button
                           type="button"
                           onClick={() => window.dispatchEvent(new CustomEvent('open-login-dialog'))}
-                          className="shrink-0 min-h-[44px] px-2 font-bold text-cyan-300 underline"
+                          className="min-h-[44px] shrink-0 px-2 font-bold text-cyan-300 underline underline-offset-2"
                         >
                           Đăng nhập
                         </button>
                       </div>
                     )}
                     {/* Họ tên */}
-                    <div className="space-y-1.5">
-                      <Label htmlFor="booking-name" className="text-xs font-semibold text-slate-300">
-                        Họ và tên <span className="text-cyan-400">*</span>
+                    <div>
+                      <Label htmlFor="booking-name" className={FIELD_LABEL}>
+                        Họ và tên <span className="text-cyan-300">*</span>
                       </Label>
                       <Input
                         id="booking-name"
@@ -1150,21 +1155,17 @@ export default function BookingPage() {
                           }
                         }}
                         placeholder="Ví dụ: Nguyễn Văn A"
-                        className={`h-11 bg-[#0e1730] border-white/[0.2] placeholder:text-slate-400 focus:border-cyan-400 text-base md:text-sm rounded-xl ${
-                          formErrors.name ? 'border-orange-500/50' : ''
-                        }`}
+                        className={cn(formErrors.name && FIELD_INVALID)}
                       />
-                      {formErrors.name && (
-                        <p className="text-orange-400 text-xs animate-pulse">{formErrors.name}</p>
-                      )}
+                      {formErrors.name && <p className={FIELD_ERROR_ORANGE}>{formErrors.name}</p>}
                     </div>
 
                     {/* Phone and email: one row from sm up, one column on phone */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-3">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       {/* SĐT */}
-                      <div className="space-y-1.5 min-w-0">
-                        <Label htmlFor="booking-phone" className="text-xs font-semibold text-slate-300">
-                          Số điện thoại <span className="text-cyan-400">*</span>
+                      <div className="min-w-0">
+                        <Label htmlFor="booking-phone" className={FIELD_LABEL}>
+                          Số điện thoại <span className="text-cyan-300">*</span>
                         </Label>
                         <PhoneInput
                           id="booking-phone"
@@ -1179,19 +1180,17 @@ export default function BookingPage() {
                               setPhoneError('');
                             }
                           }}
-                          className={`h-11 bg-[#0e1730] border-white/[0.2] placeholder:text-slate-400 focus:border-cyan-400 text-base md:text-sm rounded-xl ${
-                            phoneError || formErrors.phone ? 'border-orange-500/50' : ''
-                          }`}
+                          className={cn((phoneError || formErrors.phone) && FIELD_INVALID)}
                         />
                         {(phoneError || formErrors.phone) && (
-                          <p className="text-orange-400 text-xs animate-pulse">{phoneError || formErrors.phone}</p>
+                          <p className={FIELD_ERROR_ORANGE}>{phoneError || formErrors.phone}</p>
                         )}
                       </div>
 
                       {/* Email */}
-                      <div className="space-y-1.5 min-w-0">
-                        <Label htmlFor="booking-email" className="text-xs font-semibold text-slate-300">
-                          Email nhận mã đặt vé <span className="text-cyan-400">*</span>
+                      <div className="min-w-0">
+                        <Label htmlFor="booking-email" className={FIELD_LABEL}>
+                          Email nhận mã đặt vé <span className="text-cyan-300">*</span>
                         </Label>
                         <Input
                           id="booking-email"
@@ -1217,15 +1216,13 @@ export default function BookingPage() {
                             }
                           }}
                           placeholder="you@email.com"
-                          className={`h-11 bg-[#0e1730] border-white/[0.2] placeholder:text-slate-400 focus:border-cyan-400 text-base md:text-sm rounded-xl ${
-                            emailError || formErrors.email ? 'border-orange-500/50' : ''
-                          }`}
+                          className={cn((emailError || formErrors.email) && FIELD_INVALID)}
                         />
                         {(emailError || formErrors.email) && (
-                          <p className="text-orange-400 text-xs animate-pulse">{emailError || formErrors.email}</p>
+                          <p className={FIELD_ERROR_ORANGE}>{emailError || formErrors.email}</p>
                         )}
                         {!emailError && emailSuggestion && (
-                          <p className="text-xs text-amber-300 flex flex-wrap items-center gap-x-1">
+                          <p className="mt-1 flex flex-wrap items-center gap-x-1 text-[13px] text-amber-300">
                             Có phải bạn muốn dùng
                             <button
                               type="button"
@@ -1233,7 +1230,7 @@ export default function BookingPage() {
                                 setEmail(emailSuggestion);
                                 setEmailSuggestion(null);
                               }}
-                              className="min-h-[44px] font-bold underline break-all"
+                              className="min-h-[44px] break-all font-bold underline"
                             >
                               {emailSuggestion}
                             </button>
@@ -1242,243 +1239,227 @@ export default function BookingPage() {
                         )}
                       </div>
                     </div>
-                  </CardContent>
-                </Card>
+                  </div>
+                </section>
 
-                </>
-                )}
-              </div>
-
-              {/* ================= RIGHT COLUMN: PAYMENT (sticky on desktop) & NOTES (5 cols) =================
-                  The payment card is alone in the first grid row next to the left column, so on desktop it stays
-                  below the fixed site header for as long as the left column scrolls; the notes sit in the second
-                  row under it and never push it off the screen. */}
-              {selectedItems.length > 0 && (
-              <>
-              <div className="contents lg:block lg:col-span-5 [@media(min-width:1024px)_and_(min-height:740px)]:sticky [@media(min-width:1024px)_and_(min-height:740px)]:top-28">
-                {/* 2. PAYMENT CARD: voucher + order summary + terms (one box) */}
-                <Card className="order-3 lg:order-none bg-[#1a2744] border border-white/[0.22] rounded-2xl overflow-hidden shadow-2xl">
-                  <CardHeader className="bg-white/[0.06] border-b border-white/[0.14] py-3 px-4 sm:py-4 sm:px-5">
-                    <CardTitle className="text-base font-bold text-white flex items-center gap-2.5">
-                      <span className="w-1.5 h-6 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full" />
-                      <span>Thanh toán</span>
-                    </CardTitle>
-                  </CardHeader>
-
-                  <CardContent className="p-4 sm:p-5 space-y-3.5 text-xs sm:text-sm">
-                    <div className="pb-4 border-b border-white/10">
-                    {/* Voucher */}
-                    <div className="space-y-2">
-                      <Label className="text-xs font-semibold text-slate-300">Mã giảm giá (voucher)</Label>
-                      {appliedVoucher ? (
-                        <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="p-1.5 bg-emerald-500/20 rounded-lg text-emerald-400 shrink-0">
-                              <Tag className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0">
-                              <p className="font-bold text-white truncate">
-                                {appliedVoucher?.voucher_details?.code?.toUpperCase() || voucherCode.toUpperCase()}
-                              </p>
-                              <p className="text-xs text-emerald-300 font-bold">
-                                Đã giảm: <Money amount={voucherDiscount} sign="-" />
-                              </p>
-                              {appliedVoucher?.voucher_details?.description && (
-                                <p className="text-xs text-emerald-400 mt-1 line-clamp-2" title={appliedVoucher.voucher_details.description}>
-                                  {appliedVoucher.voucher_details.description}
-                                </p>
-                              )}
-                            </div>
+                {/* 3. VOUCHER */}
+                <section className={cn(HOME_CARD, 'p-4 sm:p-6')}>
+                  <h2 className={cn(CARD_HEADING, 'text-base sm:text-lg')}>
+                    <Tag className="h-4 w-4 text-cyan-300" aria-hidden="true" />
+                    <label htmlFor="booking-voucher">Mã giảm giá (voucher)</label>
+                  </h2>
+                  <div className="mt-3">
+                    {appliedVoucher ? (
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <div className="shrink-0 rounded-lg bg-emerald-400/20 p-1.5 text-emerald-300">
+                            <Tag className="h-4 w-4" />
                           </div>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="text-slate-400 hover:text-white hover:bg-white/10 h-11 w-11 p-0"
-                            aria-label="Bỏ mã giảm giá"
-                            onClick={() => {
-                              setAppliedVoucher(null);
-                              setVoucherCode('');
-                              toast.info('Đã bỏ mã giảm giá');
-                            }}
-                          >
-                            <X className="w-4 h-4" />
-                          </Button>
+                          <div className="min-w-0">
+                            <p className="truncate font-bold text-white">
+                              {appliedVoucher?.voucher_details?.code?.toUpperCase() || voucherCode.toUpperCase()}
+                            </p>
+                            <p className="text-[13px] font-bold text-emerald-300">
+                              Đã giảm: <Money amount={voucherDiscount} sign="-" />
+                            </p>
+                            {appliedVoucher?.voucher_details?.description && (
+                              <p className="mt-1 line-clamp-2 text-xs text-emerald-300/90" title={appliedVoucher.voucher_details.description}>
+                                {appliedVoucher.voucher_details.description}
+                              </p>
+                            )}
+                          </div>
                         </div>
-                      ) : (
-                        <div className="flex gap-2">
-                          <Input
-                            type="text"
-                            autoComplete="off"
-                            autoCapitalize="characters"
-                            placeholder="Nhập mã giảm giá"
-                            value={voucherCode}
-                            onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
-                            onKeyDown={(e) => e.key === 'Enter' && applyVoucher()}
-                            // The mono font only once a code is typed: it breaks the accented capitals of the placeholder
-                            className={`h-11 bg-[#0e1730] border-white/[0.2] text-white placeholder:text-slate-400 placeholder:font-normal placeholder:normal-case uppercase font-bold text-base md:text-sm rounded-xl ${
-                              voucherCode ? 'code-text' : ''
-                            }`}
-                          />
-                          <Button
-                            type="button"
-                            onClick={applyVoucher}
-                            disabled={voucherValidating || !voucherCode.trim()}
-                            className="h-11 px-4 bg-white/5 border border-white/10 hover:bg-white/10 text-cyan-300 hover:text-cyan-200 font-bold text-xs rounded-xl shrink-0 transition-all duration-300"
-                          >
-                            {voucherValidating ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : null}
-                            Áp dụng
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                    </div>
-
-                    {/* ORDER LINES: each selected package by its own name, "<name> × <qty>", with its line price */}
-                    {selectedItems.map((item) => (
-                      <div key={item.id} className="flex justify-between items-start gap-3 text-slate-300">
-                        <span className="flex items-start gap-1.5 min-w-0">
-                          {item.type === 'movie' ? (
-                            <Film className="w-3.5 h-3.5 mt-0.5 shrink-0 text-cyan-400" />
-                          ) : (
-                            <Gamepad2 className="w-3.5 h-3.5 mt-0.5 shrink-0 text-purple-400" />
-                          )}
-                          <span className="break-words">
-                            {item.name} × {item.quantity}
-                          </span>
-                        </span>
-                        <span className="shrink-0 font-semibold text-white">
-                          <Money amount={item.price * item.quantity} />
-                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="shrink-0 text-slate-300"
+                          aria-label="Bỏ mã giảm giá"
+                          onClick={() => {
+                            setAppliedVoucher(null);
+                            setVoucherCode('');
+                            toast.info('Đã bỏ mã giảm giá');
+                          }}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
                       </div>
-                    ))}
-
-                    {/* Voucher Discount */}
-                    {voucherDiscount > 0 && (
-                      <div className="flex justify-between items-center text-emerald-400 pt-2 border-t border-white/5">
-                        <span className="flex items-center gap-1.5 font-semibold">
-                          <Tag className="w-3.5 h-3.5" />
-                          Giảm giá voucher ({appliedVoucher?.voucher_details?.code?.toUpperCase()})
-                        </span>
-                        <span className="shrink-0 font-bold">
-                          <Money amount={voucherDiscount} sign="-" />
-                        </span>
+                    ) : (
+                      <div className="flex gap-2">
+                        <Input
+                          id="booking-voucher"
+                          type="text"
+                          autoComplete="off"
+                          autoCapitalize="characters"
+                          placeholder="Nhập mã giảm giá"
+                          value={voucherCode}
+                          onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
+                          onKeyDown={(e) => e.key === 'Enter' && applyVoucher()}
+                          // The mono font only once a code is typed: it breaks the accented capitals of the placeholder
+                          className={cn(
+                            'font-bold uppercase placeholder:font-normal placeholder:normal-case',
+                            voucherCode && 'code-text'
+                          )}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={applyVoucher}
+                          disabled={voucherValidating || !voucherCode.trim()}
+                          className="h-12 shrink-0 px-5 font-bold text-cyan-300 hover:text-cyan-200"
+                        >
+                          {voucherValidating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                          Áp dụng
+                        </Button>
                       </div>
                     )}
-
-                    {/* Total Final Price */}
-                    <div className="pt-3 border-t border-white/10 flex justify-between items-end">
-                      <div>
-                        <p className="text-xs uppercase tracking-wider text-slate-400 font-bold">Tổng thanh toán</p>
-                        <p className="text-xs text-slate-500">Đã bao gồm VAT</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-2xl sm:text-3xl font-black bg-gradient-to-r from-cyan-300 via-cyan-400 to-blue-400 bg-clip-text text-transparent drop-shadow-[0_0_20px_rgba(6,182,212,0.35)]">
-                          <Money amount={totalPrice} />
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Refund Warning */}
-                    <div className="pt-4 mt-2 border-t border-white/10">
-                      <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-2.5 shadow-inner">
-                        <Info className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                        <p className="text-xs text-amber-400/90 leading-snug">
-                          Vé đã thanh toán <strong className="text-amber-300">không hủy được và không hoàn tiền</strong>.
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Terms Agreement Checkbox */}
-                    <div>
-                      <div className="flex items-start gap-2.5">
-                        <Checkbox
-                          id="agree-terms"
-                          checked={confirmChecked}
-                          onCheckedChange={(c) => setConfirmChecked(c === true)}
-                          className="mt-0.5 h-5 w-5 border-white/30 data-[state=checked]:bg-cyan-500 data-[state=checked]:border-cyan-500"
-                        />
-                        <label
-                          htmlFor="agree-terms"
-                          className="text-xs leading-relaxed text-slate-400 cursor-pointer select-none py-1"
-                        >
-                          Tôi đã kiểm tra kỹ thông tin đơn hàng và đồng ý: vé đã thanh toán không hủy, không hoàn tiền;
-                          mã đặt vé dùng được trong {ticketExpiryDays} ngày; đưa mã cho nhân viên tại quầy để nhận vé.
-                        </label>
-                      </div>
-                    </div>
-
-                    {/* Action Submit Button */}
-                    <div className="pt-2 hidden lg:block">
-                      <Button
-                        type="button"
-                        disabled={isProcessing}
-                        onClick={handleCheckoutSubmit}
-                        className="w-full h-14 bg-gradient-to-r from-cyan-400 via-blue-500 to-purple-600 hover:from-cyan-300 hover:via-blue-400 hover:to-purple-500 text-black font-extrabold text-base rounded-xl shadow-[0_0_25px_rgba(6,182,212,0.35)] hover:shadow-[0_0_35px_rgba(6,182,212,0.5)] transition-all duration-300 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:scale-100 disabled:shadow-none"
-                      >
-                        {isProcessing ? (
-                          <span className="flex items-center justify-center gap-2 text-white">
-                            <Loader2 className="w-5 h-5 animate-spin" />
-                            <span>Đang tạo đơn...</span>
-                          </span>
-                        ) : (
-                          <span className="flex items-center justify-center gap-2">
-                            <span>Xác nhận &amp; thanh toán</span>
-                            <ArrowRight className="w-5 h-5" />
-                          </span>
-                        )}
-                      </Button>
-                      {missingReason && (
-                        <p className="text-xs text-amber-400/90 text-center mt-2 font-medium">
-                          Còn thiếu: {missingReason}
-                        </p>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
+                  </div>
+                </section>
               </div>
 
-              {/* 3. NOTES: always visible, small text without a box (desktop: right column, second grid row) */}
-              <div className="order-4 lg:order-none lg:col-start-8 lg:col-span-5 px-1 space-y-2">
-                <h4 className="text-slate-200 font-bold text-xs sm:text-sm flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-cyan-400" />
+              {/* ================= RIGHT COLUMN: ORDER SUMMARY AND PAY (sticky on PC) =================
+                  It spans both grid rows, so it stays below the fixed header for as long as the left column scrolls;
+                  only on a screen tall enough to show the whole card (else it would hide its own button). */}
+              <aside className={cn('min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1', SUMMARY_STICKY)}>
+                <section className={cn(HOME_CARD, 'p-4 sm:p-6')} aria-labelledby="booking-summary-title">
+                  <h2 id="booking-summary-title" className={CARD_HEADING}>
+                    Thanh toán
+                  </h2>
+
+                  {/* ORDER LINES: each selected package by its own name, "<name> × <qty>", with its line price */}
+                  <ul className="mt-4 space-y-2.5 text-sm">
+                    {selectedItems.map((item) => (
+                      <li key={item.id} className="flex items-start justify-between gap-3 text-slate-300">
+                        <span className="flex min-w-0 items-start gap-2">
+                          {item.type === 'movie' ? (
+                            <Film className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                          ) : (
+                            <Gamepad2 className="mt-0.5 h-4 w-4 shrink-0 text-purple-400" aria-hidden="true" />
+                          )}
+                          <span className="break-words">
+                            {displayName(item.name)} <span className="whitespace-nowrap">× {item.quantity}</span>
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-semibold tabular-nums text-white">
+                          <Money amount={item.price * item.quantity} />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {/* Voucher Discount */}
+                  {voucherDiscount > 0 && (
+                    <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-3 text-sm text-emerald-300">
+                      <span className="flex items-center gap-2 font-semibold">
+                        <Tag className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        Giảm giá voucher ({appliedVoucher?.voucher_details?.code?.toUpperCase()})
+                      </span>
+                      <span className="shrink-0 font-bold tabular-nums">
+                        <Money amount={voucherDiscount} sign="-" />
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Total Final Price */}
+                  <div className="mt-4 flex items-end justify-between gap-3 border-t border-white/10 pt-4">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-[0.1em] text-slate-400">Tổng thanh toán</p>
+                      <p className="mt-0.5 text-xs text-slate-400">Đã bao gồm VAT</p>
+                    </div>
+                    <p className="text-right font-display text-[28px] font-bold leading-none text-white sm:text-[32px]">
+                      <Money amount={totalPrice} />
+                    </p>
+                  </div>
+
+                  {/* Refund Warning */}
+                  <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3.5">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                    <p className="text-[13px] leading-snug text-amber-200">
+                      Vé đã thanh toán <strong className="text-amber-100">không hủy được và không hoàn tiền</strong>.
+                    </p>
+                  </div>
+
+                  {/* Terms Agreement Checkbox */}
+                  <div className="mt-4 flex items-start gap-3">
+                    <Checkbox
+                      id="agree-terms"
+                      checked={confirmChecked}
+                      onCheckedChange={(c) => setConfirmChecked(c === true)}
+                      className="mt-1"
+                    />
+                    <label htmlFor="agree-terms" className="cursor-pointer select-none py-0.5 text-[13px] leading-relaxed text-slate-300">
+                      Tôi đã kiểm tra kỹ thông tin đơn hàng và đồng ý: vé đã thanh toán không hủy, không hoàn tiền;
+                      mã đặt vé dùng được trong {ticketExpiryDays} ngày; đưa mã cho nhân viên tại quầy để nhận vé.
+                    </label>
+                  </div>
+
+                  {/* Action Submit Button (PC; the phone has it in the bottom bar) */}
+                  <div className="mt-5 hidden lg:block">
+                    <button
+                      type="button"
+                      disabled={isProcessing}
+                      onClick={handleCheckoutSubmit}
+                      className={cn(HOME_BUTTON_FILM, 'h-14 w-full text-base')}
+                    >
+                      {isProcessing ? (
+                        <>
+                          <Loader2 className="h-5 w-5 animate-spin" />
+                          <span>Đang tạo đơn...</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Xác nhận &amp; thanh toán</span>
+                          <ArrowRight className="h-5 w-5" />
+                        </>
+                      )}
+                    </button>
+                    {missingReason && (
+                      <p className="mt-2 text-center text-[13px] font-medium text-amber-300">Còn thiếu: {missingReason}</p>
+                    )}
+                  </div>
+                </section>
+              </aside>
+
+              {/* ================= NOTES: small text without a box (PC: under the left column) ================= */}
+              <div className="space-y-2 px-1 lg:col-start-1 lg:row-start-2">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-slate-200">
+                  <ShieldCheck className="h-4 w-4 text-cyan-300" aria-hidden="true" />
                   Lưu ý khi đến rạp
-                </h4>
-                <ul className="grid grid-cols-1 gap-y-1.5 text-xs sm:text-sm text-slate-300 list-inside list-disc">
+                </h3>
+                <ul className="grid list-inside list-disc grid-cols-1 gap-y-1.5 text-[13px] text-slate-300 sm:text-sm">
                   <li>Vui lòng đến trước suất bạn muốn xem 10–15 phút.</li>
                   <li>Đưa mã đặt vé cho nhân viên tại quầy để nhận vé và vào xem.</li>
                   <li>Phòng chiếu trang bị hệ thống âm thanh vòm &amp; Hologram 8K.</li>
                 </ul>
               </div>
-              </>
-              )}
             </div>
           )}
         </div>
 
-        {/* Sticky Bottom Action Bar on Mobile */}
+        {/* PHONE PAY BAR: the total and the pay button, fixed at the bottom (above the home-screen bar on iPhones).
+            The floating contact buttons only show on the home page, so nothing else sits in this corner here. */}
         {selectedItems.length > 0 && (
-          <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] bg-[#16223d] border-t border-white/[0.22] shadow-[0_-12px_32px_rgba(0,0,0,0.55)]">
-            {missingReason && (
-              <p className="text-xs text-amber-300 text-center mb-2">Còn thiếu: {missingReason}</p>
-            )}
-            <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-xs text-slate-400 uppercase font-bold truncate">
-                  Tổng ({selectedItems.reduce((s, i) => s + i.quantity, 0)} gói)
-                </p>
-                <p className="text-lg font-black text-cyan-300 leading-tight">
-                  <Money amount={totalPrice} />
-                </p>
+          <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-cs-deep px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_32px_rgba(0,0,0,0.45)] lg:hidden">
+            <div className="mx-auto max-w-[720px]">
+              {missingReason && <p className="mb-2 text-center text-xs text-amber-300">Còn thiếu: {missingReason}</p>}
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold uppercase text-slate-400">
+                    Tổng ({selectedItems.reduce((s, i) => s + i.quantity, 0)} gói)
+                  </p>
+                  <p className="font-display text-xl font-bold leading-tight text-white">
+                    <Money amount={totalPrice} />
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={isProcessing}
+                  onClick={handleCheckoutSubmit}
+                  className={cn(HOME_BUTTON_FILM, 'h-12 shrink-0 px-5 text-sm')}
+                >
+                  {isProcessing ? 'Đang tạo đơn...' : 'Xác nhận & thanh toán'}
+                </button>
               </div>
-              <Button
-                type="button"
-                disabled={isProcessing}
-                onClick={handleCheckoutSubmit}
-                className="px-5 h-12 shrink-0 bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-black font-extrabold text-sm rounded-xl shadow-lg active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none"
-              >
-                {isProcessing ? 'Đang tạo đơn...' : 'Xác nhận & thanh toán'}
-              </Button>
             </div>
           </div>
         )}
@@ -1491,15 +1472,15 @@ export default function BookingPage() {
             if (!isProcessing) setShowEmailConfirmDialog(isOpen);
           }}
         >
-          <AlertDialogContent className="bg-slate-900 border border-white/15 text-white max-w-md rounded-2xl p-6">
+          <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle className="text-lg font-bold flex items-center gap-2 text-white">
-                <CheckCircle2 className="w-5 h-5 text-cyan-400" />
+              <AlertDialogTitle className="flex items-center gap-2 text-lg">
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-cyan-300" aria-hidden="true" />
                 Kiểm tra thông tin nhận vé
               </AlertDialogTitle>
-              <AlertDialogDescription className="text-slate-300 text-sm leading-relaxed space-y-3 pt-2">
+              <AlertDialogDescription className="space-y-3 pt-2">
                 <span className="block">Sau khi bạn thanh toán xong, mã đặt vé sẽ được gửi tới email này:</span>
-                <span className="block p-3 rounded-xl bg-white/5 border border-white/10 font-bold text-cyan-300 text-sm break-all text-center">
+                <span className="block break-all rounded-xl border border-white/10 bg-cs-field p-3 text-center text-sm font-bold text-cyan-300">
                   {email}
                 </span>
                 <span className="block text-xs text-slate-400">
@@ -1511,12 +1492,8 @@ export default function BookingPage() {
                 </span>
               </AlertDialogDescription>
             </AlertDialogHeader>
-            <AlertDialogFooter className="flex flex-col-reverse sm:flex-row gap-2 pt-3">
-              <AlertDialogCancel
-                disabled={isProcessing}
-                onClick={() => setShowEmailConfirmDialog(false)}
-                className="border-white/10 bg-white/5 hover:bg-white/10 text-slate-300 text-sm rounded-xl font-bold h-11 px-4 disabled:opacity-50"
-              >
+            <AlertDialogFooter className="gap-2 pt-3 sm:space-x-0">
+              <AlertDialogCancel disabled={isProcessing} onClick={() => setShowEmailConfirmDialog(false)} className="mt-0 sm:mt-0">
                 Đổi email khác
               </AlertDialogCancel>
               <AlertDialogAction
@@ -1526,11 +1503,11 @@ export default function BookingPage() {
                   if (isProcessing || isBookingSubmittingRef.current) return;
                   performBooking();
                 }}
-                className="bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-black font-extrabold text-sm rounded-xl h-11 px-5 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                className="px-5"
               >
                 {isProcessing ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                     <span>Đang tạo đơn...</span>
                   </>
                 ) : (

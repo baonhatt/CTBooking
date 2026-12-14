@@ -1,11 +1,11 @@
 'use client';
 
-import { useMemo, useState, useCallback, useEffect } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Film as FilmIcon, Play, Clock, Star, Ticket, CalendarDays } from 'lucide-react';
+import { Film as FilmIcon, Clock, Star, Ticket, CalendarDays } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { getMovieById, getActiveMoviesToday } from '@/lib/api/movies';
+import { getPublicSchedule, type PublicShowtime } from '@/lib/api/schedule';
 import { useBranch } from '@/hooks/useBranch';
 import { goToPackageSection } from '@/lib/package-choice';
 import { optimizeCloudinaryUrl, generateCloudinarySrcSet, cn } from '@/lib/utils';
@@ -14,8 +14,39 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatDurationMinutes } from '@shared/duration';
 import { movieStore } from '@/store/movieStore';
-import useEmblaCarousel from 'embla-carousel-react';
-import type { EmblaCarouselType } from 'embla-carousel';
+import { HOME_BUTTON_FILM, HOME_CARD_FLAT, HOME_CONTAINER, HOME_BAND_DEEP, HOME_EYEBROW, HOME_GLOW_FILMS, HOME_LEAD, HOME_SECTION_Y, HOME_TITLE, displayName } from '@/components/user/ui-kit';
+
+// ==== FILM LIST LAYOUT ====
+// Phones (below sm): one row of 150 px cards that scrolls sideways and snaps to a card; it runs to the right edge of the
+// screen so the next card peeks in. From sm: a grid (3, 4, then 6 columns from lg); more films wrap to the next row.
+// (The 4 px of padding on the phone row leave room for the keyboard focus ring, which the scroll box would cut off.)
+const FILM_LIST =
+  'mt-6 -ml-1 -mr-4 flex snap-x snap-mandatory scroll-pl-1 gap-3 overflow-x-auto pb-2 pl-1 pr-4 pt-1 scrollbar-hide ' +
+  'sm:mx-0 sm:mt-7 sm:grid sm:grid-cols-3 sm:gap-[18px] sm:overflow-visible sm:p-0 md:grid-cols-4 lg:grid-cols-6';
+/** One place in the list: a fixed 150 px on phones, a grid cell from sm */
+const FILM_ITEM = 'w-[150px] flex-none snap-start sm:w-auto';
+
+// ==== FILM POPUP LOOK ====
+/** A small heading inside the popup ("Mô tả", the times) */
+const POPUP_HEADING = 'text-xs font-bold uppercase tracking-[0.12em] text-cyan-300';
+/** The genre under the title: one cyan chip */
+const POPUP_GENRE_CHIP =
+  'inline-flex max-w-full rounded-full bg-cyan-400/10 px-3 py-1 text-xs font-bold uppercase tracking-[0.08em] text-cyan-300 ring-1 ring-inset ring-cyan-300/25';
+/** A time of the film today, like the home schedule: ended = faint and struck through, playing = cyan, to come = quiet */
+const POPUP_TIME = 'rounded-[10px] px-3 py-1.5 text-sm font-semibold tabular-nums';
+const POPUP_TIME_PAST = 'border border-white/[0.05] text-slate-500 line-through';
+const POPUP_TIME_LIVE = 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white';
+const POPUP_TIME_NEXT = 'border border-white/[0.12] bg-white/[0.03] text-slate-200';
+
+/** The time now in Vietnam as "HH:MM", to compare with the showtimes (same as the home schedule section) */
+function nowInVietnam(): string {
+  return new Date().toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Ho_Chi_Minh'
+  });
+}
 
 interface FilmCarouselProps {
   initialFilms?: any[];
@@ -25,7 +56,16 @@ interface FilmCarouselProps {
 
 // The poster of one film. When its picture is missing or does not load, a plain panel with an icon takes its place,
 // so the card never shows a broken-image mark
-function FilmPoster({ film, isFirst }: { film: any; isFirst: boolean }) {
+// sizes: how wide it shows (the cards by default; the popup passes its own, larger one)
+function FilmPoster({
+  film,
+  isFirst,
+  sizes = '(max-width: 639px) 150px, (max-width: 1023px) 34vw, 210px'
+}: {
+  film: any;
+  isFirst: boolean;
+  sizes?: string;
+}) {
   const [hasFailed, setHasFailed] = useState(false);
   if (hasFailed || !film.poster) {
     return (
@@ -38,15 +78,15 @@ function FilmPoster({ film, isFirst }: { film: any; isFirst: boolean }) {
     <img
       src={optimizeCloudinaryUrl(film.poster, 400)}
       srcSet={generateCloudinarySrcSet(film.poster, [300, 400, 600])}
-      sizes="(max-width: 768px) 280px, 400px"
+      sizes={sizes}
       alt={film.title}
-      width={280}
-      height={498}
+      width={200}
+      height={300}
       loading={isFirst ? 'eager' : 'lazy'}
       fetchPriority={isFirst ? 'high' : 'low'}
       decoding="async"
       onError={() => setHasFailed(true)}
-      className="absolute object-cover inset-0 w-full h-full transition-transform duration-500 group-hover:scale-105"
+      className="absolute inset-0 h-full w-full object-cover"
     />
   );
 }
@@ -109,8 +149,8 @@ function filmFacts(movie: any): Array<{ key: string; icon: 'star' | 'clock' | 'c
 function FactChip({ icon, text }: { icon: 'star' | 'clock' | 'calendar'; text: string }) {
   const Icon = icon === 'star' ? Star : icon === 'clock' ? Clock : CalendarDays;
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-medium text-white sm:text-sm">
-      <Icon className={cn('h-3.5 w-3.5 sm:h-4 sm:w-4', icon === 'star' ? 'fill-yellow-400 text-yellow-400' : 'text-cyan-400')} />
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-[13px] font-semibold text-slate-200">
+      <Icon className={cn('h-3.5 w-3.5', icon === 'star' ? 'fill-amber-400 text-amber-400' : 'text-cyan-300')} aria-hidden="true" />
       {text}
     </span>
   );
@@ -119,13 +159,13 @@ function FactChip({ icon, text }: { icon: 'star' | 'clock' | 'calendar'; text: s
 /** Card-shaped placeholders while the films load, the same size as the cards (no jump when they arrive) */
 function FilmCardSkeletons() {
   return (
-    <div className="flex gap-4 overflow-hidden pb-4 sm:gap-6" aria-busy="true" aria-label="Đang tải danh sách phim">
-      {[0, 1, 2, 3, 4].map((slot) => (
-        <div key={slot} className="w-[220px] shrink-0 overflow-hidden rounded-3xl border border-white/10 bg-slate-900/60 sm:w-[260px] md:w-[280px]">
-          <div className="aspect-[9/16] w-full animate-pulse bg-white/[0.06]" />
-          <div className="space-y-2 px-4 py-3">
-            <div className="h-3 w-20 animate-pulse rounded bg-white/10" />
-            <div className="h-5 w-3/4 animate-pulse rounded bg-white/10" />
+    <div className={cn(FILM_LIST, 'overflow-hidden')} aria-busy="true" aria-label="Đang tải danh sách phim">
+      {[0, 1, 2, 3, 4, 5].map((slot) => (
+        <div key={slot} className={cn(FILM_ITEM, 'flex flex-col gap-2.5')}>
+          <div className="aspect-[2/3] w-full animate-pulse rounded-[18px] bg-white/[0.06]" />
+          <div className="space-y-2">
+            <div className="h-3 w-16 animate-pulse rounded bg-white/10" />
+            <div className="h-4 w-3/4 animate-pulse rounded bg-white/10" />
           </div>
         </div>
       ))}
@@ -138,37 +178,15 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
   const [mounted, setMounted] = useState(false);
   const [selectedMovieId, setSelectedMovieId] = useState<number | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   // The film details could not be loaded: the popup shows a retry instead of spinning forever
   const [detailsFailed, setDetailsFailed] = useState(false);
   const [storeUpdateTrigger, setStoreUpdateTrigger] = useState(0);
-  const [canScrollPrev, setCanScrollPrev] = useState(false);
-  const [canScrollNext, setCanScrollNext] = useState(false);
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
-  const [lastTapTime, setLastTapTime] = useState(0);
 
+  // (The popup's phone / PC layout is plain CSS breakpoints, so no width check in script is needed)
   useEffect(() => {
     setMounted(true);
-    const checkMobile = () => setIsMobile(window.innerWidth < 768);
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
   }, []);
-
-  // Embla Carousel setup with optimized options for mobile
-  const [emblaRef, emblaApi] = useEmblaCarousel(
-    {
-      align: 'start',
-      dragFree: false,
-      containScroll: 'trimSnaps',
-      slidesToScroll: 1,
-      breakpoints: {
-        '(min-width: 768px)': { slidesToScroll: 2 }
-      }
-    },
-    []
-  );
 
   const { selectedBranch } = useBranch();
   const isInitialBranch = !selectedBranch?.id || selectedBranch?.id === initialBranchId;
@@ -194,34 +212,6 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
   // Before the first render in the browser, and while another branch's films load: card-shaped placeholders
   // (not "Không có phim", which is only for a branch that really has none)
   const showSkeletons = !mounted || (isLoadingFilms && films.length === 0);
-
-  // Update scroll buttons state
-  const onSelect = useCallback((emblaApi: EmblaCarouselType) => {
-    if (!emblaApi) return;
-    setCanScrollPrev(emblaApi.canScrollPrev());
-    setCanScrollNext(emblaApi.canScrollNext());
-  }, []);
-
-
-  // Setup Embla event listeners
-  useEffect(() => {
-    if (!emblaApi) return;
-    onSelect(emblaApi);
-    emblaApi.on('reInit', onSelect);
-    emblaApi.on('select', onSelect);
-
-    return () => {
-      emblaApi.off('select', onSelect);
-    };
-  }, [emblaApi, onSelect]);
-
-  const scrollPrev = useCallback(() => {
-    emblaApi?.scrollPrev();
-  }, [emblaApi]);
-
-  const scrollNext = useCallback(() => {
-    emblaApi?.scrollNext();
-  }, [emblaApi]);
 
   // Loads one film's details into the store; used on open and by "Thử lại" in the popup
   const loadDetails = async (movieId: number) => {
@@ -270,6 +260,20 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
   const selectedFacts = movieDetails ? filmFacts(movieDetails) : [];
   const selectedDescription = typeof movieDetails?.description === 'string' ? movieDetails.description.trim() : '';
 
+  // The film's times today, read from the day's schedule only when the header or the schedule section already loaded
+  // it (same query key and cache; enabled: false, so the popup never asks the server for it). None known: no times shown.
+  const { data: cachedSchedule } = useQuery({
+    queryKey: ['publicSchedule', selectedBranch?.id],
+    queryFn: () => getPublicSchedule(selectedBranch?.id),
+    enabled: false
+  });
+  const selectedShowtimes: PublicShowtime[] = movieDetails
+    ? (cachedSchedule?.items || [])
+        .filter((slot) => slot.movie_id === movieDetails.id)
+        .sort((a, b) => a.start_time.localeCompare(b.start_time))
+    : [];
+  const timeNow = selectedShowtimes.length > 0 ? nowInVietnam() : '';
+
   // "Đặt vé ngay" in the film popup: the visitor has not chosen a package yet (a film is in several packages: 1 person,
   // groups, combos), so the button takes them to the package section to choose one, instead of picking one for them.
   const handleBookTicket = () => {
@@ -281,118 +285,52 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
   };
 
   return (
-    <section
-      id="films"
-      className="relative py-14 sm:py-20 bg-gradient-to-b from-[#050915] via-[#070b1e] to-[#050915] overflow-hidden"
-    >
-      <div className="absolute inset-0 opacity-60 neon-noise pointer-events-none" />
-      <div className="absolute -left-20 -top-10 w-[500px] h-[500px] rounded-full bg-[radial-gradient(circle,_rgba(6,182,212,0.18)_0%,_transparent_70%)] pointer-events-none" />
-      <div className="absolute right-0 bottom-0 w-[550px] h-[550px] rounded-full bg-[radial-gradient(circle,_rgba(217,70,239,0.15)_0%,_transparent_70%)] pointer-events-none" />
-
-      <div className="container mx-auto px-4 relative z-10">
-        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-8 sm:mb-12">
-          <div className="space-y-3">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-bold uppercase tracking-widest backdrop-blur-md shadow-[0_0_20px_rgba(6,182,212,0.2)]">
-              <Ticket className="w-4 h-4 text-cyan-400" />
-              <span>Thư Viện Phim Chiếu Rạp</span>
-            </div>
-            <h2 className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-tight">
-              Thư viện phim{' '}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-teal-300 to-blue-400">
-                hologram 8K
-              </span>
-            </h2>
-            <p className="text-slate-300 text-sm sm:text-base max-w-2xl leading-relaxed">
-              Lướt để xem các phim đang chiếu. Chọn một phim để xem chi tiết, rồi bấm &quot;Đặt vé ngay&quot; để chọn gói vé.
-            </p>
-          </div>
-          <div className="hidden md:flex items-center gap-3 self-end md:self-auto">
-            <Button
-              variant="ghost"
-              className="w-10 h-10 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] border border-white/15 text-white hover:border-cyan-400/50 hover:shadow-[0_0_15px_rgba(6,182,212,0.3)] disabled:opacity-30 transition-all flex items-center justify-center p-0"
-              onClick={scrollPrev}
-              disabled={!canScrollPrev}
-              aria-label="Xem phim trước đó"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </Button>
-            <Button
-              variant="ghost"
-              className="w-10 h-10 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] border border-white/15 text-white hover:border-cyan-400/50 hover:shadow-[0_0_15px_rgba(6,182,212,0.3)] disabled:opacity-30 transition-all flex items-center justify-center p-0"
-              onClick={scrollNext}
-              disabled={!canScrollNext}
-              aria-label="Xem phim tiếp theo"
-            >
-              <ChevronRight className="h-5 w-5" />
-            </Button>
-          </div>
-        </div>
+    <section id="films" className={cn(HOME_SECTION_Y, HOME_BAND_DEEP, HOME_GLOW_FILMS)}>
+      <div className={HOME_CONTAINER}>
+        <p className={cn(HOME_EYEBROW, 'text-cyan-300')}>Thư Viện Phim Chiếu Rạp</p>
+        <h2 className={HOME_TITLE}>
+          Thư viện phim <span className="text-cyan-300">hologram 8K</span>
+        </h2>
+        <p className={HOME_LEAD}>
+          Lướt để xem các phim đang chiếu. Chọn một phim để xem chi tiết, rồi bấm &quot;Đặt vé ngay&quot; để chọn gói vé.
+        </p>
 
         {showSkeletons ? (
           <FilmCardSkeletons />
         ) : films.length > 0 ? (
-          <div ref={emblaRef} className="overflow-hidden pb-4 w-full">
-            {/* Every card has the same width (220 / 260 / 280 px) and the same height: poster box, one genre line that
-                keeps its place when empty, and a two-line title box */}
-            <div className="flex -ml-4 sm:-ml-6 touch-pan-y">
-              {films.map((film, index) => (
-                <motion.div
-                  key={film.id}
-                  initial={{ opacity: 0, y: 30 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, margin: "0px 0px 200px 0px" }}
-                  transition={{ delay: Math.min(index, 4) * 0.04, duration: 0.3 }}
-                  className="flex-[0_0_auto] w-[236px] pl-4 sm:w-[284px] sm:pl-6 md:w-[304px]"
+          <ul className={FILM_LIST} aria-label="Phim đang chiếu">
+            {films.map((film, index) => (
+              <li key={film.id} className={FILM_ITEM}>
+                {/* The whole card opens the film's details. Poster 2:3 with "Mở chi tiết" on it; under it the genre
+                    (a film without one shows none, the line keeps its height) and the title */}
+                <button
+                  type="button"
+                  onClick={() => handleOpen(film)}
+                  className="group flex w-full flex-col gap-2.5 rounded-[18px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
                 >
-                  <motion.button
-                    onMouseEnter={() => setHoveredIndex(index)}
-                    onMouseLeave={() => setHoveredIndex((prev) => (prev === index ? null : prev))}
-                    onTouchStart={() => {
-                      setHoveredIndex(index);
-                      setLastTapTime(Date.now());
-                    }}
-                    onClick={() => {
-                      handleOpen(film);
-                    }}
-                    className="group relative w-full rounded-3xl overflow-hidden border border-white/10 bg-slate-900 backdrop-blur-lg shadow-[0_0_30px_rgba(59,130,246,0.2)] hover:shadow-[0_0_40px_rgba(236,72,153,0.25)] transition-all duration-300"
-                  >
-                    {/* Posters are tall (1:2); a 9:16 box trims only ~5% top and bottom, so the title printed low on
-                        the poster stays visible (a fixed 320px height cut a quarter off each end) */}
-                    <div className="relative aspect-[9/16] w-full overflow-hidden will-change-transform bg-slate-950">
-                      <FilmPoster film={film} isFirst={index === 0} />
-                      {/* The poster stays clean (most posters carry their own title); "Mở chi tiết" appears at the bottom on
-                          hover, and always on a touch screen, which has no hover - there in the top corner, off the title */}
-                      <div
-                        className={`absolute inset-0 flex items-end justify-start p-4 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 transition-opacity duration-300 [@media(hover:none)]:items-start [@media(hover:none)]:justify-end [@media(hover:none)]:bg-gradient-to-b [@media(hover:none)]:from-black/40 [@media(hover:none)]:p-3 [@media(hover:none)]:opacity-100 ${
-                          hoveredIndex === index ? 'opacity-100' : 'group-hover:opacity-100'
-                        }`}
-                      >
-                        <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-sm text-white backdrop-blur-sm">
-                          <Play className="h-4 w-4 text-cyan-300" />
-                          Mở chi tiết
-                        </span>
-                      </div>
-                    </div>
-                    {/* Genre and title under the poster, readable whatever the poster looks like. A film without a
-                        genre shows none; the line keeps its height so every card stays the same size */}
-                    <div className="px-4 pb-4 pt-3 text-left">
-                      <p
-                        className="h-4 truncate text-[11px] font-semibold uppercase leading-4 tracking-[0.16em] text-cyan-300/90"
-                        aria-hidden={film.genre ? undefined : true}
-                      >
-                        {film.genre}
-                      </p>
-                      <h3 className="mt-1.5 line-clamp-2 min-h-[2.75rem] text-base font-semibold leading-snug text-white sm:min-h-[3.1rem] sm:text-lg">
-                        {film.title}
-                      </h3>
-                    </div>
-                  </motion.button>
-                </motion.div>
-              ))}
-            </div>
-          </div>
+                  <div className="relative aspect-[2/3] w-full overflow-hidden rounded-[18px] bg-slate-950 ring-1 ring-white/[0.08] transition-shadow group-hover:ring-2 group-hover:ring-cyan-400/60">
+                    <FilmPoster film={film} isFirst={index === 0} />
+                    <span className="absolute bottom-2.5 left-2.5 rounded-full bg-black/60 px-2.5 py-1.5 text-xs font-semibold text-white transition-colors group-hover:bg-cyan-500/90">
+                      Mở chi tiết
+                    </span>
+                  </div>
+                  <div>
+                    <p
+                      className="h-4 truncate text-[11px] font-bold uppercase leading-4 tracking-[0.12em] text-cyan-300"
+                      aria-hidden={film.genre ? undefined : true}
+                    >
+                      {film.genre}
+                    </p>
+                    <h3 className="mt-1 line-clamp-2 text-base font-bold leading-snug text-slate-100 transition-colors group-hover:text-white sm:text-[17px]">
+                      {displayName(film.title)}
+                    </h3>
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
         ) : (
-          <div className="flex w-full flex-col items-center rounded-3xl border border-white/10 bg-white/[0.03] px-6 py-14 text-center backdrop-blur-sm sm:py-20">
+          <div className={cn(HOME_CARD_FLAT, 'mt-7 flex w-full flex-col items-center px-6 py-14 text-center sm:py-20')}>
             <FilmIcon className="mb-4 h-10 w-10 text-cyan-400/70" aria-hidden="true" />
             <p className="mb-1.5 text-lg font-semibold text-white sm:text-xl">Chưa có phim đang chiếu</p>
             <p className="max-w-md text-sm leading-relaxed text-slate-400">
@@ -402,125 +340,108 @@ export default function FilmCarousel({ initialFilms = [], initialBranchId, onSel
         )}
       </div>
 
+      {/* ==== FILM POPUP ====
+          Navy dialog: poster left and the film's facts on the right from md; on phones a small poster on top (at most a
+          third of the screen) so the title and facts show at once. The body scrolls, the "Đặt vé ngay" bar stays below. */}
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
         <DialogContent
           onCloseAutoFocus={(e) => {
             e.preventDefault();
           }}
-          className={cn("max-w-3xl flex z-[9999] flex-col bg-gradient-to-br from-[#0b1226] via-[#0e1b3d] to-[#050915] border border-cyan-500/30 text-white p-0 shadow-[0_0_50px_rgba(59,130,246,0.3)] overflow-hidden", isMobile ? "max-h-[92dvh] w-[95vw] rounded-xl" : "max-h-[90dvh]")}
+          className="z-[9999] flex max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-3xl flex-col gap-0 overflow-hidden p-0 md:max-h-[90dvh]"
         >
-          <div className="overflow-y-auto scrollbar-neon flex-1 px-6 pt-6 pb-4">
-            {/* Chỉ hiện header title trên desktop */}
-            {!isMobile && (
-              <DialogHeader className="mb-4">
-                <DialogTitle
-                  className={cn(
-                    'text-3xl font-bold mb-2',
-                    !movieDetails && 'sr-only',
-                    movieDetails &&
-                      'text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-blue-400 to-fuchsia-400'
-                  )}
+          {/* Loading or failed: the dialog still needs a title and a description for screen readers */}
+          {!movieDetails && (
+            <>
+              <DialogTitle className="sr-only">Chi tiết phim</DialogTitle>
+              <DialogDescription className="sr-only">Thông tin chi tiết về bộ phim</DialogDescription>
+            </>
+          )}
+
+          <div className="min-h-0 flex-1 overflow-y-auto p-5 pt-6 sm:p-7">
+            {detailsFailed && !isLoadingDetails && !movieDetails ? (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <p className="mb-4 text-slate-300">Không tải được thông tin phim.</p>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    if (selectedMovieId) loadDetails(selectedMovieId);
+                  }}
                 >
-                  {movieDetails?.title || 'Chi tiết phim'}
-                </DialogTitle>
-                {/* The genre line under the title; a film without a genre keeps a description for screen readers only */}
-                <DialogDescription className={cn('text-gray-300 text-sm', !selectedGenre && 'sr-only')}>
-                  {selectedGenre || 'Thông tin chi tiết về bộ phim'}
-                </DialogDescription>
-              </DialogHeader>
-            )}
-            {/* sr-only DialogTitle cho accessibility khi ở mobile */}
-            {isMobile && (
-              <>
-                <DialogTitle className="sr-only">{movieDetails?.title || 'Chi tiết phim'}</DialogTitle>
-                <DialogDescription className="sr-only">{selectedGenre || 'Thông tin chi tiết về bộ phim'}</DialogDescription>
-              </>
-            )}
-            <div className={cn(isMobile ? 'px-0 pt-2 pb-6' : 'px-0 pt-6 pb-4')}>
-              <div className={cn('grid gap-6', !isMobile && 'md:grid-cols-2')}>
-                {detailsFailed && !isLoadingDetails && !movieDetails ? (
-                  <div className="col-span-full flex items-center justify-center py-12">
-                    <div className="text-center">
-                      <p className="text-gray-300 mb-4">Không tải được thông tin phim.</p>
-                      <Button
-                        variant="outline"
-                        className="border-cyan-500/40 bg-transparent text-cyan-300 hover:bg-cyan-500/10 hover:text-cyan-200"
-                        onClick={() => {
-                          if (selectedMovieId) loadDetails(selectedMovieId);
-                        }}
-                      >
-                        Thử lại
-                      </Button>
-                    </div>
-                  </div>
-                ) : isLoadingDetails || !movieDetails ? (
-                  <div className="col-span-full flex items-center justify-center py-12">
-                    <div className="text-center">
-                      <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-cyan-400 mx-auto mb-4"></div>
-                      <p className="text-gray-400">Đang tải thông tin phim...</p>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div
-                      className={cn(
-                        'relative rounded-xl overflow-hidden border border-cyan-500/30 shadow-[0_0_30px_rgba(59,130,246,0.2)]',
-                        isMobile ? 'aspect-[2/3] mx-auto w-[46%]' : 'aspect-[2/3]'
-                      )}
-                    >
-                      {/* No picture: the same plain panel as the cards */}
-                      <FilmPoster film={{ poster: movieDetails.cover_image, title: movieDetails.title }} isFirst />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent pointer-events-none" />
-                    </div>
-
-                    {/* Title (mobile), genre, facts and description: each shown only when it holds something */}
-                    <div className="space-y-4">
-                      {isMobile && (
-                        <div>
-                          <h2 className="text-xl font-bold leading-snug text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-blue-400 to-fuchsia-400">
-                            {movieDetails.title}
-                          </h2>
-                          {selectedGenre && <p className="mt-0.5 text-sm text-gray-400">{selectedGenre}</p>}
-                        </div>
-                      )}
-
-                      {selectedFacts.length > 0 && (
-                        <div className="flex flex-wrap gap-2">
-                          {selectedFacts.map((fact) => (
-                            <FactChip key={fact.key} icon={fact.icon} text={fact.text} />
-                          ))}
-                        </div>
-                      )}
-
-                      {selectedDescription && (
-                        <div className={cn(!isMobile && selectedFacts.length > 0 && 'border-t border-white/10 pt-4')}>
-                          <h3 className="text-base font-semibold text-cyan-300 mb-2 flex items-center gap-2">
-                            <span className="w-1 h-4 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full"></span>
-                            Mô tả
-                          </h3>
-                          <p className="whitespace-pre-line text-gray-300 leading-relaxed text-sm">{selectedDescription}</p>
-                        </div>
-                      )}
-                    </div>
-                  </>
-                )}
+                  Thử lại
+                </Button>
               </div>
-            </div>
+            ) : isLoadingDetails || !movieDetails ? (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-2 border-white/10 border-t-cyan-300"></div>
+                <p className="text-slate-400">Đang tải thông tin phim...</p>
+              </div>
+            ) : (
+              <div className="grid gap-5 md:grid-cols-[260px_minmax(0,1fr)] md:gap-7">
+                {/* No picture: the same plain panel as the cards */}
+                <div className="relative mx-auto aspect-[2/3] h-[min(32dvh,240px)] overflow-hidden rounded-2xl border border-white/10 bg-slate-950 md:sticky md:top-0 md:mx-0 md:h-auto md:w-full md:self-start">
+                  <FilmPoster
+                    film={{ poster: movieDetails.cover_image, title: movieDetails.title }}
+                    isFirst
+                    sizes="(max-width: 767px) 160px, 260px"
+                  />
+                </div>
+
+                {/* Title, genre, facts, today's times and description: each shown only when it holds something */}
+                <div className="min-w-0 space-y-5">
+                  <div className="space-y-3 text-center md:pr-12 md:text-left">
+                    <DialogTitle className="text-2xl leading-tight sm:text-[28px]">{displayName(movieDetails.title)}</DialogTitle>
+                    {/* The genre as a chip; a film without a genre keeps a description for screen readers only */}
+                    <DialogDescription className={cn(selectedGenre ? POPUP_GENRE_CHIP : 'sr-only')}>
+                      {selectedGenre || 'Thông tin chi tiết về bộ phim'}
+                    </DialogDescription>
+                  </div>
+
+                  {selectedFacts.length > 0 && (
+                    <div className="flex flex-wrap justify-center gap-2 md:justify-start">
+                      {selectedFacts.map((fact) => (
+                        <FactChip key={fact.key} icon={fact.icon} text={fact.text} />
+                      ))}
+                    </div>
+                  )}
+
+                  {selectedShowtimes.length > 0 && (
+                    <div className="border-t border-white/10 pt-4">
+                      <h3 className={POPUP_HEADING}>Giờ chiếu hôm nay</h3>
+                      <ul className="mt-2.5 flex flex-wrap gap-2">
+                        {selectedShowtimes.map((slot) => {
+                          const isPast = slot.end_time < timeNow;
+                          const isLive = timeNow >= slot.start_time && timeNow < slot.end_time;
+                          return (
+                            <li
+                              key={slot.id}
+                              title={isPast ? 'Suất đã kết thúc' : undefined}
+                              className={cn(POPUP_TIME, isPast ? POPUP_TIME_PAST : isLive ? POPUP_TIME_LIVE : POPUP_TIME_NEXT)}
+                            >
+                              {slot.start_time}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  )}
+
+                  {selectedDescription && (
+                    <div className="border-t border-white/10 pt-4">
+                      <h3 className={POPUP_HEADING}>Mô tả</h3>
+                      <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-slate-300">{selectedDescription}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
           {movieDetails && (
-            <div
-              className={cn(
-                'flex gap-3 border-t border-white/10 bg-gradient-to-br from-[#0b1226] via-[#0e1b3d] to-[#050915] shrink-0 z-10',
-                isMobile ? 'p-4' : 'px-6 py-4 justify-end'
-              )}
-            >
-              <Button
-                onClick={handleBookTicket}
-                className="bg-gradient-to-r from-cyan-400 via-blue-600 to-fuchsia-500 hover:from-fuchsia-500 hover:via-cyan-400 hover:to-blue-600 text-white font-semibold shadow-[0_0_30px_rgba(59,130,246,0.4)] hover:shadow-[0_0_40px_rgba(236,72,153,0.6)] transition-all duration-300 hover:scale-105 w-full md:w-auto h-12"
-              >
-                <Ticket className="h-4 w-4 mr-2" />
+            <div className="flex shrink-0 border-t border-white/10 bg-cs-card-end px-5 py-4 sm:px-7 md:justify-end">
+              <button type="button" onClick={handleBookTicket} className={cn(HOME_BUTTON_FILM, 'h-12 w-full md:w-auto md:px-7')}>
+                <Ticket className="h-4 w-4" aria-hidden="true" />
                 Đặt vé ngay
-              </Button>
+              </button>
             </div>
           )}
         </DialogContent>

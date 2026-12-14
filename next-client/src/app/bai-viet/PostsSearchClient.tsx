@@ -5,6 +5,8 @@ import { Search } from 'lucide-react';
 import { getPublicPosts, type PostItem } from '@/lib/api/posts';
 import Link from 'next/link';
 import { useBranch } from '@/hooks/useBranch';
+import { cn } from '@/lib/utils';
+import { FIELD_INPUT } from '@/components/user/ui-kit';
 
 // Wait this long after the last key before asking the server, so typing a word sends one request
 const SEARCH_DELAY_MS = 300;
@@ -72,62 +74,60 @@ export default function PostsSearchClient() {
   const { results: filtered, isSearching, searchFailed, retrySearch } = usePostSearch(q);
 
   return (
-    <div className="mt-6 lg:mt-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-4 lg:gap-8 relative z-20">
-      <div className="relative w-full sm:w-64 lg:w-80 group">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Tìm tiêu đề bài viết..."
-          className="w-full pl-10 bg-[#0e1730] border border-white/[0.2] text-white placeholder:text-slate-400 h-11 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#00D2FF]"
-        />
+    <div className="relative z-20 w-full lg:w-[360px]">
+      <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Tìm tiêu đề bài viết..."
+        className={cn(FIELD_INPUT, 'pl-11')}
+      />
 
-        {/* Search Results Dropdown */}
-        {q.trim() && (
-          <div className="absolute top-12 left-0 right-0 bg-[#06101f] border border-white/10 rounded-lg shadow-xl shadow-cyan-500/10 overflow-hidden">
-            {isSearching && filtered.length === 0 ? (
-              <div className="p-4 text-sm text-slate-400">Đang tìm...</div>
-            ) : searchFailed ? (
-              <div className="p-4 text-sm text-slate-400 flex items-center justify-between gap-3">
-                <span>Không tải được kết quả, vui lòng thử lại.</span>
-                <button
-                  type="button"
-                  onClick={retrySearch}
-                  className="flex-shrink-0 text-[#00D2FF] font-medium hover:underline"
+      {/* Search Results Dropdown */}
+      {q.trim() && (
+        <div className="absolute left-0 right-0 top-[calc(100%+8px)] overflow-hidden rounded-xl border border-white/10 bg-cs-field shadow-xl shadow-black/40">
+          {isSearching && filtered.length === 0 ? (
+            <div className="p-4 text-sm text-slate-400">Đang tìm...</div>
+          ) : searchFailed ? (
+            <div className="flex items-center justify-between gap-3 py-1 pl-4 pr-2 text-sm text-slate-400">
+              <span>Không tải được kết quả, vui lòng thử lại.</span>
+              <button
+                type="button"
+                onClick={retrySearch}
+                className="min-h-[44px] flex-shrink-0 rounded-lg px-3 font-semibold text-cyan-300 hover:bg-white/[0.06]"
+              >
+                Thử lại
+              </button>
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="p-4 text-sm text-slate-400">Không có kết quả.</div>
+          ) : (
+            <div className="custom-scrollbar max-h-80 overflow-y-auto">
+              {filtered.map((p) => (
+                <Link
+                  key={p.id}
+                  href={`/bai-viet/${p.slug ? `${p.slug}-` : ''}${p.id}`}
+                  className="flex min-h-[56px] items-center gap-3 border-b border-white/[0.06] px-3 py-2.5 transition-colors last:border-none hover:bg-white/[0.06]"
+                  onClick={() => setQ('')}
                 >
-                  Thử lại
-                </button>
-              </div>
-            ) : filtered.length === 0 ? (
-              <div className="p-4 text-sm text-slate-400">Không có kết quả.</div>
-            ) : (
-              <div className="max-h-80 overflow-y-auto custom-scrollbar">
-                {filtered.map((p) => (
-                  <Link
-                    key={p.id}
-                    href={`/bai-viet/${p.slug ? `${p.slug}-` : ''}${p.id}`}
-                    className="flex items-center gap-3 p-3 hover:bg-white/5 border-b border-white/5 last:border-none transition-colors"
-                    onClick={() => setQ('')}
-                  >
-                    {p.featured_image && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={p.featured_image}
-                        alt={p.title}
-                        className="w-12 h-12 rounded object-cover flex-shrink-0"
-                      />
-                    )}
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-white line-clamp-1">{p.title}</p>
-                      {p.excerpt && <p className="text-xs text-slate-400 line-clamp-1">{p.excerpt}</p>}
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+                  {p.featured_image && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={p.featured_image}
+                      alt={p.title}
+                      className="h-12 w-16 flex-shrink-0 rounded-lg object-cover"
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-1 text-sm font-semibold text-white">{p.title}</p>
+                    {p.excerpt && <p className="line-clamp-1 text-xs text-slate-400">{p.excerpt}</p>}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

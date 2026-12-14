@@ -6,8 +6,9 @@ import { useEffect, useState } from 'react';
 // order ("mm/dd/yyyy" on an English browser), which customers here read the wrong way round.
 // value / onChange use "YYYY-MM-DD" ('' when not set), the same as the date input it replaces.
 
+// The site's field look (FIELD_INPUT in ui-kit, 48 px); 16 px text on phones so iOS does not zoom on focus
 const SELECT_CLASS =
-  'h-11 w-full rounded-md border border-white/[0.2] bg-[#0e1730] px-2 text-sm text-white focus:border-blue-500/50 focus:outline-none';
+  'h-12 w-full cursor-pointer rounded-xl border border-white/15 bg-cs-field px-3 text-base text-white transition-colors focus-visible:border-cyan-300/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/25 md:text-[15px]';
 
 const pad = (value: number) => String(value).padStart(2, '0');
 const daysIn = (year: number, month: number) => new Date(year || 2000, month || 1, 0).getDate();

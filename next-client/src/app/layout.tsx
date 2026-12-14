@@ -99,7 +99,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     // The site font as a CSS variable on <html> (lib/fonts.ts): font-sans and the body use it, also in portals
     <html lang="vi" className={fontVariables}>
-      <body className="bg-[#050915] font-sans text-white">
+      <body className="bg-cs-navy font-sans text-white">
         <NextTopLoader color="#22d3ee" height={3} showSpinner={false} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(organizationSchema) }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(websiteSchema) }} />

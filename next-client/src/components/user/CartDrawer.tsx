@@ -17,7 +17,6 @@ import {
   Film
 } from 'lucide-react';
 import { useCart, CartItem } from '@/store/cartStore';
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   AlertDialog,
@@ -29,7 +28,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle
 } from '@/components/ui/alert-dialog';
-import { optimizeCloudinaryUrl } from '@/lib/utils';
+import { cn, optimizeCloudinaryUrl } from '@/lib/utils';
+import { HOME_BUTTON_FILM, HOME_BUTTON_VR, HOME_CARD, displayName } from '@/components/user/ui-kit';
 import { useBranch } from '@/hooks/useBranch';
 import { formatDurationMinutes } from '@shared/duration';
 import { shortBranchName } from '@/components/user/header/BranchSelector';
@@ -159,75 +159,77 @@ export default function CartDrawer() {
     <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-[100] flex justify-end touch-manipulation">
-          {/* Backdrop */}
+          {/* Backdrop: the black/70 of the site's sheets and dialogs, no blur (cheap on weak phones) */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onClick={closeCart}
-            className="fixed inset-0 bg-black/75 backdrop-blur-sm cursor-pointer"
+            className="fixed inset-0 cursor-pointer bg-black/70"
           />
 
-          {/* Drawer Panel */}
+          {/* Drawer Panel: the navy of ui/sheet; header and footer stay put, only the list scrolls */}
           <motion.div
             ref={drawerRef}
+            // A dialog for screen readers, named by its title
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cart-drawer-title"
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-lg bg-[#0a0f1d] border-l border-white/10 text-white shadow-2xl flex flex-col h-full"
+            className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-white/10 bg-cs-card-end text-white shadow-[0_24px_60px_rgba(0,0,0,0.55)] sm:rounded-l-2xl"
           >
-            {/* Top Glowing Header */}
-            <div className="p-4 sm:p-5 border-b border-white/10 bg-gradient-to-r from-blue-950/50 via-slate-900/60 to-purple-950/50 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-xl bg-gradient-to-tr from-cyan-500/20 to-purple-500/20 border border-cyan-500/30 text-cyan-300">
-                  <ShoppingCart className="w-5 h-5" />
+            {/* HEADER: title, count and branch; clear and close on the right */}
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 py-3 pl-4 pr-3 sm:py-4 sm:pl-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-cyan-300/25 bg-cyan-300/10 text-cyan-300">
+                  <ShoppingCart className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white">Giỏ hàng của bạn</h2>
-                    <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                    <h2 id="cart-drawer-title" className="truncate font-display text-lg font-bold tracking-[-0.01em] text-white sm:text-xl">
+                      Giỏ hàng của bạn
+                    </h2>
+                    <span className="shrink-0 rounded-full bg-cyan-300/15 px-2 py-0.5 text-xs font-bold text-cyan-300">
                       {totalItemsCount}
                     </span>
                   </div>
                   {/* Each branch has its own cart: say whose this is */}
-                  <p className="text-xs text-slate-400">
+                  <p className="truncate text-xs text-slate-400">
                     {selectedBranch ? `Giỏ của chi nhánh ${shortBranchName(selectedBranch.name)}` : 'Chọn các gói để tiến hành đặt vé'}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-1">
                 {items.length > 0 && (
                   <button
                     onClick={() => setConfirmClearOpen(true)}
                     title="Xóa toàn bộ giỏ hàng"
                     aria-label="Xóa toàn bộ giỏ hàng"
-                    className="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg text-xs transition-colors"
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 )}
                 <button
                   onClick={closeCart}
                   aria-label="Đóng giỏ hàng"
-                  className="w-11 h-11 flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-cs-navy/70 text-slate-200 transition-colors hover:bg-cs-navy hover:text-white"
                 >
-                  <X className="w-5 h-5" />
+                  <X className="h-5 w-5" />
                 </button>
               </div>
             </div>
 
             {/* Select All Bar (Shopee Style) */}
             {items.length > 0 && (
-              <div className="px-4 sm:px-5 py-3 bg-white/5 border-b border-white/10 flex items-center justify-between text-xs">
-                <label className="flex items-center gap-2.5 min-h-[44px] cursor-pointer select-none text-slate-300 hover:text-white">
-                  <Checkbox
-                    checked={isAllSelected}
-                    onCheckedChange={(checked) => selectAll(Boolean(checked))}
-                    className="border-white/30 data-[state=checked]:bg-cyan-500 data-[state=checked]:border-cyan-500"
-                  />
+              <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/[0.03] px-4 text-[13px] sm:px-5">
+                <label className="flex min-h-[44px] cursor-pointer select-none items-center gap-2.5 text-slate-300 hover:text-white">
+                  <Checkbox checked={isAllSelected} onCheckedChange={(checked) => selectAll(Boolean(checked))} />
                   <span className="font-semibold">Chọn tất cả ({items.length} gói)</span>
                 </label>
 
@@ -238,41 +240,43 @@ export default function CartDrawer() {
             )}
 
             {/* Cart Items List */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 scrollbar-thin scrollbar-thumb-white/10">
+            <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 sm:p-5">
               {items.length === 0 ? (
-                <div className="h-full flex flex-col items-center justify-center text-center p-6 text-slate-400 space-y-4">
-                  <div className="w-20 h-20 rounded-3xl bg-white/5 border border-white/10 flex items-center justify-center text-slate-500 shadow-inner">
-                    <ShoppingCart className="w-10 h-10 stroke-[1.5]" />
+                <div className="flex h-full flex-col items-center justify-center space-y-4 p-6 text-center text-slate-400">
+                  <div className="flex h-20 w-20 items-center justify-center rounded-3xl border border-white/10 bg-white/[0.04] text-slate-400">
+                    <ShoppingCart className="h-10 w-10 stroke-[1.5]" aria-hidden="true" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-white mb-1">Giỏ hàng đang trống</h3>
-                    <p className="text-xs text-slate-400 max-w-xs">
+                    <h3 className="mb-1 font-display text-lg font-bold text-white">Giỏ hàng đang trống</h3>
+                    <p className="max-w-xs text-sm leading-relaxed text-slate-400">
                       Bạn chưa chọn gói vé nào. Hãy khám phá các suất chiếu 8K và trải nghiệm VR đỉnh cao ngay!
                     </p>
                   </div>
-                  <div className="flex flex-col sm:flex-row gap-2 pt-2 w-full max-w-xs">
-                    <Button
+                  <div className="flex w-full max-w-xs flex-col gap-2 pt-2 sm:flex-row">
+                    <button
+                      type="button"
                       onClick={() => {
                         closeCart();
                         const el = document.getElementById('promotions');
                         if (el) el.scrollIntoView({ behavior: 'smooth' });
                         else router.push('/#promotions');
                       }}
-                      className="flex-1 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-xs h-10 rounded-xl"
+                      className={cn(HOME_BUTTON_FILM, 'flex-1 text-sm')}
                     >
-                      <Ticket className="w-3.5 h-3.5 mr-1.5" /> Gói vé phim
-                    </Button>
-                    <Button
+                      <Ticket className="h-4 w-4" aria-hidden="true" /> Gói vé phim
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => {
                         closeCart();
                         const el = document.getElementById('vr');
                         if (el) el.scrollIntoView({ behavior: 'smooth' });
                         else router.push('/#vr');
                       }}
-                      className="flex-1 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold text-xs h-10 rounded-xl"
+                      className={cn(HOME_BUTTON_VR, 'flex-1 text-sm')}
                     >
-                      <Gamepad2 className="w-3.5 h-3.5 mr-1.5" /> Trải nghiệm VR
-                    </Button>
+                      <Gamepad2 className="h-4 w-4" aria-hidden="true" /> Trải nghiệm VR
+                    </button>
                   </div>
                 </div>
               ) : (
@@ -287,72 +291,77 @@ export default function CartDrawer() {
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, scale: 0.95 }}
-                      className={`relative rounded-2xl p-3.5 border transition-all duration-200 ${
+                      // The home package cards: amber for film packages, purple for VR; a chosen package shows its colour
+                      // on the frame, one left out of the order is dimmed
+                      className={cn(
+                        HOME_CARD,
+                        'relative rounded-2xl p-3.5 transition-[border-color,opacity] duration-200',
                         item.selected
-                          ? 'bg-gradient-to-br from-white/[0.08] to-white/[0.03] border-cyan-500/40 shadow-[0_0_20px_rgba(6,182,212,0.15)]'
-                          : 'bg-white/[0.03] border-white/10 opacity-70 hover:opacity-100'
-                      }`}
+                          ? isMovie
+                            ? 'border-amber-400/40'
+                            : 'border-purple-400/45'
+                          : 'opacity-70 hover:opacity-100'
+                      )}
                     >
                       <div className="flex items-start gap-3">
                         {/* Checkbox */}
-                        <label className="flex items-start justify-center w-11 h-11 -ml-3 pt-3.5 cursor-pointer shrink-0">
+                        <label className="-ml-3 flex h-11 w-11 shrink-0 cursor-pointer items-start justify-center pt-3.5">
                           <Checkbox
                             aria-label={`Chọn ${item.name}`}
                             checked={item.selected}
                             onCheckedChange={() => toggleSelect(item.id)}
-                            className="border-white/30 data-[state=checked]:bg-cyan-500 data-[state=checked]:border-cyan-500"
                           />
                         </label>
 
                         {/* Thumbnail / Icon Badge */}
-                        <div className="relative w-16 h-16 sm:w-18 sm:h-18 rounded-xl overflow-hidden bg-slate-900 border border-white/10 shrink-0 flex items-center justify-center">
+                        <div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-cs-deep">
                           {item.cover_image ? (
                             <img
                               src={optimizeCloudinaryUrl(item.cover_image, 160)}
                               alt={item.name}
-                              className="w-full h-full object-cover"
+                              className="h-full w-full object-cover"
                             />
                           ) : (
                             <div
-                              className={`w-full h-full flex items-center justify-center ${
-                                isMovie
-                                  ? 'bg-gradient-to-br from-blue-600/30 to-cyan-600/30 text-cyan-300'
-                                  : 'bg-gradient-to-br from-purple-600/30 to-pink-600/30 text-purple-300'
-                              }`}
+                              className={cn(
+                                'flex h-full w-full items-center justify-center',
+                                isMovie ? 'bg-amber-400/10 text-amber-300' : 'bg-purple-500/15 text-purple-300'
+                              )}
                             >
-                              {isMovie ? <Film className="w-6 h-6" /> : <Gamepad2 className="w-6 h-6" />}
+                              {isMovie ? <Film className="h-6 w-6" /> : <Gamepad2 className="h-6 w-6" />}
                             </div>
                           )}
                           <span
-                            className={`absolute bottom-0 inset-x-0 text-xs font-extrabold text-center uppercase tracking-wider py-0.5 ${
-                              isMovie ? 'bg-blue-600/90 text-white' : 'bg-purple-600/90 text-white'
-                            }`}
+                            className={cn(
+                              'absolute inset-x-0 bottom-0 py-0.5 text-center text-[11px] font-extrabold uppercase tracking-wider',
+                              isMovie ? 'bg-amber-400 text-cs-navy' : 'bg-purple-600 text-white'
+                            )}
                           >
                             {isMovie ? 'Vé 8K' : 'Gói VR'}
                           </span>
                         </div>
 
                         {/* Details */}
-                        <div className="flex-1 min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="flex items-start justify-between gap-2">
-                            <h4 className="font-bold text-sm text-white line-clamp-2 break-words">
-                              {item.name}
+                            <h4 className="line-clamp-2 break-words pt-0.5 font-display text-[15px] font-bold leading-snug text-white">
+                              {displayName(item.name)}
                             </h4>
                             <button
                               onClick={() => removeItem(item.id)}
-                              className="w-11 h-11 -mr-2 -mt-3 shrink-0 flex items-center justify-center text-slate-400 hover:text-rose-400 transition-colors"
+                              className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
                               title="Xóa"
                               aria-label={`Xóa ${item.name}`}
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="h-4 w-4" />
                             </button>
                           </div>
 
-                          <div className="flex items-center gap-2 mt-1">
+                          <div className="mt-1 flex items-center gap-2">
                             {isMovie ? (
-                              <span className="text-xs text-cyan-300 font-medium">Hologram 8K đa chiều</span>
+                              <span className="text-xs font-semibold text-amber-300">Hologram 8K đa chiều</span>
                             ) : (
-                              <span className="text-xs text-purple-300 font-medium">
+                              <span className="text-xs font-semibold text-purple-300">
                                 {formatDurationMinutes(item.duration_min) ? `${formatDurationMinutes(item.duration_min)} • ` : ''}Thực tế ảo
                               </span>
                             )}
@@ -362,7 +371,7 @@ export default function CartDrawer() {
 
                       {/* Price & quantity: a row of their own under the picture, the full width of the card, so the
                           price stays on one line on a phone (inside the text column it had only ~70px) */}
-                      <div className="flex items-center justify-between gap-3 mt-3 pt-2 border-t border-white/5">
+                      <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-3">
                         <div className="min-w-0 whitespace-nowrap tabular-nums">
                           {/* The unit price only when it differs from the line total (more than one) */}
                           {item.quantity > 1 && (
@@ -370,25 +379,25 @@ export default function CartDrawer() {
                               {formatMoney(item.price)} ₫ × {item.quantity}
                             </span>
                           )}
-                          <div className="text-sm font-extrabold text-white">{formatMoney(itemTotal)} ₫</div>
+                          <div className="font-display text-lg font-bold leading-tight text-white">{formatMoney(itemTotal)} ₫</div>
                         </div>
 
                         {/* Quantity buttons */}
-                        <div className="flex items-center bg-white/10 border border-white/15 rounded-lg overflow-hidden">
+                        <div className="flex items-center rounded-xl border border-white/[0.14] bg-white/[0.03]">
                           <button
                             onClick={() => updateQuantity(item.id, item.quantity - 1)}
                             aria-label={`Giảm số lượng ${item.name}`}
-                            className="w-11 h-11 flex items-center justify-center hover:bg-white/15 text-slate-200 hover:text-white transition-colors"
+                            className="flex h-11 w-11 items-center justify-center rounded-l-xl text-slate-200 transition-colors hover:bg-white/[0.08] hover:text-white"
                           >
-                            <Minus className="w-3 h-3" />
+                            <Minus className="h-4 w-4" />
                           </button>
-                          <span className="w-8 text-center text-xs font-bold text-white">{item.quantity}</span>
+                          <span className="w-9 text-center font-display text-sm font-bold tabular-nums text-white">{item.quantity}</span>
                           <button
                             onClick={() => updateQuantity(item.id, item.quantity + 1)}
                             aria-label={`Tăng số lượng ${item.name}`}
-                            className="w-11 h-11 flex items-center justify-center hover:bg-white/15 text-slate-200 hover:text-white transition-colors"
+                            className="flex h-11 w-11 items-center justify-center rounded-r-xl text-cyan-300 transition-colors hover:bg-white/[0.08] hover:text-white"
                           >
-                            <Plus className="w-3 h-3" />
+                            <Plus className="h-4 w-4" />
                           </button>
                         </div>
                       </div>
@@ -398,33 +407,34 @@ export default function CartDrawer() {
               )}
             </div>
 
-            {/* Shopee-style Sticky Checkout Footer */}
+            {/* Shopee-style Sticky Checkout Footer: outside the scrolling list, so it is always in view */}
             {items.length > 0 && (
-              <div className="p-4 sm:p-5 border-t border-white/10 bg-gradient-to-t from-black via-slate-950 to-slate-900/95 space-y-3">
+              <div className="space-y-3 border-t border-white/10 bg-cs-deep px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-5 sm:rounded-bl-2xl">
                 {/* The number chosen is at the top ("Đã chọn: N gói"): not repeated here */}
                 <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
                   <span>Thanh toán chuyển khoản, mã đặt vé gửi qua email</span>
                 </div>
 
-                <div className="flex items-center justify-between pt-1">
-                  <div>
-                    <span className="text-xs text-slate-400 uppercase tracking-wider block font-medium">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="block text-xs font-bold uppercase tracking-[0.1em] text-slate-400">
                       Tổng thanh toán:
                     </span>
-                    <span className="text-xl sm:text-2xl font-black bg-gradient-to-r from-cyan-300 via-blue-400 to-purple-400 bg-clip-text text-transparent">
+                    <span className="block whitespace-nowrap font-display text-2xl font-bold leading-tight text-white">
                       {formatMoney(selectedSubtotal)} ₫
                     </span>
                   </div>
 
-                  <Button
+                  <button
+                    type="button"
                     onClick={handleProceedToBooking}
                     disabled={selectedCount === 0}
-                    className="h-12 px-6 rounded-xl font-extrabold text-sm sm:text-base bg-gradient-to-r from-cyan-500 via-blue-600 to-purple-600 hover:from-cyan-400 hover:via-blue-500 hover:to-purple-500 text-white shadow-[0_0_30px_rgba(59,130,246,0.4)] disabled:opacity-50 disabled:cursor-not-allowed group transition-all"
+                    className={cn(HOME_BUTTON_FILM, 'group h-12 shrink-0 px-5 text-sm sm:px-6 sm:text-base')}
                   >
                     <span>Tiến hành đặt vé</span>
-                    <ArrowRight className="w-4 h-4 ml-2 group-hover:translate-x-1 transition-transform" />
-                  </Button>
+                    <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+                  </button>
                 </div>
               </div>
             )}
@@ -435,23 +445,21 @@ export default function CartDrawer() {
 
     {/* Over the drawer (z-[100]), so the dialog and its backdrop use z-[110] */}
     <AlertDialog open={confirmClearOpen} onOpenChange={setConfirmClearOpen}>
-      <AlertDialogContent overlayClassName="z-[110]" className="z-[110] bg-[#0e1730] border-white/[0.2] text-white max-w-[400px]">
+      <AlertDialogContent overlayClassName="z-[110]" className="z-[110] max-w-[400px]">
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-xl font-bold text-white text-center">Xóa toàn bộ giỏ hàng?</AlertDialogTitle>
-          <AlertDialogDescription className="text-gray-300 text-center">
+          <AlertDialogTitle className="text-center">Xóa toàn bộ giỏ hàng?</AlertDialogTitle>
+          <AlertDialogDescription className="text-center">
             {items.length} gói trong giỏ sẽ bị xóa.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel className="h-11 bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white">
-            Giữ lại
-          </AlertDialogCancel>
+          <AlertDialogCancel>Giữ lại</AlertDialogCancel>
           <AlertDialogAction
             onClick={() => {
               clearAll();
               setConfirmClearOpen(false);
             }}
-            className="h-11 bg-red-600 hover:bg-red-700 text-white"
+            className="bg-red-600 hover:bg-red-500"
           >
             Xóa hết
           </AlertDialogAction>

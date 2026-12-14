@@ -1,4 +1,5 @@
 'use client';
+import { AlertTriangle } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,18 +17,21 @@ interface ErrorModalProps {
   onOpenChange: (open: boolean) => void;
 }
 
+// The site's default dialog look (ui/alert-dialog); only the red icon chip says it is an error. z-[10000] keeps it above
+// the header and drawers it can open from; the backdrop gets the same layer so it dims them too.
 export function ErrorModal({ open, title, message, onOpenChange }: ErrorModalProps) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="z-[10000] bg-gradient-to-br from-[#0b1226] via-[#0e1b3d] to-[#050915] border border-red-500/30 text-white shadow-[0_0_50px_rgba(239,68,68,0.3)]">
+      <AlertDialogContent className="z-[10000]" overlayClassName="z-[10000]">
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-red-400">{title}</AlertDialogTitle>
-          <AlertDialogDescription className="text-gray-300">{message}</AlertDialogDescription>
+          <div className="mx-auto mb-1 flex h-11 w-11 items-center justify-center rounded-xl border border-red-400/25 bg-red-500/10 text-red-300 sm:mx-0">
+            <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{message}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogAction className="bg-gradient-to-r from-cyan-400 via-blue-600 to-fuchsia-500 hover:from-fuchsia-500 hover:via-cyan-400 hover:to-blue-600 text-white font-semibold">
-            Đóng
-          </AlertDialogAction>
+          <AlertDialogAction className="px-6">Đóng</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

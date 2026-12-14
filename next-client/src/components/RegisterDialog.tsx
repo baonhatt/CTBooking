@@ -80,7 +80,7 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
 
   // Checks the four account fields together, so every problem shows at once; true when all are fine
   const validateAccountStep = () => {
-    const emailMessage = EMAIL_PATTERN.test(email) ? '' : 'Email không hợp lệ';
+    const emailMessage = EMAIL_PATTERN.test(email) ? '' : email.trim() ? 'Email không hợp lệ' : 'Vui lòng nhập email';
     const nameMessage = name.trim() ? '' : 'Vui lòng nhập họ và tên';
     const passwordMessage = PASSWORD_PATTERN.test(password) ? '' : `Mật khẩu chưa hợp lệ. ${PASSWORD_RULE_TEXT}`;
     const confirmMessage = password === confirmPassword ? '' : 'Mật khẩu nhập lại không khớp';
@@ -284,10 +284,10 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
         ) : (
           <div className="space-y-4">
             {/* What the customer is about to register */}
-            <div className="rounded-lg border border-white/10 bg-white/[0.05] px-4 py-3 text-sm">
-              <p className="text-xs text-gray-400">Tài khoản sẽ được tạo cho</p>
+            <div className="rounded-xl border border-white/10 bg-cs-flat px-4 py-3 text-sm">
+              <p className="text-xs text-slate-400">Tài khoản sẽ được tạo cho</p>
               <p className="font-semibold text-white">{name.trim()}</p>
-              <p className="break-all text-gray-300">{email}</p>
+              <p className="break-all text-slate-300">{email}</p>
             </div>
 
             {/* Terms Checkbox */}
@@ -299,9 +299,9 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
                   if (checked) setTermsError('');
                 }}
                 disabled={isLoading}
-                className="mt-0.5 h-5 w-5 shrink-0 border-white/40 data-[state=checked]:bg-blue-500"
+                className="mt-0.5 h-5 w-5 shrink-0"
               />
-              <span className="select-none text-[13px] leading-relaxed text-gray-300">
+              <span className="select-none text-[13px] leading-relaxed text-slate-300">
                 Bằng việc đăng ký, bạn đồng ý để Cinesphere dùng email và số điện thoại của bạn để gửi vé và hỗ trợ đơn hàng.
               </span>
             </label>
@@ -317,7 +317,7 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
                 variant="outline"
                 disabled={isLoading}
                 onClick={() => setStep(STEP_ACCOUNT)}
-                className="h-11 shrink-0 rounded-lg border-white/20 bg-transparent px-4 text-gray-200 hover:bg-white/10 hover:text-white"
+                className="h-12 w-12 shrink-0 px-0"
                 aria-label="Quay lại bước tài khoản"
               >
                 <ArrowLeft className="h-4 w-4" />
@@ -334,9 +334,9 @@ export function RegisterDialog({ isOpen, onOpenChange, onLogin, auth, setUserNam
           </div>
         )}
 
-        <div className="flex items-center justify-center gap-1 border-t border-white/10 pt-3 text-sm text-gray-300">
+        <div className="flex items-center justify-center gap-1 border-t border-white/10 pt-2 text-sm text-slate-300">
           Đã có tài khoản?
-          <Button variant="link" className={`${AUTH_LINK_BUTTON_CLASS} h-9 px-1 font-semibold`} type="button" onClick={() => onLogin()}>
+          <Button variant="link" className={`${AUTH_LINK_BUTTON_CLASS} px-1 font-semibold`} type="button" onClick={() => onLogin()}>
             Đăng nhập
           </Button>
         </div>

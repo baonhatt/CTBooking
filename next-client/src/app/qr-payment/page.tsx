@@ -2,22 +2,8 @@
 
 import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import {
-    Loader2,
-    CheckCircle2,
-    XCircle,
-    Clock,
-    AlertTriangle,
-    ChevronRight,
-    Copy,
-    RefreshCcw,
-    ArrowLeft,
-    Check,
-    Download,
-    Info
-} from 'lucide-react';
+import { Loader2, XCircle, AlertTriangle, ChevronDown, Copy, Check, Download, Info } from 'lucide-react';
 import { toast } from 'sonner';
 import UserLayout from '@/layouts/UserLayout';
 import BookingSteps, { BOOKING_STEP } from '@/components/user/BookingSteps';
@@ -44,11 +30,24 @@ import {
     AlertDialogHeader,
     AlertDialogTitle
 } from '@/components/ui/alert-dialog';
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { orderItemsOf } from '@/lib/order-items';
 import { OrderLinesList, OrderTotals } from '@/components/user/OrderLines';
 import { buildQrPngFile, saveQrFile } from '@/lib/save-qr-image';
-import { PAGE_TOP } from '@/lib/page-layout';
+import { HOME_CARD, HOME_CARD_FLAT, PAGE_BOTTOM, PAGE_TOP } from '@/components/user/ui-kit';
+
+/*
+ * The QR payment page: the customer pays an order by bank transfer, the page asks the server until the money arrives.
+ *
+ * Layout (design "Mẫu 1"): the steps, a status bar with the countdown that sticks under the site header, then
+ *   - lg and up: two columns, the payment card (QR, amount, transfer content, account) left, the order right;
+ *     from xl the QR and the transfer lines sit side by side inside the card
+ *   - phone: one column, the QR first, then the order and the folded how-to; the two actions in a bar at the bottom
+ *
+ * In this file, in order: bank account helpers, copy rows, section title, the page (state, polling, actions, layout).
+ */
+
+/** The width of the order column on lg, in px (the payment card takes the rest) */
+const ORDER_COLUMN_CLASS = 'lg:grid-cols-[minmax(0,1fr)_360px]';
 
 /** The bank account a payment goes to, taken from the branch's own configuration. */
 interface BankInfo {
@@ -148,8 +147,9 @@ interface CopyRowItem {
 }
 
 /**
- * The copy rows. Desktop: one line each, label in a fixed column, value, small "Sao chép" button.
- * Phone: the label sits above the value so long values keep their width, and the button is a full touch target.
+ * The copy rows. From sm: one line each, label in a fixed column, value, "Sao chép" button.
+ * Phone: the label sits above the value so long values keep their width. The button is a full touch target everywhere
+ * (tablets are touch screens too).
  */
 function CopyRowList({
     rows,
@@ -163,17 +163,17 @@ function CopyRowList({
     className?: string;
 }) {
     return (
-        <div className={`rounded-xl border border-white/10 overflow-hidden divide-y divide-white/[0.06] ${className}`}>
+        <div className={`overflow-hidden rounded-xl border border-white/10 bg-cs-field/60 divide-y divide-white/[0.06] ${className}`}>
             {rows.map((row) => {
                 const isCopied = copiedText === row.copy;
                 return (
                     <div
                         key={row.label}
-                        className={`grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[130px_minmax(0,1fr)_auto] items-center gap-x-3 px-3 sm:px-3.5 py-1 sm:py-1.5 min-h-[48px] ${row.highlight ? 'bg-emerald-500/[0.08]' : ''}`}
+                        className={`grid min-h-[52px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-1 sm:grid-cols-[112px_minmax(0,1fr)_auto] sm:px-4 ${row.highlight ? 'bg-emerald-500/[0.08]' : ''}`}
                     >
-                        <span className="col-start-1 row-start-1 text-xs sm:text-[13px] text-gray-400">{row.label}</span>
+                        <span className="col-start-1 row-start-1 text-xs text-slate-400 sm:text-[13px]">{row.label}</span>
                         <span
-                            className={`col-start-1 row-start-2 sm:col-start-2 sm:row-start-1 min-w-0 break-words text-sm text-white ${row.code ? 'code-text' : 'font-semibold tabular-nums'}`}
+                            className={`col-start-1 row-start-2 min-w-0 break-words text-[15px] text-white sm:col-start-2 sm:row-start-1 ${row.code ? 'code-text' : 'font-semibold tabular-nums'}`}
                         >
                             {row.value}
                         </span>
@@ -182,7 +182,7 @@ function CopyRowList({
                             variant="outline"
                             aria-label={`Sao chép ${row.copyLabel}`}
                             onClick={() => onCopy(row)}
-                            className="col-start-2 row-start-1 row-span-2 sm:col-start-3 sm:row-span-1 h-11 sm:h-9 min-w-[76px] px-3 gap-1 rounded-lg bg-transparent border-cyan-300/35 text-xs font-bold text-cyan-300 hover:bg-cyan-500/10 hover:text-cyan-200"
+                            className="col-start-2 row-span-2 row-start-1 h-11 min-w-[76px] gap-1 rounded-lg border-cyan-300/35 bg-transparent px-3 text-xs font-bold text-cyan-300 hover:bg-cyan-500/10 hover:text-cyan-200 sm:col-start-3 sm:row-span-1"
                         >
                             {isCopied ? (
                                 <>
@@ -200,10 +200,10 @@ function CopyRowList({
     );
 }
 
-/** A card title as on /booking: sentence case after a blue bar. */
+/** A card title: sentence case after a short cyan bar. */
 function SectionTitle({ children }: { children: ReactNode }) {
     return (
-        <span className="flex items-center gap-2.5 text-base font-bold text-white">
+        <span className="flex items-center gap-2.5 font-display text-base font-bold text-white">
             <span className="w-1.5 h-6 shrink-0 bg-gradient-to-b from-cyan-400 to-blue-500 rounded-full" />
             <span>{children}</span>
         </span>
@@ -544,11 +544,8 @@ export default function QRPaymentPage() {
         if (copied) {
             setCopiedText(text);
 
-            toast.success(`Đã sao chép ${label}`, {
-                description: text,
-                className: 'bg-[#0f172a] border-white/10 text-white',
-                descriptionClassName: 'text-gray-400'
-            });
+            // The site's toast look (providers.tsx) paints it; the old per-call navy override is gone
+            toast.success(`Đã sao chép ${label}`, { description: text });
 
             setTimeout(() => setCopiedText(null), 2000);
         } else {
@@ -632,16 +629,16 @@ export default function QRPaymentPage() {
     // The branch has no complete bank account: do not show a QR that could send money to the wrong place
     if (bankConfigMissing) {
         return (
-            <UserLayout className="bg-[#050915]" hideFooter>
-                <div className="relative min-h-screen">
-                    <div className="relative z-10 max-w-md mx-auto px-4 pt-28 text-center text-white space-y-5">
-                        <AlertTriangle className="w-12 h-12 text-amber-400 mx-auto" />
-                        <h1 className="text-xl font-bold">Chưa thể thanh toán chuyển khoản</h1>
-                        <p className="text-gray-300 leading-relaxed">
+            <UserLayout hideFooter>
+                <div className={`min-h-screen px-4 ${PAGE_TOP} ${PAGE_BOTTOM}`}>
+                    <div className={`${HOME_CARD} mx-auto max-w-md space-y-5 p-6 text-center text-white sm:p-8`}>
+                        <AlertTriangle className="mx-auto h-12 w-12 text-amber-400" />
+                        <h1 className="font-display text-xl font-bold sm:text-2xl">Chưa thể thanh toán chuyển khoản</h1>
+                        <p className="leading-relaxed text-slate-300">
                             Chi nhánh này chưa có tài khoản nhận chuyển khoản nên chưa thể thanh toán bằng mã QR.
-                            Vui lòng gọi hotline <span className="font-bold text-blue-400 whitespace-nowrap">{hotline}</span> để được hỗ trợ đặt vé.
+                            Vui lòng gọi hotline <span className="font-bold text-cyan-300 whitespace-nowrap">{hotline}</span> để được hỗ trợ đặt vé.
                         </p>
-                        <Button onClick={performCancelPayment} className="bg-red-600 hover:bg-red-500 text-white">
+                        <Button variant="destructive" onClick={performCancelPayment}>
                             Hủy đơn và quay lại
                         </Button>
                     </div>
@@ -663,246 +660,266 @@ export default function QRPaymentPage() {
     ];
     const copyRow = (row: CopyRowItem) => copyToClipboard(row.copy, row.copyLabel);
 
-    return (
-        <UserLayout className="bg-[#050915]" hideFooter>
-            <div className="relative min-h-screen pb-28 sm:pb-20">
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(30,58,138,0.2),transparent_70%)] pointer-events-none" />
+    // ==== STATUS BAR: countdown, status and (from sm) the two actions; sticks under the site header ====
+    const statusBar = (
+        <div className="sticky z-50 mb-4 sm:mb-5" style={{ top: headerOffset }}>
+            {/* Solid panel (no backdrop blur): it sits over the content while the page scrolls */}
+            <div className="rounded-2xl border border-white/10 bg-cs-card-end px-3 py-2 shadow-[0_10px_30px_rgba(0,0,0,0.45)] sm:px-5 sm:py-3">
+                <div className="flex items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 items-center gap-2">
+                            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-cyan-300" />
+                            <span className="truncate text-xs font-bold text-slate-200 sm:text-sm">Đang chờ thanh toán...</span>
+                        </div>
+                        <p className="mt-0.5 hidden text-xs text-slate-400 md:block">
+                            Hãy chuyển khoản trước khi hết giờ. Trang tự cập nhật khi nhận được tiền.
+                        </p>
+                    </div>
+                    <div
+                        className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1 ${isLowTime ? 'border-red-500/30 bg-red-500/10' : 'border-white/15 bg-white/5'}`}
+                    >
+                        <span className="text-xs text-slate-400">Còn</span>
+                        <span
+                            className={`font-display text-lg font-bold tabular-nums sm:text-xl ${isLowTime ? 'animate-pulse text-red-400' : 'text-white'}`}
+                        >
+                            {formatTime(timeLeft)}
+                        </span>
+                    </div>
+                    {/* On a phone these two live in the fixed bar at the bottom */}
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={openCancelDialog}
+                        className="hidden h-11 shrink-0 px-4 font-bold hover:text-red-300 sm:inline-flex"
+                    >
+                        Hủy đơn
+                    </Button>
+                    <Button
+                        type="button"
+                        onClick={handleCheckPayment}
+                        disabled={isChecking}
+                        className="hidden h-11 shrink-0 px-5 sm:inline-flex"
+                    >
+                        {isChecking ? (
+                            <>
+                                <Loader2 className="animate-spin" />
+                                Đang kiểm tra...
+                            </>
+                        ) : (
+                            'Kiểm tra thanh toán'
+                        )}
+                    </Button>
+                </div>
+                {isLowTime && (
+                    <p className="mt-1 text-xs text-red-300">
+                        Sắp hết giờ. Nếu chưa chuyển, hãy chuyển ngay; chuyển sau khi hết giờ sẽ không được xác nhận tự động. Nếu đã chuyển, hãy giữ trang này mở để chờ xác nhận.
+                    </p>
+                )}
+            </div>
+        </div>
+    );
 
-                {/* Phone: little room above the steps, so the QR card (QR, amount, content, warning) fits the first screen */}
-                <div className={`relative z-10 max-w-5xl mx-auto px-4 ${PAGE_TOP}`}>
-                    <div className="py-1 sm:py-4 px-1">
+    // ==== PAYMENT CARD, QR PART: the picture, "Lưu ảnh QR" and (phone) the two lines a transfer must match ====
+    const qrPart = (
+        <div className="min-w-0">
+            <div className="mx-auto flex justify-center rounded-2xl bg-white p-2 sm:max-w-[300px] sm:p-3">
+                {qrFailed ? (
+                    <div className="flex h-[232px] items-center justify-center p-4 text-center text-sm text-slate-700 sm:aspect-square sm:h-auto">
+                        Không tải được mã QR. Hãy chuyển khoản thủ công theo phần &quot;Thông tin chuyển khoản&quot; bên dưới.
+                    </div>
+                ) : qrCodeUrl ? (
+                    // Phone: a fixed height keeps the card inside the first screen; from sm: the column's width
+                    <img
+                        src={qrCodeUrl}
+                        alt="Mã QR chuyển khoản VietQR"
+                        onError={() => setQrFailed(true)}
+                        className="h-[232px] w-auto rounded-lg sm:h-auto sm:w-full"
+                    />
+                ) : (
+                    <div className="aspect-[540/640] h-[232px] animate-pulse rounded-lg bg-slate-200 sm:h-auto sm:w-full" />
+                )}
+            </div>
+
+            {/* Phone: save the QR, to pick it in the banking app's "scan from image" */}
+            {!qrFailed && (
+                <div className="mt-2 flex items-center gap-3 sm:hidden">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={handleSaveQr}
+                        disabled={!qrCodeUrl || isSavingQr}
+                        className="h-11 shrink-0 border-cyan-300/40 bg-transparent px-3 font-bold text-cyan-300 hover:bg-cyan-500/10 hover:text-cyan-200"
+                    >
+                        {isSavingQr ? <Loader2 className="animate-spin" /> : <Download />}
+                        Lưu ảnh QR
+                    </Button>
+                    <span className="text-xs leading-4 text-slate-400">Mở app ngân hàng, chọn quét từ ảnh</span>
+                </div>
+            )}
+
+            {/* Phone: the two lines a transfer must match, right under the QR */}
+            <CopyRowList rows={keyRows} copiedText={copiedText} onCopy={copyRow} className="mt-3 sm:hidden" />
+            <p className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[13px] leading-[18px] text-amber-200 sm:hidden">
+                Chuyển đúng <b className="text-amber-100">{amountText}</b> trong một lần, giữ nguyên nội dung chuyển khoản.
+            </p>
+        </div>
+    );
+
+    // ==== PAYMENT CARD, TRANSFER PART: for paying from a banking app on the same device, copy each line into the app ====
+    const transferPart = (
+        <div className="min-w-0 space-y-3">
+            <h3 className="font-display text-[15px] font-bold text-white">Thông tin chuyển khoản</h3>
+            <p className="text-xs text-slate-400 sm:text-[13px]">Chuyển bằng app ngân hàng: sao chép từng dòng rồi dán vào app.</p>
+            {/* From sm: all five lines. Phone: the amount and content are already under the QR. */}
+            <CopyRowList rows={[...keyRows, ...accountRows]} copiedText={copiedText} onCopy={copyRow} className="hidden sm:block" />
+            <CopyRowList rows={accountRows} copiedText={copiedText} onCopy={copyRow} className="sm:hidden" />
+
+            {/* From sm: the full warning */}
+            <div className="hidden items-start gap-2.5 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-[13px] leading-relaxed text-amber-200 sm:flex">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                <span>
+                    Chuyển đúng <b className="text-amber-100">{amountText}</b> trong một lần và giữ nguyên nội dung chuyển khoản.
+                    Chuyển sai số tiền, chia nhiều lần hoặc chuyển sau khi hết giờ thì vé không được xác nhận tự động mà phải chờ
+                    nhân viên kiểm tra.
+                </span>
+            </div>
+        </div>
+    );
+
+    // ==== PAYMENT CARD: one card with everything a transfer needs ====
+    const paymentCard = (
+        <section className={`${HOME_CARD} overflow-hidden`}>
+            <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-6 sm:py-4">
+                <h2 className="text-base leading-6">
+                    <SectionTitle>Quét mã VietQR</SectionTitle>
+                </h2>
+                <div className="min-w-0 text-right">
+                    <p className="hidden text-xs font-bold uppercase tracking-widest text-slate-400 sm:block">Số tiền cần chuyển</p>
+                    <p className="whitespace-nowrap font-display text-lg font-bold tabular-nums tracking-tight text-emerald-400 sm:text-[28px] sm:leading-tight">
+                        {amountText}
+                    </p>
+                </div>
+            </div>
+            {/* From xl the QR and the transfer lines sit side by side; a failed QR keeps one column ("bên dưới" in its text) */}
+            <div className={`grid grid-cols-1 gap-4 p-4 sm:gap-6 sm:p-6 ${qrFailed ? '' : 'xl:grid-cols-[280px_minmax(0,1fr)] xl:gap-7'}`}>
+                {qrPart}
+                {transferPart}
+            </div>
+        </section>
+    );
+
+    // ==== ORDER: the order's lines and totals, as saved by the booking page from the server's answer ====
+    const orderCard = (
+        <section className={`${HOME_CARD} overflow-hidden`}>
+            <div className="border-b border-white/10 px-4 py-3 sm:px-5 sm:py-4">
+                <h2 className="text-base leading-6">
+                    <SectionTitle>Chi tiết đơn hàng</SectionTitle>
+                </h2>
+            </div>
+            <div className="p-4 sm:p-5">
+                {isLoadingDetails ? (
+                    <div className="flex flex-col items-center justify-center gap-3 py-8">
+                        <Loader2 className="h-8 w-8 animate-spin text-cyan-300" />
+                        <p className="text-sm font-medium text-slate-400">Đang tải chi tiết đơn hàng...</p>
+                    </div>
+                ) : (
+                    <div className="space-y-5">
+                        <OrderLinesList items={orderItemsOf(paymentData)} />
+                        <OrderTotals
+                            items={orderItemsOf(paymentData)}
+                            discountAmount={Number(paymentData?.voucher_discount_amount || 0)}
+                            total={Number(paymentData?.totalAmount || paymentData?.amount || 0)}
+                            voucherCode={paymentData?.voucher_code}
+                            voucherDescription={paymentData?.voucher_details?.description}
+                        />
+                    </div>
+                )}
+            </div>
+        </section>
+    );
+
+    // ==== HOW IT WORKS: folded (a native <details>, so the text stays in the page), the support line always shown ====
+    const helpCard = (
+        <section className={`${HOME_CARD_FLAT} overflow-hidden`}>
+            <details className="group">
+                <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
+                    <SectionTitle>Hướng dẫn thanh toán</SectionTitle>
+                    <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="space-y-4 px-4 pb-4 sm:px-5">
+                    <div className="flex items-start gap-3">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-cyan-300/25 bg-cyan-500/10 font-display text-sm font-bold text-cyan-300">
+                            1
+                        </div>
+                        <div className="pt-1 text-sm leading-relaxed text-slate-300">
+                            <strong className="text-white">Xác nhận tự động:</strong> khi bạn chuyển đúng số tiền, đúng nội dung và trước khi hết giờ,
+                            hệ thống xác nhận và gửi mã đặt vé qua email ngay khi nhận được tiền. Bạn không cần tải lại trang.
+                        </div>
+                    </div>
+                    <div className="flex items-start gap-3">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-400/25 bg-emerald-500/10 font-display text-sm font-bold text-emerald-400">
+                            2
+                        </div>
+                        <div className="pt-1 text-sm leading-relaxed text-slate-300">
+                            <strong className="text-white">Đã chuyển khoản mà chưa thấy xác nhận?</strong> Bấm{' '}
+                            <span className="font-bold text-cyan-300">"Kiểm tra thanh toán"</span> để kiểm tra lại ngay.
+                        </div>
+                    </div>
+                </div>
+            </details>
+            <div className="flex flex-wrap items-center gap-x-2 border-t border-white/10 bg-white/[0.03] px-4 py-1.5 sm:px-5">
+                <span className="text-xs font-medium text-slate-400">
+                    {SUPPORT_HOURS_TEXT}
+                    {openingHoursText(branchHours.opensAt, branchHours.closesAt)}:
+                </span>
+                <a
+                    href={`tel:${hotline.replace(/[^0-9+]/g, '')}`}
+                    className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap font-display text-sm font-bold tracking-tight text-cyan-300 hover:text-cyan-200"
+                >
+                    {hotline}
+                </a>
+            </div>
+        </section>
+    );
+
+    return (
+        <UserLayout hideFooter>
+            {/* Room at the bottom for the phone's fixed action bar */}
+            <div className="relative min-h-screen pb-28 sm:pb-20">
+                <div className={`mx-auto w-full max-w-[1180px] px-4 sm:px-8 ${PAGE_TOP}`}>
+                    <div className="pb-1 sm:pb-3">
                         <BookingSteps current={BOOKING_STEP.payment} />
                     </div>
 
-                    {/* Countdown, status and (from sm up) the two actions: sticks under the site header, always in sight */}
-                    <div className="sticky z-50 mb-3 sm:mb-4 -mx-1 px-1" style={{ top: headerOffset }}>
-                        <div className="bg-[#0f172a]/90 backdrop-blur-xl border border-white/15 px-3 sm:px-4 py-1.5 sm:py-2.5 rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.5)]">
-                            <div className="flex items-center gap-3">
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-2 min-w-0">
-                                        <Loader2 className="w-4 h-4 animate-spin text-blue-400 shrink-0" />
-                                        <span className="truncate text-xs sm:text-sm font-bold text-gray-200">Đang chờ thanh toán...</span>
-                                    </div>
-                                    <p className="hidden md:block text-xs text-gray-500 mt-0.5">
-                                        Hãy chuyển khoản trước khi hết giờ. Trang tự cập nhật khi nhận được tiền.
-                                    </p>
-                                </div>
-                                <div
-                                    className={`shrink-0 flex items-center gap-2 px-3 py-1 rounded-xl border ${isLowTime ? 'bg-red-500/10 border-red-500/30' : 'bg-white/5 border-white/15'}`}
-                                >
-                                    <span className="text-xs text-gray-400">Còn</span>
-                                    <span
-                                        className={`text-lg font-black tabular-nums ${isLowTime ? 'text-red-400 animate-pulse' : 'text-white'}`}
-                                    >
-                                        {formatTime(timeLeft)}
-                                    </span>
-                                </div>
-                                {/* On a phone these two live in the fixed bar at the bottom */}
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    onClick={openCancelDialog}
-                                    className="hidden sm:inline-flex h-11 px-4 shrink-0 rounded-xl bg-white/5 border border-white/15 text-sm font-bold text-gray-300 hover:bg-white/10 hover:text-red-400 active:scale-95"
-                                >
-                                    Hủy đơn
-                                </Button>
-                                <Button
-                                    type="button"
-                                    onClick={handleCheckPayment}
-                                    disabled={isChecking}
-                                    className="hidden sm:inline-flex h-11 px-5 shrink-0 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-sm font-bold text-white shadow-none active:scale-95"
-                                >
-                                    {isChecking ? (
-                                        <>
-                                            <Loader2 className="animate-spin" />
-                                            Đang kiểm tra...
-                                        </>
-                                    ) : (
-                                        'Kiểm tra thanh toán'
-                                    )}
-                                </Button>
-                            </div>
-                            {isLowTime && (
-                                <p className="text-xs text-red-300 mt-1">
-                                    Sắp hết giờ. Nếu chưa chuyển, hãy chuyển ngay; chuyển sau khi hết giờ sẽ không được xác nhận tự động. Nếu đã chuyển, hãy giữ trang này mở để chờ xác nhận.
-                                </p>
-                            )}
-                        </div>
-                    </div>
+                    {statusBar}
 
-                    <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 sm:gap-6 lg:gap-8 items-start">
-                        {/* LEFT: THE QR. On a phone this card also holds the amount, the content and a short warning. */}
-                        <div className="lg:col-span-2">
-                            <Card className="bg-[#1a2744] border-white/[0.22] text-white overflow-hidden shadow-2xl rounded-2xl">
-                                <CardHeader className="bg-white/[0.06] border-b border-white/[0.14] py-3 px-4 sm:py-4 sm:px-5">
-                                    <CardTitle className="flex items-center justify-between gap-3 text-base leading-6">
-                                        <SectionTitle>Quét mã VietQR</SectionTitle>
-                                        <span className="sm:hidden text-lg font-black text-emerald-400 tabular-nums whitespace-nowrap">
-                                            {amountText}
-                                        </span>
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="px-4 pt-3 pb-4 sm:p-5">
-                                    <div className="hidden sm:block text-center mb-4">
-                                        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Số tiền cần chuyển</p>
-                                        <p className="text-3xl font-black text-emerald-400 tabular-nums tracking-tight">{amountText}</p>
-                                    </div>
-                                    <div className="bg-white p-2 sm:p-3 rounded-2xl flex justify-center sm:border-4 sm:border-white/10 shadow-[0_0_40px_rgba(255,255,255,0.05)]">
-                                        {qrFailed ? (
-                                            <div className="h-[232px] sm:h-auto sm:aspect-square flex items-center justify-center text-center text-sm text-gray-700 p-4">
-                                                Không tải được mã QR. Hãy chuyển khoản thủ công theo phần &quot;Thông tin chuyển khoản&quot; bên dưới.
-                                            </div>
-                                        ) : qrCodeUrl ? (
-                                            // Phone: a fixed height keeps the card inside the first screen; desktop: the column's width
-                                            <img
-                                                src={qrCodeUrl}
-                                                alt="Mã QR chuyển khoản VietQR"
-                                                onError={() => setQrFailed(true)}
-                                                className="h-[232px] w-auto sm:h-auto sm:w-full rounded-lg"
-                                            />
-                                        ) : (
-                                            <div className="h-[232px] aspect-[540/640] sm:h-auto sm:w-full bg-gray-800 animate-pulse rounded-lg" />
-                                        )}
-                                    </div>
-
-                                    {/* Phone: save the QR, to pick it in the banking app's "scan from image" */}
-                                    {!qrFailed && (
-                                        <div className="sm:hidden mt-2 flex items-center gap-3">
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                onClick={handleSaveQr}
-                                                disabled={!qrCodeUrl || isSavingQr}
-                                                className="h-11 px-3 shrink-0 rounded-xl bg-transparent border-cyan-300/40 text-sm font-bold text-cyan-300 hover:bg-cyan-500/10 hover:text-cyan-200"
-                                            >
-                                                {isSavingQr ? <Loader2 className="animate-spin" /> : <Download />}
-                                                Lưu ảnh QR
-                                            </Button>
-                                            <span className="text-xs leading-4 text-gray-400">Mở app ngân hàng, chọn quét từ ảnh</span>
-                                        </div>
-                                    )}
-
-                                    {/* Phone: the two lines a transfer must match, right under the QR */}
-                                    <CopyRowList rows={keyRows} copiedText={copiedText} onCopy={copyRow} className="sm:hidden mt-2" />
-                                    <p className="sm:hidden mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[13px] leading-[18px] text-amber-200">
-                                        Chuyển đúng <b className="text-amber-100">{amountText}</b> trong một lần, giữ nguyên nội dung chuyển khoản.
-                                    </p>
-
-                                    {/* Desktop: the full warning */}
-                                    <div className="hidden sm:flex mt-4 items-start gap-2.5 text-[13px] leading-relaxed text-amber-200/90 bg-amber-500/10 py-3 px-4 rounded-xl border border-amber-500/20">
-                                        <Info className="w-4 h-4 mt-0.5 text-amber-400 shrink-0" />
-                                        <span>
-                                            Chuyển đúng <b className="text-amber-100">{amountText}</b> trong một lần và giữ nguyên nội dung chuyển khoản.
-                                            Chuyển sai số tiền, chia nhiều lần hoặc chuyển sau khi hết giờ thì vé không được xác nhận tự động mà phải chờ
-                                            nhân viên kiểm tra.
-                                        </span>
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        </div>
-
-                        {/* RIGHT: TRANSFER DETAILS, ORDER, HELP */}
-                        <div className="lg:col-span-3 space-y-4 sm:space-y-6">
-                            {/* For paying from a banking app on the same device: copy each line into the app */}
-                            <Card className="bg-[#1a2744] border-white/[0.22] text-white overflow-hidden shadow-xl rounded-2xl">
-                                <CardHeader className="bg-white/[0.06] border-b border-white/[0.14] py-3 px-4 sm:py-4 sm:px-5">
-                                    <CardTitle className="text-base leading-6">
-                                        <SectionTitle>Thông tin chuyển khoản</SectionTitle>
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="p-4 sm:p-5 space-y-3">
-                                    <p className="text-xs sm:text-[13px] text-gray-400">Chuyển bằng app ngân hàng: sao chép từng dòng rồi dán vào app.</p>
-                                    {/* Desktop: all five lines. Phone: the amount and content are already in the QR card. */}
-                                    <CopyRowList rows={[...keyRows, ...accountRows]} copiedText={copiedText} onCopy={copyRow} className="hidden sm:block" />
-                                    <CopyRowList rows={accountRows} copiedText={copiedText} onCopy={copyRow} className="sm:hidden" />
-                                </CardContent>
-
-                                {/* Order details, folded */}
-                                <Accordion type="multiple" defaultValue={[]} className="w-full border-t border-white/10">
-                                    <AccordionItem value="order-details" className="border-b-0 px-4 sm:px-5">
-                                        <AccordionTrigger className="hover:no-underline py-4">
-                                            <SectionTitle>Chi tiết đơn hàng</SectionTitle>
-                                        </AccordionTrigger>
-                                        <AccordionContent className="pt-2 pb-5 space-y-4">
-                                            {isLoadingDetails ? (
-                                                <div className="py-8 flex flex-col items-center justify-center gap-3">
-                                                    <Loader2 className="w-8 h-8 animate-spin text-blue-400" />
-                                                    <p className="text-sm font-medium text-gray-400">Đang tải chi tiết đơn hàng...</p>
-                                                </div>
-                                            ) : (
-                                                <div className="space-y-5">
-                                                    {/* The order's lines and totals, as saved by the booking page from the server's answer */}
-                                                    <OrderLinesList items={orderItemsOf(paymentData)} />
-                                                    <OrderTotals
-                                                        items={orderItemsOf(paymentData)}
-                                                        discountAmount={Number(paymentData?.voucher_discount_amount || 0)}
-                                                        total={Number(paymentData?.totalAmount || paymentData?.amount || 0)}
-                                                        voucherCode={paymentData?.voucher_code}
-                                                        voucherDescription={paymentData?.voucher_details?.description}
-                                                    />
-                                                </div>
-                                            )}
-                                        </AccordionContent>
-                                    </AccordionItem>
-                                </Accordion>
-                            </Card>
-
-                            {/* HOW IT WORKS */}
-                            <div className="bg-gradient-to-br from-blue-500/10 to-emerald-500/5 border border-white/10 rounded-2xl overflow-hidden shadow-lg">
-                                <div className="p-4 space-y-4">
-                                    <div className="flex gap-4 items-start">
-                                        <div className="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center shrink-0 border border-blue-500/20 text-blue-400 font-black text-sm">
-                                            1
-                                        </div>
-                                        <div className="text-sm text-gray-300 leading-relaxed pt-1">
-                                            <strong className="text-white">Xác nhận tự động:</strong> khi bạn chuyển đúng số tiền, đúng nội dung và trước khi hết giờ,
-                                            hệ thống xác nhận và gửi mã đặt vé qua email ngay khi nhận được tiền. Bạn không cần tải lại trang.
-                                        </div>
-                                    </div>
-                                    <div className="flex gap-4 items-start">
-                                        <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center shrink-0 border border-emerald-500/20 text-emerald-400 font-black text-sm">
-                                            2
-                                        </div>
-                                        <div className="text-sm text-gray-300 leading-relaxed pt-1">
-                                            <strong className="text-white">Đã chuyển khoản mà chưa thấy xác nhận?</strong> Bấm{' '}
-                                            <span className="text-emerald-400 font-bold">"Kiểm tra thanh toán"</span> để kiểm tra lại ngay.
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="bg-white/5 px-4 py-3 border-t border-white/5 flex items-center gap-2">
-                                    <span className="text-xs text-gray-400 font-medium">
-                                        {SUPPORT_HOURS_TEXT}
-                                        {openingHoursText(branchHours.opensAt, branchHours.closesAt)}:
-                                    </span>
-                                    <a href={`tel:${hotline.replace(/[^0-9+]/g, '')}`} className="shrink-0 whitespace-nowrap text-sm text-blue-400 font-black tracking-tight">
-                                        {hotline}
-                                    </a>
-                                </div>
-                            </div>
+                    {/* lg: payment card left, order right. Phone: one column with the QR first. */}
+                    <div className={`grid grid-cols-1 items-start gap-4 sm:gap-6 ${ORDER_COLUMN_CLASS}`}>
+                        {paymentCard}
+                        <div className="min-w-0 space-y-4 sm:space-y-6 lg:space-y-5">
+                            {orderCard}
+                            {helpCard}
                         </div>
                     </div>
                 </div>
             </div>
 
-            {/* FIXED ACTION BAR - Phone (from sm up the two actions sit in the countdown bar) */}
-            <div className="sm:hidden fixed bottom-0 left-0 right-0 px-4 pt-3 pb-5 bg-[#050915] border-t border-white/10 z-[60] flex items-center gap-3 shadow-[0_-10px_40px_rgba(0,0,0,0.8)]">
+            {/* FIXED ACTION BAR - Phone (from sm up the two actions sit in the status bar) */}
+            <div className="fixed bottom-0 left-0 right-0 z-[60] flex items-center gap-3 border-t border-white/10 bg-cs-navy px-4 pb-5 pt-3 shadow-[0_-10px_30px_rgba(0,0,0,0.5)] sm:hidden">
                 <Button
+                    variant="outline"
                     onClick={openCancelDialog}
                     aria-label="Hủy đơn"
-                    className="h-12 px-4 bg-white/5 border border-white/10 text-gray-300 hover:text-red-400 hover:bg-red-500/10 rounded-2xl transition-all duration-300 flex items-center justify-center gap-2 shrink-0 active:scale-95 shadow-none"
+                    className="h-12 shrink-0 px-4 hover:bg-red-500/10 hover:text-red-300"
                 >
-                    <XCircle className="w-5 h-5" />
-                    <span className="font-bold text-sm">Hủy đơn</span>
+                    <XCircle className="!size-5" />
+                    <span className="text-sm font-bold">Hủy đơn</span>
                 </Button>
 
-                <Button
-                    onClick={handleCheckPayment}
-                    disabled={isChecking}
-                    className="flex-1 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white h-12 text-base font-bold rounded-2xl transition-all duration-300 shadow-none transform active:scale-95"
-                >
+                <Button onClick={handleCheckPayment} disabled={isChecking} className="h-12 flex-1 text-base font-bold">
                     {isChecking ? (
                         <>
-                            <Loader2 className="w-6 h-6 mr-2 animate-spin" />
+                            <Loader2 className="!size-5 animate-spin" />
                             <span>Đang kiểm tra...</span>
                         </>
                     ) : (
@@ -913,24 +930,19 @@ export default function QRPaymentPage() {
 
             {/* Unpaid Dialog */}
             <AlertDialog open={showUnpaidDialog} onOpenChange={setShowUnpaidDialog}>
-                <AlertDialogContent className="bg-[#0f172a] border-white/10 text-white max-w-[400px]">
+                <AlertDialogContent className="max-w-[400px]">
                     <AlertDialogHeader>
-                        <AlertDialogTitle className="text-xl font-bold text-amber-400 text-center">
-                            Chưa nhận được thanh toán
-                        </AlertDialogTitle>
-                        <AlertDialogDescription className="text-gray-300 text-base leading-relaxed text-center">
+                        <AlertDialogTitle className="text-center text-amber-400">Chưa nhận được thanh toán</AlertDialogTitle>
+                        <AlertDialogDescription className="text-center text-base">
                             Ngân hàng đôi khi cần 1-2 phút để báo tiền về. Trang sẽ tự cập nhật ngay khi nhận được tiền.
                             <br />
                             <br />
                             Nếu bạn đã chuyển khoản mà sau 5 phút vẫn chưa thấy xác nhận, vui lòng liên hệ hotline{' '}
-                            <span className="font-bold text-blue-400 whitespace-nowrap">{hotline}</span> và cung cấp nội dung chuyển khoản.
+                            <span className="font-bold text-cyan-300 whitespace-nowrap">{hotline}</span> và cung cấp nội dung chuyển khoản.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogAction
-                            onClick={() => setShowUnpaidDialog(false)}
-                            className="w-full h-11 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-bold rounded-xl shadow-[0_4px_20px_rgba(16,185,129,0.3)] transition-all duration-300 transform active:scale-95"
-                        >
+                        <AlertDialogAction onClick={() => setShowUnpaidDialog(false)} className="w-full font-bold">
                             Tiếp tục chờ
                         </AlertDialogAction>
                     </AlertDialogFooter>
@@ -939,25 +951,25 @@ export default function QRPaymentPage() {
 
             {/* Expired / closed dialog */}
             <AlertDialog open={showExpiredDialog} onOpenChange={() => { }}>
-                <AlertDialogContent className="bg-[#0f172a] border-white/10 text-white max-w-[400px]">
+                <AlertDialogContent className="max-w-[400px]">
                     <AlertDialogHeader>
-                        <AlertDialogTitle className="text-xl font-bold text-red-400 text-center">
+                        <AlertDialogTitle className="text-center text-red-400">
                             {closedReason === 'expired' ? 'Hết thời gian thanh toán' : 'Đơn hàng không còn hiệu lực'}
                         </AlertDialogTitle>
                         <AlertDialogDescription asChild>
-                            <div className="text-gray-300 text-base leading-relaxed text-center space-y-3">
+                            <div className="space-y-3 text-center text-base leading-relaxed text-slate-300">
                                 <p>
                                     {closedReason === 'expired'
                                         ? 'Đơn hàng của bạn đã hết hạn thanh toán (10 phút).'
                                         : 'Đơn hàng đã bị hủy hoặc đã hết hạn thanh toán.'}{' '}
                                     Vui lòng đặt vé lại nếu bạn muốn tiếp tục.
                                 </p>
-                                <div className="rounded-xl bg-white/5 border border-white/10 p-3 text-sm text-left space-y-2">
-                                    <p className="text-amber-300 font-bold">Nếu bạn đã chuyển khoản</p>
+                                <div className="space-y-2 rounded-xl border border-white/10 bg-white/5 p-3 text-left text-sm">
+                                    <p className="font-bold text-amber-300">Nếu bạn đã chuyển khoản</p>
                                     <p>
                                         Đơn đã hết hạn nên hệ thống không tự xác nhận. Nhân viên sẽ đối chiếu khoản chuyển và xác nhận vé
                                         (hoặc hoàn tiền) cho bạn. Cần hỗ trợ nhanh, liên hệ hotline{' '}
-                                        <span className="font-bold text-blue-400 whitespace-nowrap">{hotline}</span> và cung cấp thông tin dưới đây.
+                                        <span className="font-bold text-cyan-300 whitespace-nowrap">{hotline}</span> và cung cấp thông tin dưới đây.
                                     </p>
                                     <div className="flex items-center justify-between gap-2">
                                         <p className="min-w-0">
@@ -967,25 +979,27 @@ export default function QRPaymentPage() {
                                         <Button
                                             type="button"
                                             variant="outline"
+                                            size="icon"
                                             aria-label="Sao chép nội dung chuyển khoản"
                                             onClick={() => copyToClipboard(String(paymentData?.pay_txt_code || ''), 'nội dung chuyển khoản')}
-                                            className="h-11 w-11 min-h-[44px] min-w-[44px] p-0 shrink-0 border-white/20 bg-transparent text-gray-200"
+                                            className="shrink-0 [&_svg]:size-5"
                                         >
-                                            <Copy className="w-5 h-5" />
+                                            <Copy />
                                         </Button>
                                     </div>
                                     <div className="flex items-center justify-between gap-2">
                                         <p className="min-w-0">
-                                            Số tiền: <span className="font-bold text-white">{amountText}</span>
+                                            Số tiền: <span className="font-display font-bold text-white">{amountText}</span>
                                         </p>
                                         <Button
                                             type="button"
                                             variant="outline"
+                                            size="icon"
                                             aria-label="Sao chép số tiền"
                                             onClick={() => copyToClipboard(String(amountNumber), 'số tiền')}
-                                            className="h-11 w-11 min-h-[44px] min-w-[44px] p-0 shrink-0 border-white/20 bg-transparent text-gray-200"
+                                            className="shrink-0 [&_svg]:size-5"
                                         >
-                                            <Copy className="w-5 h-5" />
+                                            <Copy />
                                         </Button>
                                     </div>
                                 </div>
@@ -998,7 +1012,7 @@ export default function QRPaymentPage() {
                                 setShowExpiredDialog(false);
                                 router.replace('/booking');
                             }}
-                            className="w-full h-11 bg-gradient-to-r from-red-600 to-red-500 hover:from-red-500 hover:to-red-400"
+                            className="w-full font-bold"
                         >
                             Quay lại đặt vé
                         </AlertDialogAction>
@@ -1007,25 +1021,23 @@ export default function QRPaymentPage() {
             </AlertDialog>
 
             <AlertDialog open={showCancelDialog} onOpenChange={setShowCancelDialog}>
-                <AlertDialogContent className="bg-[#0f172a] border-white/10 text-white max-w-[400px]">
+                <AlertDialogContent className="max-w-[400px]">
                     <AlertDialogHeader>
-                        <AlertDialogTitle className="text-xl font-bold text-white text-center">Hủy đơn này?</AlertDialogTitle>
-                        <AlertDialogDescription className="text-gray-300 text-center">
+                        <AlertDialogTitle className="text-center">Hủy đơn này?</AlertDialogTitle>
+                        <AlertDialogDescription className="text-center">
                             Đơn sẽ bị hủy và bạn quay lại trang đặt vé.
                             <br />
                             <span className="text-amber-300">Nếu bạn vừa chuyển khoản, hãy chọn &quot;Giữ đơn&quot; và chờ xác nhận.</span>
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel className="h-11 bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white">
-                            Giữ đơn
-                        </AlertDialogCancel>
+                        <AlertDialogCancel>Giữ đơn</AlertDialogCancel>
                         <AlertDialogAction
                             onClick={() => {
                                 setShowCancelDialog(false);
                                 performCancelPayment();
                             }}
-                            className="h-11 bg-red-600 hover:bg-red-700 text-white"
+                            className="bg-red-600 hover:bg-red-500"
                         >
                             Hủy đơn
                         </AlertDialogAction>
