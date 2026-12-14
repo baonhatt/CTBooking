@@ -90,6 +90,9 @@ bảo trì (`app/maintenance`, `MaintenanceScreen.tsx`, `MaintenanceGate.tsx`), 
 - Mã bản deploy và cách quay lại: `docs/viec-con-lai-2026-12-03.md`, mục "Lên preview và live, 14/12".
 - Chưa thấy tận mắt: hộp nhập OTP thật (2FA đang tắt). Live / preview đang tắt nút Zalo / gọi điện ở mọi chi nhánh.
 - Dữ liệu thử chỉ ở DB local: `scripts/seed-review-local.cjs` (`remove` để dọn).
+- Banner chi nhánh (14/12, khách yêu cầu): bản đầu đặt banner trong khung bên phải chữ hero; đã đưa lại thành dải ngang
+  hết bề rộng ngay dưới header như trước, chữ hero và khung video 8K nằm dưới (`HeroSection.tsx`). Chi nhánh không có
+  banner giữ ảnh phim mới nhất làm nền như cũ.
 
 ## Không nằm trong kế hoạch này
 

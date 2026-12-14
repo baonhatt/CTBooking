@@ -12,7 +12,8 @@ import { getVRPackages } from '@/lib/api/vr-packages';
 import { optimizeCloudinaryUrl, optimizeCloudinaryVideoUrl, getCloudinaryThumbnail, cn } from '@/lib/utils';
 import { useBranch } from '@/hooks/useBranch';
 import useImageAspect from '@/hooks/useImageAspect';
-import { HOME_BUTTON_FILM, HOME_CONTAINER } from '@/components/user/ui-kit';
+import { HOME_BUTTON_FILM, HOME_CONTAINER } from '@/components/user/ui-kit';
+
 import { scrollToElementId } from '@/lib/scroll';
 
 // ==== HERO LOOK (design "Mẫu 1 – Vũ trụ tối") ====
@@ -22,6 +23,10 @@ const HERO_BACKGROUND =
   'radial-gradient(40% 60% at 95% 85%, rgba(168,85,247,0.35), transparent 70%)';
 /** Room above the text: the fixed header (56 / 68 / 84 px) plus 36 / 56 / 64 px */
 const HERO_TOP = 'pt-[92px] sm:pt-[124px] lg:pt-[148px]';
+/** Room above the branch banners: the fixed header plus 16 / 24 / 24 px */
+const HERO_BANNER_TOP = 'pt-[72px] sm:pt-[92px] lg:pt-[108px]';
+/** Room between the banners and the text */
+const HERO_TOP_UNDER_BANNER = 'pt-8 sm:pt-12 lg:pt-14';
 /** "Đặt vé ngay" and "Trải nghiệm VR" in the hero: taller than the shared buttons */
 const HERO_BUTTON_SIZE = 'h-[52px] flex-1 whitespace-nowrap rounded-[14px] px-4 text-base sm:flex-none sm:px-[26px]';
 /** "Trải nghiệm VR": purple tinted outline (local: the shared HOME_BUTTON_VR is a filled gradient) */
@@ -239,82 +244,24 @@ export default function HeroSection({
           </div>
         )}
 
-        {/* ==== HERO CONTENT: text and video, then the three features ==== */}
-        <div
-          className={cn(
-            HOME_CONTAINER,
-            'relative z-10 pb-8 sm:pb-14',
-            HERO_TOP
-          )}
-        >
-          <div
-            className={cn(
-              'grid items-center gap-8 lg:gap-10',
-              (hasBanners || heroMedia?.url) && 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]'
-            )}
-          >
-            {/* Left: brand, title, lead, actions */}
-            <div className="flex max-w-[620px] flex-col gap-5">
-              <p className="font-display text-sm font-bold tracking-[0.3em] text-sky-300">CINESPHERE</p>
-              <h1 className="font-display text-[46px] font-bold leading-none tracking-[-0.03em] text-white sm:text-[64px] lg:text-[76px]">
-                Huyễn cảnh không gian
-              </h1>
-              <p className="text-base leading-[1.65] text-[#B4C0D4] sm:text-lg">
-                Từ một không gian nhỏ, mở ra cả thế giới vô biên. Mỗi suất chiếu là một hành trình nhập vai với độ phân
-                giải 8K và âm thanh đa tầng bao quanh.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  className={cn(HOME_BUTTON_FILM, HERO_BUTTON_SIZE)}
-                  onClick={() => scrollToElementId('promotions')}
-                >
-                  Đặt vé ngay
-                </button>
-
-                {hasVRPackages && (
-                  <button
-                    type="button"
-                    className={cn(HERO_BUTTON_VR, HERO_BUTTON_SIZE)}
-                    onClick={() => scrollToElementId('vr')}
-                  >
-                    Trải nghiệm VR
-                  </button>
-                )}
-
-                {/* "Xem video 8K" only where the video picture on the right is not shown: on phones (the picture is left
-                    out there) and when the branch's banners take the right side. Next to the picture it would open the
-                    same video twice. On phones it takes its own line, so the two buttons above keep one line each */}
-                {heroMedia?.url && (
-                  <button
-                    type="button"
-                    className={cn(
-                      'inline-flex h-[52px] basis-full cursor-pointer items-center gap-2.5 text-[15px] font-semibold text-slate-100 transition-colors hover:text-white sm:basis-auto',
-                      !hasBanners && 'sm:hidden'
-                    )}
-                    onClick={() => setIsVideoModalOpen(true)}
-                  >
-                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/30">
-                      <Play className="ml-0.5 h-3 w-3 fill-white text-white" aria-hidden="true" />
-                    </span>
-                    Xem video 8K
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Right: the branch's banners when it has some (its offers come first; the video stays one click away
-                through "Xem video 8K"), otherwise the hero video as a still picture that plays in the dialog on click
-                (never autoplays). On phones the video picture is left out: "Xem video 8K" just above opens the same
-                video, and the films come a screen sooner */}
-            {hasBanners && (
+        {/* ==== BRANCH BANNERS: a strip the width of the page, right under the header (the client's wish, 14/12:
+            the branch's offers come first). Without banners the hero starts with the text ==== */}
+        {hasBanners && (
+          <div className={cn(HOME_CONTAINER, 'relative z-10', HERO_BANNER_TOP)}>
               <div
-                className="group relative max-h-[460px] w-full cursor-pointer overflow-hidden rounded-[24px] border border-sky-300/20 bg-slate-950 shadow-[0_24px_60px_rgba(0,0,0,0.45)] [aspect-ratio:var(--banner-ratio)]"
+                className={cn(
+                  'group relative w-full cursor-pointer overflow-hidden rounded-[20px] border border-sky-300/20 bg-slate-950',
+                  'shadow-[0_24px_60px_rgba(0,0,0,0.45)] sm:min-h-[240px] sm:rounded-[24px]',
+                  '[aspect-ratio:var(--banner-ratio-phone)] sm:[aspect-ratio:var(--banner-ratio-wide)]'
+                )}
                 style={
-                  // The banner is shown whole, at its own shape (its text often sits near the edges); a very tall
-                  // one stops at 460 px. CSS gets the ratio, so the first paint already has the right height.
-                  { '--banner-ratio': `${activeBannerAspect ? 1 / activeBannerAspect : 16 / 9}` } as React.CSSProperties
+                  // On phones the banner is shown whole, at its own shape (its text sits near the edges). From 640 px it
+                  // is cropped 10% in height for a wider strip. CSS gets the ratio, so the first paint already has the
+                  // right height (no jump after loading)
+                  {
+                    '--banner-ratio-phone': `${activeBannerAspect ? 1 / activeBannerAspect : 16 / 9}`,
+                    '--banner-ratio-wide': `${activeBannerAspect ? 1 / activeBannerAspect / 0.9 : 16 / (9 * 0.9)}`
+                  } as React.CSSProperties
                 }
                 onClick={handleBannerClick}
                 onMouseEnter={() => setIsCarouselHovered(true)}
@@ -414,8 +361,71 @@ export default function HeroSection({
                   </div>
                 )}
               </div>
+          </div>
+        )}
+
+        {/* ==== HERO CONTENT: text and video, then the three features ==== */}
+        <div className={cn(HOME_CONTAINER, 'relative z-10 pb-8 sm:pb-14', hasBanners ? HERO_TOP_UNDER_BANNER : HERO_TOP)}>
+          <div
+            className={cn(
+              'grid items-center gap-8 lg:gap-10',
+              heroMedia?.url && 'lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]'
             )}
-            {!hasBanners && heroMedia?.url && (
+          >
+            {/* Left: brand, title, lead, actions */}
+            <div className="flex max-w-[620px] flex-col gap-5">
+              <p className="font-display text-sm font-bold tracking-[0.3em] text-sky-300">CINESPHERE</p>
+              <h1 className="font-display text-[46px] font-bold leading-none tracking-[-0.03em] text-white sm:text-[64px] lg:text-[76px]">
+                Huyễn cảnh không gian
+              </h1>
+              <p className="text-base leading-[1.65] text-[#B4C0D4] sm:text-lg">
+                Từ một không gian nhỏ, mở ra cả thế giới vô biên. Mỗi suất chiếu là một hành trình nhập vai với độ phân
+                giải 8K và âm thanh đa tầng bao quanh.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  className={cn(HOME_BUTTON_FILM, HERO_BUTTON_SIZE)}
+                  onClick={() => scrollToElementId('promotions')}
+                >
+                  Đặt vé ngay
+                </button>
+
+                {hasVRPackages && (
+                  <button
+                    type="button"
+                    className={cn(HERO_BUTTON_VR, HERO_BUTTON_SIZE)}
+                    onClick={() => scrollToElementId('vr')}
+                  >
+                    Trải nghiệm VR
+                  </button>
+                )}
+
+                {/* "Xem video 8K" only on phones, where the video picture on the right is left out. Next to the picture
+                    it would open the same video twice. On phones it takes its own line, so the two buttons above keep
+                    one line each */}
+                {heroMedia?.url && (
+                  <button
+                    type="button"
+                    className={cn(
+                      'inline-flex h-[52px] basis-full cursor-pointer items-center gap-2.5 text-[15px] font-semibold text-slate-100 transition-colors hover:text-white sm:hidden'
+                    )}
+                    onClick={() => setIsVideoModalOpen(true)}
+                  >
+                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/30">
+                      <Play className="ml-0.5 h-3 w-3 fill-white text-white" aria-hidden="true" />
+                    </span>
+                    Xem video 8K
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Right: the hero video as a still picture that plays in the dialog on click (never autoplays). On
+                phones it is left out: "Xem video 8K" just above opens the same video, and the films come a screen
+                sooner */}
+            {heroMedia?.url && (
               <button
                 type="button"
                 aria-label="Xem video 8K"
