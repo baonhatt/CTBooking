@@ -118,8 +118,11 @@ export default function FloatingActions() {
     }
   }, [selectedBranch]);
 
-  const showZalo = branchSettings.show_zalo_button ?? true;
-  const showPhone = branchSettings.show_phone_button ?? true;
+  // Nothing until the branch is known: "on" by default made the contact button flash on every page load, then vanish
+  // once a branch with both buttons off arrived. A known branch that never saved these settings keeps them on.
+  const isBranchKnown = Boolean(selectedBranch);
+  const showZalo = isBranchKnown && (branchSettings.show_zalo_button ?? true);
+  const showPhone = isBranchKnown && (branchSettings.show_phone_button ?? true);
   const showContactGroup = showZalo || showPhone;
 
   // The phone booking bar keeps exactly this many buttons' room free on its right; the computer toaster sits above them
