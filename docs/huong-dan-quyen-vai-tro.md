@@ -93,11 +93,12 @@ Không có "Xem doanh thu", các thẻ đó ghi "Không có quyền xem doanh th
 
 | Ô tick | Tác dụng | Ghi chú |
 |---|---|---|
-| Xem | Mở màn Lịch chiếu phim của chi nhánh mình | |
+| Xem | Mở màn Lịch chiếu phim của chi nhánh mình; nút "Xuất Excel" | |
 | Thêm | Thêm suất chiếu | |
 | Sửa | Nút sửa một suất | |
 | Xóa | Nút xóa một suất | Xóa hẳn, không có danh sách đã xóa |
 | (Thêm + Xóa) | Nút "Sao chép lịch" sang chi nhánh khác | Cần cả hai ô, vì sao chép thay lịch cũ của chi nhánh đích |
+| (Thêm + Xóa) | Nút "Nhập từ Excel" | Cần cả hai ô, vì nhập thay toàn bộ lịch của chi nhánh (có bước xem trước) |
 
 ### Đồ chơi
 

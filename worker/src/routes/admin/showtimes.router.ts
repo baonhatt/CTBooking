@@ -9,6 +9,7 @@ import {
   listShowtimesForAllBranchesImpl,
   createShowtimeImpl,
   copyShowtimesImpl,
+  replaceShowtimesImpl,
   updateShowtimeImpl,
   deleteShowtimeImpl
 } from '../../../../server/routes/admin/showtimes';
@@ -91,6 +92,31 @@ showtimesRouter.post(
     return c.json({ status: 'error', message: err.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, err.statusCode || 500);
   }
 });
+
+// The Excel import replaces the schedule of the branch: like the copy, it needs the right to create AND to delete
+showtimesRouter.post(
+  '/api/admin/showtimes/replace',
+  requireStaffAuth,
+  requirePermission('showtimes', 'create'),
+  requirePermission('showtimes', 'delete'),
+  async (c) => {
+    try {
+      const body = await c.req.json().catch(() => ({}));
+      const db = drizzle(c.env.cinema_db, { schema });
+      const r = await replaceShowtimesImpl(
+        db,
+        { showtimes: schema.showtimes, branches: schema.branches, movies: schema.movies, auditLogs: schema.auditLogs },
+        body,
+        getRestrictBranchIds(c),
+        { id: c.get('staffId') as number, email: c.get('staffEmail') as string, fullname: c.get('staffFullname') as string }
+      );
+      const status = (r as any).statusCode || 200;
+      return c.json(r, status >= 400 ? status : 200);
+    } catch (err: any) {
+      return c.json({ status: 'error', message: err.message || 'Máy chủ đang gặp lỗi, vui lòng thử lại sau.' }, err.statusCode || 500);
+    }
+  }
+);
 
 showtimesRouter.put('/api/admin/showtimes/:id', requireStaffAuth, requirePermission('showtimes', 'edit'), async (c) => {
   try {

@@ -3,6 +3,7 @@ import { logAuditAction } from '../../lib/audit-logger';
 import { formatDateForDb } from '../../lib/date-utils';
 import { isValidTime, normalizeTime } from '../../lib/showtime-utils';
 import { moviesAtBranch, movieServesBranch } from '../../lib/catalog-scope';
+import { findScheduleProblems, normalizeScheduleTime, type ScheduleSlot } from '../../../shared/showtime-schedule';
 
 type StaffInfo = { id: number; email: string; fullname: string };
 
@@ -412,4 +413,112 @@ export async function copyShowtimesImpl(
   }
 
   return { status: 'success', copied: copyable.length, skipped, replaced: replaced.length };
+}
+
+/**
+ * Replaces the whole schedule of a branch with the slots sent (the Excel import of the Showtimes screen).
+ *  - Every slot follows the rules of shared/showtime-schedule.ts (times, end after start, a movie, no clash). On any
+ *    problem nothing changes and every problem comes back in `errors`, with its row number.
+ *  - A movie must be shown at the branch (active, not deleted, for that branch), or already be in the branch's
+ *    schedule and not deleted: a slot of a movie turned off can be kept, like when one slot is edited.
+ *  - The old schedule is removed and the new slots are added in ONE batch, like the copy.
+ *  - The audit line keeps the schedule that was replaced and the new one.
+ */
+export async function replaceShowtimesImpl(
+  db: any,
+  tables: { showtimes: any; branches: any; movies: any; auditLogs: any },
+  data: { branch_id: number; slots: Array<{ row_no?: number; movie_id: number; start_time: string; end_time: string }> },
+  restrictToBranchIds: number[] | null,
+  staffInfo?: StaffInfo
+) {
+  const branchId = Number(data?.branch_id);
+  if (!branchId) return { status: 'error', message: 'Thiếu chi nhánh', statusCode: 400 };
+  if (!Array.isArray(data?.slots)) return { status: 'error', message: 'Thiếu danh sách suất chiếu', statusCode: 400 };
+  assertBranchAccess(branchId, restrictToBranchIds);
+
+  const [branch] = await db
+    .select({ id: tables.branches.id, deleted_at: tables.branches.deleted_at })
+    .from(tables.branches)
+    .where(eq(tables.branches.id, branchId))
+    .limit(1);
+  if (!branch) return { status: 'error', message: 'Không tìm thấy chi nhánh', statusCode: 404 };
+  if (branch.deleted_at) {
+    return { status: 'error', message: 'Chi nhánh đã bị xóa, không đặt lịch chiếu được', statusCode: 400 };
+  }
+
+  const slots: ScheduleSlot[] = data.slots.map((slot, index) => ({
+    row_no: Number(slot?.row_no) || index + 1,
+    start_time: normalizeScheduleTime(slot?.start_time),
+    end_time: normalizeScheduleTime(slot?.end_time),
+    movie_id: Number(slot?.movie_id) || null
+  }));
+  const problems = findScheduleProblems(slots);
+
+  // The movies the schedule may use: those shown at the branch, plus the movies already in its schedule (not deleted)
+  const replaced = await db
+    .select()
+    .from(tables.showtimes)
+    .where(eq(tables.showtimes.branch_id, branchId))
+    .orderBy(asc(tables.showtimes.start_time));
+  const allowedMovieIds = new Set((await moviesAtBranch(db, branchId)).map((movie) => Number(movie.id)));
+  const keptMovieIds = [...new Set<number>(replaced.map((slot: any) => Number(slot.movie_id)))].filter((id) => !allowedMovieIds.has(id));
+  if (keptMovieIds.length > 0) {
+    const keptMovies = await db
+      .select({ id: tables.movies.id })
+      .from(tables.movies)
+      .where(and(inArray(tables.movies.id, keptMovieIds), isNull(tables.movies.deleted_at)));
+    for (const movie of keptMovies) allowedMovieIds.add(Number(movie.id));
+  }
+  const problemRows = new Set(problems.map((problem) => problem.row_no));
+  for (const slot of slots) {
+    if (slot.movie_id && !problemRows.has(slot.row_no) && !allowedMovieIds.has(slot.movie_id)) {
+      problems.push({ row_no: slot.row_no, message: 'Phim không chiếu ở chi nhánh này hoặc đã bị xóa' });
+    }
+  }
+  if (problems.length > 0) {
+    problems.sort((first, second) => first.row_no - second.row_no);
+    return {
+      status: 'error',
+      message: problems.length === 1 ? problems[0].message : `Lịch có ${problems.length} dòng lỗi, chưa lưu gì`,
+      errors: problems,
+      statusCode: 400
+    };
+  }
+
+  if (typeof db.batch !== 'function') {
+    return { status: 'error', message: 'Chưa lưu được lịch chiếu, vui lòng báo bộ phận kỹ thuật.', statusCode: 500 };
+  }
+  const now = formatDateForDb(new Date()) as string;
+  const newRows = [...slots]
+    .sort((first, second) => first.start_time.localeCompare(second.start_time))
+    .map((slot) => ({
+      branch_id: branchId,
+      movie_id: slot.movie_id as number,
+      start_time: slot.start_time,
+      end_time: slot.end_time,
+      created_at: now,
+      updated_at: now
+    }));
+  await db.batch([
+    db.delete(tables.showtimes).where(eq(tables.showtimes.branch_id, branchId)),
+    ...newRows.map((row) => db.insert(tables.showtimes).values(row))
+  ]);
+
+  if (staffInfo) {
+    await logAuditAction(
+      db,
+      tables.auditLogs,
+      'import',
+      'showtimes',
+      branchId,
+      `Nhập lịch chiếu từ Excel cho chi nhánh #${branchId}: ${newRows.length} suất, thay ${replaced.length} suất cũ`,
+      staffInfo.id,
+      staffInfo.email,
+      staffInfo.fullname,
+      JSON.stringify(replaced),
+      JSON.stringify(newRows)
+    );
+  }
+
+  return { status: 'success', imported: newRows.length, replaced: replaced.length };
 }

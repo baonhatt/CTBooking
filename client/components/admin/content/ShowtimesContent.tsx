@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -6,10 +6,13 @@ import {
   ChevronRight,
   Clock,
   Copy,
+  Download,
+  FileSpreadsheet,
   MapPin,
   Plus,
   RefreshCw,
-  Search
+  Search,
+  Upload
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -34,12 +37,16 @@ import {
   copyShowtimesApi,
   createShowtimeApi,
   deleteShowtimeApi,
+  replaceShowtimesApi,
   updateShowtimeApi,
   type ShowtimeItem
 } from '@/lib/api/showtimes';
 import { formatVnDateTime } from '@/lib/format';
 import { formatDurationClock, formatDurationMinutes } from '@shared/duration';
 import { fold_search_text, text_matches } from '@/lib/search-text';
+import { buildImportPreview, type ImportPreview, type MovieChoice } from '@/lib/showtime-import';
+import { downloadScheduleWorkbook, readScheduleWorkbook } from '@/lib/showtimes-excel';
+import ShowtimeImportDialog from './ShowtimeImportDialog';
 
 // loading: waiting for the branch list; ready: loaded (the list may be empty); error: the branch list failed to load
 export type BranchesStatus = 'loading' | 'ready' | 'error';
@@ -151,6 +158,10 @@ export default function ShowtimesContent({
   const [deleteTarget, setDeleteTarget] = useState<ShowtimeItem | null>(null);
   const [slotSearch, setSlotSearch] = useState('');
   const [isCopyOpen, setIsCopyOpen] = useState(false);
+  // Excel: reading or writing a file, and the preview of the file picked for the import
+  const [isExcelBusy, setIsExcelBusy] = useState(false);
+  const [importState, setImportState] = useState<{ fileName: string; preview: ImportPreview; otherBranchName: string | null } | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const items = editorBranch ? schedules[editorBranch.id] || [] : [];
   const lastSlot = items[items.length - 1];
@@ -247,6 +258,7 @@ export default function ShowtimesContent({
     setSlotSearch('');
     setIsCopyOpen(false);
     setFormErrors({});
+    setImportState(null);
   };
 
   const isDirty = useMemo(() => {
@@ -403,6 +415,66 @@ export default function ShowtimesContent({
     }
   };
 
+  // EXCEL: export the schedule, read a file back, show the preview, replace the schedule
+  // The movies a slot of the file may use: the branch's active movies, plus the movies already in its schedule (a movie
+  // turned off keeps its slots, like when one slot is edited). Deleted movies are left out.
+  const movieChoices = useMemo<MovieChoice[]>(() => {
+    const choices: MovieChoice[] = movies.map((movie) => ({ id: movie.id, title: movie.title, duration_min: movie.duration_min }));
+    for (const slot of items) {
+      if (slot.movie_deleted || !slot.movie_title || choices.some((choice) => choice.id === slot.movie_id)) continue;
+      choices.push({ id: slot.movie_id, title: slot.movie_title, duration_min: slot.movie_duration_min });
+    }
+    return choices;
+  }, [movies, items]);
+
+  const handleExport = async () => {
+    if (!editorBranch || isExcelBusy) return;
+    setIsExcelBusy(true);
+    try {
+      await downloadScheduleWorkbook(editorBranch, items, movieChoices);
+    } catch (err: any) {
+      notify.error(err, 'Không xuất được file Excel');
+    } finally {
+      setIsExcelBusy(false);
+    }
+  };
+
+  const handleImportFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // The same file can be picked again after it was fixed
+    event.target.value = '';
+    if (!file || !editorBranch) return;
+    setIsExcelBusy(true);
+    try {
+      const scheduleFile = await readScheduleWorkbook(file);
+      const otherBranchId = scheduleFile.branch_id && scheduleFile.branch_id !== editorBranch.id ? scheduleFile.branch_id : null;
+      setImportState({
+        fileName: file.name,
+        preview: buildImportPreview(scheduleFile.rows, movieChoices, items),
+        otherBranchName: otherBranchId ? branches.find((branch) => branch.id === otherBranchId)?.name || `#${otherBranchId}` : null
+      });
+    } catch (err: any) {
+      notify.error(err, 'Không đọc được file Excel');
+    } finally {
+      setIsExcelBusy(false);
+    }
+  };
+
+  const handleImportConfirm = async () => {
+    if (!editorBranch || !importState || isSaving) return;
+    setIsSaving(true);
+    try {
+      const r = await replaceShowtimesApi({ branch_id: editorBranch.id, slots: importState.preview.slots });
+      notify.success(`Đã nhập ${r.imported ?? 0} suất chiếu`, r.replaced ? `Thay ${r.replaced} suất cũ` : undefined);
+      setImportState(null);
+      await onRefreshBranch(editorBranch.id);
+    } catch (err: any) {
+      notify.error(err, 'Không lưu được lịch chiếu');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const openEdit = (slot: ShowtimeItem) => {
     setEditing(slot);
     setFormErrors({});
@@ -496,7 +568,9 @@ export default function ShowtimesContent({
 
   const canShowForm = hasPermission('showtimes', 'create') || (!!editing && hasPermission('showtimes', 'edit'));
   const canCopy = hasPermission('showtimes', 'create') && hasPermission('showtimes', 'delete') && branches.length > 1;
-  const hasRightPanel = canShowForm || canCopy;
+  // Export for everyone who sees the schedule; the import replaces it, so it needs the rights of the copy
+  const canImport = hasPermission('showtimes', 'create') && hasPermission('showtimes', 'delete');
+  const hasRightPanel = true;
 
   // BRANCH LIST FILTER: search (branch or movie) and the schedule state, worked out here from the loaded schedules
   const { filters, setFilter, setFilters } = list;
@@ -753,7 +827,7 @@ export default function ShowtimesContent({
                 <EmptyState
                   icon={<CalendarClock className="h-6 w-6" />}
                   title="Chưa có suất chiếu nào"
-                  description="Thêm suất bằng biểu mẫu, hoặc sao chép lịch từ chi nhánh khác."
+                  description="Thêm suất bằng biểu mẫu, sao chép lịch từ chi nhánh khác hoặc nhập từ file Excel."
                 />
               ) : (
                 <div>
@@ -958,10 +1032,64 @@ export default function ShowtimesContent({
                   )}
                 </div>
               )}
+
+              {/* EXCEL: export, edit many slots in Excel, import back (preview first) */}
+              <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-4">
+                <p className="flex items-center gap-1.5 text-sm font-semibold text-slate-700">
+                  <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                  Sửa nhiều suất bằng Excel
+                </p>
+                <p className="text-xs text-slate-500">
+                  Xuất lịch ra file, sửa trong Excel rồi nhập lại. Có bước xem trước; lịch chỉ thay khi bấm lưu.
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={handleExport}
+                    disabled={isExcelBusy || moviesStatus !== 'ready'}
+                    className={`${ADMIN_BTN_OUTLINE} justify-center px-2`}
+                  >
+                    <Download className="mr-1.5 h-4 w-4" />
+                    Xuất Excel
+                  </Button>
+                  {canImport && (
+                    <Button
+                      variant="outline"
+                      onClick={() => importInputRef.current?.click()}
+                      disabled={isExcelBusy || isSaving || moviesStatus !== 'ready'}
+                      className={`${ADMIN_BTN_OUTLINE} justify-center px-2`}
+                    >
+                      <Upload className="mr-1.5 h-4 w-4" />
+                      Nhập từ Excel
+                    </Button>
+                  )}
+                </div>
+                {isExcelBusy && <p className="text-xs text-slate-400">Đang xử lý file...</p>}
+                <input
+                  ref={importInputRef}
+                  id="fmi_showtime_import_file"
+                  type="file"
+                  accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  className="hidden"
+                  onChange={handleImportFile}
+                />
+              </div>
             </div>
           )}
         </div>
       </AdminDialog>
+
+      <ShowtimeImportDialog
+        open={!!importState}
+        branchName={editorBranch?.name ?? ''}
+        fileName={importState?.fileName ?? ''}
+        otherBranchName={importState?.otherBranchName}
+        preview={importState?.preview ?? null}
+        busy={isSaving}
+        onClose={() => setImportState(null)}
+        onPickAnother={() => importInputRef.current?.click()}
+        onConfirm={handleImportConfirm}
+      />
 
       <ConfirmDialog
         open={isCopyConfirmOpen}

@@ -59,3 +59,14 @@ export async function copyShowtimesApi(body: { from_branch_id: number; to_branch
     body: JSON.stringify(body)
   });
 }
+
+/** Replaces the branch's whole schedule with these slots (the Excel import); nothing changes when one slot is wrong */
+export async function replaceShowtimesApi(body: {
+  branch_id: number;
+  slots: Array<{ row_no: number; movie_id: number; start_time: string; end_time: string }>;
+}) {
+  return request<{ status: string; imported?: number; replaced?: number; message?: string }>('/api/admin/showtimes/replace', {
+    method: 'POST',
+    body: JSON.stringify(body)
+  });
+}

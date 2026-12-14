@@ -125,6 +125,7 @@ const ACTION_LABELS: Record<string, string> = {
   force_checkin: 'Cho vé hết hạn vào',
   reset_password: 'Đặt lại mật khẩu',
   copy: 'Sao chép',
+  import: 'Nhập Excel',
   lock: 'Khóa tài khoản',
   unlock: 'Mở khóa tài khoản',
   restore: 'Khôi phục',
@@ -146,9 +147,9 @@ const ACTION_LABELS: Record<string, string> = {
   action_item_resolved: 'Đã xử lý'
 };
 
-// The "Hành động" filter, grouped so the 28 actions are easy to find. Every ACTION_LABELS key is in one group.
+// The "Hành động" filter, grouped so the 29 actions are easy to find. Every ACTION_LABELS key is in one group.
 const ACTION_GROUPS: Array<{ label: string; actions: string[] }> = [
-  { label: 'Thêm, sửa, xóa', actions: ['create', 'update', 'delete', 'restore', 'archive', 'copy', 'seed'] },
+  { label: 'Thêm, sửa, xóa', actions: ['create', 'update', 'delete', 'restore', 'archive', 'copy', 'import', 'seed'] },
   {
     label: 'Tài khoản & đăng nhập',
     actions: ['login', 'force_logout', 'change_password', 'force_change_password', 'update_profile', 'reset_password', 'lock', 'unlock']
@@ -184,6 +185,7 @@ const ACTION_TONES: Record<string, StatusTone> = {
   force_checkin: 'warning',
   reset_password: 'warning',
   copy: 'info',
+  import: 'info',
   lock: 'danger',
   unlock: 'success',
   restore: 'success',
