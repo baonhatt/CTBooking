@@ -36,6 +36,7 @@ import { PageHeader } from '@/components/admin/common/PageHeader';
 import { AdminPagination } from '@/components/admin/common/AdminPagination';
 import { EmptyState, TableSkeleton, InlineLoading } from '@/components/admin/common/EmptyState';
 import { ClearFiltersButton } from '@/components/admin/common/ClearFiltersButton';
+import { GuestBadge } from '@/components/admin/common/GuestBadge';
 import { CodeText } from '@/components/admin/common/CodeText';
 import { notify } from '@/components/admin/common/notify';
 import {
@@ -83,6 +84,8 @@ interface Tx {
   email: string;
   phone?: string;
   userName: string;
+  /** False for a guest order (the customer has no account): the list shows the "Khách vãng lai" badge */
+  has_account?: boolean;
   /** The lines of the order (packages as bought), see lib/order-items */
   items: OrderItem[];
   ticketCount: number;
@@ -568,11 +571,7 @@ function CustomerCard({ user }: { user: any }) {
         <dt className={termClass}>Họ tên</dt>
         <dd className="break-words font-medium text-slate-900">
           {user?.fullname || EMPTY_VALUE}
-          {isGuest ? (
-            <span className="ml-1.5 inline-flex rounded-full border border-slate-200 bg-slate-100 px-2 py-px text-[11px] font-medium text-slate-600">
-              vãng lai
-            </span>
-          ) : null}
+          {isGuest ? <GuestBadge className="ml-2 align-[1px]" /> : null}
         </dd>
         <dt className={termClass}>Email</dt>
         <dd className="break-all font-medium">
@@ -817,6 +816,7 @@ function CustomerCell({ tx }: { tx: Tx }) {
       <span className="line-clamp-2 whitespace-normal break-words text-xs font-semibold text-gray-900" title={tx.userName || 'Khách vãng lai'}>
         {tx.userName || 'Khách vãng lai'}
       </span>
+      {tx.has_account === false && <GuestBadge size="sm" className="my-0.5 w-fit" />}
       <span className="truncate text-[11px] text-gray-500" title={tx.email}>
         {tx.email}
       </span>
@@ -1233,8 +1233,11 @@ export default function TransactionsContent({ data, totalPages, list, transactio
     const isPaid = txDetails.payment_info?.payment_status === 'paid';
     const customerBlock = !canViewCustomers ? 'Cần quyền "Khách hàng – Xem"' : !customerEmail ? 'Đơn không có email khách' : '';
     const resendBlock = !canValidate ? 'Cần quyền "Soát vé – Xác nhận vé"' : !isPaid ? 'Chỉ gửi lại email cho đơn đã thanh toán' : !customerEmail ? 'Đơn không có email' : '';
+    // A guest (no account, same test as the "vãng lai" chip) has nothing to open under Khách hàng, so the button is left out
+    const isGuestOrder = !txDetails.user?.email_auth;
     return (
       <div className="mr-auto flex flex-wrap items-center gap-2">
+        {!isGuestOrder && (
         <span title={customerBlock || `Mở Khách hàng, lọc theo ${customerEmail}`}>
           <button
             type="button"
@@ -1249,6 +1252,7 @@ export default function TransactionsContent({ data, totalPages, list, transactio
             Xem khách hàng
           </button>
         </span>
+        )}
         <span title={resendBlock || `Gửi lại email vé tới ${customerEmail}`}>
           <button
             type="button"

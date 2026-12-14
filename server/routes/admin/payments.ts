@@ -202,6 +202,8 @@ export async function listTransactionsImpl(
     booking_code: tables.bookings.booking_code,
     pay_txt_code: tables.bookings.pay_txt_code,
     branch_id: tables.bookings.branch_id,
+    // The name typed on the order: the only name of a guest order (no account)
+    name: tables.bookings.name,
     email: tables.bookings.email,
     phone: tables.bookings.phone,
     ticket_count: tables.bookings.ticket_count,
@@ -220,7 +222,10 @@ export async function listTransactionsImpl(
   };
   const selectFields: any = {
     booking: bookingColumns,
-    user_fullname: tables.users.fullname
+    user_fullname: tables.users.fullname,
+    // A guest order ("khách vãng lai") has no account for its user. EXISTS, not a join: a user can have several
+    // accounts, and a join would list the order once per account (see above).
+    has_account: sql<number>`exists (select 1 from ${tables.accounts} where ${tables.accounts.user_id} = ${tables.bookings.user_id})`
   };
 
   if (tables.vouchers) {
@@ -283,7 +288,10 @@ export async function listTransactionsImpl(
       branch_id: tx.branch_id,
       email: tx.email || '',
       phone: tx.phone || '',
-      userName: row.user_fullname || 'Khách vãng lai',
+      // The account's name, else the name typed on the order (a guest has no account; the badge says it is a guest)
+      userName: row.user_fullname || tx.name || 'Khách vãng lai',
+      // False for a guest order (no account): the list shows the "Khách vãng lai" badge
+      has_account: Boolean(row.has_account),
       // The lines of the order (packages as bought)
       items: lines.items,
       ticketCount: finalTicketCount,

@@ -41,6 +41,8 @@ const mapTransactionRow = (t: any) => ({
   real_booking_code: t.real_booking_code || null,
   email: t.email,
   userName: t.userName,
+  // false = a guest order (no account); undefined from an older API, then no badge
+  has_account: typeof t.has_account === 'boolean' ? t.has_account : undefined,
   phone: t.phone,
   items: Array.isArray(t.items) ? t.items : [],
   ticketCount: t.ticketCount,

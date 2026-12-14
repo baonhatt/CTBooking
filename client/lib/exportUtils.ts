@@ -297,7 +297,11 @@ export function exportTransactionsData(
     },
     {
       header: 'Khách hàng',
-      formatter: (t) => t.userName || 'Khách vãng lai',
+      // A guest order (no account) says so after the name, as the badge does on the screen
+      formatter: (t) =>
+        t.has_account === false && t.userName && t.userName !== 'Khách vãng lai'
+          ? `${t.userName} (khách vãng lai)`
+          : t.userName || 'Khách vãng lai',
       align: 'left'
     },
     {

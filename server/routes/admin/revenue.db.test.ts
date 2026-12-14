@@ -177,6 +177,30 @@ describe('transaction list rows', () => {
     expect(result.total).toBe(1);
     expect(result.items).toHaveLength(1);
     expect(result.items[0].userName).toBe('Khach A');
+    expect(result.items[0].has_account).toBe(true);
+  });
+
+  it('has_account is false for a guest order: no user, or a user without an account', async () => {
+    insertRows(raw, 'users', [
+      { id: 7, fullname: 'Khach A' },
+      { id: 8, fullname: 'Khach vang lai' }
+    ]);
+    insertRows(raw, 'accounts', [{ id: 1, user_id: 7, email: 'a@example.com', login_type: 'email' }]);
+    insertRows(raw, 'bookings', [
+      booking({ id: 611, user_id: 7 }),
+      booking({ id: 612, user_id: 8 }),
+      booking({ id: 613, user_id: null, name: 'Tran B' }),
+      booking({ id: 614, user_id: null })
+    ]);
+
+    const rows = Object.fromEntries((await listTransactionsImpl(db, tables, args)).items.map((item: any) => [item.id, item]));
+
+    expect(rows[611].has_account).toBe(true);
+    expect(rows[612].has_account).toBe(false);
+    expect(rows[613].has_account).toBe(false);
+    // A guest order shows the name typed on the order; with none, the generic "Khách vãng lai"
+    expect(rows[613].userName).toBe('Tran B');
+    expect(rows[614].userName).toBe('Khách vãng lai');
   });
 
   it('sends only the fields the list and the export read', async () => {

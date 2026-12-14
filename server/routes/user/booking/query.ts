@@ -175,6 +175,21 @@ export async function getBookingByCodeImpl(
     } catch {}
   }
 
+  // Whether the customer has an account (a sign-in email). Without one the order is a guest's ("vãng lai"), the same test
+  // as the order detail in the admin (payments.ts, user.email_auth). null when it could not be read.
+  let has_account: boolean | null = null;
+  if (booking.user_id && (tables as any).accounts && anyDb.query?.accounts) {
+    try {
+      const account = await anyDb.query.accounts.findFirst({
+        where: eq((tables as any).accounts.user_id, booking.user_id),
+        columns: { id: true }
+      });
+      has_account = Boolean(account);
+    } catch {}
+  } else if (!booking.user_id) {
+    has_account = false;
+  }
+
   // The latest "booking confirmed" email for this order: sent, failed, still pending, or never tried
   let email_status: { state: 'sent' | 'failed' | 'pending' | 'none'; at: string | null } = { state: 'none', at: null };
   if ((tables as any).email_logs) {
@@ -241,6 +256,7 @@ export async function getBookingByCodeImpl(
     booking_code: booking.booking_code,
     payment_status: booking.payment_status,
     user_id: booking.user_id,
+    has_account,
     branch_id: booking.branch_id || null,
     branch_name: branch_name || (booking.branch_id ? `Chi nhánh #${booking.branch_id}` : null),
     name: booking.name,

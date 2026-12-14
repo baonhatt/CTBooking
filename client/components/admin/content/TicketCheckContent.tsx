@@ -20,6 +20,7 @@ import { formatVnDateTime, formatVnd, paymentMethodLabel } from '@/lib/format';
 import { voucherScopeLabel } from '@shared/booking-invoice';
 import { OrderItemsTable } from '@/components/admin/common/OrderItemsTable';
 import { CODE_TEXT, CodeText } from '@/components/admin/common/CodeText';
+import { GuestBadge } from '@/components/admin/common/GuestBadge';
 import {
   type OrderItem,
   discountKindOfItems,
@@ -53,7 +54,6 @@ import { ConfirmDialog } from '@/components/admin/common/ConfirmDialog';
 import { PageHeader } from '@/components/admin/common/PageHeader';
 import { notify } from '@/components/admin/common/notify';
 import { ADMIN_BTN_OUTLINE, ADMIN_BTN_PRIMARY, ADMIN_CARD, ADMIN_TEXT } from '@/components/admin/common/adminTokens';
-import { differenceInDays } from 'date-fns';
 import { useStaffPermissions, useIsSuperAdmin } from '@/hooks/useStaffPermission';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -79,6 +79,8 @@ interface TicketInfo {
   booking_code: string;
   payment_status: string;
   user_id: number;
+  /** false = a guest order (no account, "vãng lai"); null / missing = not known */
+  has_account?: boolean | null;
   branch_id?: number | null;
   branch_name?: string | null;
   name: string;
@@ -276,7 +278,10 @@ function CustomerBlock({ ticket }: { ticket: TicketInfo }) {
   return (
     <div className="min-w-0">
       <p className="text-[11px] font-medium text-slate-500">Khách hàng</p>
-      <p className="text-lg font-bold leading-tight text-slate-900 break-words">{ticket.name || '—'}</p>
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-bold leading-tight text-slate-900 break-words">
+        <span className="min-w-0 break-words">{ticket.name || '—'}</span>
+        {ticket.has_account === false && <GuestBadge />}
+      </p>
       <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-sm">
         {ticket.phone && (
           <span className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-slate-800">
@@ -295,17 +300,20 @@ function CustomerBlock({ ticket }: { ticket: TicketInfo }) {
   );
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** "Dùng được tới 17/12/2026 23:59 · còn 9 ngày": orange in the last day, red once expired */
 function ValidityLine({ expiryDate, formatDate }: { expiryDate: string | null; formatDate: (value: string | null) => string }) {
   if (!expiryDate) return <p className="text-slate-600">Dùng được: không thời hạn</p>;
   const expiresAt = new Date(expiryDate);
   const msLeft = expiresAt.getTime() - Date.now();
-  const days = differenceInDays(expiresAt, new Date());
+  // Rounded up, as the order detail and the customer's account page count it (9 days less a few minutes is "còn 9 ngày")
+  const days = Math.ceil(msLeft / DAY_MS);
   const left = Number.isNaN(msLeft)
     ? null
     : msLeft < 0
       ? { text: 'đã hết hạn', tone: 'text-red-600' }
-      : days < 1
+      : msLeft < DAY_MS
         ? { text: 'còn dưới 1 ngày', tone: 'text-orange-600' }
         : { text: `còn ${days} ngày`, tone: 'text-green-700' };
   return (
