@@ -207,7 +207,9 @@ Luật giữ nguyên: ghi DB live / deploy live / push `main` phải có user đ
 - Kiểm: bản sạch tsc qua, 1881 test qua (`middleware.test.ts` thiếu `next` ở worktree deploy); preview và live ở 390: `/`, `/booking`, `/bai-viet`, `/checkout`, `/reset-password`, 404 mở được, không tràn ngang; API live: bảo trì tắt, `/api/branches` 200, API admin 401 khi chưa đăng nhập; bản build admin có biến Cloudinary.
 - Preview: backend `c342bdff`, admin `06095678`. Live: backend `71752926`, admin `b6abbb77`, web `8cb627f9`; `main` / `preview` = `c69cb093`.
 - Quay lại: backend live `ae5c3b10`, admin live `296ac5bf`, web live `678d5850`.
-- Còn: mọi chi nhánh live / preview đang tắt nút Zalo / gọi điện, nên chưa thấy tận mắt thông báo nổi khi menu liên hệ mở; hộp OTP chưa mở thật (2FA tắt). Dữ liệu thử ZZ chỉ ở DB local (`node scripts/seed-review-local.cjs remove` để dọn).
+- Còn: hộp OTP chưa mở thật (2FA tắt). Dữ liệu thử ZZ chỉ ở DB local (`node scripts/seed-review-local.cjs remove` để dọn).
+- Sau đó (14/12, user "Sửa luôn", "Lên preview và live"): `4336a9d1` nút liên hệ không còn hiện thoáng qua (~0,2 giây) mỗi lần mở trang chủ: trước đây coi Zalo / gọi điện là bật khi chi nhánh chưa tải xong. Chỉ web khách. Đo trên live sau deploy: 3 lần tải, nút không hiện lần nào. Local (bật tạm Zalo + gọi điện cho chi nhánh 2): nút hiện khi chi nhánh tải xong; ở 1440 thông báo nổi nằm trên nút Zalo, cách 30 px. Web preview `030247ab`, live `8e94066c`; `main` / `preview` = `4336a9d1`. Quay lại web live: `8cb627f9`.
+- DB local: chi nhánh 2 đang bật cả nút Zalo và gọi điện để user xem (live / preview vẫn tắt); bản sao trước khi bật: `worker/.wrangler/state-backup-contact-2026-12-14T03-56-05-130Z`.
 
 **Dọn dẹp, 08/12:**
 - Đã push docs `3f11dda0` lên `main` / `preview` (chỉ tài liệu).
