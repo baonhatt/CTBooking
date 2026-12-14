@@ -10,7 +10,7 @@ Trang chủ mới (Mẫu 1, tông navy) đã chốt ở local. Kế hoạch này
   Không thêm câu quảng cáo hay con số do web tự tính (bài học từ nhãn "Tiết kiệm nhất").
 - **Chỉ đổi giao diện**: giữ nguyên API, dữ liệu, các bước đặt vé và thanh toán, chi nhánh, giỏ hàng, đăng nhập, mã đơn và
   mọi chữ hệ thống gửi cho khách.
-- **Dùng chung một bộ class và màu** (`home-ui.ts`): nền trang #0B1430, dải sâu #070D22, thẻ #18264F → #121E42, viền white/10.
+- **Dùng chung một bộ class và màu** (`home-ui.ts`, sau đợt 0 là `components/user/ui-kit.ts`): nền trang #0B1430, dải sâu #070D22, thẻ #18264F → #121E42, viền white/10.
   Nút phim xanh cyan; nút VR viền tím. Tiêu đề dùng font Space Grotesk, chữ thường dùng Inter.
 - **Nhẹ máy**: không blur lớn, không hiệu ứng theo chuột, không animation chạy liên tục; video không tự phát.
 - **Kiểm sau mỗi đợt**: đo ở 1440 / 1366 / 1024 / 390 (không tràn ngang, nút không xuống dòng, vùng bấm ≥ 44px), chạy
@@ -77,6 +77,19 @@ bảo trì (`app/maintenance`, `MaintenanceScreen.tsx`, `MaintenanceGate.tsx`), 
 2. Chạy hết các luồng bằng dữ liệu thử: đặt gói phim, đặt VR, giỏ hàng, QR, kết quả, đăng ký/đăng nhập/OTP, tài khoản, tin tức.
 3. Bạn duyệt ở local, sau đó commit.
 4. Lên preview, bạn duyệt lần nữa, rồi lên live và ghi lại vào docs.
+
+## Kết quả (14/12/2026)
+
+- Xong cả 6 đợt. Lên preview và live 14/12 (user duyệt local rồi preview), không migration, không ghi DB preview / live.
+- Commit: `2f1a74a1` (toàn bộ giao diện), `c69cb093` (lỗi mã giảm giá dưới ô, vùng bấm tên gói VR 33 px, thông báo nổi
+  tránh menu liên hệ), `4336a9d1` (nút liên hệ không còn hiện thoáng qua khi mở trang). Cùng đợt có `19c26784` (admin:
+  nhãn "Khách vãng lai").
+- Sửa thêm khi review: trả tiền tiếp từ trang tài khoản hiện đúng mã vé ở trang kết quả; bảng lịch chiếu đóng bằng Esc;
+  chi tiết vé một số lượng mỗi dòng; ô email trống báo "Vui lòng nhập email"; giỏ hàng và bảng lịch chiếu có vai trò hộp
+  thoại cho trình đọc màn hình.
+- Mã bản deploy và cách quay lại: `docs/viec-con-lai-2026-12-03.md`, mục "Lên preview và live, 14/12".
+- Chưa thấy tận mắt: hộp nhập OTP thật (2FA đang tắt). Live / preview đang tắt nút Zalo / gọi điện ở mọi chi nhánh.
+- Dữ liệu thử chỉ ở DB local: `scripts/seed-review-local.cjs` (`remove` để dọn).
 
 ## Không nằm trong kế hoạch này
 
