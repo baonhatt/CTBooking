@@ -7,6 +7,7 @@ import { voucherScopeLabel } from '@shared/booking-invoice';
 import { formatDateTime, getBookingCode, formatMoney } from '@/lib/account-format';
 import {
   type OrderItem,
+  type OrderItemMovie,
   discountKindOfItems,
   isOrderItemDiscounted,
   moviesOfItems,
@@ -16,6 +17,8 @@ import {
   orderItemTotal,
   orderItemsOf,
   orderKindBadge,
+  sharedMoviesOfItems,
+  titledMoviesOf,
   vrLinesOf
 } from '@/lib/order-items';
 
@@ -286,12 +289,54 @@ function VrLineRow({ line }: { line: OrderItem }) {
   );
 }
 
+/** Movie titles as small chips. */
+function MovieChips({ movies }: { movies: OrderItemMovie[] }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {movies.map((movie, movieIndex) => (
+        <span
+          key={movie.movie_id ?? `title-${movieIndex}`}
+          className="rounded-full bg-white/[0.06] px-2.5 py-1 text-xs text-slate-300"
+        >
+          {movie.title}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The movies of the movie packages: once for the whole order when there is one package or all have the same movies,
+ * else per package under its name (the customer must see which package has which movie).
+ */
+function OrderMovies({ lines }: { lines: OrderItem[] }) {
+  const movieLines = movieLinesOf(lines).filter((line) => titledMoviesOf(line).length > 0);
+  if (movieLines.length === 0) return null;
+  const isOneList = movieLines.length === 1 || sharedMoviesOfItems(lines) !== null;
+  return (
+    <div className="mt-4 space-y-2 border-t border-white/10 pt-4">
+      <p className={DETAIL_LABEL}>{isOneList ? 'Phim trong gói' : 'Phim trong từng gói'}</p>
+      {isOneList ? (
+        <MovieChips movies={moviesOfItems(lines)} />
+      ) : (
+        <div className="space-y-3">
+          {movieLines.map((line, lineIndex) => (
+            <div key={line.id ?? lineIndex} className="space-y-1.5">
+              <p className="text-xs font-medium text-slate-200">{orderItemName(line)}</p>
+              <MovieChips movies={titledMoviesOf(line)} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** The packages of the order (movie, then VR) and the movies of its movie packages, all read from the order's lines. */
 function OrderLinesSummary({ tx }: { tx: any }) {
   const lines = orderItemsOf(tx);
   const movieLines = movieLinesOf(lines);
   const vrLines = vrLinesOf(lines);
-  const movies = moviesOfItems(lines);
 
   return (
     <>
@@ -321,21 +366,7 @@ function OrderLinesSummary({ tx }: { tx: any }) {
         </div>
       )}
 
-      {movies.length > 0 && (
-        <div className="mt-4 space-y-2 border-t border-white/10 pt-4">
-          <p className={DETAIL_LABEL}>Phim trong gói</p>
-          <div className="flex flex-wrap gap-1.5">
-            {movies.map((movie, movieIndex) => (
-              <span
-                key={movie.movie_id ?? `title-${movieIndex}`}
-                className="rounded-full bg-white/[0.06] px-2.5 py-1 text-xs text-slate-300"
-              >
-                {movie.title}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
+      <OrderMovies lines={lines} />
 
       {vrLines.length > 0 && (
         <div className="mt-4 space-y-2 border-t border-white/10 pt-4">

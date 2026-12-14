@@ -5,7 +5,7 @@
 //   node scripts/seed-review-local.cjs            create (or re-create) the review data
 //   node scripts/seed-review-local.cjs renew      give the waiting orders a fresh 10-minute payment window (like a real
 //                                                 order) right before looking at /qr-payment or the account page
-//   node scripts/seed-review-local.cjs pay        mark the review account's waiting order as paid (to watch /qr-payment
+//   node scripts/seed-review-local.cjs pay        mark the review account's waiting orders as paid (to watch /qr-payment
 //                                                 turn into the /checkout success page while it is open)
 //   node scripts/seed-review-local.cjs remove     delete the review data again
 //
@@ -26,6 +26,14 @@ const GUEST_NAME = 'ZZ Khách Vãng Lai';
 const BRANCH_ID = 2; // HCM | CN Vạn Hạnh Mall
 const MOVIE_PACKAGE_ID = 7; // VÉ XEM PHIM 1 NGƯỜI (sold at branch 2)
 const VR_PACKAGE_ID = 10; // VR 360 FLYER (ƯU ĐÃI COMBO 2 NGƯỜI)
+// The package of each kind of order line: 'movie-group' has the same movies as 'movie' (the movies are listed once for
+// both), 'movie-other' has other movies (3 of them; each package keeps its own list)
+const LINE_PACKAGE_IDS = {
+  movie: MOVIE_PACKAGE_ID,
+  'movie-group': 1, // VÉ XEM PHIM NHÓM 2 NGƯỜI, same 6 movies as package 7
+  'movie-other': 5, // Vé 1 người (no longer sold), 3 other movies
+  vr: VR_PACKAGE_ID
+};
 const PAY_WINDOW_DAYS = 10 / 1440; // a waiting order can be paid for 10 minutes, as on the site ("renew" starts it again)
 const PAY_CODE_PREFIX = 'CS999000'; // transfer contents CS999000xxxxxx: 12 digits after CS, like real ones (the site checks it)
 
@@ -65,15 +73,18 @@ const daysFromNow = (days) => new Date(Date.now() + days * 86400000).toISOString
 // The review orders. user: 'account' or 'guest'. Times in days from now.
 const ORDERS = [
   // ---- the review account ----
-  { key: 'paid', user: 'account', code: 'ZZRVPAID', status: 'paid', createdDays: -1, paidDays: -1, ticketDays: 9, lines: ['movie'] },
+  { key: 'paid', user: 'account', code: 'ZZRVPAID', status: 'paid', createdDays: -1, paidDays: -1, ticketDays: 9, lines: ['movie', 'movie-group'] },
   { key: 'used', user: 'account', code: 'ZZRVUSED', status: 'paid', createdDays: -3, paidDays: -3, ticketDays: 7, usedDays: -2, lines: ['vr'] },
-  { key: 'waiting', user: 'account', code: null, status: 'pending', createdDays: 0, payWindowDays: PAY_WINDOW_DAYS, lines: ['movie', 'vr'] },
+  { key: 'waiting', user: 'account', code: null, status: 'pending', createdDays: 0, payWindowDays: PAY_WINDOW_DAYS, paidCode: 'ZZRVMOIT', lines: ['movie', 'movie-group', 'vr'] },
   { key: 'pay-expired', user: 'account', code: null, status: 'expired', createdDays: -5, closedDays: -5, lines: ['movie'] },
   { key: 'cancelled', user: 'account', code: null, status: 'cancelled', createdDays: -6, closedDays: -6, lines: ['vr'] },
-  { key: 'ticket-expired', user: 'account', code: 'ZZRVHETH', status: 'paid', createdDays: -20, paidDays: -20, ticketDays: -10, lines: ['movie'] },
+  { key: 'ticket-expired', user: 'account', code: 'ZZRVHETH', status: 'paid', createdDays: -20, paidDays: -20, ticketDays: -10, lines: ['movie', 'movie-other'] },
   // ---- a guest (no account): "Khách vãng lai" in the admin ----
   { key: 'guest-paid', user: 'guest', code: 'ZZRVGUES', status: 'paid', createdDays: -1, paidDays: -1, ticketDays: 9, lines: ['movie', 'vr'] },
-  { key: 'guest-waiting', user: 'guest', code: null, status: 'pending', createdDays: 0, payWindowDays: PAY_WINDOW_DAYS, lines: ['movie'] }
+  { key: 'guest-waiting', user: 'guest', code: null, status: 'pending', createdDays: 0, payWindowDays: PAY_WINDOW_DAYS, lines: ['movie'] },
+  // ---- added last, so the pay codes above stay the same ----
+  // two movie packages with different movies, waiting (each package keeps its own movie list on /qr-payment, /checkout)
+  { key: 'waiting-other', user: 'account', code: null, status: 'pending', createdDays: 0, payWindowDays: PAY_WINDOW_DAYS, paidCode: 'ZZRVMOI2', lines: ['movie', 'movie-other'] }
 ];
 
 // ==== SQL PARTS ====
@@ -119,8 +130,10 @@ function orderSql(order, index) {
   const payWindow = order.payWindowDays !== undefined ? daysFromNow(order.payWindowDays) : daysFromNow(order.createdDays + 0.007);
   const closedAt = order.closedDays !== undefined ? daysFromNow(order.closedDays) : null;
   const payCode = PAY_CODE_PREFIX + String(100000 + index).slice(-6);
-  const bookingType = order.lines.length > 1 ? 'combo_vr' : order.lines[0] === 'vr' ? 'vr' : 'movie';
-  const linePackage = (line) => (line === 'vr' ? VR_PACKAGE_ID : MOVIE_PACKAGE_ID);
+  const hasVr = order.lines.includes('vr');
+  const hasMovie = order.lines.some((line) => line !== 'vr');
+  const bookingType = hasVr && hasMovie ? 'combo_vr' : hasVr ? 'vr' : 'movie';
+  const linePackage = (line) => LINE_PACKAGE_IDS[line];
   const totalSql = order.lines.map((line) => `(SELECT price FROM ticket_packages WHERE id = ${linePackage(line)})`).join(' + ');
 
   let sql = `
@@ -136,11 +149,11 @@ VALUES (${userIdSql}, ${order.lines.length}, ${totalSql}, ${quote(created)}, ${q
     sql += `
 INSERT INTO booking_items (booking_id, position, package_id, package_type, package_code, package_name, duration_min, unit_price,
   quantity, voucher_discount_amount, line_total, source, created_at, updated_at)
-SELECT (SELECT id FROM bookings WHERE pay_txt_code = ${quote(payCode)}), ${position}, p.id, ${quote(line)}, p.code, p.name,
+SELECT (SELECT id FROM bookings WHERE pay_txt_code = ${quote(payCode)}), ${position}, p.id, ${quote(line === 'vr' ? 'vr' : 'movie')}, p.code, p.name,
   p.duration_min, p.price, 1, 0, p.price, 'order', ${quote(created)}, ${quote(created)}
 FROM ticket_packages p WHERE p.id = ${packageId};
 `;
-    if (line === 'movie') {
+    if (line !== 'vr') {
       // The movies of the package, as bought
       sql += `
 INSERT INTO booking_item_movies (item_id, position, movie_id, title, duration_min, created_at, updated_at)
@@ -176,14 +189,17 @@ WHERE email IN (${quote(REVIEW_EMAIL)}, ${quote(GUEST_EMAIL)}) AND payment_statu
 
 function paySql() {
   const now = new Date().toISOString();
-  const waitingIndex = ORDERS.findIndex((order) => order.key === 'waiting');
-  const payCode = PAY_CODE_PREFIX + String(100000 + waitingIndex).slice(-6);
-  return `
-UPDATE bookings SET payment_status = 'paid', paid_at = ${quote(now)}, updated_at = ${quote(now)}, booking_code = 'ZZRVMOIT',
+  // Every waiting order of the review account (those with a paidCode), each with its own booking code
+  return ORDERS.map((order, index) => ({ order, payCode: PAY_CODE_PREFIX + String(100000 + index).slice(-6) }))
+    .filter(({ order }) => order.paidCode)
+    .map(
+      ({ order, payCode }) => `
+UPDATE bookings SET payment_status = 'paid', paid_at = ${quote(now)}, updated_at = ${quote(now)}, booking_code = ${quote(order.paidCode)},
   expiry_date = ${quote(daysFromNow(10))}, payment_expires_at = NULL
 WHERE pay_txt_code = ${quote(payCode)} AND payment_status = 'pending';
-${paymentSql(payCode, now)}
-`;
+${paymentSql(payCode, now)}`
+    )
+    .join('');
 }
 
 // ==== MAIN ====
@@ -197,7 +213,7 @@ if (command === 'remove') {
   console.log('The waiting review orders can be paid for the next 10 minutes.');
 } else if (command === 'pay') {
   runSql(paySql());
-  console.log('The waiting order of the review account is now paid (booking code ZZRVMOIT).');
+  console.log('The waiting orders of the review account are now paid (booking codes ZZRVMOIT, ZZRVMOI2).');
 } else {
   runSql(removeSql(false) + accountSql() + ORDERS.map(orderSql).join(''));
   console.log(`Review data created: ${ORDERS.length} orders, account ${REVIEW_EMAIL} (password in this file).`);

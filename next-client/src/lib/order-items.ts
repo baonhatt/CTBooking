@@ -4,6 +4,7 @@
  * In this file, in order:
  *   TYPES    - a line and the movies of a movie line
  *   READING  - the lines of an order, split by kind, with their movies and labels
+ *   MOVIES   - the movies of the movie lines: all of them once, and whether every package has the same ones
  *   AMOUNTS  - what a line costs, before and after its share of the voucher
  *
  * The invoice reads the discount stored on each line (voucher_discount_amount, line_total), never the voucher's
@@ -57,19 +58,46 @@ export function orderItemName(item: OrderItem): string {
   return item.package_type === 'vr' ? 'Trải nghiệm VR' : 'Gói vé phim';
 }
 
+// ==================== MOVIES ====================
+
+/** What makes two movies the same: the movie id, else the title (a migrated old movie may have lost its id). */
+function movieKeyOf(movie: OrderItemMovie): string {
+  return movie.movie_id ? `id:${movie.movie_id}` : `title:${movie.title || ''}`;
+}
+
+/** The movies of one line that can be shown (a movie without a title has nothing to show). */
+export function titledMoviesOf(line: OrderItem): OrderItemMovie[] {
+  return (line.movies || []).filter((movie) => movie.title);
+}
+
 /** The movies of every movie line, each once, in order (an order with two packages may share a movie). */
 export function moviesOfItems(items: OrderItem[]): OrderItemMovie[] {
   const seenKeys = new Set<string>();
   const movies: OrderItemMovie[] = [];
   for (const line of movieLinesOf(items)) {
-    for (const movie of line.movies || []) {
-      const movieKey = movie.movie_id ? `id:${movie.movie_id}` : `title:${movie.title || ''}`;
-      if (!movie.title || seenKeys.has(movieKey)) continue;
+    for (const movie of titledMoviesOf(line)) {
+      const movieKey = movieKeyOf(movie);
+      if (seenKeys.has(movieKey)) continue;
       seenKeys.add(movieKey);
       movies.push(movie);
     }
   }
   return movies;
+}
+
+/**
+ * The movies of the order's movie packages when every package has exactly the same ones (in any order): a page then
+ * lists them once under the packages instead of once per package. null when there is only one movie package (its own
+ * list says it), when two packages differ (the customer must see which package has which movie), or when a package
+ * lists no movie (an old migrated line: nothing to compare with).
+ */
+export function sharedMoviesOfItems(items: OrderItem[]): OrderItemMovie[] | null {
+  const movieLines = movieLinesOf(items);
+  if (movieLines.length < 2) return null;
+  const keysOf = (line: OrderItem) => titledMoviesOf(line).map(movieKeyOf).sort().join('|');
+  const firstKeys = keysOf(movieLines[0]);
+  if (!firstKeys || movieLines.some((line) => keysOf(line) !== firstKeys)) return null;
+  return moviesOfItems(items);
 }
 
 /** Badge of the order from its lines; the stored booking_type is the fallback for an order without lines. */

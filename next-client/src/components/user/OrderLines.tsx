@@ -13,6 +13,8 @@ import {
   orderItemGross,
   orderItemName,
   orderItemTotal,
+  sharedMoviesOfItems,
+  titledMoviesOf,
   vrLinesOf
 } from '@/lib/order-items';
 import { displayName } from '@/components/user/ui-kit';
@@ -25,7 +27,8 @@ import { displayName } from '@/components/user/ui-kit';
  *
  * In this file, in order:
  *   LINE PARTS   - the discount badge and the amount of one line
- *   LINE GROUPS  - the movie packages (with their movies) and the VR packages
+ *   LINE GROUPS  - the movie packages (with their movies: once under all of them when every package has the same
+ *                  movies, else under each package) and the VR packages
  *   TOTALS       - subtotals per kind, the voucher and the amount to pay
  */
 
@@ -112,17 +115,18 @@ function useMoviesFitTwoColumns(moviesKey: string) {
 }
 
 /**
- * The movies one movie package gave the customer (a migrated old line may have none): two per row in aligned columns,
- * or one per row when a title is too long for half the width (a long title, a narrow phone screen).
+ * A list of movies (of one movie package, or shared by all of them; a migrated old line may have none): two per row
+ * in aligned columns, or one per row when a title is too long for half the width (a long title, a narrow phone screen).
+ * Under a package it is indented by its className.
  */
-function LineMovies({ line }: { line: OrderItem }) {
-  const titledMovies = (line.movies || []).filter((movie) => movie.title);
+function MovieList({ movies, className = '' }: { movies: OrderItemMovie[]; className?: string }) {
+  const titledMovies = movies.filter((movie) => movie.title);
   const { gridRef, measureRef, fitsTwoColumns } = useMoviesFitTwoColumns(
     titledMovies.map((movie) => `${movie.title}|${movie.duration_min ?? ''}`).join('|')
   );
   if (titledMovies.length === 0) return null;
   return (
-    <div className="relative pl-4 text-xs text-slate-400">
+    <div className={`relative text-xs text-slate-400 ${className}`}>
       <div
         ref={gridRef}
         className={`grid gap-y-1 ${fitsTwoColumns ? 'grid-cols-2' : 'grid-cols-1'}`}
@@ -152,6 +156,8 @@ function LineMovies({ line }: { line: OrderItem }) {
 function MovieLines({ lines }: { lines: OrderItem[] }) {
   // A movie package may hold several tickets (a group package), so the count is of packages, not tickets
   const packageCount = lines.reduce((sum, line) => sum + Number(line.quantity || 0), 0);
+  // Packages with the same movies: the list once under all of them, not repeated under each
+  const sharedMovies = sharedMoviesOfItems(lines);
   return (
     <div className="space-y-3 rounded-2xl border border-white/10 bg-cs-flat p-3.5">
       <div className="flex items-center justify-between text-xs font-bold uppercase tracking-[0.12em] text-amber-400">
@@ -170,9 +176,17 @@ function MovieLines({ lines }: { lines: OrderItem[] }) {
               <LineAmount line={line} className="font-display font-bold text-white" />
             </div>
           </div>
-          <LineMovies line={line} />
+          {sharedMovies ? null : <MovieList movies={titledMoviesOf(line)} className="pl-4" />}
         </div>
       ))}
+      {sharedMovies && (
+        <div className="space-y-1.5 border-t border-white/10 pt-3">
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">
+            Phim trong các gói <span className="text-amber-300/90">· {sharedMovies.length} phim</span>
+          </p>
+          <MovieList movies={sharedMovies} />
+        </div>
+      )}
     </div>
   );
 }
