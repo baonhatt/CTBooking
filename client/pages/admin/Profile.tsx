@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Building2, CalendarClock, KeyRound, LogIn, Mail, Pencil, Phone, ShieldCheck, UserRound } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -18,6 +18,58 @@ import { request } from '@/lib/api/http';
 import { formatVnDateTime } from '@/lib/format';
 import { roleDisplayName } from './roleConstants';
 import { EditProfileDialog } from '@/components/admin/profile/EditProfileDialog';
+
+// ==== PAGE PARTS ====
+
+/** The round badge with the staff member's initial (the last word of a Vietnamese name, as the top bar does) */
+function profileInitial(fullname: string, email: string) {
+  const words = fullname.trim().split(/\s+/).filter(Boolean);
+  const source = words.length > 0 ? words[words.length - 1] : email;
+  return (source.charAt(0) || '?').toUpperCase();
+}
+
+/** A titled white card with an icon */
+function ProfileSection({ icon, title, action, children }: { icon: ReactNode; title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section className={`${ADMIN_CARD} p-5`}>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-slate-500">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">{icon}</span>
+          {title}
+        </h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** One line of a section: icon, label, value */
+function ProfileRow({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-3 border-t border-slate-100 py-3 first:border-t-0 first:pt-0 last:pb-0">
+      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-400">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-medium text-slate-500">{label}</p>
+        <div className="mt-0.5 break-words text-sm font-semibold text-slate-800">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Roles or branches as chips */
+function ProfileChips({ items, tone }: { items: string[]; tone: 'blue' | 'slate' }) {
+  const toneClass = tone === 'blue' ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-slate-200 bg-slate-50 text-slate-700';
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {items.map((item) => (
+        <span key={item} className={`inline-flex items-center rounded-lg border px-2.5 py-1 text-xs font-semibold ${toneClass}`}>
+          {item}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 export default function ProfilePage() {
   const queryClient = useQueryClient();
@@ -64,6 +116,8 @@ export default function ProfilePage() {
     }
   }, [meData?.staff?.fullname, meData?.staff?.email, meData?.staff?.phone, updateStaffProfile]);
   const NOT_UPDATED = 'Chưa cập nhật';
+  // The role line under the name: the super admin, else the roles (default "Nhân viên")
+  const roleText = staff?.isSuperAdmin ? 'Siêu quản trị' : roleNames.length > 0 ? roleNames.join(', ') : 'Nhân viên';
   // While the server reply is pending, values it would change show a placeholder instead of a default
   const valueSkeleton = <Skeleton className="mt-1 h-5 w-40" />;
   // Staff OTP settings from the server (4-8 digits, default 6; wait between two sends, default 30 seconds)
@@ -195,86 +249,96 @@ export default function ProfilePage() {
 
   return (
     <AdminLayout active="profile" setActive={() => {}} adminEmailState={staff?.email || ''} handleLogout={handleLogout}>
-      <div className="max-w-2xl mx-auto space-y-6">
-        <PageHeader title="Hồ sơ cá nhân" />
+      <div className="mx-auto max-w-5xl space-y-5">
+        <PageHeader title="Hồ sơ cá nhân" description="Thông tin tài khoản quản trị của bạn" />
 
-        {/* Staff Info Card */}
-        <Card className={ADMIN_CARD}>
-          <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
-            <CardTitle className="text-base font-bold text-slate-800">Thông tin cá nhân</CardTitle>
-            <Button type="button" variant="outline" onClick={() => setProfileDialogOpen(true)} className={ADMIN_BTN_OUTLINE}>
-              Sửa thông tin
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <Label className="text-sm text-slate-500">Họ và tên</Label>
-              {meLoading && !profile.fullname ? (
-                valueSkeleton
-              ) : (
-                <p className="font-medium text-slate-800">{profile.fullname}</p>
-              )}
+        {/* ==== WHO: the badge, the name, the email and the role, with the two actions ==== */}
+        <section className={`${ADMIN_CARD} p-5`}>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br sm:h-16 sm:w-16 from-blue-600 to-indigo-600 text-2xl font-bold text-white shadow-sm">
+                {profileInitial(profile.fullname, profile.email)}
+              </div>
+              <div className="min-w-0">
+                {meLoading && !profile.fullname ? (
+                  <Skeleton className="h-7 w-48" />
+                ) : (
+                  <h2 className="break-words text-lg font-bold leading-snug text-slate-900 sm:truncate sm:text-xl">{profile.fullname || NOT_UPDATED}</h2>
+                )}
+                <p className="truncate text-sm text-slate-500">{profile.email}</p>
+                <div className="mt-2">
+                  {meLoading && !staff.isSuperAdmin ? (
+                    <Skeleton className="h-6 w-28" />
+                  ) : (
+                    <ProfileChips items={[roleText]} tone="blue" />
+                  )}
+                </div>
+              </div>
             </div>
-            <div>
-              <Label className="text-sm text-slate-500">Email</Label>
-              {meLoading && !profile.email ? valueSkeleton : <p className="font-medium text-slate-800">{profile.email}</p>}
+            <div className="grid grid-cols-2 gap-2 sm:flex">
+              <Button type="button" variant="outline" onClick={() => setProfileDialogOpen(true)} className={`${ADMIN_BTN_OUTLINE} px-3 sm:px-4`}>
+                <Pencil className="mr-1.5 h-4 w-4" />
+                Sửa thông tin
+              </Button>
+              <Button type="button" onClick={() => setPasswordDialogOpen(true)} className={`${ADMIN_BTN_PRIMARY} px-3 sm:px-4`}>
+                <KeyRound className="mr-1.5 h-4 w-4" />
+                Đổi mật khẩu
+              </Button>
             </div>
-            <div>
-              <Label className="text-sm text-slate-500">Số điện thoại</Label>
-              {meLoading ? valueSkeleton : <p className="font-medium text-slate-800">{profile.phone || NOT_UPDATED}</p>}
-            </div>
-            <div>
-              <Label className="text-sm text-slate-500">Vai trò</Label>
+          </div>
+        </section>
+
+        <div className="grid gap-5 lg:grid-cols-2">
+          {/* ==== CONTACT ==== */}
+          <ProfileSection icon={<UserRound className="h-4 w-4" />} title="Thông tin cá nhân">
+            <ProfileRow icon={<UserRound className="h-4 w-4" />} label="Họ và tên">
+              {meLoading && !profile.fullname ? valueSkeleton : profile.fullname || NOT_UPDATED}
+            </ProfileRow>
+            <ProfileRow icon={<Mail className="h-4 w-4" />} label="Email đăng nhập">
+              {meLoading && !profile.email ? valueSkeleton : profile.email}
+            </ProfileRow>
+            <ProfileRow icon={<Phone className="h-4 w-4" />} label="Số điện thoại">
+              {meLoading ? valueSkeleton : profile.phone || <span className="font-medium text-slate-400">{NOT_UPDATED}</span>}
+            </ProfileRow>
+          </ProfileSection>
+
+          {/* ==== RIGHTS: role and branches ==== */}
+          <ProfileSection icon={<ShieldCheck className="h-4 w-4" />} title="Quyền và chi nhánh">
+            <ProfileRow icon={<ShieldCheck className="h-4 w-4" />} label="Vai trò">
               {meLoading && !staff.isSuperAdmin ? (
                 valueSkeleton
               ) : (
-                <p className="font-medium text-slate-800">
-                  {staff.isSuperAdmin ? 'Siêu quản trị' : roleNames.length > 0 ? roleNames.join(', ') : 'Nhân viên'}
-                </p>
+                <ProfileChips items={staff.isSuperAdmin || roleNames.length === 0 ? [roleText] : roleNames} tone="blue" />
               )}
-            </div>
-            <div>
-              <Label className="text-sm text-slate-500">Chi nhánh phụ trách</Label>
+            </ProfileRow>
+            <ProfileRow icon={<Building2 className="h-4 w-4" />} label="Chi nhánh phụ trách">
               {meLoading && !staff.isSuperAdmin ? (
                 valueSkeleton
+              ) : staff.isSuperAdmin ? (
+                <ProfileChips items={['Tất cả chi nhánh']} tone="slate" />
+              ) : branchNames.length > 0 ? (
+                <ProfileChips items={branchNames} tone="slate" />
               ) : (
-                <p className="font-medium text-slate-800">
-                  {staff.isSuperAdmin ? 'Tất cả chi nhánh' : branchNames.length > 0 ? branchNames.join(', ') : NOT_UPDATED}
-                </p>
+                <span className="font-medium text-slate-400">{NOT_UPDATED}</span>
               )}
-            </div>
-            <div>
-              <Label className="text-sm text-slate-500">Ngày tạo tài khoản</Label>
-              {meLoading ? (
-                valueSkeleton
-              ) : (
-                <p className="font-medium text-slate-800">
-                  {meData?.staff?.createdAt ? formatVnDateTime(meData.staff.createdAt) : NOT_UPDATED}
-                </p>
-              )}
-            </div>
-            <div>
-              <Label className="text-sm text-slate-500">Lần đăng nhập cuối</Label>
-              {meLoading ? (
-                valueSkeleton
-              ) : (
-                <p className="font-medium text-slate-800">{lastLoginAt ? formatVnDateTime(lastLoginAt) : NOT_UPDATED}</p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+            </ProfileRow>
+          </ProfileSection>
+        </div>
 
-        {/* Change password: the form opens in a dialog */}
-        <Card className={ADMIN_CARD}>
-          <CardHeader>
-            <CardTitle className="text-base font-bold text-slate-800">Mật khẩu</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Button type="button" onClick={() => setPasswordDialogOpen(true)} className={ADMIN_BTN_PRIMARY}>
-              Đổi mật khẩu
-            </Button>
-          </CardContent>
-        </Card>
+        {/* ==== ACCOUNT AND SECURITY ==== */}
+        <ProfileSection icon={<KeyRound className="h-4 w-4" />} title="Tài khoản và bảo mật">
+          <div className="grid gap-x-6 sm:grid-cols-3 sm:[&>div]:border-t-0 sm:[&>div]:py-0">
+            <ProfileRow icon={<CalendarClock className="h-4 w-4" />} label="Ngày tạo tài khoản">
+              {meLoading ? valueSkeleton : meData?.staff?.createdAt ? formatVnDateTime(meData.staff.createdAt) : NOT_UPDATED}
+            </ProfileRow>
+            <ProfileRow icon={<LogIn className="h-4 w-4" />} label="Lần đăng nhập cuối">
+              {meLoading ? valueSkeleton : lastLoginAt ? formatVnDateTime(lastLoginAt) : NOT_UPDATED}
+            </ProfileRow>
+            <ProfileRow icon={<KeyRound className="h-4 w-4" />} label="Mật khẩu">
+              <span className="font-medium text-slate-600">Đổi mật khẩu cần mã OTP gửi về email</span>
+            </ProfileRow>
+          </div>
+        </ProfileSection>
       </div>
 
       <AdminDialog
