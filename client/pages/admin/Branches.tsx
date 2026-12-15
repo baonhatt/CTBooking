@@ -1543,8 +1543,8 @@ function BranchEditModal({ isOpen, onClose, data, onSave }: any) {
                   <div className="space-y-0.5 text-xs text-slate-500">
                     <p>Tải lên danh sách ảnh banner để tự động trình chiếu ở đầu trang chủ.</p>
                     <p>
-                      Nên dùng ảnh ngang tỉ lệ <strong>16:9</strong> (ví dụ 1920 × 1080 px), các banner cùng một tỉ lệ. Trang chủ hiện
-                      trọn ảnh, không cắt; ảnh cao hơn 16:9 hoặc khác tỉ lệ ảnh đầu tiên sẽ có viền tối hai bên.
+                      Nên dùng ảnh ngang <strong>1920 × 800 px</strong> (tỉ lệ 2,4:1), đặt chữ quan trọng ở khoảng giữa ảnh. Trang chủ
+                      luôn hiện trọn ảnh, không cắt; ảnh khác tỉ lệ sẽ có hai bên là chính ảnh đó làm nhòe.
                     </p>
                   </div>
                   <label className="cursor-pointer">

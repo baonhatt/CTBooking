@@ -11,7 +11,6 @@ import { getMovieById, getActiveMoviesToday } from '@/lib/api/movies';
 import { getVRPackages } from '@/lib/api/vr-packages';
 import { optimizeCloudinaryUrl, optimizeCloudinaryVideoUrl, getCloudinaryThumbnail, cn } from '@/lib/utils';
 import { useBranch } from '@/hooks/useBranch';
-import useImageAspect from '@/hooks/useImageAspect';
 import { HOME_BUTTON_FILM, HOME_CONTAINER } from '@/components/user/ui-kit';
 
 import { scrollToElementId } from '@/lib/scroll';
@@ -26,12 +25,12 @@ const HERO_TOP = 'pt-[92px] sm:pt-[124px] lg:pt-[148px]';
 /** Room above the branch banners: the fixed header plus 16 / 24 / 24 px */
 const HERO_BANNER_TOP = 'pt-[72px] sm:pt-[92px] lg:pt-[108px]';
 /**
- * The banner frame: the width of the page content; the height follows the shape of the branch's FIRST banner, so the
- * whole picture shows, up to that of a 16:9 picture (684 px at 1216 wide). A taller picture is shown whole too, smaller,
- * with dark sides. The frame keeps that height from one slide to the next: a banner of another shape is shown whole
- * inside it (never cropped). The admin branch form recommends 16:9 banners, all of the same shape.
+ * The banner frame, the same for every banner so the strip keeps its height from one slide to the next: 16:9 on phones,
+ * a flat 2.4:1 from 640 px (1216 × 507 on a PC), like the big cinema sites, so the hero text shows on the first screen.
+ * A banner is never cropped: one of another shape is shown whole in the middle, and the sides are filled with the same
+ * picture, enlarged and blurred. The admin branch form recommends 1920 × 800 banners.
  */
-const HERO_BANNER_MAX_RATIO = 9 / 16;
+const HERO_BANNER_FRAME = 'aspect-[16/9] sm:aspect-[12/5]';
 /** Room between the banners and the text */
 const HERO_TOP_UNDER_BANNER = 'pt-8 sm:pt-12 lg:pt-14';
 /** "Đặt vé ngay" and "Trải nghiệm VR" in the hero: taller than the shared buttons */
@@ -146,16 +145,14 @@ export default function HeroSection({
     return sorted[0].cover_image as string;
   }, [movies]);
 
-  // Height / width of the first banner, measured on the same picture the frame shows (so it is fetched once); until it
-  // is known the frame is 16:9
-  const firstBannerAspect = useImageAspect(
-    branchBanners[0] ? optimizeCloudinaryUrl(branchBanners[0], isDesktopHero ? 1600 : 768, 'auto:good') || branchBanners[0] : ''
-  );
-  const bannerFrameRatio = firstBannerAspect > 0 ? Math.min(firstBannerAspect, HERO_BANNER_MAX_RATIO) : HERO_BANNER_MAX_RATIO;
-
   const [currentBannerIndex, setCurrentBannerIndex] = useState(0);
   const [slideDirection, setSlideDirection] = useState(1);
   const [isCarouselHovered, setIsCarouselHovered] = useState(false);
+
+  const activeBannerSrc = activeBanners[currentBannerIndex]
+    ? optimizeCloudinaryUrl(activeBanners[currentBannerIndex], isDesktopHero ? 1600 : 768, 'auto:good') ||
+      activeBanners[currentBannerIndex]
+    : '';
 
   // Reset index when branch changes
   useEffect(() => {
@@ -264,9 +261,9 @@ export default function HeroSection({
               <div
                 className={cn(
                   'group relative w-full cursor-pointer overflow-hidden rounded-[20px] border border-sky-300/20 bg-slate-950',
-                  'shadow-[0_24px_60px_rgba(0,0,0,0.45)] sm:rounded-[24px]'
+                  'shadow-[0_24px_60px_rgba(0,0,0,0.45)] sm:rounded-[24px]',
+                  HERO_BANNER_FRAME
                 )}
-                style={{ aspectRatio: `${1 / bannerFrameRatio}` }}
                 onClick={handleBannerClick}
                 onMouseEnter={() => setIsCarouselHovered(true)}
                 onMouseLeave={() => setIsCarouselHovered(false)}
@@ -293,20 +290,21 @@ export default function HeroSection({
                     }}
                     className="absolute inset-0 flex h-full w-full items-center justify-center bg-slate-950"
                   >
+                    {/* The sides: the same picture, enlarged and blurred (the browser reuses the downloaded file) */}
                     <img
-                      src={
-                        optimizeCloudinaryUrl(
-                          activeBanners[currentBannerIndex],
-                          isDesktopHero ? 1600 : 768,
-                          'auto:good'
-                        ) || activeBanners[currentBannerIndex]
-                      }
+                      src={activeBannerSrc}
+                      alt=""
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover opacity-70 blur-3xl brightness-75 saturate-150"
+                    />
+                    {/* The banner itself, whole. No dark layer over it: the badge, arrows and dots have their own backgrounds */}
+                    <img
+                      src={activeBannerSrc}
                       alt={`Cinesphere Banner ${currentBannerIndex + 1}`}
-                      className="h-full w-full object-contain object-center"
+                      className="relative h-full w-full object-contain object-center drop-shadow-[0_0_28px_rgba(0,0,0,0.55)]"
                       loading="eager"
                       fetchPriority="high"
                     />
-                    {/* No dark layer over the picture: the badge, arrows and dots have their own dark backgrounds */}
                   </m.div>
                 </AnimatePresence>
 
