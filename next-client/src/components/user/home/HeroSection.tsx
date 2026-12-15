@@ -25,6 +25,13 @@ const HERO_BACKGROUND =
 const HERO_TOP = 'pt-[92px] sm:pt-[124px] lg:pt-[148px]';
 /** Room above the branch banners: the fixed header plus 16 / 24 / 24 px */
 const HERO_BANNER_TOP = 'pt-[72px] sm:pt-[92px] lg:pt-[108px]';
+/**
+ * The banner frame: the width of the page content; the height follows the shape of the branch's FIRST banner, so the
+ * whole picture shows, up to that of a 16:9 picture (684 px at 1216 wide). A taller picture is shown whole too, smaller,
+ * with dark sides. The frame keeps that height from one slide to the next: a banner of another shape is shown whole
+ * inside it (never cropped). The admin branch form recommends 16:9 banners, all of the same shape.
+ */
+const HERO_BANNER_MAX_RATIO = 9 / 16;
 /** Room between the banners and the text */
 const HERO_TOP_UNDER_BANNER = 'pt-8 sm:pt-12 lg:pt-14';
 /** "Đặt vé ngay" and "Trải nghiệm VR" in the hero: taller than the shared buttons */
@@ -139,10 +146,16 @@ export default function HeroSection({
     return sorted[0].cover_image as string;
   }, [movies]);
 
+  // Height / width of the first banner, measured on the same picture the frame shows (so it is fetched once); until it
+  // is known the frame is 16:9
+  const firstBannerAspect = useImageAspect(
+    branchBanners[0] ? optimizeCloudinaryUrl(branchBanners[0], isDesktopHero ? 1600 : 768, 'auto:good') || branchBanners[0] : ''
+  );
+  const bannerFrameRatio = firstBannerAspect > 0 ? Math.min(firstBannerAspect, HERO_BANNER_MAX_RATIO) : HERO_BANNER_MAX_RATIO;
+
   const [currentBannerIndex, setCurrentBannerIndex] = useState(0);
   const [slideDirection, setSlideDirection] = useState(1);
   const [isCarouselHovered, setIsCarouselHovered] = useState(false);
-  const activeBannerAspect = useImageAspect(activeBanners[currentBannerIndex] ?? '');
 
   // Reset index when branch changes
   useEffect(() => {
@@ -251,18 +264,9 @@ export default function HeroSection({
               <div
                 className={cn(
                   'group relative w-full cursor-pointer overflow-hidden rounded-[20px] border border-sky-300/20 bg-slate-950',
-                  'shadow-[0_24px_60px_rgba(0,0,0,0.45)] sm:min-h-[240px] sm:rounded-[24px]',
-                  '[aspect-ratio:var(--banner-ratio-phone)] sm:[aspect-ratio:var(--banner-ratio-wide)]'
+                  'shadow-[0_24px_60px_rgba(0,0,0,0.45)] sm:rounded-[24px]'
                 )}
-                style={
-                  // On phones the banner is shown whole, at its own shape (its text sits near the edges). From 640 px it
-                  // is cropped 10% in height for a wider strip. CSS gets the ratio, so the first paint already has the
-                  // right height (no jump after loading)
-                  {
-                    '--banner-ratio-phone': `${activeBannerAspect ? 1 / activeBannerAspect : 16 / 9}`,
-                    '--banner-ratio-wide': `${activeBannerAspect ? 1 / activeBannerAspect / 0.9 : 16 / (9 * 0.9)}`
-                  } as React.CSSProperties
-                }
+                style={{ aspectRatio: `${1 / bannerFrameRatio}` }}
                 onClick={handleBannerClick}
                 onMouseEnter={() => setIsCarouselHovered(true)}
                 onMouseLeave={() => setIsCarouselHovered(false)}
@@ -298,12 +302,11 @@ export default function HeroSection({
                         ) || activeBanners[currentBannerIndex]
                       }
                       alt={`Cinesphere Banner ${currentBannerIndex + 1}`}
-                      className="h-full w-full min-w-full object-cover object-center"
+                      className="h-full w-full object-contain object-center"
                       loading="eager"
                       fetchPriority="high"
                     />
-                    {/* Dark edges so the badges stay readable */}
-                    <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-black/35 via-transparent to-transparent sm:from-black/70 sm:to-black/35" />
+                    {/* No dark layer over the picture: the badge, arrows and dots have their own dark backgrounds */}
                   </m.div>
                 </AnimatePresence>
 

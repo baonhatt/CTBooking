@@ -905,7 +905,7 @@ function BranchDetailBody({ branch, namesLoading }: { branch: Branch; namesLoadi
                   <img
                     src={optimizeCloudinaryUrl(url, 600) || url}
                     alt={`Banner ${bannerIndex + 1}`}
-                    className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                    className="h-full w-full object-contain transition-transform group-hover:scale-105"
                   />
                   <div className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
                     <a
@@ -1540,9 +1540,13 @@ function BranchEditModal({ isOpen, onClose, data, onSave }: any) {
             <BranchFormPanel section="banner" activeSection={activeSection}>
               <FormSection title="Ảnh banner chi nhánh (trình chiếu ở trang chủ)" icon={<ImageIcon className="h-4 w-4 text-indigo-600" />}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-slate-500">
-                    Tải lên danh sách ảnh banner để tự động trình chiếu ở đầu trang chủ
-                  </p>
+                  <div className="space-y-0.5 text-xs text-slate-500">
+                    <p>Tải lên danh sách ảnh banner để tự động trình chiếu ở đầu trang chủ.</p>
+                    <p>
+                      Nên dùng ảnh ngang tỉ lệ <strong>16:9</strong> (ví dụ 1920 × 1080 px), các banner cùng một tỉ lệ. Trang chủ hiện
+                      trọn ảnh, không cắt; ảnh cao hơn 16:9 hoặc khác tỉ lệ ảnh đầu tiên sẽ có viền tối hai bên.
+                    </p>
+                  </div>
                   <label className="cursor-pointer">
                     <input
                       type="file"
@@ -1630,7 +1634,7 @@ function BranchEditModal({ isOpen, onClose, data, onSave }: any) {
                           <img
                             src={optimizeCloudinaryUrl(url, 600) || url}
                             alt={`Banner ${idx + 1}`}
-                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                            className="h-full w-full object-contain transition-transform group-hover:scale-105"
                           />
                           <div className="absolute inset-0 flex items-center justify-center gap-2 bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
                             <a
